@@ -170,3 +170,40 @@ test("form questions: a required US-citizen confirmation or a US-person-only pic
 test("a badge required in the title is a clearance (Element 84, 2026-11-19)", () => {
   assert.deepEqual(require("../lib/eligibility.cjs").eligibilityOf("Senior DevOps Engineer, Cloud & HPC (NOAA badge required). Build things.").flags, ["clearance"]);
 });
+
+test("citizen, green card or protected person, and U.S. Person rules, are a bar (Momentus, Anduril, 2026-12-01)", () => {
+  for (const s of [
+    "U.S. citizenship, U.S. legal permanent resident status, or protected person status under 8 U.S.C. § 1324b(a)(3) is required.&nbsp;",
+    "U.S. citizenship, U.S. legal permanent resident status, or protected person status under 8 U.S.C. Â§ 1324b(a)(3) is required.",
+    "Must be a U.S. Person due to required access to U.S. export controlled information or facilities",
+    "Must be a U.S. Person due to required access to U.S. export-controlled information or facilities; U.S. clearance eligibility may be required depending on program.",
+    "U.S. Person status is required as this position needs to access export controlled data.",
+    "US Person status (citizenship or lawful permanent residency) required for ITAR and export controlled work",
+    "U.S. person status, as required for access to CUI and export-controlled data (ITAR/EAR).",
+    "US Citizen and/or Permanent Resident (future security clearance may be required)",
+    "US citizen or lawful permanent resident of the US",
+    "US Person status, since this role requires access to export-controlled data.",
+    "Are a US person.",
+    "To conform to export regulations you must be a U.S. citizen, lawful permanent resident of the U.S., protected individual as defined by 8 U.S.C. 1324b(a)(3), or eligible to obtain the required authorizations from the U.S. Department of State.",
+    "U.S. citizenship required; eligibility for security clearance preferred.",
+  ]) assert.deepEqual(flagsOf(s), ["citizen"], s);
+  for (const s of [
+    "The person hired for this role must therefore either be a “U.S. person” as defined by 22 C.F.R. § 120.15 or otherwise eligible for a federally issued export control license.",
+    "Must be a U.S. person or able to obtain an export authorization.",
+    "All applicants must be U.S. Persons within the meaning of the ITAR and EAR, or eligible to obtain all required authorizations from the U.S. Department of State.",
+    "A U.S. citizen; A permanent resident who does not work for a foreign company, a foreign government, or a foreign governmental agency/organization; A political asylee; A part of the US government",
+    "US citizenship or lawful permanent residence status is required for tenure.",
+    "Being a U.S. person is not required.",
+    "U.S. Person status may be required for certain roles.",
+    "Please consult an advisor if you are unsure whether you are a “US Person.”",
+    "We do not discriminate on citizenship, permanent resident status, or protected person status.",
+  ]) assert.deepEqual(flagsOf(s), [], s);
+});
+
+test("form questions: DACA among the US statuses still leaves no answer for a visa holder (Momentus)", () => {
+  const { formEligibility } = require("../lib/eligibility.cjs");
+  const q = (opts) => [{ label: "ITAR Requirements ", required: true, fields: [{ values: opts.map((label) => ({ label })) }] }];
+  const list = ["U.S Citizen or national of the United States", "U.S lawful permanent resident", "Refugee under 8 U.S.C 1157", "Asylee under 8 U.S.C 1158", "Authorized to work in the U.S under the Deferred Action for Childhood Arrivals (DACA) program"];
+  assert.deepEqual(formEligibility(q(list)), ["citizen"]);
+  assert.deepEqual(formEligibility(q([...list, "None of the above"])), []);
+});

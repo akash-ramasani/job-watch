@@ -54,6 +54,19 @@ const PHRASES = {
     // The export-control "U.S. person" list named without a "must": "we will ask you … whether you are a
     // U.S. Citizen or green card holder, or have asylum/refugee status in the U.S." (Echodyne, 2026-11-11).
     re(`\\b${US} citizens?(?:hip)?\\b[^.;]{0,80}\\b(?:green card|permanent resident)[^.;]{0,80}\\b(?:asylum|asylee|refugee)`),
+    // The same list as a requirement: "U.S. citizenship, U.S. legal permanent resident status, or protected
+    // person status under 8 U.S.C. § 1324b(a)(3) is required" (Momentus, 2026-12-01).
+    re(`\\b${US} citizen(?:s|ship)?\\b[^.;]{0,60}\\b(?:permanent residen\\w*|green card|protected (?:person|individual))[^.;]{0,120}\\b(?:is|are) (?:required|mandatory|needed)\\b`),
+    re(`^(?:[-•*]\\s*)?${US} citizen(?:ship)? (?:and\\/or|or) (?:${US} )?(?:lawful |legal )?permanent residen(?:t|cy)(?: of the ${US})?\\.?$`),
+    // "Must be a U.S. Person", "U.S. Person status is required" (Anduril and others): citizens,
+    // green card holders, refugees and asylees, never someone on a visa.
+    re(`\\b(?:must|required to|need to|needs to)(?: \\w+){0,2} be (?:either )?(?:an? )?["“]?${US}[- ]persons?\\b`),
+    re(`\\b${US}[- ]person(?:s|ship)?["”]?(?: status)?(?: \\([^)]{0,80}\\))?,? (?:is |are |as )?(?:an? )?(?:required|requirement|mandatory)\\b`),
+    re(`\\b${US}[- ]person status(?: \\(?itar requirement|,? (?:since|because|due to|for access)\\b)`),
+    re(`^(?:[-•*]\\s*)?(?:are |be |is )?an? ${US}[- ]person\\.?$`),
+    re(`\\b(?:requires?|requiring|required:?) (?:an? )?${US}[- ]person(?:s|ship)?(?: status)?\\b`),
+    re(`\\b(?:${US}[- ]persons? only|only ${US}[- ]persons?)\\b`),
+    re(`\\b${US} visa does not qualify as an? ${US}[- ]person\\b`),
   ],
   clearance: [
     // "TS/SCI clearance on day one", "Secret clearance at time of hire"
@@ -93,13 +106,16 @@ const SOFT = /\b(preferred|a plus|is a plus|nice to have|desired|desirable|bonus
 // Hedged or partial statements.
 const HEDGES = /\b(may|might|could|possibly|(?:for|in|to) certain|certain (?:roles|positions|other|restricted|jobs|assignments|programs|projects)|if required (?:for|by)|work[- ]study|some roles|some positions|positions with|roles with|remote roles|every role|every candidate|all roles|case[- ]by[- ]case|unless|usually|typically|generally|uncleared|are welcome|is welcome)\b/i;
 const SOFT_BY_KIND = {
-  citizen: /\bnot (?:be )?required to be (?:a )?(?:us|u\.s\.) citizen\b/i,
+  citizen: /\bnot (?:be )?required to be (?:a )?(?:us|u\.s\.) citizen\b|\brequired for tenure\b/i,
   clearance: /\b(ability to obtain|able to obtain|eligib\w* (?:to|for)|obtain and maintain|willing(?:ness)? to obtain|or have the ability|clearance required:?\s*none|public trust)\b/i,
   no_sponsorship: /\b(we (?:do|can|will|are able to) (?:offer|provide|sponsor|support)|(?<!no (?:visa |immigration )?)sponsorship (?:is )?(?:available|offered|provided)(?! for this)|visa sponsorship: ?yes|open to sponsor|will consider sponsor|sponsored programs?|sponsor(?:ed|s)? (?:events?|programs?|research|projects?|by)|corporate sponsor|executive sponsor)\b/i,
 };
 // A citizenship line that also accepts visa holders doesn't rule them out.
 // Export-control rules that allow "or be eligible to obtain the required authorizations" (an export license) aren't a bar either.
-const VISA_ALTERNATIVE = /\b(or|and)\b[^.;]{0,80}\b(visa|f-?1|opt|cpt|h-?1b|work authori[sz]ation|authorized to work|eligible to work|employment authori[sz]ation|valid work|lawfully authorized|authorized non-?(?:us |u\.s\. )?citizens?)\b|\bor be eligible to obtain the required (?:export )?authori[sz]ations?\b|\bexport licen[sc]e\b/i;
+const VISA_ALTERNATIVE = /\b(or|and)\b[^.;]{0,80}\b(visa|f-?1|opt|cpt|h-?1b|work authori[sz]ation|authorized to work|eligible to work|employment authori[sz]ation|valid work|lawfully authorized|authorized non-?(?:us |u\.s\. )?citizens?)\b|\bor be eligible to obtain the required (?:export )?authori[sz]ations?\b|\bexport(?:[- ]control)? licen[sc]es?\b/i;
+// "A U.S. person or able to obtain an export authorization": another way in, for a U.S. person rule only.
+const PERSON_ALTERNATIVE = /\b(?:us|u\.s\.|united states)[- ]persons?\b.*\bor (?:be )?(?:otherwise )?(?:be )?(?:able|eligible) (?:to|for) [^.;]{0,50}\b(?:licen[sc]es?|authori[sz]ations?)\b/i;
+const otherWayIn = (s) => VISA_ALTERNATIVE.test(s) || PERSON_ALTERNATIVE.test(s);
 // Export rules that name the only citizenships allowed ("you may be
 // ineligible for this role if you do not hold citizenship of Australia,
 // Japan, ... or a country that is part of NATO", Rocket Lab ITAR): a bar for
@@ -114,7 +130,7 @@ function sentencesOf(description) {
     .replace(/&#39;|&rsquo;|&#8217;/g, "'").replace(/&quot;|&#34;/g, '"').replace(/&#xa;/gi, "\n")
     .replace(/<\s*(br|\/p|\/li|\/h\d|\/div)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")
     // Abbreviations with periods would split a sentence in two.
-    .replace(/\bU\.\s?S\.\s?A\.?/g, "USA").replace(/\bU\.\s?S\.(?=\s|,|\))/g, "US").replace(/\b(e\.g|i\.e|etc|Inc|Corp|Co|No)\./g, "$1");
+    .replace(/\bU\.\s?S\.\s?A\.?/g, "USA").replace(/\bU\.\s?S\.(?=\s|,|\))/g, "US").replace(/\bU\.S\.(?=[-\/])/g, "US").replace(/\bU\.\s?S\.\s?C\./g, "USC").replace(/\bC\.\s?F\.\s?R\./g, "CFR").replace(/\b(e\.g|i\.e|etc|Inc|Corp|Co|No)\./g, "$1");
   return text.split(/\n+|(?<=[.!?])\s+(?=[A-Z(])/).map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => s.length > 8);
 }
 
@@ -127,10 +143,17 @@ function eligibilityOf(description) {
   for (const sentence of sentencesOf(description)) {
     if (QUESTION.test(sentence)) continue;
     if (!evidence.citizen && NATIONALITY_ONLY.test(sentence)) { evidence.citizen = sentence.slice(0, 300); continue; }
+    // A citizenship rule stands on its own when the soft part is about something else: "Must be a US
+    // Person …; US clearance eligibility may be required", "(future security clearance may be required)".
+    if (!evidence.citizen && !otherWayIn(sentence)) {
+      const parts = sentence.replace(/\([^)]*\bclearance\b[^)]*\)/gi, "").split(";").map((x) => x.trim());
+      // A bare "A US citizen;" piece is an item of a definition list, not a rule (Teledyne FLIR).
+      if (parts.some((x) => (parts.length === 1 || /\b(?:must|requir\w*|only|status)\b/i.test(x)) && !SOFT.test(x) && !HEDGES.test(x) && !SOFT_BY_KIND.citizen.test(x) && PHRASES.citizen.some((p) => p.test(x)))) evidence.citizen = sentence.slice(0, 300);
+    }
     if (SOFT.test(sentence) || HEDGES.test(sentence)) continue;
     for (const [flag, patterns] of Object.entries(PHRASES)) {
       if (evidence[flag] || SOFT_BY_KIND[flag].test(sentence) || !patterns.some((p) => p.test(sentence))) continue;
-      if (flag === "citizen" && VISA_ALTERNATIVE.test(sentence)) continue;
+      if (flag === "citizen" && otherWayIn(sentence)) continue;
       // Green-card sponsorship not offered still leaves a work visa (Nebraska:
       // "not eligible for employment-based permanent residency sponsorship").
       // Sponsoring a security clearance is not a visa ("Bluestaq will sponsor eligible
@@ -166,7 +189,7 @@ const needsSponsorship = (userDoc) => /^y(es)?$/i.test(String(userDoc?.requiresS
 // Citizen", "Lawful Permanent Resident", "Qualifying Asylee") with no true
 // answer for a visa holder. "US Citizen / Non-US Citizen" is not such a list.
 const FORM_CITIZEN = /requires? (an? )?(us |u\.s\. )?(doe )?(q|l)[- ]?(security )?clearance|minimum requirement of which is to be a (us|u\.s\.) citizen|(must|required to) be an? (us|u\.s\.|united states) citizen/i;
-const US_PERSON_STATUS = /citizen|permanent resident|green card|asylee|asylum|refugee/i;
+const US_PERSON_STATUS = /citizen|permanent resident|green card|asylee|asylum|refugee|\bdaca\b|deferred action/i;
 const NOT_US_PERSON = /\b(non|not|no|none|other|visa|foreign|neither)\b|n\/a/i;
 
 /** Greenhouse form questions ({ label, required, fields: [{ values: [{ label }] }] }) -> ["citizen"] or []. */
