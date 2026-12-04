@@ -25,7 +25,8 @@ function passOptions(mapped, questions) {
   const failures = [];
   const byLabel = new Map(questions.map((q) => [q.label || (q.fields?.[0]?.name), q]));
   for (const a of mapped.answers) {
-    if (a.answers.length === 0) continue;
+    // Answered on the page already (mapForm's given): not ours to check.
+    if (a.answers.length === 0 || a.given) continue;
     const q = byLabel.get(a.label);
     const field = q?.fields?.[0];
     // Greenhouse types contain "select"; Ashby's are "ValueSelect" /
@@ -47,6 +48,7 @@ function passOptions(mapped, questions) {
 function passFormats(mapped) {
   const failures = [];
   for (const a of mapped.answers) {
+    if (a.given) continue;
     for (const ans of a.answers) {
       if (ans.isFile) {
         if (!ans.value) failures.push(`"${a.label}": file answer has no path`);

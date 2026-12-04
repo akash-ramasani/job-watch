@@ -416,7 +416,10 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     // The resume's skills as written (programming-language questions read them).
     skills: Array.isArray(user.skills) && user.skills.length ? user.skills : [...(resume.skills || []), ...(resume.skillGroups || []).flatMap((g) => g.skills || [])],
     // Per-role text so "If yes, where?" can name the employers that show the experience.
-    roles: roles.map((r) => ({ title: r.title || r.role || "", company: r.company || r.employer || "", description: r.description || "" })),
+    // Dates too: "Are you currently employed?" reads the present role, and
+    // without endDate it answered No while the person works at Runn (The
+    // Hartford, SHI, 2026-12).
+    roles: roles.map((r) => ({ title: r.title || r.role || "", company: r.company || r.employer || "", description: r.description || "", startDate: r.startDate || r.start || "", endDate: r.endDate || r.end || "", ...(r.current === true ? { current: true } : {}) })),
     // For degree, license and "have you worked here" gates.
     education: Array.isArray(resume.education) ? resume.education : [],
     certifications: Array.isArray(resume.certifications) ? resume.certifications : [],
@@ -472,7 +475,8 @@ function fillsFrom(questions, mapped, fieldKind, { survey = false, smsConsent = 
   const fills = [];
   mapped.answers.forEach((a, i) => {
     const q = questions[i];
-    if (!q || !a.answers.length) return;
+    // Already on the page (mapForm's given): never filled again.
+    if (!q || !a.answers.length || a.given) return;
     const kind = fieldKind(q.fields[0]);
     const labelOf = (v) => (q.fields[0].values || []).find((o) => String(o.value) === String(v))?.label ?? v;
     const base = { path: q.path, label: q.label, source: a.source, note: a.note, survey };

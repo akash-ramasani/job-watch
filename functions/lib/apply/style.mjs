@@ -60,6 +60,14 @@ export function sanitizeText(input) {
 
   for (const [re, rep] of AI_TELLS) s = s.replace(re, rep);
 
+  // Short codes whose slash is part of the word keep it: forms ask for "N/A"
+  // by name, and "N or A" went out on 20 forms (U.S. Bank, DXC, 2026-11/12).
+  const KEEP = [];
+  s = s.replace(/\b(n\/a|ci\/cd|24\/7|i\/o|ui\/ux|tcp\/ip|a\/b)\b/gi, (m) => {
+    KEEP.push(/^n\/a$/i.test(m) ? "N/A" : m);
+    return `KEEPSLASH${KEEP.length - 1}Q`;
+  });
+
   s = s
     .replace(/[‒–—―]/g, ". ") // figure/en/em dashes, horizontal bar end a thought
     .replace(/\s+-\s+/g, ". ") // a spaced hyphen used as a dash
@@ -106,6 +114,7 @@ export function sanitizeText(input) {
     .filter((x) => /[a-z0-9]/i.test(x) && !/\b(the|my|your|this) (resume|cv|profile|job description)\b|\bresume (shows|says|lists)\b/i.test(x)).join(" ").trim();
   // "Which meant ..." left alone as a sentence joins the one before it.
   s = s.replace(/\.\s+(Which|Because) /g, (m, w) => ` ${w.toLowerCase()} `);
+  s = s.replace(/KEEPSLASH(\d+)Q/gi, (m, i) => KEEP[Number(i)] ?? "");
   if (s && !/[.]$/.test(s)) s += ".";
   return s;
 }

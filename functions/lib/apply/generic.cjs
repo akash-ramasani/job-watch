@@ -487,9 +487,14 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   // 3. Board fields answered by rule; the rest go to the engine.
   const domById = new Map(domFields.map((d) => [d.id, d]));
   const all = ashbyToQuestions(domFieldsToSections(domFields));
+  // Choices already made on the page, sent for context only (the extension
+  // marks them { given: "Yes" }): a follow-up shown only after that choice
+  // reads it, and they are never filled again (Humana, 2026-12-03).
+  const given = new Map(domFields.filter((d) => d.given != null && String(d.given).trim() !== "").map((d) => [d.id, String(d.given).trim()]));
   const fills = [];
   const presetPaths = new Set();
   for (const q of all) {
+    if (given.has(q.path)) continue;
     const dom = domById.get(q.path) || {};
     const f = presetFill(q, dom, profile, startDateFor, { source });
     if (f) { presetPaths.add(q.path); if (f.kind !== "skip") fills.push(f); continue; }
@@ -507,7 +512,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
 
   // 4. AI free text (two-pass so the engine stays sync), four in flight.
   const ctx = aiContext(profile, resume, job);
-  const firstPass = mapForm(questions, profile, null);
+  const firstPass = mapForm(questions, profile, null, { given });
   // Workday: no AI text in an optional box. Optional boxes there are mostly
   // follow-ups ("Company name", "Your job title", "Dates of employment" after
   // "Have you previously worked for Truist?" answered No, which the AI filled with
@@ -529,7 +534,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   }
 
   // 5. Map + verify + fills. Social links the profile lacks get the bare site.
-  const mapped = mapForm(questions, profile, { get: (label) => cache.get(label) });
+  const mapped = mapForm(questions, profile, { get: (label) => cache.get(label) }, { given });
   const verdict = verifyFourTimes(mapped, questions, profile);
   for (const f of fillsFrom(questions, mapped, fieldKind)) {
     const dom = domById.get(f.path) || {};
@@ -590,7 +595,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
     const fillOf = (p) => fills.find((f) => f.path === p);
     for (let i = 0; i < all.length; i++) {
       const q = all[i];
-      const v = String(fillOf(q.path)?.value ?? fillOf(q.path)?.values?.[0] ?? "");
+      const v = String(fillOf(q.path)?.value ?? fillOf(q.path)?.values?.[0] ?? given.get(q.path) ?? "");
       if (!/(previously|ever|formerly|past)\b.{0,40}(worked|been employed|employed|work(ed)? as)|employment history/i.test(q.label) || !/^no\b/i.test(v)) continue;
       for (let k = i + 1; k < order.length && !all[k].required; k++) {
         const kind = (domById.get(all[k].path) || {}).type;
@@ -629,7 +634,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
     answered: fills.length,
     total: all.length,
     totalFields: all.length,
-    requiredTotal: domFields.filter((f) => f.required).length,
+    requiredTotal: domFields.filter((f) => f.required && !given.has(f.id)).length,
     parked: review.map((r) => `${r.label.slice(0, 60)} -> ${r.note}`),
   };
 }

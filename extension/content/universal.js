@@ -195,10 +195,17 @@
     const sendable = domFields.filter((d) => (!d.filled || refill.has(d.id) || (AUTO && isWorkday && onlyIds && onlyIds.has(d.id))) && (!onlyIds || onlyIds.has(d.id)) && !(isWorkday && EXPERIENCE_SECTION.test(d.section || ""))
       && (!questionStep || d.required || refill.has(d.id)));
     if (!sendable.length && pkgCache) return [];
+    // Choices already made on this page go along, in page order, for context
+    // only ({ given: "Yes" }): Workday shows "If yes, please explain" after Yes
+    // is picked, and without the Yes the server wrote "N/A" (Humana, 2026-12-03).
+    // The server never fills them again.
+    const sendIds = new Set(sendable.map((d) => d.id));
+    const payload = domFields.filter((d) => sendIds.has(d.id) || (d.filled && d.current && ["select", "radio"].includes(d.type) && !(isWorkday && EXPERIENCE_SECTION.test(d.section || ""))))
+      .map(({ section: _s, parts: _p, filled: _f, wd: _w, domId: _d, fkit: _k, current, ...d }) => (sendIds.has(d.id) ? d : { ...d, options: [], given: current }));
     banner("JobWatch is working out your answers.");
     const res = await sendMsg({
       type: "GET_GENERIC_FILL_DATA", source, applyUrl: location.href, formKey: formKeyNow()?.formKey || "",
-      externalId: postingKey()?.id || "", domFields: sendable.map(({ section: _s, parts: _p, filled: _f, wd: _w, domId: _d, fkit: _k, ...d }) => d),
+      externalId: postingKey()?.id || "", domFields: payload,
       ...header, descriptionText: await gen("descriptionText").catch(() => ""),
     });
     if (!res?.ok || !res.data) { banner(`JobWatch could not compute this application: ${res?.error || "unknown error"}`); ledger("error", { error: String(res?.error || "compute failed") }); autoReport("error", `could not compute the application: ${res?.error || "unknown error"}`); return null; }
@@ -259,14 +266,31 @@
       if (exact) return mk("select", exact);
       const d = nrm(ed.degree);
       const want = /ph\.?d|doctor/.test(d) ? "Doctor" : /master|m\.?s\b|mba|m\.?eng/.test(d) ? "Master" : /bachelor|b\.?s\b|b\.?a\b|b\.?tech|b\.?e\b/.test(d) ? "Bachelor" : /associate/.test(d) ? "Associate" : ed.degree;
-      return mk("select", want);
+      // The list was not read (Workday opens it only on click): the closest
+      // names in order, never another field's degree. "Master" alone took
+      // "Master of Medical Science" (J&J) and "Bachelor" took "Bachelor of
+      // Music" (Vanguard), 2026-12.
+      const RANKED = {
+        Master: /business|mba/.test(d) ? ["MBA", "Master of Business Administration", "Master's Degree", "Masters"] : ["Master of Science", "Masters of Science", "Master's Degree", "Masters Degree", "Masters", "MS", "M.S.", "Graduate Degree", "Master"],
+        Bachelor: /tech/.test(d) ? ["Bachelor of Technology", "BTECH", "B.Tech", "Bachelor of Engineering", "Bachelor of Science", "Bachelor's Degree", "Bachelors Degree", "Bachelors", "BS", "B.S.", "Undergraduate Degree", "Bachelor"]
+          : ["Bachelor of Science", "Bachelor's Degree", "Bachelors Degree", "Bachelors", "BS", "B.S.", "Undergraduate Degree", "Bachelor"],
+      }[want] || [];
+      const avoid = "\\b(laws?|llm|jd|juris|medic\\w*|md|music|fine arts|divinity|nursing|education|social work|public (health|administration)|taxation|commerce|accountancy|leadership|management|theology|pharmacy|dental|veterinary|in progress|attendance)\\b" + (/business|mba/.test(d) ? "" : "|\\bbusiness\\b|\\bmba\\b|m\\.?b\\.?a\\b");
+      return mk("select", RANKED[0] || want, { alternates: RANKED.slice(1), avoid });
     }
     if (/field of study|major|discipline/.test(l)) {
       if (!ed.field) return null;
-      // Workday's list has "Computer Science", not "Computer Science and Artificial Intelligence".
-      const shorter = [ed.field.replace(/\s*\([^)]*\)/g, ""), ed.field.split(/\s+(and|&|with)\s+|,\s*/i)[0], ed.field.split(/\s+/).slice(0, 2).join(" ")]
+      // Workday's list has "Computer Science", not "Computer Science and
+      // Artificial Intelligence": the first part is searched first, then the
+      // whole name. A field the person did not study is never taken ("Artificial
+      // Intelligence and Robotics" went to 7 companies for that B.Tech, 2026-12).
+      const shorter = [ed.field.split(/\s+(and|&|with)\s+|,\s*/i)[0], ed.field.replace(/\s*\([^)]*\)/g, ""), ed.field.split(/\s+/).slice(0, 2).join(" ")]
         .map((x) => x.trim()).filter((x) => x && nrm(x) !== nrm(ed.field));
-      return mk(field.type === "typeahead" || field.type === "select" ? "typeahead" : "text", ed.field, { match: ed.field, alternates: [...new Set(shorter)] });
+      const mine = new Set(nrm(ed.field).split(/[^a-z]+/).filter((w) => w.length >= 4));
+      const foreign = ["robotics", "mechanical", "electrical", "electronics", "civil", "chemical", "biology", "business", "economics", "finance", "accounting", "physics", "mathematics", "statistics", "communication", "design"].filter((w) => !mine.has(w));
+      const kind = field.type === "typeahead" || field.type === "select" ? "typeahead" : "text";
+      const first = shorter[0] || ed.field;
+      return mk(kind, first, { match: first, alternates: [...new Set([ed.field, ...shorter.slice(1)])].filter((x) => nrm(x) !== nrm(first)), avoid: foreign.length ? `\\b(${foreign.join("|")})\\b` : undefined });
     }
     // GPA only where Workday requires it.
     if (/gpa|overall result|grade/.test(l)) return ed.gpa && field.required ? mk("text", String(ed.gpa)) : null;

@@ -8,7 +8,9 @@
 // see the value through their own setters and trackers.
 //
 // scan() reads every visible question as
-//   { id, label, description, type, required, options, filled, section }
+//   { id, label, description, type, required, options, filled, current, section }
+// current = the choice a filled radio group or select shows now ("Yes"), so
+// the server can read it when it answers a follow-up that appeared after it.
 // type: text | email | tel | url | number | textarea | select | radio |
 //       checkbox (a group) | yesno (one checkbox) | typeahead | date | file
 // `id` is derived from the label (slug#n), so the same question keeps its id
@@ -346,7 +348,7 @@
         inputs.forEach((i) => seenEls.add(i));
         if (!inputs.some((i) => visible(i) || visible(i.closest("label") || i.parentElement))) continue;
         const label = groupLabel(grp, el);
-        add({ type: "radio", el, inputs, box: grp }, { label: stripLabel(label), description: "", type: "radio", required: requiredOf(el, label, grp) || inputs.some((i) => i.required), options: inputs.map((i) => ({ label: optionLabel(i), value: optionLabel(i) })), filled: inputs.some((i) => i.checked), section: sectionFor(el) });
+        add({ type: "radio", el, inputs, box: grp }, { label: stripLabel(label), description: "", type: "radio", required: requiredOf(el, label, grp) || inputs.some((i) => i.required), options: inputs.map((i) => ({ label: optionLabel(i), value: optionLabel(i) })), filled: inputs.some((i) => i.checked), current: inputs.some((i) => i.checked) ? optionLabel(inputs.find((i) => i.checked)) : "", section: sectionFor(el) });
         continue;
       }
       // Checkboxes: a group of several is one multi-pick question; a lone one is yes/no.
@@ -379,7 +381,7 @@
       seenEls.add(el);
       if (tag === "SELECT") {
         const label = labelFor(el);
-        add({ type: "select", el }, { label: stripLabel(label), description: descriptionFor(el), type: "select", required: requiredOf(el, label), options: [...el.options].filter((o) => o.value !== "" && !PLACEHOLDER.test(clean(o.textContent))).map((o) => ({ label: clean(o.textContent), value: clean(o.textContent) })), filled: selectFilled(el), section: sectionFor(el) });
+        add({ type: "select", el }, { label: stripLabel(label), description: descriptionFor(el), type: "select", required: requiredOf(el, label), options: [...el.options].filter((o) => o.value !== "" && !PLACEHOLDER.test(clean(o.textContent))).map((o) => ({ label: clean(o.textContent), value: clean(o.textContent) })), filled: selectFilled(el), current: selectFilled(el) ? clean(el.selectedOptions?.[0]?.textContent || "") : "", section: sectionFor(el) });
         continue;
       }
       if (tag === "BUTTON" || (tag !== "INPUT" && tag !== "TEXTAREA")) {
@@ -389,7 +391,7 @@
         const filled = !!shown && !PLACEHOLDER.test(shown) && !/^select/i.test(shown);
         let options = [];
         if (!filled && readOptions) options = (await readListbox(el)).map((x) => ({ label: x, value: x }));
-        add({ type: "select", el, listbox: true }, { label: stripLabel(label), description: descriptionFor(el), type: "select", required: requiredOf(el, label), options, filled, section: sectionFor(el) });
+        add({ type: "select", el, listbox: true }, { label: stripLabel(label), description: descriptionFor(el), type: "select", required: requiredOf(el, label), options, filled, current: filled ? shown : "", section: sectionFor(el) });
         continue;
       }
       if (tag === "TEXTAREA") {
@@ -495,10 +497,15 @@
     }
     node.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  function bestMatch(items, wanted, textFn) {
+  // An option's own name, not the examples in its brackets: "Master's /
+  // Graduate Degree (e.g., MS, MA, MBA, LLM)" is a fine pick for an MS (Amgen).
+  function avoided(avoid, text) { return !!avoid && avoid.test(nrm(text).replace(/\([^)]*\)/g, " ")); }
+  function bestMatch(items, wanted, textFn, avoid = null) {
     const want = nrm(wanted);
     if (!want) return null;
-    const xs = items.map((i) => ({ i, t: nrm(textFn(i)) }));
+    // avoid: options that are never right for this person (a degree list's
+    // "Bachelor of Music" for a B.Tech, Vanguard 2026-12).
+    const xs = items.map((i) => ({ i, t: nrm(textFn(i)) })).filter((x) => !avoided(avoid, x.t));
     return (xs.find((x) => x.t === want)
       || xs.find((x) => x.t.startsWith(want))
       || xs.find((x) => want.startsWith(x.t) && x.t.length >= 3)
@@ -538,11 +545,13 @@
     const alnum = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     return { ok: clean(node.value) === clean(value) || (!!alnum(value) && alnum(node.value) === alnum(value)), actual: node.value };
   }
-  async function fillSelect(r, wanted) {
+  async function fillSelect(r, wanted, { alternates = [], avoid = null } = {}) {
+    const wants = [wanted, ...alternates].filter(Boolean);
+    const first = (opts, textFn) => { for (const w of wants) { const h = bestMatch(opts, w, textFn, avoid); if (h) return h; } return null; };
     if (!r.listbox) {
       const sel = r.el;
       const opts = [...sel.options].filter((o) => !PLACEHOLDER.test(clean(o.textContent)));
-      const hit = bestMatch(opts, wanted, (o) => o.textContent) || opts.find((o) => nrm(o.value) === nrm(wanted));
+      const hit = first(opts, (o) => o.textContent) || opts.find((o) => nrm(o.value) === nrm(wanted));
       if (!hit) return { ok: false, error: "option not found", want: wanted, seen: opts.map((o) => clean(o.textContent)).slice(0, 12) };
       sel.focus();
       setNative(sel, hit.value);
@@ -555,7 +564,7 @@
     for (let attempt = 0; attempt < 2; attempt++) {
       const before = shownNow();
       const opts = await openPopup(btn);
-      const hit = bestMatch(opts, wanted, optText);
+      const hit = first(opts, optText);
       if (!hit) { await closeList(btn); if (attempt) return { ok: false, error: "option not found", want: wanted, seen: opts.map(optText).slice(0, 12) }; continue; }
       await chooseOption(hit, () => shownNow() !== before || !openOptions().length);
       if (openOptions().length) await closeList(btn);
@@ -566,11 +575,11 @@
   }
   /** Search-as-you-type picker: type, Enter, pick the best suggestion; for a
    *  category list (Workday "How did you hear"), open it and drill down. */
-  async function fillTypeahead(r, value, match, alternates = []) {
+  async function fillTypeahead(r, value, match, alternates = [], avoid = null) {
     const el = r.el;
     const pick = async (opts, wants) => {
       for (const w of wants) {
-        const hit = bestMatch(opts, w, optText);
+        const hit = bestMatch(opts, w, optText, avoid);
         if (hit) { hit.scrollIntoView({ block: "nearest" }); realClick(optTarget(hit)); await sleep(500); return optText(hit); }
       }
       return null;
@@ -656,8 +665,9 @@
       const near = os.filter((o) => !isCategory(o) && fits(term, optText(o)));
       return near.sort((a, b) => optText(a).length - optText(b).length)[0] || null;
     };
+    if (hit && avoided(avoid, optText(hit))) hit = null;
     if (!hit && !laterCategory && opts.length && keyWords(value).length >= 2 && !heardList) {
-      const near = opts.filter((o) => !isCategory(o) && fits(value, optText(o)));
+      const near = opts.filter((o) => !isCategory(o) && fits(value, optText(o)) && !avoided(avoid, optText(o)));
       if (near.length) { near.sort((a, b) => optText(a).length - optText(b).length); hit = near[0]; }
     }
     if (hit) { hit.scrollIntoView({ block: "nearest" }); realClick(optTarget(hit)); await sleep(500); return finish(optText(hit)); }
@@ -957,9 +967,11 @@
       }
       const values = f.values || [f.value];
       if (f.kind === "multi" && r.type === "typeahead") return await fillMultiSearch(r, values);
+      let avoid = null;
+      try { avoid = f.avoid ? new RegExp(f.avoid, "i") : null; } catch (_) { avoid = null; }
       switch (r.type) {
-        case "select": return await fillSelect(r, values[0]);
-        case "typeahead": return await fillTypeahead(r, values[0], f.match, f.alternates || []);
+        case "select": return await fillSelect(r, values[0], { alternates: f.alternates || [], avoid });
+        case "typeahead": return await fillTypeahead(r, values[0], f.match, f.alternates || [], avoid);
         case "radio": return await fillRadio(r, values[0]);
         case "checkbox": return await fillChecks(r, values);
         case "yesno": return await fillYesNo(r, values[0]);
