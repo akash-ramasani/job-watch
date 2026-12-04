@@ -44,7 +44,7 @@ async function getStoredAuth() {
 // Akash's counts, Gmail and Workday password, and would have applied with them
 // and written his mail into her record. On a change of account, the old
 // account's data is put away and the new one's comes back.
-const PER_ACCOUNT_KEYS = ["jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwMailSeen", "jwMailEvents", "jwMailBackfilled2", "jwRescueMemo", "jwDailyReport"];
+const PER_ACCOUNT_KEYS = ["jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwRescueMemo", "jwDailyReport"];
 let accountLock = Promise.resolve();
 function useAccount(uid) {
   const run = accountLock.then(() => useAccountNow(uid));
@@ -1473,62 +1473,6 @@ async function workdayVerifyLink(sinceMs, tenant, kind = "verify", retried = fal
   return "";
 }
 
-// ─── Replies from companies (Gmail) ──────────────────────────────────────────
-// Every 30 minutes while Gmail is connected: recent messages that look like
-// application mail go to trackApplicationEmails, which matches them to
-// submitted applications and records confirmations, rejections, interviews,
-// assessments and offers. An interview, assessment or offer is a notification.
-
-async function scanApplicationMail() {
-  const g = await gmailState();
-  if (!g.clientId || !g.email) return;
-  let token;
-  try { token = await gmailToken(false); } catch (err) { console.warn("[JobWatch] mail scan: no Gmail token:", err.message); return; }
-  const auth = { headers: { Authorization: `Bearer ${token}` } };
-  // Every unseen message in the window, page by page: the newest 40 alone missed
-  // most confirmations on busy days (about half of 200 a day unmatched,
-  // 2026-11-11). The first scan after this change looks back 7 days.
-  const { jwMailSeen = [], jwMailBackfilled2 } = await chrome.storage.local.get(["jwMailSeen", "jwMailBackfilled2"]);
-  // The 7-day catch-up reads every message again: ones seen before were matched
-  // with the older rules (HP by its address); the server skips ones already recorded.
-  const seen = new Set(jwMailBackfilled2 ? jwMailSeen : []);
-  const q = encodeURIComponent(`newer_than:${jwMailBackfilled2 ? 3 : 7}d -in:sent -category:promotions -category:social (application OR applying OR applied OR interview OR candidacy OR "next steps" OR unfortunately OR assessment OR offer OR position OR role)`);
-  const fresh = [];
-  let pageToken = "";
-  for (let page = 0; page < (jwMailBackfilled2 ? 4 : 15); page++) {
-    const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=100${pageToken ? `&pageToken=${pageToken}` : ""}`, auth).then((r) => r.json()).catch(() => ({}));
-    for (const m of list.messages || []) if (!seen.has(m.id)) fresh.push(m);
-    if (!list.nextPageToken || fresh.length >= (jwMailBackfilled2 ? 300 : 1500)) break;
-    pageToken = list.nextPageToken;
-  }
-  if (!fresh.length) { if (!jwMailBackfilled2) await chrome.storage.local.set({ jwMailBackfilled2: true }); return; }
-  let checked = 0, matched = 0;
-  // Oldest first, 25 to a call, so a confirmation is matched before a later reply.
-  for (const chunk of [...fresh].reverse().reduce((a, m, i) => { if (i % 25 === 0) a.push([]); a[a.length - 1].push(m); return a; }, [])) {
-    const emails = [];
-    for (const m of chunk) {
-      const msg = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`, auth).then((r) => r.json()).catch(() => null);
-      if (!msg?.id) continue;
-      const h = (n) => (msg.payload?.headers || []).find((x) => x.name.toLowerCase() === n)?.value || "";
-      emails.push({ id: msg.id, from: h("from"), subject: h("subject"), snippet: msg.snippet || "", date: Number(msg.internalDate) || Date.now() });
-    }
-    let out;
-    try { out = await callFunction("trackApplicationEmails", { emails }); } catch (err) { console.warn("[JobWatch] mail scan failed:", err.message); return; }
-    const { jwMailSeen: seenNow = [] } = await chrome.storage.local.get("jwMailSeen");
-    await chrome.storage.local.set({ jwMailSeen: [...seenNow, ...chunk.map((m) => m.id)].slice(-4000) });
-    const { jwMailEvents = [] } = await chrome.storage.local.get("jwMailEvents");
-    const events = [...jwMailEvents, ...(out.updates || []).map((u) => ({ ...u, at: Date.now() }))].filter((e) => Date.now() - e.at < 14 * 864e5).slice(-300);
-    await chrome.storage.local.set({ jwMailEvents: events });
-    for (const u of out.updates || []) {
-      const what = { interview: "wants to interview you", assessment: "sent an assessment", offer: "sent an offer" }[u.kind];
-      if (what) notify(`${u.companyName} ${what}`, `${u.jobTitle || "Your application"}. Check your email.`);
-    }
-    checked += emails.length; matched += (out.updates || []).length;
-  }
-  if (!jwMailBackfilled2) await chrome.storage.local.set({ jwMailBackfilled2: true });
-  console.log("[JobWatch] mail scan:", checked, "checked,", matched, "matched");
-}
-
 // ─── Daily summary (8 PM) ─────────────────────────────────────────────────────
 /** Stop notes grouped into a few plain reasons, most common first. */
 function stopReasons(rows) {
@@ -1557,15 +1501,10 @@ async function dailySummary() {
   const day = Date.now() - 864e5;
   const recent = Object.values(st.results || {}).filter((r) => r.at >= day);
   const n = (s) => recent.filter((r) => r.status === s).length;
-  const { jwMailEvents = [] } = await chrome.storage.local.get("jwMailEvents");
-  const mail = jwMailEvents.filter((e) => e.at >= day);
-  const m = (k) => mail.filter((e) => e.kind === k).length;
   const parts = [
     `${n("submitted")} submitted`, n("needs_attention") && `${n("needs_attention")} need you`, n("error") && `${n("error")} failed`,
-    m("interview") && `${m("interview")} interview${m("interview") === 1 ? "" : "s"}`, m("assessment") && `${m("assessment")} assessment${m("assessment") === 1 ? "" : "s"}`,
-    m("offer") && `${m("offer")} offer${m("offer") === 1 ? "" : "s"}`, m("rejection") && `${m("rejection")} rejection${m("rejection") === 1 ? "" : "s"}`,
   ].filter(Boolean);
-  if (!recent.length && !mail.length) return;
+  if (!recent.length) return;
   // Why the rest stopped, most common first ("3 × salary number, 2 × CAPTCHA").
   const reasons = stopReasons(recent.filter((r) => ["needs_attention", "error"].includes(r.status)));
   notify("JobWatch today", `${parts.join(", ")}.${reasons ? ` Stopped by: ${reasons}.` : ""}`);
@@ -1633,10 +1572,11 @@ chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "jwWorkday") readWorkday().catch((e) => console.warn("[JobWatch] Workday reader:", e.message));
 });
 
-chrome.alarms.get("jwMailScan", (a) => { if (!a) chrome.alarms.create("jwMailScan", { delayInMinutes: 2, periodInMinutes: 30 }); });
+// Reply tracking was removed (2026-12-04): its alarm and stored mail go too.
+chrome.alarms.clear("jwMailScan").catch(() => {});
+chrome.storage.local.remove(["jwMailSeen", "jwMailEvents", "jwMailBackfilled2"]).catch(() => {});
 chrome.alarms.get("jwDaily", (a) => { if (!a) chrome.alarms.create("jwDaily", { when: next8pm(), periodInMinutes: 24 * 60 }); });
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === "jwMailScan") scanApplicationMail().catch((e) => console.warn("[JobWatch] mail scan:", e.message));
   if (a.name === "jwDaily") dailySummary().catch(() => {});
 });
 

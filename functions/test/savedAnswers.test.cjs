@@ -3,7 +3,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const sa = require("../lib/apply/savedAnswers.cjs");
-const { candidatesFor, trackEmails } = require("../lib/apply/emailTracker.cjs");
 const { applyUrlFor, feedSlug } = require("../lib/apply/autoApply.cjs");
 const { buildProfileForJob } = require("../lib/apply/ashby.cjs");
 
@@ -47,26 +46,6 @@ test("Lever jobs get their application page", () => {
   assert.equal(applyUrlFor({ source: "lever", companyKey: "zz", externalId: id, jobUrl: "" }, feeds), "");
 });
 
-test("email tracker: matches by company, Claude sorts, the record keeps the strongest outcome", async () => {
-  const apps = [{ appId: "a1", companyName: "Stitch Fix, Inc.", jobTitle: "Software Engineer", status: "submitted", submittedAt: "2026-10-01T00:00:00Z" }, { appId: "a2", companyName: "Ramp", jobTitle: "Backend Engineer", status: "submitted", outcome: "interview" }];
-  assert.deepEqual(candidatesFor({ from: "Stitch Fix Recruiting <no-reply@greenhouse.io>", subject: "Thanks for applying", snippet: "" }, apps).map((a) => a.appId), ["a1"]);
-  assert.deepEqual(candidatesFor({ from: "news@rampart.com", subject: "Sale", snippet: "" }, apps), []);
-  const sets = [];
-  const db = {
-    collection: () => ({ doc: () => ({ collection: () => ({ where: () => ({ get: async () => ({ docs: apps.map((a) => ({ id: a.appId, data: () => a })) }) }), doc: (id) => ({ id }) }) }) }),
-    batch: () => ({ set: (ref, patch) => sets.push([ref.id, patch]), commit: async () => {} }),
-  };
-  const ai = { chat: { completions: { create: async () => ({ choices: [{ message: { content: JSON.stringify({ results: [{ id: "m1", kind: "rejection", app: 0 }, { id: "m2", kind: "confirmation", app: 0 }] }) } }] }) } } };
-  const out = await trackEmails({ db, ai, model: "fast" }, "U", [
-    { id: "m1", from: "Stitch Fix <jobs@stitchfix.com>", subject: "Your application", snippet: "Unfortunately", date: Date.parse("2026-10-05") },
-    { id: "m2", from: "Ramp <jobs@ramp.com>", subject: "Application received", snippet: "", date: Date.parse("2026-10-05") },
-  ]);
-  assert.deepEqual(out.updates.map((u) => [u.appId, u.kind]), [["a1", "rejection"], ["a2", "confirmation"]]);
-  assert.equal(sets[0][1].outcome, "rejection");
-  assert.equal(sets[1][1].outcome, undefined); // an interview is not downgraded to a confirmation
-  assert.equal(sets[1][1].confirmationAt, "2026-10-05T00:00:00.000Z");
-});
-
 test("job locations: the work mode is not part of the city", () => {
   const { parsePlace } = require("../lib/apply/ashby.cjs");
   const city = (s) => parsePlace(s)?.city ?? null;
@@ -98,23 +77,3 @@ test("Stripe-style questions: current or previous title/employer, anticipated wo
   assert.deepEqual(edu.answers, [{ name: "e", value: 2 }]);
 });
 
-test("application emails match by the sender's address too (HP, xAI, Workday tenants)", () => {
-  const { candidatesFor } = require("../lib/apply/emailTracker.cjs");
-  const apps = [{ companyName: "HP", org: "hp" }, { companyName: "Workday", org: "workday" }, { companyName: "xAI", org: "xai" }, { companyName: "Clera", org: "clera" }];
-  const names = (e) => candidatesFor(e, apps).map((a) => a.companyName).join(",");
-  assert.equal(names({ from: "Workday HRHPI <hp@myworkday.com>", subject: "Thank you - we've received your job application", snippet: "Thank you for your interest in HP." }), "HP");
-  assert.equal(names({ from: "workday@myworkday.com", subject: "Thanks for applying at Workday", snippet: "" }), "Workday");
-  assert.equal(names({ from: "no-reply@x.ai", subject: "Thank you for applying to SpaceXSI", snippet: "" }), "xAI");
-  assert.equal(names({ from: "Clera Hiring Team <no-reply@ashbyhq.com>", subject: "Thanks for applying to Clera!", snippet: "" }), "Clera");
-});
-
-test("an email about one of many roles at a company reaches the AI with that role first", async () => {
-  const { trackEmails } = require("../lib/apply/emailTracker.cjs");
-  const roles = ["Founding Engineer", "Product Engineer", "Software Engineer", "Founding Cloud Infrastructure Engineer", "Senior Data Integration Engineer", "Forward Deployed Engineer", "Founding Software Engineer", "Member of Technical Staff, Forward Deployed"];
-  const docs = roles.map((t, i) => ({ id: `ashby|clera|${i}`, data: () => ({ companyName: "Clera", org: "clera", jobTitle: t, status: "submitted", submittedAt: `2026-11-1${i < 7 ? 0 : 1}T03:00:00.000Z` }) }));
-  let prompt = "";
-  const db = { collection: () => ({ doc: () => ({ collection: () => ({ where: () => ({ get: async () => ({ docs }) }) }) }) }), batch: () => ({ set() {}, commit: async () => {} }) };
-  const ai = { chat: { completions: { create: async (req) => { prompt = req.messages[1].content; return { choices: [{ message: { content: "{\"results\":[]}" } }] }; } } } };
-  await trackEmails({ db, ai, model: "t" }, "u", [{ id: "m1", from: "Clera Hiring Team <no-reply@ashbyhq.com>", subject: "Thanks for applying to Clera!", snippet: "Thank you for applying for the Member of Technical Staff, Forward Deployed role at Clera!", date: Date.parse("2026-11-11T03:24:18Z") }]);
-  assert.match(prompt, /Applications: 0\. Clera - Member of Technical Staff, Forward Deployed/);
-});

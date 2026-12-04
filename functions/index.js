@@ -143,7 +143,6 @@ const { postingFromUrl } = require("./lib/apply/postingFromUrl.cjs");
 const { sweepApplications: sweepStopped, tabCounts } = require("./lib/apply/sweep.cjs");
 const { buildQueue: buildAutoApplyQueue, resumeFileName: autoResumeFileName } = require("./lib/apply/autoApply.cjs");
 const savedAnswers = require("./lib/apply/savedAnswers.cjs");
-const { trackEmails } = require("./lib/apply/emailTracker.cjs");
 const { createAssistantContext, runTool, toolsForOpenAI, buildSystemPrompt } = require("./lib/assistantTools.cjs");
 
 
@@ -5299,24 +5298,6 @@ exports.learnAnswers = onCall({ region: REGION, maxInstances: 10 }, async (reque
   logger.info(`learnAnswers: uid=${uid} saved=${r.saved} missing=${r.missing}`);
   return r;
 });
-
-// What companies wrote back: the extension sends recent Gmail messages
-// (sender, subject, snippet); matched ones are sorted by Claude and recorded
-// on the application (lib/apply/emailTracker.cjs).
-exports.trackApplicationEmails = onCall(
-  { region: REGION, maxInstances: 5, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
-  async (request) => {
-    const uid = request.auth?.uid;
-    if (!uid) throw new HttpsError("unauthenticated", "Login required.");
-    await requireAiAccess(uid);
-    let ai = null;
-    try { ai = requireOpenAI(); } catch (e) { logger.warn("trackApplicationEmails: no AI client:", e.message); }
-    const t0 = Date.now();
-    const out = await trackEmails({ db, ai, model: OPENAI_FAST_MODEL }, uid, request.data?.emails);
-    logger.info(`trackApplicationEmails: uid=${uid} in=${(request.data?.emails || []).length} updates=${out.updates.length} ms=${Date.now() - t0}`);
-    return out;
-  }
-);
 
 // The application ledger: every form the extension touches is recorded, one
 // document per form (users/{uid}/applications/{formKey}), through events
