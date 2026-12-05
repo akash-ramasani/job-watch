@@ -189,7 +189,9 @@
     node.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function realClick(el) {
-    el.scrollIntoView({ block: "center" });
+    // While JobWatch's check before Submit walks the form it alone moves the
+    // page: the field is already in the middle, so only a nudge if needed.
+    el.scrollIntoView({ block: document.documentElement.hasAttribute("data-jw-verifying") ? "nearest" : "center" });
     const r = el.getBoundingClientRect();
     const opt = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
     for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"]) el.dispatchEvent(new (t.startsWith("pointer") ? PointerEvent : MouseEvent)(t, opt));

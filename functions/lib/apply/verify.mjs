@@ -10,6 +10,11 @@ import { fieldKind } from "./fieldkind.mjs";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PLACEHOLDERS = new Set(["", "n/a", "na", "tbd", "todo", "xxx", "-", "none provided"]);
+// "N/A" is a real answer when a rule chose it on purpose (no middle name, "If
+// you selected Other..." after another choice); every such form failed the
+// formats pass (2026-12-05 review). From the AI or a guess it stays a placeholder.
+const DELIBERATE_NA = new Set(["n/a", "na"]);
+const DELIBERATE_SOURCES = new Set(["rule", "profile", "resume"]);
 
 /** Pass 1 — completeness: every REQUIRED question has at least one answer. */
 function passCompleteness(mapped) {
@@ -55,7 +60,7 @@ function passFormats(mapped) {
         continue;
       }
       const v = String(ans.value ?? "").trim();
-      if (PLACEHOLDERS.has(v.toLowerCase())) {
+      if (PLACEHOLDERS.has(v.toLowerCase()) && !(DELIBERATE_NA.has(v.toLowerCase()) && DELIBERATE_SOURCES.has(String(a.source || "").toLowerCase()))) {
         failures.push(`"${a.label}": placeholder/empty value ${JSON.stringify(v)}`);
       }
       if (ans.name === "email" && !EMAIL_RE.test(v)) {
@@ -78,7 +83,7 @@ function passCompliance(mapped, profile, questions) {
     if (!resumeAns || resumeAns.answers.length === 0) failures.push("resume required but not attached");
   }
   // Compliance answers must have come from the profile (source=profile), never AI.
-  const complianceLabels = [/sponsor|visa/i, /authorized|work authorization/i, /export control|u\.?s\.? person/i];
+  const complianceLabels = [/sponsor|visa/i, /authori[sz]ed|work authori[sz]ation|work permit/i, /export control|u\.?s\.? person|\bitar\b|deemed export/i, /citizen|green card|permanent resident|immigration/i, /security clearance|\bclearance\b/i];
   for (const a of mapped.answers) {
     if (a.answers.length === 0) continue;
     if (complianceLabels.some((re) => re.test(a.label))) {

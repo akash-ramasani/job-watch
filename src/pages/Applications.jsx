@@ -26,17 +26,19 @@ const STATUS = {
 };
 // Marked for auto-apply to try again (the sweep, functions/lib/apply/sweep.cjs) and
 // not started since: waiting in the queue, not waiting on the person. A retry
-// that stops again is back under Needs attention.
+// that stops again, or that was not started within two days, is back under
+// Needs attention (or Ready). Same rule as awaitingRetry in sweep.cjs.
+const RETRY_WAIT_MS = 2 * 24 * 60 * 60 * 1000;
 const awaitingRetry = (a) => {
   if (!a.retryRequested || a.status === "submitted" || a.status === "dismissed") return false;
   const asked = Date.parse(a.retryRequested) || 0;
   const started = Date.parse(toDate(a.lastStartedAt)?.toISOString?.() || a.lastStartedAt || "") || 0;
-  return asked > started;
+  return asked > started && Date.now() - asked < RETRY_WAIT_MS;
 };
 const TABS = [
   { key: "attention", label: "Needs attention", match: (a) => ["needs_attention", "error", "in_progress"].includes(a.status) && !awaitingRetry(a) },
   { key: "retrying", label: "Retrying", match: awaitingRetry },
-  { key: "ready", label: "Ready", match: (a) => a.status === "ready" },
+  { key: "ready", label: "Ready", match: (a) => a.status === "ready" && !awaitingRetry(a) },
   { key: "submitted", label: "Submitted", match: (a) => a.status === "submitted" },
   { key: "all", label: "All", match: () => true },
 ];

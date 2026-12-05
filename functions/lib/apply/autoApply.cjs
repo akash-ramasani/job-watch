@@ -93,17 +93,30 @@ function resumeFileName(fullName, jobTitle) {
  */
 // A job JobWatch first saw this recently is applied to before the backlog.
 const FRESH_MS = 2 * 60 * 60 * 1000;
+// An attempt started this recently is still being filled.
+const IN_FLIGHT_MS = 2 * 60 * 60 * 1000;
+// The ledger fields the queue reads (not answersLog, the bulk of each record).
+const APP_FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "jobTitle", "source", "postingId", "lastStartedAt", "startedAt", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore"];
 
 async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null } = {}) {
   const ctx = createAssistantContext(db, uid, { adminUid });
   const aggs = db.collection("users").doc(adminUid).collection("aggregations");
-  const [allSnap, recentSnap, feedsSnap, appsSnap, scores, jobTypes, sponsorship, prefs] = await Promise.all([
+  // The admin's feeds come from the feedList aggregation (one read; it holds
+  // the active feeds' URLs and the archived ids), not the ~3,500 feed docs
+  // read on every call (review, 2026-12-05). Only a list without the
+  // archived ids (built before they were kept) falls back to the collection.
+  const apps = db.collection("users").doc(uid).collection("applications");
+  const [allSnap, recentSnap, feedListSnap, appsSnap, scores, jobTypes, sponsorship, prefs] = await Promise.all([
     aggs.doc("allJobs").get(),
     aggs.doc("recentJobs").get(),
-    db.collection("users").doc(adminUid).collection("feeds").get(),
-    db.collection("users").doc(uid).collection("applications").get(),
+    aggs.doc("feedList").get(),
+    (typeof apps.select === "function" ? apps.select(...APP_FIELDS) : apps).get(),
     ctx.scores(), ctx.jobTypes(), ctx.sponsorship(), ctx.prefs(),
   ]);
+  const feedList = feedListSnap.exists ? feedListSnap.data() : null;
+  const feedRows = feedList?.feeds && Array.isArray(feedList.archived)
+    ? [...Object.entries(feedList.feeds).map(([id, f]) => [id, f]), ...feedList.archived.map((id) => [id, { archivedAt: true }])]
+    : (await db.collection("users").doc(adminUid).collection("feeds").get()).docs.map((d) => [d.id, d.data() || {}]);
   // Companies the person hid on the Jobs page (settings/preferences.excludedCompanies).
   const minScore = Number.isFinite(Number(prefs?.autoApplyMinScore)) ? Number(prefs.autoApplyMinScore) : MIN_SCORE;
   // Boards auto-apply takes (settings/preferences.autoApplyBoards, e.g. ["workday"]
@@ -125,12 +138,23 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
   const isHidden = require("../companyExclude.cjs").companyExcluder(prefs?.excludedCompanies);
   const feedSlugs = new Map();
   const archivedFeeds = new Set(); // archived on the Feeds page: no applications to its jobs
-  for (const d of feedsSnap.docs) { const s = feedSlug(d.data()?.url); if (s) feedSlugs.set(d.id, s); if (d.data()?.archivedAt) archivedFeeds.add(d.id); }
+  for (const [id, f] of feedRows) { const s = feedSlug(f?.url); if (s) feedSlugs.set(id, s); if (f?.archivedAt) archivedFeeds.add(id); }
 
   // Already applied: by job id, by form, and by company + title.
   const applied = { ids: new Set(), forms: new Set(), roles: new Set() };
+  // The same role (company + title, ledger.roleKeyOf) already filled under
+  // another posting and stopped at Review or waiting on the person, or being
+  // filled right now: another location's copy of it is not a new application
+  // (FanDuel and Thumbtack were each applied to several times on Dec 4).
+  const pendingRoles = new Map(); // roleKey -> formKey
+  const nowMs = Date.now();
   for (const d of appsSnap.docs) {
     const a = d.data() || {};
+    const pending = ["ready", "needs_attention"].includes(a.status) || (a.status === "in_progress" && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < IN_FLIGHT_MS);
+    if (pending) {
+      const prk = ledger.roleKeyFor(a);
+      if (prk && !pendingRoles.has(prk)) pendingRoles.set(prk, String(a.formKey || d.id));
+    }
     // Dismissed: the person (or the clean-up) gave up on it; never queued again.
     if (a.status === "dismissed") {
       if (a.jobId) applied.ids.add(String(a.jobId));
@@ -140,7 +164,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
     if (a.status !== "submitted") continue;
     if (a.jobId) applied.ids.add(String(a.jobId));
     if (a.formKey) applied.forms.add(String(a.formKey));
-    const rk = a.roleKey || ledger.roleKeyOf(a.companyName, a.jobTitle);
+    const rk = ledger.roleKeyFor(a);
     if (rk) applied.roles.add(rk);
   }
 
@@ -184,6 +208,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
     if (key && applied.forms.has(key.formKey)) { st.applied++; continue; }
     const rk = ledger.roleKeyOf(j.companyName, j.title);
     if (rk && applied.roles.has(rk)) { st.applied++; continue; }
+    if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "")) { st.applied++; continue; }
     // When the job came out: the board's date, or when JobWatch first saw it
     // if that is earlier (Greenhouse's date moves on every edit).
     const ms = (ts) => (ts?.toMillis ? ts.toMillis() : ts?._seconds ? ts._seconds * 1000 : (Date.parse(ts) || 0));
@@ -196,7 +221,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
     out.push({
       jobId: j.id, source: board, applyUrl,
       title: j.title || "", companyName: j.companyName || "", externalId: String(j.externalId || ""),
-      locationName: j.locationName || "", postedAt, seenAt, score, ...(fresh ? { fresh: true } : {}), ...(test ? { test: true } : {}),
+      locationName: j.locationName || "", postedAt, seenAt, score, roleKey: rk, ...(fresh ? { fresh: true } : {}), ...(test ? { test: true } : {}),
       ...(board === "workday" && !test && (submitAll || submitJobs.has(String(j.id))) ? { submit: true } : {}),
     });
   }
@@ -236,14 +261,24 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
       if (typeof locationOk === "function" && !locationOk((lj && lj.locationName) || "Remote", a.jobTitle || (lj && lj.title) || "")) continue;
       if (lj && !isRelatedJob({ ...lj, fam: Array.isArray(lj.fam) ? lj.fam : classifyTitle(lj.title) }, scores[lj.id], jobTypes, { needsSponsorship: sponsorship })) continue;
       if (queued.has(jobId) || applied.ids.has(jobId)) continue;
-      const rk = a.roleKey || ledger.roleKeyOf(a.companyName, a.jobTitle);
+      const rk = ledger.roleKeyFor(a);
       if (rk && applied.roles.has(rk)) continue;
-      (a.retryPriority ? first : out).push({ jobId, source: board, applyUrl: a.retryApplyUrl, title: a.jobTitle || "", companyName: a.companyName || "", externalId: String(a.postingId || ""), locationName: "", postedAt: 0, score: typeof a.retryScore === "number" ? a.retryScore : -1, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}),
+      (a.retryPriority ? first : out).push({ roleKey: rk, jobId, source: board, applyUrl: a.retryApplyUrl, title: a.jobTitle || "", companyName: a.companyName || "", externalId: String(a.postingId || ""), locationName: "", postedAt: 0, score: typeof a.retryScore === "number" ? a.retryScore : -1, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}),
         ...(board === "workday" && (submitAll || submitJobs.has(String(a.jobId || ""))) ? { submit: true } : {}) });
     }
   }
   first.sort((a, b) => b.score - a.score);
   out.unshift(...first);
+  // One entry per role: the same title at the same company posted in several
+  // locations is one application. The first in queue order is kept (a
+  // retry, else the freshest / best match).
+  const roles = new Set();
+  for (let i = 0; i < out.length; i++) {
+    const rk = out[i].roleKey;
+    if (rk && roles.has(rk)) { out.splice(i--, 1); continue; }
+    if (rk) roles.add(rk);
+  }
+  for (const j of out) delete j.roleKey;
   const list = out.slice(0, test ? Math.max(1, Number(test.limit) || 60) : limit);
   stats.ashby.left = out.filter((j) => j.source === "ashby").length;
   stats.greenhouse.left = out.filter((j) => j.source === "greenhouse").length;

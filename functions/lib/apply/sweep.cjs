@@ -10,6 +10,9 @@
 //                         a clearance, or says it won't sponsor           -> dismissed
 //   not a match           its score (stored, else the rule score worked
 //                         out from the posting) is below minScore (60)    -> dismissed
+//   expired               stopped and untouched for EXPIRE_DAYS (ready: 7,
+//                         else 14); 19 Workday forms sat at "ready" for up
+//                         to 16 days (2026-12-05)                          -> dismissed
 //   only you can answer   references, a transcript, an ID number, a video,
 //                         an assessment                                   -> stays in Needs attention
 //   tried enough          swept MAX_SWEEPS times and still stopping        -> stays in Needs attention
@@ -28,6 +31,15 @@ const ledger = require("./ledger.cjs");
 
 const MAX_SWEEPS = 3;
 const STALE_MS = 2 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// A stopped record nobody has touched for this long is expired (dismissed,
+// reopenable on the Applications page): a filled form waiting for Submit
+// after a week, anything else after two.
+const EXPIRE_DAYS = { ready: 7, needs_attention: 14, error: 14, in_progress: 14 };
+// A retry the runner has not started within this long is no longer
+// "waiting": the sweep looks at it again. Workday retries marked on Nov 20
+// were still "waiting" on Dec 5 and so never swept (2026-12-05).
+const RETRY_WAIT_MS = 2 * DAY_MS;
 const DEFAULT_FETCH = (...a) => fetch(...a);
 
 const PERSON_ONLY = [
@@ -48,6 +60,14 @@ const PERSON_ONLY = [
 const ms = (v) => (v?.toDate ? v.toDate().getTime() : Date.parse(v || "") || 0);
 const unhtml = (h) => String(h || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/<\/(p|li|div|h\d)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
 const notesOf = (a) => [...(a.needsAttention || []).map((n) => (typeof n === "object" ? `${n.label}: ${n.note}` : String(n))), a.lastError || "", ...(a.gateReasons || [])].join(" | ");
+/** Marked for another try and not started since (for at most RETRY_WAIT_MS). */
+function awaitingRetry(a, now = Date.now()) {
+  if (!a.retryRequested || a.status === "submitted" || a.status === "dismissed") return false;
+  const asked = Date.parse(a.retryRequested) || 0;
+  return asked > ms(a.lastStartedAt) && now - asked < RETRY_WAIT_MS;
+}
+/** When the record last moved: started, filled or failed. */
+const lastActivity = (a) => Math.max(ms(a.lastStartedAt), ms(a.filledAt), ms(a.erroredAt), ms(a.startedAt));
 const keyOf = (a) => `${String(a.companyName || "").toLowerCase().trim()}|${String(a.jobTitle || "").toLowerCase().replace(/\s+/g, " ").trim()}`;
 
 /** The link auto-apply opens for a ledger record. */
@@ -112,8 +132,7 @@ async function postingStatus(a, id, fetchFn = DEFAULT_FETCH, cache = new Map()) 
  *  error, ready, and in_progress for over two hours; not those already
  *  waiting on their retry. */
 function stoppedRecords(apps, now = Date.now()) {
-  const waiting = (a) => a.retryRequested && Date.parse(a.retryRequested) > ms(a.lastStartedAt);
-  return apps.filter((a) => !waiting(a) && (["needs_attention", "error", "ready"].includes(a.status)
+  return apps.filter((a) => !awaitingRetry(a, now) && (["needs_attention", "error", "ready"].includes(a.status)
     || (a.status === "in_progress" && now - ms(a.lastStartedAt || a.startedAt || a.updatedAt) > STALE_MS)));
 }
 
@@ -146,7 +165,7 @@ async function sweepApplications(deps) {
   const subForms = new Set(submitted.map((a) => a.formKey).filter(Boolean));
   const subJobs = new Set(submitted.map((a) => a.jobId).filter(Boolean));
   const subKeys = new Set(submitted.map(keyOf));
-  const subRoles = new Set(submitted.map((a) => a.roleKey || ledger.roleKeyOf(a.companyName, a.jobTitle)).filter(Boolean));
+  const subRoles = new Set(submitted.map((a) => ledger.roleKeyFor(a)).filter(Boolean));
 
   const jobsCol = db.collection("users").doc(adminUid).collection("jobs");
   async function storedScore(a) {
@@ -162,15 +181,18 @@ async function sweepApplications(deps) {
   }
 
   const iso = new Date(now).toISOString();
-  const outcomes = { submittedElsewhere: 0, closed: 0, notEligible: 0, notAMatch: 0, needsYou: 0, triedEnough: 0, retry: 0, unknown: 0 };
+  const outcomes = { submittedElsewhere: 0, closed: 0, expired: 0, notEligible: 0, notAMatch: 0, needsYou: 0, triedEnough: 0, retry: 0, unknown: 0 };
   const writes = [];
   const dismiss = (a, reason, k) => { outcomes[k]++; writes.push([a.ref, { status: "dismissed", dismissedAt: iso, dismissReason: reason, updatedAt: iso }]); };
   const cache = new Map();
   const rows = stoppedRecords(apps, now);
   for (const a of rows) {
-    const rk = a.roleKey || ledger.roleKeyOf(a.companyName, a.jobTitle);
+    const rk = ledger.roleKeyFor(a);
     if ((a.formKey && subForms.has(a.formKey)) || (a.jobId && subJobs.has(a.jobId)) || subKeys.has(keyOf(a)) || (rk && subRoles.has(rk))) { dismiss(a, "submitted in another record", "submittedElsewhere"); continue; }
     if (isHidden(a.companyName)) { dismiss(a, `${a.companyName}: a company you chose not to apply to`, "notAMatch"); continue; }
+    const days = EXPIRE_DAYS[a.status];
+    const idle = lastActivity(a);
+    if (days && idle > 0 && now - idle > days * DAY_MS) { dismiss(a, `expired: stopped at ${a.status === "ready" ? "Review" : a.status.replace("_", " ")} ${Math.floor((now - idle) / DAY_MS)} days ago`, "expired"); continue; }
     const url = applyUrlOf(a, a.id);
     if (!url) { dismiss(a, `auto-apply does not take ${String(a.formKey || a.id).split("|")[0]} forms: apply by hand`, "closed"); continue; }
     const p = await postingStatus(a, a.id, fetchFn, cache);
@@ -204,10 +226,16 @@ async function sweepApplications(deps) {
   return { checked: rows.length, outcomes, writes: writes.length, minScore };
 }
 
-/** The Applications page's tab counts, for the extension's popup. */
-function tabCounts(apps, now = Date.now()) {
-  const waiting = (a) => a.retryRequested && !["submitted", "dismissed"].includes(a.status) && Date.parse(a.retryRequested) > ms(a.lastStartedAt);
+/** The Applications page's tab counts, for the extension's popup. Same
+ *  rules as src/pages/Applications.jsx: only records active since
+ *  users/{uid}.applicationsSince ("Start fresh"), and a record waiting on its
+ *  retry counts under Retrying only. */
+function tabCounts(apps, now = Date.now(), { since = 0 } = {}) {
+  const waiting = (a) => awaitingRetry(a, now);
   const dayAgo = now - 24 * 60 * 60 * 1000;
+  // The page's "when": the last update, else submitted, applied, started.
+  const when = (a) => ms(a.updatedAt) || ms(a.submittedAt) || ms(a.appliedAt) || ms(a.startedAt);
+  if (since > 0) apps = apps.filter((a) => when(a) >= since);
   return {
     needsYou: apps.filter((a) => ["needs_attention", "in_progress"].includes(a.status) && !waiting(a)).length,
     errors: apps.filter((a) => a.status === "error" && !waiting(a)).length,
@@ -217,4 +245,4 @@ function tabCounts(apps, now = Date.now()) {
   };
 }
 
-module.exports = { sweepApplications, stoppedRecords, postingStatus, applyUrlOf, tabCounts, MAX_SWEEPS };
+module.exports = { sweepApplications, stoppedRecords, postingStatus, applyUrlOf, tabCounts, awaitingRetry, MAX_SWEEPS, EXPIRE_DAYS, RETRY_WAIT_MS };

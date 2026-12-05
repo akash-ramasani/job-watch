@@ -286,14 +286,30 @@
     const seenEls = new Set();
     const seenIds = new Map();
     const out = [];
+    // Ids stay with their element across scans (2026-12-05): numbered by page
+    // order alone, an "If yes, please explain" that appeared above another one
+    // took its #1, the answer computed for the old #1 went into the new box,
+    // and the old box (now #2) was never filled. An element keeps the id it
+    // was given (data-jw-id, or its own DOM id after a redraw); a new one takes
+    // the lowest number no element still on the page holds.
+    const prev = new Map([...reg.values()].map((r) => [r.id, r]));
+    const prevByDom = new Map([...reg.values()].filter((r) => r.domId).map((r) => [r.domId, r.id]));
+    const held = (id) => { const r = prev.get(id); const n = r && (r.inputs?.[0] || r.el); return !!n && n.isConnected; };
     reg.clear();
     const add = (rec, field) => {
       // The widget kind, not the reported type: a picker is "typeahead" whether
       // or not its options were read, so its id survives a rescan.
       const base = `${slug(field.label)}:${rec.type === "text" ? field.type : rec.type}`;
-      const n = (seenIds.get(base) || 0) + 1;
-      seenIds.set(base, n);
-      const id = `${base}#${n}`;
+      const node0 = rec.inputs?.[0] || rec.el;
+      const mine = (id) => !!id && id.startsWith(`${base}#`) && !reg.has(id);
+      let id = node0?.getAttribute?.("data-jw-id") || "";
+      if (!mine(id)) id = (node0?.id && prevByDom.get(node0.id)) || "";
+      if (!mine(id)) {
+        let n = seenIds.get(base) || 0;
+        do n++; while (reg.has(`${base}#${n}`) || held(`${base}#${n}`));
+        id = `${base}#${n}`;
+      }
+      seenIds.set(base, Math.max(seenIds.get(base) || 0, Number(id.split("#").pop()) || 0));
       rec.id = id;
       rec.domId = (rec.inputs?.[0] || rec.el)?.id || ""; // Workday's ids survive a redraw
       reg.set(id, rec);
@@ -1045,9 +1061,41 @@
   function onReviewStep() {
     return /^review\b/i.test(stepName()) || !!document.querySelector("[data-automation-id=reviewPage], [data-automation-id=review-page]");
   }
+  // Confirmation words counted only where a board puts them, never inside the
+  // job description or the form itself (2026-12-05: a description reading
+  // "Thanks for applying!" made a refused Submit look submitted). all: every
+  // visible match; outside: matches outside `skip`.
+  function thanksOnPage(re, skip) {
+    const out = { all: 0, outside: 0, nodes: [] };
+    if (!document.body) return out;
+    const seen = new Set();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      const p = t.parentElement;
+      if (!p || seen.has(p) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+      const txt = (p.textContent || "").length < 400 ? p.textContent : t.nodeValue;
+      if (!txt || !re.test(txt)) continue;
+      seen.add(p);
+      if (!p.getClientRects().length) continue;
+      out.all++;
+      if (!skip || !p.closest(skip)) { out.outside++; out.nodes.push(p); }
+    }
+    return out;
+  }
+  const THANKS = /application (has been |was )?(successfully )?(submitted|received)|thank you for (applying|your application|submitting)|thanks for applying|we('ve| have) received your application|successfully applied/i;
+  const NOT_CONFIRMATION = "[data-automation-id=jobPostingDescription], .job-description, #job-description, [class*=jobDescription], [class*=job-description], .iCIMS_JobContent, [data-automation-id^=formField-], form, #jw-notify, #jw-hl";
+  /** The board's thank-you. Not the posting's text, not a form's own words,
+   *  and not a step that still asks questions: a Workday step whose intro
+   *  reads "Thank you for applying to X, please answer…" was recorded as
+   *  submitted mid-fill, and on Review made auto-apply refuse to submit
+   *  (2026-12-05). A message in a dialog (Workday's "Application Submitted")
+   *  always counts. */
   function submitted() {
-    const body = (document.body?.innerText || "").slice(0, 6000);
-    return /application (has been |was )?(successfully )?(submitted|received)|thank you for (applying|your application|submitting)|thanks for applying|we('ve| have) received your application|successfully applied/i.test(body);
+    const hits = thanksOnPage(THANKS, NOT_CONFIRMATION).nodes;
+    if (!hits.length) return false;
+    const asking = [...document.querySelectorAll("[data-automation-id^=formField-] input, [data-automation-id^=formField-] textarea, [data-automation-id^=formField-] select, form input, form textarea, form select")]
+      .some((el) => !["hidden", "search", "submit", "button", "image", "reset"].includes((el.type || "").toLowerCase()) && !el.disabled && !el.readOnly && visible(el));
+    return hits.some((n) => !!n.closest("[role=dialog], [role=alertdialog], [data-automation-id*=popUp i], [data-automation-id*=dialog i]")) || !asking;
   }
   /** The posting's text when the page shows it (non-Workday boards often do). */
   function descriptionText() {

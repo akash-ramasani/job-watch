@@ -15,10 +15,14 @@ import { isRelatedJob, useJobTypes, needsSponsorship } from "../lib/jobRelevance
 import { titleCase } from "../lib/titleCase.js";
 import { companyExcluder } from "../lib/companyExclude.js";
 
-/** Same role at the same company (functions/lib/apply/ledger.cjs roleKeyOf). */
+/** Same role at the same company (functions/lib/apply/ledger.cjs roleKeyOf, 2026-12-05):
+ *  a team in parentheses counts ("Software Engineer (Backend)"), a location,
+ *  work-mode, req-id or contract tag does not. Keep the two in step. */
+const ROLE_TAG_PAREN = /remote|hybrid|on.?site|in.?office|office|\b(us|usa|u\.s\.a?|united states|north america|americas|canada|uk|united kingdom|emea|apac|latam|europe|eu|global|anywhere|worldwide|nationwide)\b|,|\d{3,}|\b(req|requisition|job|id|ref)\b|\b(san francisco|sf|bay area|new york|nyc|seattle|austin|boston|chicago|los angeles|la|denver|atlanta|dallas|houston|miami|portland|san diego|san jose|palo alto|mountain view|menlo park|sunnyvale|washington|dc|philadelphia|pittsburgh|toronto|vancouver|london|dublin|berlin|bangalore|bengaluru|hyderabad|singapore|sydney|tel aviv|remote first)\b|^[a-z]{2}$|\b(contract|temporary|temp|full.?time|part.?time|fte|w2|1099|c2c)\b/;
 const roleKey = (company, title) => {
-  const n = (v) => String(v || "").toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
-  const c = n(company), t = n(title);
+  const n = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const t = n(String(title || "").toLowerCase().replace(/\(([^()]*)\)/g, (m, inner) => (ROLE_TAG_PAREN.test(inner.trim()) ? " " : ` ${inner} `)));
+  const c = n(String(company || "").replace(/\(.*?\)/g, " "));
   return c && t ? `${c}|${t}` : "";
 };
 

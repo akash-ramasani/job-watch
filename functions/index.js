@@ -669,18 +669,48 @@ exports.syncRecentJobsHourly = onSchedule(
   async () => {
     // One sync at a time: a run takes ~3 minutes, and a slow one must not
     // overlap the next (two runs would score and write the same jobs twice).
-    const lockRef = db.collection("system").doc("syncLock");
-    const gotLock = await db.runTransaction(async (tx) => {
+    const token = await acquireSyncLock("schedule");
+    if (!token) { logger.info("syncRecentJobsHourly: the previous run is still going; skipping this one"); return; }
+    try { await syncAllUsersNow(); } finally { await releaseSyncLock(token); }
+  }
+);
+
+/**
+ * system/syncLock: one writer of the job lists at a time. The scheduled sync,
+ * "Sync now" (runSyncNow) and the nightly list rebuild all take it; "Sync
+ * now" used to run beside the scheduled sync (almost always running) and
+ * the second to write recentJobs/allJobs dropped the first one's new jobs
+ * (review, 2026-12-05). Returns a token for releaseSyncLock, or null when
+ * still held after waitMs.
+ */
+async function acquireSyncLock(holder, { holdMs = 9.5 * 60 * 1000, waitMs = 0 } = {}) {
+  const lockRef = db.collection("system").doc("syncLock");
+  const token = `${holder}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+  const giveUpAt = Date.now() + waitMs;
+  for (;;) {
+    const got = await db.runTransaction(async (tx) => {
       const lk = await tx.get(lockRef);
       const until = lk.exists ? lk.data()?.lockedUntil?.toMillis?.() || 0 : 0;
       if (until > Date.now()) return false;
-      tx.set(lockRef, { lockedUntil: admin.firestore.Timestamp.fromMillis(Date.now() + 9.5 * 60 * 1000), startedAt: admin.firestore.Timestamp.now() });
+      tx.set(lockRef, { lockedUntil: admin.firestore.Timestamp.fromMillis(Date.now() + holdMs), startedAt: admin.firestore.Timestamp.now(), holder, token });
       return true;
     });
-    if (!gotLock) { logger.info("syncRecentJobsHourly: the previous run is still going; skipping this one"); return; }
-    try { await syncAllUsersNow(); } finally { await lockRef.set({ lockedUntil: admin.firestore.Timestamp.fromMillis(0) }, { merge: true }).catch(() => {}); }
+    if (got) return token;
+    if (Date.now() + 5000 > giveUpAt) return null;
+    await new Promise((r) => setTimeout(r, 5000));
   }
-);
+}
+
+/** Frees the lock if this holder still has it (a lock that timed out may be someone else's now). */
+async function releaseSyncLock(token) {
+  if (!token) return;
+  const lockRef = db.collection("system").doc("syncLock");
+  await db.runTransaction(async (tx) => {
+    const lk = await tx.get(lockRef);
+    if (lk.exists && lk.data()?.token && lk.data().token !== token) return;
+    tx.set(lockRef, { lockedUntil: admin.firestore.Timestamp.fromMillis(0) }, { merge: true });
+  }).catch(() => {});
+}
 
 async function syncAllUsersNow() {
   {
@@ -796,6 +826,20 @@ exports.runSyncNow = onRequest(
     }
     const userId = decodedToken.uid;
 
+    // Wait for a running scheduled sync to finish (about 3 minutes) instead
+    // of running beside it.
+    const lockToken = await acquireSyncLock("runSyncNow", { waitMs: 4 * 60 * 1000 });
+    if (!lockToken) return res.status(409).json({ error: "A sync is already running. Try again in a few minutes." });
+    try {
+      return await runSyncNowLocked(req, res, userId);
+    } finally {
+      await releaseSyncLock(lockToken);
+    }
+  }
+);
+
+async function runSyncNowLocked(req, res, userId) {
+  {
     const startedAt = admin.firestore.Timestamp.now();
     const runId = String(startedAt.toMillis());
     const runRef = db.collection("users").doc(userId).collection("syncRuns").doc(runId);
@@ -903,7 +947,7 @@ exports.runSyncNow = onRequest(
       return res.status(500).json({ error: msg });
     }
   }
-);
+}
 
 
 /**
@@ -1095,11 +1139,24 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   let notModified = 0;
   const fetchStartMs = Date.now();
   const bw = db.bulkWriter();
-
+  // Which feed each job write belongs to, and the feeds with a write that
+  // failed for good: their "read up to here" marks (feed cache, Workday
+  // inbox) are left alone, so the next run fetches those jobs again instead
+  // of starting after them (review, 2026-12-05).
+  const writeFeed = new Map();
+  const failedWriteFeeds = new Set();
   bw.onWriteError((err) => {
-    logger.error("BulkWriter error:", err);
+    // Contention, deadline, unavailable: try again (BulkWriter backs off).
+    const transient = [4, 8, 10, 13, 14].includes(Number(err?.code)) || /deadline|unavailable|contention|aborted|resource exhausted/i.test(String(err?.message || ""));
+    if (transient && (err?.failedAttempts || 0) < 5) return true;
+    const path = err?.documentRef?.path;
+    const fid = path ? writeFeed.get(path) : null;
+    if (fid) failedWriteFeeds.add(fid);
+    logger.error(`BulkWriter error${fid ? ` (feed ${fid})` : ""}: ${err?.message || err}`);
     return false;
   });
+  // Feeds whose task ran to the end (Workday inbox postings of only these are dropped).
+  const finishedFeeds = new Set();
 
   let feedsProcessed = 0;
   let failedFeeds = 0;
@@ -1204,6 +1261,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           // Visa / citizenship / clearance statements in the description (lib/eligibility.cjs).
           if (job.fullDescription) job.el = eligibilityOf(`${job.title || ""}. ${job.fullDescription}`).flags;
           writtenJobs.push({ ...job, fetchedAt: now, expireAt });
+          writeFeed.set(jobRef.path, feedId);
 
           bw.set(
             jobRef,
@@ -1231,6 +1289,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         // Read and queued: remember the list's ETag and when it was read.
         if (source === "workday") wdRead[feedId] = now.toMillis();
         if (!isIdSource) cacheUpdates[feedId] = { ...(cond?.etag ? { e: cond.etag } : {}), ok: now.toMillis() };
+        finishedFeeds.add(feedId);
 
         // Feed docs are written only when their health changes (the feed-list
         // cache trigger picks that up), not on every run.
@@ -1251,12 +1310,27 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   fetchGate.deadline = Infinity; // scoring's description fetches are not board reads
   await bw.close();
   const fetchMs = Date.now() - fetchStartMs;
-  // Inbox postings are written now (bw.close above): drop them.
-  if (inboxDocs.length) {
+  // A feed with a failed job write keeps its old cache mark: the next read starts before that job.
+  for (const fid of failedWriteFeeds) delete cacheUpdates[fid];
+  if (failedWriteFeeds.size) logger.warn(`sync ${userId}: job writes failed for ${failedWriteFeeds.size} feed(s); they are read again next run`);
+  // Inbox postings are written now (bw.close above): drop those of the feeds
+  // that ran to the end with every write saved. A feed left for the next run
+  // (fetch deadline) keeps its postings: Chrome marked their ids seen, so
+  // deleting them unwritten lost them for good (review, 2026-12-05). Postings
+  // that could not be written for two days (a feed no longer followed, one
+  // that keeps failing) go then, so they never block the inbox.
+  const inboxDone = inboxDocs.filter((d) => {
+    const x = d.data() || {};
+    if (finishedFeeds.has(x.feedId) && !failedWriteFeeds.has(x.feedId)) return true;
+    const at = x.at?.toMillis ? x.at.toMillis() : (Date.parse(x.at || "") || Number(x.at) || 0);
+    return at > 0 && Date.now() - at > 2 * 86400000;
+  });
+  if (inboxDone.length) {
     const del = db.batch();
-    for (const d of inboxDocs) del.delete(d.ref);
+    for (const d of inboxDone) del.delete(d.ref);
     await del.commit().catch((err) => logger.warn(`workday inbox cleanup failed for ${userId}: ${err?.message || err}`));
   }
+  if (inboxDocs.length > inboxDone.length) logger.info(`sync ${userId}: ${inboxDocs.length - inboxDone.length} Workday inbox doc(s) kept for the next run`);
   if (deferredFeeds) logger.info(`sync ${userId}: ${deferredFeeds} board(s) left for the next run (fetch time or Workday rate limit)`);
 
   // Workday tenants read this run go to the back of the line; a 429'd one stays in front.
@@ -1436,16 +1510,21 @@ function feedListEntry(d) {
     url: d.url || "",
     source: d.source || "",
     companyName: d.companyName || d.company || "",
-    lastError: d.lastError || null,
+    // The error's key only (no response body, capped): the full text of ~800
+    // failing feeds would push this one doc past 1 MiB (review, 2026-12-05).
+    lastError: d.lastError ? errorKey(d.lastError) : null,
   };
 }
 
 async function rebuildFeedList(userId) {
-  const snap = await db.collection("users").doc(userId).collection("feeds").where("archivedAt", "==", null).get();
+  const col = db.collection("users").doc(userId).collection("feeds");
+  const [snap, archivedSnap] = await Promise.all([col.where("archivedAt", "==", null).get(), col.where("archivedAt", "!=", null).select().get()]);
   const feeds = {};
   snap.forEach((d) => { feeds[d.id] = feedListEntry(d.data()); });
   await db.collection("users").doc(userId).collection("aggregations").doc("feedList").set({
     feeds,
+    // Archived feed ids: auto-apply skips their jobs without reading every feed doc.
+    archived: archivedSnap.docs.map((d) => d.id),
     builtAt: admin.firestore.Timestamp.now(),
   });
   return feeds;
@@ -1461,7 +1540,7 @@ async function loadActiveFeeds(userId) {
 
 /** Errors that differ only in a request id (Workday's errorCaseId) count as the same. */
 function errorKey(msg) {
-  return msg ? String(msg).split(". Body:")[0].trim() : "";
+  return msg ? String(msg).split(". Body:")[0].trim().slice(0, 160) : "";
 }
 
 /**
@@ -1498,11 +1577,22 @@ exports.onFeedWritten = onDocumentWritten(
     if (before && after && !before.archivedAt === !after.archivedAt &&
         JSON.stringify(feedListEntry(before)) === JSON.stringify(feedListEntry(after))) return;
     const path = new admin.firestore.FieldPath("feeds", event.params.feedId);
-    try {
-      await listRef.update(path, active ? feedListEntry(after) : admin.firestore.FieldValue.delete());
-    } catch (err) {
-      logger.warn(`feedList update failed (${err?.message}); rebuilding`);
-      await rebuildFeedList(ADMIN_UID);
+    const id = event.params.feedId;
+    const FV = admin.firestore.FieldValue;
+    const update = () => listRef.update(path, active ? feedListEntry(after) : FV.delete(),
+      "archived", after && after.archivedAt ? FV.arrayUnion(id) : FV.arrayRemove(id));
+    // Many feeds change at once after a run: contention is retried; only a
+    // missing list is rebuilt (a rebuild reads every feed doc).
+    for (let attempt = 1; ; attempt++) {
+      try { await update(); return; } catch (err) {
+        if (err?.code === 5 || /NOT_FOUND|No document to update/i.test(err?.message || "")) {
+          logger.warn("feedList missing; rebuilding");
+          await rebuildFeedList(ADMIN_UID);
+          return;
+        }
+        if (attempt >= 5) { logger.warn(`feedList update failed (${err?.message}); the nightly rebuild will catch up`); return; }
+        await new Promise((r) => setTimeout(r, 300 * attempt + Math.random() * 500));
+      }
     }
   }
 );
@@ -1987,6 +2077,15 @@ async function fetchWorkdayNewJobs({ userId, feedId, url, now, runBudget, harves
     label: `Workday ${parsed.tenant}/${parsed.site}`,
     pageSize: WORKDAY_PAGE_SIZE,
     fetchPage: async (offset) => {
+      // From Chrome (workdayReader): every page it sent, as one list. When
+      // the list ran out while still all new, ask for the next page
+      // (provided.needPage); a tenant posting more than 20 between two reads
+      // lost the rest (review, 2026-12-05).
+      if (provided && offset > 0) {
+        const sent = provided.pagesSent || 1;
+        const total = Number(provided.page?.total) || 0;
+        if (sent < WORKDAY_BROWSER_MAX_PAGES && !(total && sent * WORKDAY_PAGE_SIZE >= total)) provided.needPage = sent * WORKDAY_PAGE_SIZE;
+      }
       const page = provided
         ? (offset === 0 ? provided.page : { jobPostings: [], total: provided.page?.total })
         : await workdayFetchJson(`${parsed.apiBase}/jobs`, {
@@ -2956,28 +3055,84 @@ function jobMatchesLocationFilter(job) {
     const loc = String(tokens[0] || "").replace(/[-–—_]+/g, " ");
     if (!US_SIGNAL_RE.test(loc) && (ANYWHERE_RE.test(loc) || !loc.trim())) return false;
   }
-  // When the location names a foreign country or city (and no US wording), a
-  // two-letter code in it can't make it US: "Bengaluru, IN" and
-  // "IN-Bangalore-MSO" are India, not Indiana. A real US city or state named
-  // elsewhere in the string still counts ("Mountain View, California | Munich").
+  // Each place in the string is judged on its own ("Mountain View, California
+  // | Munich" is still US). A place that names a foreign country, UK nation,
+  // Canadian province or foreign city, with no US wording, can't be made US
+  // by a US namesake inside it: "Cambridge, United Kingdom", "Naples, Italy",
+  // "Birmingham, England", "Richmond, British Columbia, Canada", "Tbilisi,
+  // Georgia" were all kept as US (2026-12-05). Two-letter codes in a foreign
+  // place aren't states either: "Bengaluru, IN" and "IN-Bangalore-MSO" are
+  // India, not Indiana.
   const full = String(tokens[0] || "").replace(/[-–—_]+/g, " ");
-  // A US town named after a country, written "Town, ST" ("Lebanon, NH",
-  // "Peru, IN", "Mexico, MO"): the state code makes it US. A foreign city
-  // ("Bengaluru, IN") or province ("Toronto, ON") still is not.
-  const townState = String(tokens[0] || "").match(/^\s*([A-Za-z .'-]+?)\s*,\s*([A-Z]{2})\s*$/);
-  const usNamesake = !!townState && ALL_STATE_CODES.has(townState[2]) && new RegExp(`^(?:${NON_US_LOCATION_RE.source})$`, "i").test(townState[1].trim()) && !FOREIGN_CITY_RE.test(townState[1]);
-  const foreign = (NON_US_LOCATION_RE.test(full) || FOREIGN_CITY_RE.test(full)) && !US_SIGNAL_RE.test(full) && !usNamesake;
-  // "City, ST" with any state code, including ones left out of the loose
-  // match because they're also words or other codes (OH, OR, ME, DE, HI…).
-  const cityState = foreign ? null : String(tokens[0] || "").match(/,\s*([A-Z]{2})\s*(?:$|[,;|/(])/);
-  if (cityState && ALL_STATE_CODES.has(cityState[1])) return true;
-  for (const t of tokens) {
-    // A bare "Remote" piece of "-REMOTE, BULGARIA-" or "Remote, Poland" is
-    // remote in that country, not in the US (Smartsheet, 2026-11-09).
-    if (locationTokenMatches(t, { codes: !foreign, remote: !foreign })) return true;
+  const places = placesOf(tokens[0]);
+  const foreignPlaces = places.filter(placeIsForeign);
+  const foreign = foreignPlaces.length > 0 && !US_SIGNAL_RE.test(full);
+  const foreignPieces = new Set();
+  const usPieces = new Set();
+  for (const place of places) {
+    const pieces = [place, ...place.split(/\s*,\s*/)].map((x) => x.trim()).filter(Boolean);
+    for (const x of pieces) (foreignPlaces.includes(place) ? foreignPieces : usPieces).add(x);
+    if (foreignPlaces.includes(place)) continue;
+    // "City, ST" with any state code, including ones left out of the loose
+    // match because they're also words or other codes (OH, OR, ME, DE, HI…).
+    const cityState = place.match(/,\s*([A-Z]{2})\s*(?:$|[,(])/);
+    if (cityState && ALL_STATE_CODES.has(cityState[1])) return true;
   }
-  return false;
+  // A bare "Remote" piece of "-REMOTE, BULGARIA-" or "Remote, Poland" is
+  // remote in that country, not in the US (Smartsheet, 2026-11-09).
+  const opts = { codes: true, remote: !foreign };
+  if (!foreignPlaces.length) return tokens.some((t) => locationTokenMatches(t, opts));
+  // Only the US places count, and tokens added beside the string ("United
+  // States" from a country code).
+  if ([...usPieces].some((t) => locationTokenMatches(t, opts))) return true;
+  return tokens.slice(1).some((t) => !foreignPieces.has(String(t).trim()) && !usPieces.has(String(t).trim()) && locationTokenMatches(t, opts));
 }
+
+// The places in a location string: "A; B | C / D" and "A or B", "US and Canada".
+function placesOf(raw) {
+  return String(raw || "")
+    .split(/[;|/]+|\s+(?:or|and|&)\s+/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+// UK nations and Canadian provinces (names and codes), and the cities of
+// Georgia the country, none of which NON_US_LOCATION_RE names.
+const FOREIGN_REGION_RE = /\b(england|scotland|(?<!north )wales|northern ireland|great britain|britain|uk|u\.k\.|ontario|quebec|québec|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|prince edward island|yukon|nunavut|northwest territories|tbilisi|batumi|kutaisi|rustavi)\b/i;
+const GEORGIA_COUNTRY_RE = /\b(tbilisi|batumi|kutaisi|rustavi)\b/i;
+const CANADA_CODE_RE = /,\s*(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\s*(?:$|[,(])/;
+
+// Every US state name, for "Town, State" ("Albuquerque, New Mexico",
+// "Panama City, Florida"): a country word inside a US place isn't a country.
+const US_STATE_NAMES = "alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|district of columbia|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming";
+const US_STATE_NAME_RE = new RegExp(`^(?:${US_STATE_NAMES})$`, "i");
+// Any state name inside the place, but Georgia (also a country).
+const US_STATE_WORD_RE = new RegExp(`\\b(?:${US_STATE_NAMES.replace("georgia|", "")})\\b`, "i");
+
+/** Does this one place name somewhere outside the US (and nothing US)? */
+function placeIsForeign(place) {
+  const text = String(place || "").replace(/[-–—_]+/g, " ");
+  if (US_SIGNAL_RE.test(text)) return false;
+  // Store numbers and ZIP codes aside: "West Des Moines, IA (10178)", "North Wales,PA 19454-1833".
+  const clean = String(place).replace(/\([^)]*\)/g, " ").replace(/\b\d{5}(?:-\d{4})?\b/g, " ").replace(/\s+/g, " ").trim();
+  // "Town, ST", "Town ST": a US town, even one named after a country or a
+  // foreign city ("Lebanon, NH", "Peru, IN", "Panama City FL", "Vienna,
+  // VA"). Not when the code is also the country code of the foreign city
+  // before it ("Bengaluru, IN", "Tel Aviv, IL", "Munich, DE").
+  const last = clean.split(",").pop().trim();
+  const tail = (/^[A-Z.]{2,4}$/.test(last) ? last : (clean.match(/\s([A-Z]{2})$/) || [])[1] || "").replace(/\./g, "");
+  if (tail && ALL_STATE_CODES.has(tail)) return COUNTRY_CODE_TOO.test(tail) && FOREIGN_CITY_RE.test(text);
+  // "ST - Town" ("PA - North Wales", "IN-Bangalore-MSO", "CA-Ontario-Toronto").
+  const head = (clean.match(/^([A-Z]{2})\s*-/) || [])[1];
+  if (head && ALL_STATE_CODES.has(head)) return COUNTRY_CODE_TOO.test(head) && (FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || NON_US_LOCATION_RE.test(text));
+  // "Town, State", or a state named in it ("Florida Tech Main Campus
+  // Melbourne", "New Mexico-Remote"), unless it's Georgia the country
+  // ("Tbilisi, Georgia").
+  if (US_STATE_NAME_RE.test(last) || US_STATE_WORD_RE.test(text)) return GEORGIA_COUNTRY_RE.test(text);
+  return NON_US_LOCATION_RE.test(text) || FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || CANADA_CODE_RE.test(clean);
+}
+// US state codes that are also country codes: India, Germany, Canada, Argentina, Colombia, Indonesia, Israel, Panama.
+const COUNTRY_CODE_TOO = /^(?:IN|DE|CA|AR|CO|ID|IL|PA)$/;
 
 function locationTokenMatches(token, { codes = true, remote = true } = {}) {
   const raw = String(token || "");
@@ -2986,6 +3141,8 @@ function locationTokenMatches(token, { codes = true, remote = true } = {}) {
 
   if (remote && NORM.remote.has(n)) return true;
 
+  // Substrings on purpose ("Charlottesville" counts); a foreign place
+  // ("Lincolnshire, UK") never gets here (jobMatchesLocationFilter).
   for (const city of NORM.cities) {
     if (n.includes(city)) return true;
   }
@@ -3445,6 +3602,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
   // Out of OpenAI credits: stop calling it at the first such error; jobs keep
   // their rule score, flagged for the AI once credits return.
   let outOfCredits = false;
+  const aiFailed = []; // jobs the AI could not assess through their own fault
   await Promise.all(toAssess.map((job) => limiter(async () => {
     if (Date.now() > deadlineMs) { skippedForTime++; return; }
     try {
@@ -3498,13 +3656,24 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
       }
 
       let fit = await priorFitFor(job.sig).catch(() => null); // scored before under another id
+      // The job's own fault (an answer that would not parse, a request the API
+      // refused), not an outage: counted toward giving up on it. A long
+      // description whose answer overflowed was assessed 4 times per run,
+      // every run, until it expired (review, 2026-12-05).
+      let jobFault = false;
       for (let attempt = 1; attempt <= 4 && !fit; attempt++) {
         try {
           fit = await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears, softwareCandidate, candidateTitles, jobTitle: job.title, jobDescription: description });
-          if (!fit) await new Promise((r) => setTimeout(r, 800));
+          if (!fit) {
+            jobFault = true;
+            // An unparsable answer comes back the same way: two tries, not four.
+            if (attempt >= 2) break;
+            await new Promise((r) => setTimeout(r, 800));
+          }
         } catch (err) {
-          if (isOutOfCredits(err)) { outOfCredits = true; break; }
+          if (isOutOfCredits(err)) { outOfCredits = true; jobFault = false; break; }
           const retryable = err?.status === 429 || err?.status >= 500 || /rate|timeout|timed out|connection/i.test(err?.message || "");
+          if (!retryable) jobFault = true;
           if (!retryable || attempt === 4 || Date.now() > deadlineMs) {
             logger.warn(`assessJobFit failed for ${job.jobDocId}: ${err?.message?.slice(0, 120)}`);
             break;
@@ -3514,6 +3683,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
       }
       if (!fit) {
         // AI unavailable (no credits, errors): show the rule score meanwhile.
+        if (jobFault) aiFailed.push(job.jobDocId);
         if (alreadyWaiting(job)) skippedForTime++; else results.push(ruleResult(job, rule, true));
         return;
       }
@@ -3526,6 +3696,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
     } catch (err) {
       if (isOutOfCredits(err)) { outOfCredits = true; skippedForTime++; return; }
       logger.warn(`scoreNewJobsForUser: error scoring ${job.jobDocId}: ${err?.message}`);
+      aiFailed.push(job.jobDocId);
       results.push({ jobId: job.jobDocId, score: -1, reason: "Scoring failed; will retry." });
     }
   })));
@@ -3559,7 +3730,9 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
   if (collect) collect.push(...good);
   // Only unreadable descriptions count toward giving up on a job; API errors
   // (outages, rate limits) don't, so an outage never retires jobs.
-  if (failedIds) failedIds.push(...results.filter((r) => r.score < 0 && r.reason === NO_DESCRIPTION).map((r) => r.jobId));
+  // So do jobs whose assessment failed on their own (see jobFault): after
+  // MAX_SCORING_ATTEMPTS runs they keep their rule score for good.
+  if (failedIds) failedIds.push(...results.filter((r) => r.score < 0 && r.reason === NO_DESCRIPTION).map((r) => r.jobId), ...aiFailed);
   try {
     if (good.length && !dryRun) {
       const { writeUserScores } = require("./lib/userJobScores.cjs");
@@ -3796,14 +3969,22 @@ async function hasAiAccess(uid) {
   if (uid === ADMIN_UID) return true;
   const snap = await db.collection("users").doc(uid).get().catch(() => null);
   const d = snap?.exists ? snap.data() : null;
-  return !!d && d.aiAccess === true && d.accountStatus !== "deactivated";
+  return !!d && d.aiAccess === true && accountLive(d);
+}
+/** Not deactivated, and not past its trial end (App.jsx deactivates such an
+ *  account only when the person opens the web app). */
+function accountLive(d, now = Date.now()) {
+  if (!d || d.accountStatus === "deactivated") return false;
+  const end = d.trialEndsAt?.toMillis ? d.trialEndsAt.toMillis() : (d.trialEndsAt ? Date.parse(d.trialEndsAt) || 0 : 0);
+  if (end && end < now && ["trial", "active", "pending"].includes(d.accountStatus)) return false;
+  return true;
 }
 /** An invited, active account (signup creates the record only with an invite). */
 async function isMember(uid) {
   if (!uid) return false;
   if (uid === ADMIN_UID) return true;
   const snap = await db.collection("users").doc(uid).get().catch(() => null);
-  return !!snap?.exists && snap.data()?.accountStatus !== "deactivated";
+  return !!snap?.exists && accountLive(snap.data());
 }
 async function requireAiAccess(uid) {
   if (!(await hasAiAccess(uid))) throw new HttpsError("permission-denied", "AI features are not enabled for this account.");
@@ -5166,6 +5347,8 @@ exports.getAutoApplyQueue = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    // Invited, active accounts only: any Firebase Auth account could call this.
+    if (!(await isMember(uid))) throw new HttpsError("permission-denied", "This account is not active.");
     const [queue, userSnap] = await Promise.all([buildAutoApplyQueue(db, uid, { adminUid: ADMIN_UID, locationOk: (name, title) => jobMatchesLocationFilter({ title, locationTokens: extractLocationTokens(name) }) }), db.collection("users").doc(uid).get()]);
     // When the person last added a saved answer: jobs that waited on them are retried after it.
     const at = userSnap.exists ? userSnap.data()?.answersUpdatedAt : null;
@@ -5299,6 +5482,22 @@ exports.learnAnswers = onCall({ region: REGION, maxInstances: 10 }, async (reque
   return r;
 });
 
+// Every part of an application attempt (lib/apply/appRecords.cjs): the
+// extension's journal of the tab and a snapshot of the page, gzipped into
+// applicationRecords/{uid}/ in Storage and linked from the application.
+const appRecords = require("./lib/apply/appRecords.cjs");
+exports.saveApplicationRecord = onCall({ region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 60 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+  try {
+    const r = await appRecords.saveRecord({ db, bucket: storageBucket, FieldValue: admin.firestore.FieldValue }, uid, request.data?.record);
+    logger.info(`saveApplicationRecord: uid=${uid} ${r.path} linked=${r.linked} bytes=${r.bytes}`);
+    return r;
+  } catch (e) {
+    throw new HttpsError("invalid-argument", String(e?.message || e).slice(0, 200));
+  }
+});
+
 // The application ledger: every form the extension touches is recorded, one
 // document per form (users/{uid}/applications/{formKey}), through events
 // start -> filled -> submitted (or error / dismiss). A "start" on a form that
@@ -5424,7 +5623,7 @@ exports.getAdminUsersList = onCall({ region: REGION, maxInstances: 3, enforceApp
         id: uid,
         email: authData.email || fsData.email || null,
         fullName: authData.displayName || fsData.fullName || null,
-        aiAccess: fsData.aiAccess !== false, // default true
+        aiAccess: fsData.aiAccess === true, // the server gates need === true; no field means off
         lastFetchAt: fsData.lastFetchAt ? fsData.lastFetchAt.toMillis() : null,
         createdAt: fsData.createdAt ? fsData.createdAt.toMillis() : new Date(authData.creationTime).getTime(),
         lastSignInTime: authData.lastSignInTime ? new Date(authData.lastSignInTime).getTime() : null,
@@ -5479,6 +5678,8 @@ exports.sweepApplications = onSchedule(
  *     are missing, else { found }; new postings go to users/{uid}/workdayInbox for the sync.
  */
 const WORKDAY_BROWSER_PER_ROUND = 80;
+// Pages of a tenant's newest postings Chrome may send in one ingest (5 x 20).
+const WORKDAY_BROWSER_MAX_PAGES = 5;
 exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 60 }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -5502,13 +5703,27 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
   const feedId = String(data.feedId || "");
   const feedSnap = await db.collection("users").doc(uid).collection("feeds").doc(feedId).get();
   if (!feedSnap.exists || String(feedSnap.data().source || "").toLowerCase() !== "workday") throw new HttpsError("not-found", "No such Workday feed.");
-  const page = data.page && typeof data.page === "object" ? { total: Number(data.page.total) || 0, jobPostings: (Array.isArray(data.page.jobPostings) ? data.page.jobPostings : []).slice(0, WORKDAY_PAGE_SIZE) } : { total: 0, jobPostings: [] };
+  // data.pages: the newest pages in order (offset 0, 20, …); data.page: page 1 alone (older extensions).
+  const sentPages = (Array.isArray(data.pages) ? data.pages : [data.page]).filter((p) => p && typeof p === "object").slice(0, WORKDAY_BROWSER_MAX_PAGES);
+  const postings = [];
+  const seenPaths = new Set();
+  for (const p of sentPages) {
+    for (const j of (Array.isArray(p.jobPostings) ? p.jobPostings : []).slice(0, WORKDAY_PAGE_SIZE)) {
+      const key = String(j?.externalPath || JSON.stringify(j));
+      if (seenPaths.has(key)) continue; // a posting that moved down between two page reads
+      seenPaths.add(key);
+      postings.push(j);
+    }
+  }
+  const page = { total: Number(sentPages[0]?.total) || 0, jobPostings: postings };
   const details = data.details && typeof data.details === "object" ? data.details : null;
-  const provided = { page, details: details || {}, need: [] };
+  const provided = { page, details: details || {}, need: [], pagesSent: Math.max(1, sentPages.length), needPage: null };
   const now = admin.firestore.Timestamp.now();
   const jobs = await fetchWorkdayNewJobs({ userId: uid, feedId, url: String(feedSnap.data().url || "").trim(), now, runBudget: { remaining: ID_SOURCE_MAX_NEW_PER_FEED }, provided });
   if (jobs.length) await db.collection("users").doc(uid).collection("workdayInbox").add({ feedId, jobs, at: admin.firestore.FieldValue.serverTimestamp() });
-  if (provided.need.length && !details) return { need: provided.need };
+  // needPage: the offset of the next page to send (every posting sent was new).
+  const more = provided.needPage != null ? { needPage: provided.needPage } : {};
+  if (provided.need.length && !details) return { need: provided.need, ...more };
   // Read: to the back of the line, and the sync takes Workday from the inbox.
   await db.runTransaction(async (tx) => {
     const st = await tx.get(wdRef);
@@ -5518,7 +5733,7 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
     tx.set(wdRef, { json: JSON.stringify(last), updatedAt: now }, { merge: true });
   });
   await db.collection("system").doc("workdayReader").set({ lastRunAt: now, via: "chrome" }, { merge: true });
-  return { found: jobs.length };
+  return { found: jobs.length, ...more };
 });
 
 exports.applicationCounts = onCall({ region: REGION, maxInstances: 10 }, async (request) => {
@@ -5526,11 +5741,15 @@ exports.applicationCounts = onCall({ region: REGION, maxInstances: 10 }, async (
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
   const col = db.collection("users").doc(uid).collection("applications");
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const [open, recent] = await Promise.all([
+  const [open, recent, userSnap] = await Promise.all([
     col.where("status", "in", ["needs_attention", "error", "in_progress", "ready"]).get(),
     col.where("submittedAt", ">=", dayAgo).get(),
+    db.collection("users").doc(uid).get(),
   ]);
-  return tabCounts([...open.docs, ...recent.docs].map((d) => d.data()));
+  // "Start fresh" on the Applications page hides older records there; the popup follows it.
+  const sinceRaw = userSnap.exists ? userSnap.data()?.applicationsSince : null;
+  const since = sinceRaw?.toMillis ? sinceRaw.toMillis() : (Date.parse(sinceRaw || "") || 0);
+  return tabCounts([...open.docs, ...recent.docs].map((d) => d.data()), Date.now(), { since });
 });
 
 exports.dailyAggregationReconciliation = onSchedule(
@@ -5538,7 +5757,7 @@ exports.dailyAggregationReconciliation = onSchedule(
     region: REGION,
     schedule: "every day 03:00",
     timeZone: "America/Los_Angeles",
-    timeoutSeconds: 300,
+    timeoutSeconds: 540,
     memory: "512MiB",
     maxInstances: 1,
   },
@@ -5546,8 +5765,12 @@ exports.dailyAggregationReconciliation = onSchedule(
     const userIds = await listUserIdsToProcess();
 
     for (const userId of userIds) {
+      // The rebuild reads the jobs and then writes the lists: a sync merging
+      // its new jobs in between would lose them until the next night.
+      const lockToken = await acquireSyncLock("nightlyRebuild", { holdMs: 5 * 60 * 1000, waitMs: 4 * 60 * 1000 });
+      if (!lockToken) logger.warn("dailyAggregationReconciliation: the sync lock is still held; rebuilding anyway");
       try {
-        const result = await rebuildAggregations(userId);
+        const result = await rebuildAggregations(userId).finally(() => releaseSyncLock(lockToken));
         logger.info(`Aggregation rebuilt for ${userId}: ${result.totalJobs} jobs, ${result.cities} cities, ${result.companies} companies`);
         await archiveDeadFeeds(userId).catch((err) => logger.error(`archiveDeadFeeds failed: ${err?.message || err}`));
         await rebuildFeedList(userId);
@@ -5570,5 +5793,5 @@ exports.dailyAggregationReconciliation = onSchedule(
 // so Firebase's function discovery never sees it and nothing is deployed for it.
 Object.defineProperty(module.exports, "__internals", {
   enumerable: false,
-  value: { fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription },
+  value: { fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
 });

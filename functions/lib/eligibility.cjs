@@ -85,13 +85,27 @@ const PHRASES = {
     // "Security Clearance: Active U.S. TS/SCI clearance with Full Scope Poly" (Okta, 2026-11-10).
     re(`\\b(?:security )?clearance(?: level| requirement| required)?:\\s*(?:an? )?(?:active |current )?(?:us |u\\.s\\. )?(?:ts\\/sci|top secret|secret)\\b`),
     // The title's tag: "Senior Software Engineer (TS/SCI)", "(Top Secret w/ Poly)", "(Secret Clearance)".
-    re(`\\((?:[^)]{0,20}\\b)?(?:ts\\/sci|top secret|secret clearance|clearance required|(?:noaa |cac |dod |government |federal )?badge required)\\b[^)]{0,40}\\)`),
+    re(`\\((?:[^)]{0,20}\\b)?(?:ts\\/{1,2}sci|top secret|secret clearance|clearance required|(?:noaa |cac |dod |government |federal )?badge required)\\b[^)]{0,40}\\)`),
+    re(`\\(\\s*(?:active |current )?secret\\s*\\)`),
+    // The tag after a dash, bar or bracket: "Backend Software Engineer – TS/SCI" (Esri, 5 applied
+    // to, 2026-12), "… - Secret Clearance", "… — TS/SCI w/ Poly", "… | TS/SCI | Warrenton VA",
+    // "… - CTJ - Top Secret", "…-CTJ-Poly", "… - Active Clearance Required", "(Federal) TS/SCI w/CI Poly".
+    // Never "– Secrets Portal" or "Secret Lair": the tag must end at a separator or the end.
+    // A bare hyphen counts only with a space after it or before CTJ/TS ("security-clearance," in a
+    // sentence is no tag); a bracket only before TS/SCI or Top Secret ("(NV2) security clearance" is not).
+    re(`(?:\\s[-–—|]|[–—|]|-(?=\\s|ctj|ts\\/)|\\)(?=\\s*(?:ts\\/|top secret)))\\s*(?:ctj\\s*[-–—]\\s*)?(?:(?:active|current)\\s+)?(?:ts\\/{1,2}sci|top secret|secret|(?:ci |fs |full[- ]scope )?poly(?:graph)?|(?:security )?clearance)(?:\\s+(?:security\\s+)?clearance)?(?:\\s*(?:w\\/|with)\\s*(?:an? )?(?:ci|fs|fsp|full[- ]scope)?[\\s\\/]*(?:poly(?:graph)?|fsp|ci))?(?:\\s+(?:required|cleared|req'?d))?\\s*(?=$|[-–—|,(.)]|\\s+[-–—|(])`),
+    // "…-Federal, Security Clearance", "…, Networking w/ active TS/SCI", "… - Must have active Secret clearance".
+    re(`,\\s*(?:active |current )?(?:security clearance|ts\\/{1,2}sci|top secret)(?: required)?\\s*\\.?$`),
+    re(`\\bw(?:ith|\\/)\\s*(?:an? )?(?:active|current) (?:ts\\/{1,2}sci|top secret|secret)(?:\\s+clearance)?\\s*(?=$|[-–—|,(.)])`),
   ],
   no_sponsorship: [
     re(`\\b(?:unable|not able|cannot|can ?not|can't|won't|will not|do not|does not|don't|doesn't|is not|are not|aren't|isn't|must not|should not)\\b[^.;]{0,70}\\bsponsor(?:ship|ing)?\\b`),
     re(`\\bnot (?:currently )?sponsoring\\b`),
     re(`\\bno (?:visa |immigration |h-?1b |employment |employer )?sponsorship\\b`),
-    re(`\\b(?:visa |immigration |h-?1b |employment |work )?sponsorship (?:is |will )?(?:not|n't) (?:be )?(?:available|offered|provided|possible|supported|an option)\\b`),
+    re(`\\b(?:visa |immigration |h-?1b |employment |work )?sponsorship (?:is |will )?(?:(?:not|n't) (?:be )?(?:available|offered|provided|possible|supported|an option)|unavailable)\\b`),
+    // "Must be authorized to work in the U.S. without employer sponsorship now or in the future",
+    // "eligible to work in the US and Canada without sponsorship" (2026-12-05).
+    re(`\\b(?:authori[sz]ed|authori[sz]ation|eligible|able|permitted|legally)\\b[^.;]{0,80}\\bwithout (?:the )?(?:need (?:for )?|needing |requiring |requirement (?:for )?)?(?:any |current or future |now or in the future )?(?:an? )?(?:u\\.?s\\.? )?(?:employer |visa |immigration |company |employment |work |h-?1b )*sponsorship\\b`),
     re(`\\bnot (?:be )?(?:eligible|considered) for (?:u\\.s\\. |us )?(?:employer |visa |immigration |employment |work )*sponsorship\\b`),
     re(`\\bwithout (?:the )?(?:need|requirement|requiring|needing)(?: for)?(?: of)? (?:current or future |now or in the future |any )?(?:employer |visa |immigration |company )?sponsorship\\b`),
     re(`\\b(?:visa |work )?sponsorship:?\\s*(?:no|none|not (?:available|provided|offered))\\b`),
@@ -108,7 +122,7 @@ const HEDGES = /\b(may|might|could|possibly|(?:for|in|to) certain|certain (?:rol
 const SOFT_BY_KIND = {
   citizen: /\bnot (?:be )?required to be (?:a )?(?:us|u\.s\.) citizen\b|\brequired for tenure\b/i,
   clearance: /\b(ability to obtain|able to obtain|eligib\w* (?:to|for)|obtain and maintain|willing(?:ness)? to obtain|or have the ability|clearance required:?\s*none|public trust)\b/i,
-  no_sponsorship: /\b(we (?:do|can|will|are able to) (?:offer|provide|sponsor|support)|(?<!no (?:visa |immigration )?)sponsorship (?:is )?(?:available|offered|provided)(?! for this)|visa sponsorship: ?yes|open to sponsor|will consider sponsor|sponsored programs?|sponsor(?:ed|s)? (?:events?|programs?|research|projects?|by)|corporate sponsor|executive sponsor)\b/i,
+  no_sponsorship: /\b((?:cpt|opt|f-?1)\b[^.;]{0,25}\b(?:is |are )?(?:accepted|welcome|eligible|ok)|no (?:visa |immigration )?sponsorship (?:is )?(?:required|needed) for|we (?:do|can|will|are able to) (?:offer|provide|sponsor|support)|(?<!no (?:visa |immigration )?)sponsorship (?:is )?(?:available|offered|provided)(?! for this)|visa sponsorship: ?yes|open to sponsor|will consider sponsor|sponsored programs?|sponsor(?:ed|s)? (?:events?|programs?|research|projects?|by)|corporate sponsor|executive sponsor)\b/i,
 };
 // A citizenship line that also accepts visa holders doesn't rule them out.
 // Export-control rules that allow "or be eligible to obtain the required authorizations" (an export license) aren't a bar either.

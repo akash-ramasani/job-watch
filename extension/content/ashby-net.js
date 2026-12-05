@@ -47,7 +47,16 @@
       if (isSubmit(url, typeof body === "string" ? body : "", init?.method || (typeof input === "object" ? input?.method : ""))) {
         net.pending++;
         publish();
-        p.then((r) => r.clone().text().then((t) => record(url, r.status, t))).catch((e) => record(url, 0, String(e?.message || e))).finally(() => { net.pending = Math.max(0, net.pending - 1); });
+        // The count drops before the reply is recorded (as on the XHR path), so
+        // what record() publishes says nothing is on its way any more; and it is
+        // published again here in case record() threw (2026-12-05: the fetch path
+        // left pending at 1 for good, so every Ashby submit waited 15 s and never
+        // got its plain second press).
+        let settled = false;
+        const done = () => { if (settled) return; settled = true; net.pending = Math.max(0, net.pending - 1); };
+        p.then((r) => r.clone().text().then((t) => { done(); record(url, r.status, t); }, (e) => { done(); record(url, r.status, String(e?.message || e)); }))
+          .catch((e) => { done(); record(url, 0, String(e?.message || e)); })
+          .finally(() => { done(); publish(); });
       }
       return p;
     };
@@ -59,7 +68,7 @@
     if (isSubmit(this.__jwUrl, typeof body === "string" ? body : "", this.__jwMethod)) {
       net.pending++;
       publish();
-      this.addEventListener("loadend", () => { net.pending = Math.max(0, net.pending - 1); try { record(this.__jwUrl, this.status, this.responseText || ""); } catch (_) { /* binary */ } });
+      this.addEventListener("loadend", () => { net.pending = Math.max(0, net.pending - 1); try { record(this.__jwUrl, this.status, this.responseText || ""); } catch (_) { publish(); /* binary */ } });
     }
     return osend.apply(this, arguments);
   };

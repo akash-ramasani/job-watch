@@ -7,7 +7,7 @@
 const { buildProfileForJob, parsePlace, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
 const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = require("../eligibility.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
-const { aiContext, answerFreeText, pickOption, coverLetter, coverLetterWords, pool, stripHtml } = require("./ai-text.cjs");
+const { aiContext, answerFreeText, pickOption, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
 
 const GH_BASE = "https://boards-api.greenhouse.io/v1/boards";
 const DEFAULT_FETCH = (...a) => fetch(...a);
@@ -82,7 +82,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
       const q0 = qByLabel0.get(a.label) || {};
       const long = (q0.fields || []).some((f) => f.type === "textarea");
       try {
-        const r = await answerFreeText({ label: a.label, description: stripHtml(q0.description || ""), ashbyType: long ? "LongText" : "String" }, ctx, aiDeps);
+        const r = await answerFreeText({ label: a.label, description: stripHtml(q0.description || ""), ashbyType: long ? "LongText" : "String", ...leadInFor(a.label, questions) }, ctx, aiDeps);
         if (r.answer) cache.set(a.label, r.answer); else aiNotes.set(a.label, r.reason || "AI declined");
       } catch (e) { aiNotes.set(a.label, `AI call failed: ${String(e?.message || e).slice(0, 80)}`); }
     });

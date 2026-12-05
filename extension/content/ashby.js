@@ -1558,67 +1558,75 @@
     }
     hl.hide();
 
-    // Verify four times, top to bottom: rescan, read the errors the board
-    // itself shows, fix what can be fixed, and only then report what is left.
+    // The check before Submit (content/highlight.js __jwVerify), 2026-12-05:
+    // one pass down the form in page order, ending on Submit. It replaces four
+    // "verify" passes that scrolled to the top and jumped to each problem, and
+    // an AI rescue that then jumped to each stuck field. Every field is read
+    // back without focus; empty, flagged by Ashby, or not the computed answer:
+    // filled again in place; a required one still empty or flagged, or a
+    // question parked for the person: the AI right there (10 at most). Same
+    // checks as before: required and empty, Ashby's own errors, the computed
+    // answers, the AI for what is left.
     const fillByPath = new Map(pkg.fills.map((f) => [f.path, f]));
-    let after = [];
-    let boardErrors = [];
-    for (let pass = 1; pass <= 4; pass++) {
-      await sleep(pass === 1 ? 500 : 900);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      await sleep(300);
-      after = await execAshby("scan").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
-      boardErrors = await execAshby("errors").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
-      const problems = after.filter((d) => !d.survey && ((d.required && !d.filled) || boardErrors.some((e) => e.path === d.id)));
-      console.log(`[JobWatch] verify pass ${pass}/4: ${problems.length} problem(s)`, problems.map((d) => d.label), boardErrors);
-      if (!problems.length) break;
-      showOverlay(`🔍 JobWatch: Checking the form, pass ${pass} of 4. Fixing ${problems.length} field${problems.length === 1 ? "" : "s"}…`);
-      for (const d of problems) {
-        const f = fillByPath.get(d.id);
-        if (!f) continue; // the engine parked it; it stays for the person
-        try {
-          hl.focus(blockOf(d.id), `Fixing: ${f.label || d.label || d.id}`);
-          await execAshby("scrollTo", d.id).catch(() => {});
-          const r = await applyFill(f, pkg, domByPath);
-          await sleep(300);
-          hl.mark(!!r?.ok);
-          if (r?.ok) {
-            answersLog[f.path] = { label: f.label, answer: f.kind === "file" ? (f.file === "cover" ? pkg.coverName : pkg.resumeName) : (f.values ? f.values.join("; ") : (r.picked || f.value)), type: f.kind, source: f.source };
-            const i = failures.findIndex((x) => x.path === f.path);
-            if (i >= 0) failures.splice(i, 1);
-          } else if (!failures.some((x) => x.path === f.path)) {
-            failures.push({ ...f, error: r?.error, seen: r?.seen });
-          }
-        } catch (e) { if (!failures.some((x) => x.path === f.path)) failures.push({ ...f, error: e.message }); }
-      }
-      hl.hide();
-    }
-    hl.hide();
-    // AI rescue: every mandatory field still empty or flagged goes to Claude
-    // with its HTML; it says what to click, type or pick from the profile.
+    const scanNow = () => execAshby("scan").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
+    const errorsNow = () => execAshby("errors").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
+    await sleep(500);
+    let after = await scanNow();
+    let boardErrors = await errorsNow();
     const rescued = new Set();
     const rescueNotes = new Map();
-    const stuck = [...new Set([
-      ...after.filter((d) => d.required && !d.filled && !d.survey).map((d) => d.label),
-      ...pkg.review.map((r) => r.label),
-      ...boardErrors.map((e) => after.find((x) => x.id === e.path)?.label || e.label),
-    ])].filter(Boolean);
-    const errorOf = (label) => boardErrors.find((e) => (after.find((x) => x.id === e.path)?.label || e.label) === label)?.text || "";
-    for (const label of stuck.slice(0, 10)) {
-      if (!window.__jwRescue) break;
-      showOverlay(`🤖 JobWatch is asking AI how to finish: ${label}`);
-      const error = errorOf(label);
+    const errOf = (path) => boardErrors.find((e) => e.path === path)?.text || "";
+    const rescueOne = async (label, error = "") => {
+      if (!window.__jwRescue) return { ok: false, why: "no AI rescue" };
       // A field the board flags is fixed even when optional: it blocks Submit all the same.
       const r = await window.__jwRescue(label, { jobTitle: pkg.jobTitle || "", companyName: pkg.companyName || "", error, force: !!error });
       console.log("[JobWatch] rescue:", label, r);
       if (r?.ok) { rescued.add(label); answersLog[`rescue:${label}`] = { label, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai" }; }
       else if (r?.why) rescueNotes.set(label, r.why);
-    }
-    if (stuck.length) {
-      await sleep(500);
-      after = await execAshby("scan").then((x) => (Array.isArray(x) ? x : [])).catch(() => after);
-      boardErrors = await execAshby("errors").then((x) => (Array.isArray(x) ? x : [])).catch(() => boardErrors);
-    }
+      return r;
+    };
+    const V = window.__jwVerify;
+    const items = V ? after.map((d) => {
+      const block = blockOf(d.id);
+      if (!block) return null;
+      const f = fillByPath.get(d.id);
+      const label = d.label || d.id;
+      const choice = ["yesno", "radio", "checkbox", "location"].includes(d.type) || ["select", "multiselect", "boolean", "location"].includes(f?.kind);
+      const want = !f || ["file", "education", "date"].includes(f.kind) || d.type === "date" ? null
+        : f.values?.length ? f.values : (answersLog[f.path]?.answer ?? f.value);
+      const parked = !f && pkg.review.some((r) => r.label === d.label || (r.path && r.path === d.id));
+      return {
+        f, label, block, want,
+        kind: d.type === "tel" || d.type === "number" ? "tel" : choice ? "choice" : "text",
+        required: d.required && !d.survey,
+        person: parked,
+        read: async () => {
+          const v = V.read(block);
+          // Uploads, education and the phone with its consent radios: Ashby's own scan says.
+          if (["file", "education"].includes(d.type) || d.consent) { const now = (await scanNow()).find((x) => x.id === d.id); return { filled: !!now?.filled, text: v.text }; }
+          return v;
+        },
+        error: () => errOf(d.id),
+        fill: f ? async () => {
+          const r = await applyFill(f, pkg, domByPath).catch((e) => ({ ok: false, error: e.message }));
+          if (r?.ok) {
+            answersLog[f.path] = { label: f.label, answer: f.kind === "file" ? (f.file === "cover" ? pkg.coverName : pkg.resumeName) : (f.values ? f.values.join("; ") : (r.picked || f.value)), type: f.kind, source: f.source };
+            const i = failures.findIndex((x) => x.path === f.path);
+            if (i >= 0) failures.splice(i, 1);
+          } else if (!failures.some((x) => x.path === f.path)) failures.push({ ...f, error: r?.error, seen: r?.seen });
+          boardErrors = await errorsNow();
+          return r;
+        } : null,
+        rescue: (error) => rescueOne(label, error || errOf(d.id)),
+      };
+    }).filter(Boolean) : [];
+    // A parked question with no field on the page to walk to (rare): the AI first.
+    const leftovers = pkg.review.filter((r) => !r.path && r.label && !items.some((i) => i.label === r.label)).map((r) => r.label);
+    for (const l of leftovers.slice(0, 3)) { showOverlay(`🤖 JobWatch is asking AI how to finish: ${l}`); await rescueOne(l); }
+    const checked = V ? await V.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ashbySubmitButton, maxRescues: 10 - Math.min(3, leftovers.length) }) : [];
+    console.log("[JobWatch] check before Submit:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
+    after = await scanNow().then((x) => (x.length ? x : after));
+    boardErrors = await errorsNow();
     const stillEmpty = after.filter((d) => d.required && !d.filled && !d.survey);
     const manual = new Map(); // label -> { path, note }
     // A parked question the page does not show (a follow-up to an answer we
@@ -1629,7 +1637,7 @@
       if (rescued.has(r.label) && !stillEmpty.some((d) => d.label === r.label)) continue;
       manual.set(r.label, { path: r.path || "", note: rescueNotes.has(r.label) ? `${r.note || "needs you"}. AI: ${rescueNotes.get(r.label)}` : r.note || "needs you" });
     }
-    for (const d of stillEmpty) if (!manual.has(d.label)) manual.set(d.label, { path: d.id, note: failures.find((f) => f.path === d.id)?.error || "still empty after four checks" });
+    for (const d of stillEmpty) if (!manual.has(d.label)) manual.set(d.label, { path: d.id, note: failures.find((f) => f.path === d.id)?.error || "still empty after the check before Submit" });
     for (const e of boardErrors) {
       if (!e.path) continue;
       const d = after.find((x) => x.id === e.path);

@@ -17,7 +17,7 @@ const { applicationResume } = require("./applicationResume.cjs");
 const { METROS } = require("../resumeLocation.cjs");
 const { candidateYearsOf, buildProfileText } = require("../jobFit.cjs");
 const { renderCoverLetterPdf, contactLine } = require("./coverPdf.cjs");
-const { aiContext, answerFreeText, pickOption, coverLetter, coverLetterWords, pool } = require("./ai-text.cjs");
+const { aiContext, answerFreeText, pickOption, coverLetter, coverLetterWords, pool, leadInFor } = require("./ai-text.cjs");
 
 const GQL = "https://jobs.ashbyhq.com/api/non-user-graphql";
 const DEFAULT_FETCH = (...a) => fetch(...a);
@@ -594,7 +594,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
     await pool(needAi, 4, async ({ q }) => {
       try {
         if (/cover letter/i.test(q.label) && coverText) { cache.set(q.label, coverText); return; }
-        const r = await answerFreeText(q, ctx, aiDeps);
+        const r = await answerFreeText({ ...q, ...leadInFor(q.label, questions) }, ctx, aiDeps);
         if (r.answer) cache.set(q.label, r.answer); else aiNotes.set(q.label, r.reason || "AI declined");
       } catch (e) { aiNotes.set(q.label, `AI call failed: ${String(e?.message || e).slice(0, 80)}`); }
     });

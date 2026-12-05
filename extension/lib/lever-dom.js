@@ -295,10 +295,36 @@
   /** Mark the form so errors() reports browser validity too (after our fill). */
   function touched() { form()?.classList.add("jw-touched"); return { ok: true }; }
 
+  // Confirmation words counted only where a board puts them, never inside the
+  // job description or the form itself (2026-12-05: a description reading
+  // "Thanks for applying!" made a refused Submit look submitted). all: every
+  // visible match; outside: matches outside `skip`.
+  function thanksOnPage(re, skip) {
+    const out = { all: 0, outside: 0, nodes: [] };
+    if (!document.body) return out;
+    const seen = new Set();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      const p = t.parentElement;
+      if (!p || seen.has(p) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+      const txt = (p.textContent || "").length < 400 ? p.textContent : t.nodeValue;
+      if (!txt || !re.test(txt)) continue;
+      seen.add(p);
+      if (!p.getClientRects().length) continue;
+      out.all++;
+      if (!skip || !p.closest(skip)) { out.outside++; out.nodes.push(p); }
+    }
+    return out;
+  }
+  const THANKS = /application (has been )?submitted|thank you for applying|thanks for applying/i;
+  const NOT_CONFIRMATION = "form, #application-form, [data-qa*='description' i], .posting-description, [class*='description' i], .posting-requirements, #jw-notify, #jw-hl";
+  // Taken when this helper is first loaded (before the fill): a line already
+  // there then is the posting's, not a confirmation.
+  const thanksAtStart = thanksOnPage(THANKS, NOT_CONFIRMATION);
   function submitted() {
-    return !document.getElementById("application-form")
-      || /thanks|thank-you|confirmation|submitted/i.test(location.href)
-      || /application (has been )?submitted|thank you for applying|thanks for applying/i.test((document.body?.innerText || "").slice(0, 4000));
+    if (!document.getElementById("application-form") || /thanks|thank-you|confirmation|submitted/i.test(location.href)) return true;
+    const now = thanksOnPage(THANKS, NOT_CONFIRMATION);
+    return now.outside > thanksAtStart.outside || now.all > thanksAtStart.all;
   }
 
   window.__jwLever = { scan, scrollTo, fillText, select, radio, checkboxes, setFile, location, errors, touched, submitted };

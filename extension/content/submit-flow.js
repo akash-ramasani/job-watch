@@ -53,8 +53,28 @@
     return r.width > 100 && r.height > 100 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
   }
   const captchaVisible = () => [...document.querySelectorAll("iframe[src*='recaptcha'][src*='bframe'], iframe[src*='hcaptcha'][src*='challenge'], iframe[title*='challenge' i]")].some(onScreen);
+  const REDUCED = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const glide = (el) => { try { el.scrollIntoView({ behavior: REDUCED || document.hidden ? "auto" : "smooth", block: "center" }); } catch (_) { /* old pages */ } };
+  // The board says the person's code was refused or a new one was sent.
+  const codeResent = () => /\b(new|another) (security |verification )?code (has been |was )?(sent|emailed)|code (has been |was )?re-?sent|resent/i.test((document.body?.innerText || "").slice(0, 8000));
+
+  // One page, one record (2026-12-05): every needs_attention return used to
+  // start its own 30-minute watcher, and the card's "Submit application"
+  // started a second flow beside the first, so one submission was recorded
+  // two or three times. The watcher, the "recorded" flag and the running flow
+  // are shared by every call on the page.
+  const page = { watching: false, recorded: false, running: null };
 
   window.__jwSubmit = async function submitFlow(b) {
+    // A flow already pressing Submit on this page: the second caller (the
+    // card's button during an auto run) waits for it instead of pressing too.
+    if (page.running) return page.running;
+    if (page.recorded) return { status: "submitted", note: "" };
+    page.running = submitFlowOnce(b);
+    try { return await page.running; } finally { page.running = null; }
+  };
+
+  async function submitFlowOnce(b) {
     const say = (t, items) => b.say(`${b.prefix || "JobWatch"}: ${t}`, items);
     const log = (...a) => console.log(`[JobWatch/${b.name}] submit:`, ...a);
     const answersLog = b.answersLog || {};
@@ -63,20 +83,42 @@
     // Handed to the person: keep watching, and when the board confirms (they
     // pressed Submit), record it, so the card and the "needs you" count do not
     // stay wrong next to a "Success" page. 30 minutes at most.
-    let watching = false;
     const watchForHand = () => {
-      if (watching) return;
-      watching = true;
+      if (page.watching) return;
+      page.watching = true;
       const t0 = Date.now();
       const tick = async () => {
-        if (Date.now() - t0 > 30 * 60 * 1000) return;
+        if (page.recorded || Date.now() - t0 > 30 * 60 * 1000) { page.watching = false; return; }
+        if (page.running) { setTimeout(tick, 3000); return; } // a flow is pressing Submit: it records its own result
         const codeOpen = b.code ? await safe(() => b.code.needed(), false) : false;
-        if (!codeOpen && await safe(() => b.submitted(), false)) { log("submitted by hand"); await recordDone(); return; }
+        if (!codeOpen && await isDone()) { log("submitted by hand"); page.watching = false; await recordDone(); return; }
         setTimeout(tick, 3000);
       };
       setTimeout(tick, 3000);
     };
-    const recordDone = async () => { await b.ledger("submitted", { answersLog }); say("submitted and recorded."); return { status: "submitted", note: "" }; };
+    const recordDone = async () => {
+      if (page.recorded) return { status: "submitted", note: "" };
+      page.recorded = true;
+      await b.ledger("submitted", { answersLog });
+      say("submitted and recorded.");
+      return { status: "submitted", note: "" };
+    };
+
+    // What the page's network watcher saw (content/ashby-net.js, MAIN world).
+    const netState = () => { try { return { ok: [], pending: 0, ...JSON.parse(document.documentElement.getAttribute("data-jw-net") || "{}") }; } catch { return { ok: [], pending: 0 }; } };
+    let pressedAt = 0;
+    const acceptedSincePress = () => !!pressedAt && netState().ok.some((t) => t >= pressedAt);
+    // A thank-you line that is on the page before anything was pressed (the
+    // job description's own "Thanks for applying!", 2026-12-05) is not a
+    // confirmation: then submitted() counts only with the board's accepted
+    // reply, or with its Submit button gone.
+    const readsDoneBefore = await safe(() => b.submitted(), false);
+    if (readsDoneBefore) log("the page reads as submitted before any press: needs the board's reply or the form gone too");
+    async function isDone() {
+      if (!await safe(() => b.submitted(), false)) return false;
+      if (!readsDoneBefore) return true;
+      return acceptedSincePress() || !b.button();
+    }
 
     if ((await safe(() => chrome.storage.local.get("jwNoSubmit"), {})).jwNoSubmit) return { status: "needs_attention", note: "test run: not submitted" };
     // Never without the resume: put it back once, then stop.
@@ -94,6 +136,8 @@
       say("checking every answer before Submit…");
       const rv = await safe(() => window.__jwReview(meta, (t) => say(t)), null);
       log("review:", rv);
+      // Fixes moved the page to their fields: glide back down to Submit.
+      if (rv?.issues?.length) { const btn0 = b.button(); if (btn0) { glide(btn0); await sleep(500); } }
       for (const f of rv?.fixed || []) answersLog[`review:${f.question}`] = { label: f.question, answer: f.answer || f.fix || "(fixed by review)", type: "ai-review", source: "ai" };
       // Only a required question still wrong holds the application back; an
       // optional one the AI could not fix goes in as it is (Clipboard,
@@ -111,12 +155,9 @@
 
     let codeTries = 0;
     let extraPress = false;
-    let pressedAt = 0;
-    // What the page's network watcher saw (content/ashby-net.js, MAIN world).
-    const netState = () => { try { return { ok: [], pending: 0, ...JSON.parse(document.documentElement.getAttribute("data-jw-net") || "{}") }; } catch { return { ok: [], pending: 0 }; } };
     const rescueWhy = new Map(); // label -> why the AI rescue could not fill it
     let last = { errs: [], formSaid: "" };
-    const press = async (btn) => { btn.scrollIntoView({ block: "center" }); await safe(() => b.beforeClick?.(), null); btn.click(); };
+    const press = async (btn) => { glide(btn); await sleep(250); await safe(() => b.beforeClick?.(), null); btn.click(); };
 
     /** Watch after a press: { done } | { stop, note } | { errs } */
     async function watch() {
@@ -125,20 +166,38 @@
       while (Date.now() - t0 < MAX_WAIT) {
         await sleep(2000);
         const codeOpen = b.code ? await safe(() => b.code.needed(), false) : false;
-        if (!codeOpen && await safe(() => b.submitted(), false)) return { done: true };
+        if (!codeOpen && await isDone()) return { done: true };
         if (captchaVisible()) return { stop: true, note: "CAPTCHA challenge", say: `${b.name} is showing a CAPTCHA. Solve it and press Submit.` };
         if (codeOpen) {
-          if (codeTries >= 2) return { stop: true, note: "security code not accepted", say: "the security code was not accepted. Enter it from your email and press Submit." };
+          // The card shows the code arriving and being typed (notify.js otp),
+          // in step with the page's own boxes (STEP_MS a character).
+          const ui = window.__jwNotify?.otp;
+          const STEP_MS = 90;
+          // A code was entered already and the box is still here after the wait
+          // below: the board refused it. Gmail is asked again only when the page
+          // says a new code went out (the used one is never returned, so the
+          // fetch would poll the full 3 minutes for an email that never comes).
+          if (codeTries >= 1 && !codeResent()) { ui?.({ state: "failed", text: `${b.name} did not accept the code. Enter it from your email and press Submit.` }); return { stop: true, note: "security code not accepted", say: "the security code was not accepted. Enter it from your email and press Submit." }; }
+          if (codeTries >= 2) { ui?.({ state: "failed", text: `${b.name} did not accept the code. Enter it from your email and press Submit.` }); return { stop: true, note: "security code not accepted", say: "the security code was not accepted. Enter it from your email and press Submit." }; }
           codeTries++;
-          say(`${b.name} emailed a security code. Reading it from Gmail…`);
+          if (ui) ui({ state: "waiting", text: `${b.name} emailed a security code. Waiting for it in Gmail…` }); else say(`${b.name} emailed a security code. Reading it from Gmail…`);
           const r = await safe(() => b.code.fetch(clickedAt), { ok: false, error: "no answer" });
-          if (!r?.ok || !r.code) return { stop: true, note: `security code: ${r?.error || "no email"}`, say: `could not get the security code (${r?.error || "no email yet"}). Enter it from your email and press Submit.` };
-          const put = await safe(() => b.code.enter(r.code), { ok: false });
-          if (!put?.ok) return { stop: true, note: `security code: ${put?.error || "could not enter it"}`, say: "could not type the security code. Enter it and press Submit." };
-          say("security code entered, submitting…");
-          await sleep(800);
+          if (!r?.ok || !r.code) { ui?.({ state: "failed", text: `Could not get the code (${r?.error || "no email yet"}). Enter it from your email and press Submit.` }); return { stop: true, note: `security code: ${r?.error || "no email"}`, say: `could not get the security code (${r?.error || "no email yet"}). Enter it from your email and press Submit.` }; }
+          const shown = ui ? ui({ state: "typing", code: r.code, stepMs: STEP_MS }) : null;
+          const put = await safe(() => b.code.enter(r.code, { stepMs: STEP_MS }), { ok: false });
+          await shown;
+          if (!put?.ok) { ui?.({ state: "failed", code: r.code, text: "Could not type the code. Enter it and press Submit." }); return { stop: true, note: `security code: ${put?.error || "could not enter it"}`, say: "could not type the security code. Enter it and press Submit." }; }
+          if (ui) ui({ state: "done", code: r.code }); else say("security code entered, submitting…");
+          await sleep(700);
           const again = b.button();
           if (again) { clickedAt = Date.now(); await press(again); }
+          // The code box can stay up for a few seconds while the board posts:
+          // wait for it to go (or the thank-you) before calling it open again.
+          for (let k = 0; k < 12; k++) {
+            await sleep(1000);
+            if (!await safe(() => b.code.needed(), false)) break;
+            if (await isDone()) return { done: true };
+          }
           t0 = Date.now();
           continue;
         }
@@ -157,25 +216,36 @@
     for (let round = 0; round < PRESSES; round++) {
       const btn = b.button();
       if (!btn) {
-        if (await safe(() => b.submitted(), false)) return recordDone();
+        if (await isDone()) return recordDone();
         say("could not find the Submit button. Scroll down and press it.");
         return { status: "needs_attention", note: `could not find ${b.name}'s Submit button` };
       }
       say(round ? `submitting again (try ${round + 1} of ${PRESSES})…` : "submitting…");
-      btn.scrollIntoView({ block: "center" });
+      glide(btn);
       // A person reads the form over before Submit; a shorter look on a retry.
       await sleep(round ? 1500 + Math.random() * 1500 : 3000 + Math.random() * 5000);
       await send({ type: "AUTO_SUBMITTING" }); // the runner watches for the thank-you page
       if (!pressedAt) pressedAt = Date.now();
       await press(btn);
       const w = await watch();
-      if (w.done || await safe(() => b.submitted(), false)) return recordDone();
+      if (w.done || await isDone()) return recordDone();
       await safe(() => b.afterWatch?.(round), null);
       const errs = w.errs || [];
       last = { errs, formSaid: errs.filter((e) => e.form).map((e) => e.text).filter(Boolean).join("; ") };
       log(`press ${round + 1}:`, errs);
       if (w.stop) return finish(w.note, w.say);
       if (round === PRESSES - 1) break;
+
+      // Never a second press after one the board accepted: the page's own
+      // network reply (content/ashby-net.js) says whether it went through.
+      // Checked before any repair (2026-12-05: a refill or rescue that "fixed"
+      // a field after an accepted press sent the form again).
+      if (acceptedSincePress()) { say(`${b.name} accepted the application.`); return recordDone(); }
+      if (netState().pending) {
+        say(`${b.name} is still sending the application…`);
+        for (let k = 0; k < 15 && netState().pending; k++) await sleep(1000);
+        if (await isDone() || acceptedSincePress()) return recordDone();
+      }
 
       // Repair: what the board dropped first, then the AI on every flagged or empty field.
       let fixed = b.refill ? await safe(() => b.refill(), 0) : 0;
@@ -202,12 +272,8 @@
       }
       if (fixed) { say(`fixed ${fixed} field${fixed === 1 ? "" : "s"}, submitting again…`); continue; }
       // Nothing to fix: one plain extra press (Applied Intuition took the same form on the second).
-      // Never a second press after one the board accepted: the page's own
-      // network reply (content/ashby-net.js) says whether it went through.
-      const net = netState();
-      if (net.ok.some((t) => t >= pressedAt)) { say(`${b.name} accepted the application.`); return recordDone(); }
-      if (net.pending) { say(`${b.name} is still sending the application…`); await sleep(15000); if (await safe(() => b.submitted(), false) || netState().ok.some((t) => t >= pressedAt)) return recordDone(); }
-      if (!extraPress && !targets.size && !net.pending) { extraPress = true; say(`${b.name} did not confirm; trying Submit once more…`); continue; }
+      if (acceptedSincePress() || await isDone()) { say(`${b.name} accepted the application.`); return recordDone(); }
+      if (!extraPress && !targets.size && !netState().pending) { extraPress = true; say(`${b.name} did not confirm; trying Submit once more…`); continue; }
       break;
     }
     return finish();
@@ -236,5 +302,5 @@
         note: note || (list.length ? `${b.name} flagged: ${list.slice(0, 4).join("; ")}` : `${b.name} did not accept the submission${last.formSaid ? `: ${last.formSaid}` : " (no message shown)"}`),
       };
     }
-  };
+  }
 })();

@@ -14,7 +14,10 @@ service cloud.firestore {
       // controls: AI access (spends the admin's AI budget), account type and
       // trial dates. They may only deactivate themselves (trial end, App.jsx).
       allow update: if isAdmin() || (isOwner(userId) && ownerUpdateOk());
-      allow delete: if isAdmin() || isOwner(userId);
+      // Admin only: a person who deleted their own record could make it
+      // again with their old invite, active and with no trial end (review,
+      // 2026-12-05). Nothing in the app deletes it.
+      allow delete: if isAdmin();
       
       // Public read for the admin's mapClusters aggregation only — used by the
       // landing-page hero map (shown to signed-out visitors). Contains only
@@ -94,14 +97,28 @@ service cloud.firestore {
     function guardedKeys() {
       return ['aiAccess', 'accountStatus', 'accountType', 'trialEndsAt', 'trialDays', 'inviteCode'];
     }
+    // The record Signup.jsx writes right after it marks the invite used:
+    //   - only within 15 minutes of that (an invite used long ago can't make
+    //     a record again);
+    //   - the status the invite gives: a paid invite 'active', else 'trial';
+    //   - the invite's trial length, and a trial end no later than that.
     function createWithInvite() {
       let d = request.resource.data;
       let invite = get(/databases/$(database)/documents/invites/$(d.inviteCode)).data;
+      let days = invite.get('trialDays', 0);
+      let paid = invite.get('accountType', 'trial') == 'paid';
       return d.inviteCode is string
         && invite.usedBy == request.auth.uid
+        && invite.get('usedAt', null) is timestamp
+        && invite.usedAt > request.time - duration.value(15, 'm')
         && d.get('aiAccess', false) == false
         && d.get('accountType', 'trial') == invite.get('accountType', 'trial')
-        && d.get('accountStatus', 'trial') in ['trial', 'active'];
+        && d.get('accountStatus', '') == (paid ? 'active' : 'trial')
+        && d.get('trialDays', 0) == days
+        && (days > 0
+          ? (d.get('trialEndsAt', null) is timestamp
+             && d.trialEndsAt <= request.time + duration.value(int(days) * 24 + 1, 'h'))
+          : d.get('trialEndsAt', null) == null);
     }
     function ownerUpdateOk() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();

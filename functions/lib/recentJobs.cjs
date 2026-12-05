@@ -161,15 +161,27 @@ const tsMillis = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : 
 async function mergeIntoJobLists(userId, written, { ttlDays, dbInstance } = {}) {
   const db = dbInstance || admin.firestore();
   const aggs = db.collection("users").doc(userId).collection("aggregations");
-  const [recentSnap, allSnap] = await Promise.all([aggs.doc("recentJobs").get(), aggs.doc("allJobs").get()]);
-  if (!recentSnap.exists || !allSnap.exists) {
-    await rebuildRecentJobs(userId, db);
-    await rebuildAllJobs(userId, db);
-    return listedJobIds(db, userId);
-  }
+  // In a transaction: two runs merging at once (a "Sync now" beside the
+  // scheduled sync) each kept only their own new jobs (review, 2026-12-05).
+  const ids = await db.runTransaction(async (tx) => {
+    const [recentSnap, allSnap] = await Promise.all([tx.get(aggs.doc("recentJobs")), tx.get(aggs.doc("allJobs"))]);
+    if (!recentSnap.exists || !allSnap.exists) return null;
+    const { recent, all, ids: listed } = mergeLists(recentSnap.data().jobs || [], allSnap.data().jobs || [], written, { ttlDays });
+    const now = admin.firestore.Timestamp.now();
+    tx.set(aggs.doc("recentJobs"), { jobs: recent, count: recent.length, limit: RECENT_JOBS_LIMIT, updatedAt: now });
+    tx.set(aggs.doc("allJobs"), { jobs: all, count: all.length, limit: ALL_JOBS_LIMIT, updatedAt: now });
+    return listed;
+  });
+  if (ids) return ids;
+  await rebuildRecentJobs(userId, db);
+  await rebuildAllJobs(userId, db);
+  return listedJobIds(db, userId);
+}
 
-  const full = new Map((recentSnap.data().jobs || []).map((j) => [j.id, j]));
-  const entries = new Map((allSnap.data().jobs || []).map((j) => [j.id, j]));
+/** The two lists with this run's jobs merged in and expired ones dropped (pure). */
+function mergeLists(recentJobs, allJobs, written, { ttlDays, nowMs = Date.now() } = {}) {
+  const full = new Map((recentJobs || []).map((j) => [j.id, j]));
+  const entries = new Map((allJobs || []).map((j) => [j.id, j]));
   for (const [id, j] of full) if (!entries.has(id)) entries.set(id, j);
 
   for (const job of written || []) {
@@ -184,7 +196,7 @@ async function mergeIntoJobLists(userId, written, { ttlDays, dbInstance } = {}) 
   }
 
   // Same rows the query would return: has sourceUpdatedTs, not yet expired, newest first.
-  const expiredBefore = Date.now() - ttlDays * 86400000;
+  const expiredBefore = nowMs - ttlDays * 86400000;
   const ranked = [...entries.values()]
     .filter((j) => tsMillis(j.sourceUpdatedTs) != null && tsMillis(j.sourceUpdatedTs) >= expiredBefore)
     .sort((a, b) => tsMillis(b.sourceUpdatedTs) - tsMillis(a.sourceUpdatedTs))
@@ -195,12 +207,7 @@ async function mergeIntoJobLists(userId, written, { ttlDays, dbInstance } = {}) 
     const { locationTokens, ...lean } = j; // eslint-disable-line no-unused-vars
     return lean;
   });
-  const now = admin.firestore.Timestamp.now();
-  await Promise.all([
-    aggs.doc("recentJobs").set({ jobs: recent, count: recent.length, limit: RECENT_JOBS_LIMIT, updatedAt: now }),
-    aggs.doc("allJobs").set({ jobs: all, count: all.length, limit: ALL_JOBS_LIMIT, updatedAt: now }),
-  ]);
-  return new Set(ranked.map((j) => j.id));
+  return { recent, all, ids: new Set(ranked.map((j) => j.id)) };
 }
 
 /** Ids on the admin's recentJobs + allJobs lists (2 reads). */
@@ -215,6 +222,7 @@ async function listedJobIds(dbInstance, ownerUid) {
 
 module.exports = {
   mergeIntoJobLists,
+  mergeLists,
   listedJobIds,
   rebuildRecentJobs,
   rebuildAllJobs,

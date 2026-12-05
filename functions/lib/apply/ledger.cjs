@@ -19,11 +19,30 @@ function formKeyOf(source, a, b) {
 
 /** "role|company|title", normalized: the same role at the same company is
  *  the same application even when the board re-posts it under a new id, and
- *  it is the only key the pre-ledger records (no URL saved) can offer. */
+ *  it is the only key the pre-ledger records (no URL saved) can offer.
+ *  A parenthetical that names the team or level stays in the key ("Software
+ *  Engineer (Backend)" and "(Frontend)" are different roles; dropping all of
+ *  them made one submit block the others, 2026-12-05 review). Location,
+ *  work-mode and requisition tags still go: "(Remote)", "(New York, NY)",
+ *  "(R12345)". */
+const TAG_PAREN = /remote|hybrid|on.?site|in.?office|office|\b(us|usa|u\.s\.a?|united states|north america|americas|canada|uk|united kingdom|emea|apac|latam|europe|eu|global|anywhere|worldwide|nationwide)\b|,|\d{3,}|\b(req|requisition|job|id|ref)\b|\b(san francisco|sf|bay area|new york|nyc|seattle|austin|boston|chicago|los angeles|la|denver|atlanta|dallas|houston|miami|portland|san diego|san jose|palo alto|mountain view|menlo park|sunnyvale|washington|dc|philadelphia|pittsburgh|toronto|vancouver|london|dublin|berlin|bangalore|bengaluru|hyderabad|singapore|sydney|tel aviv|remote first)\b|^[a-z]{2}$|\b(contract|temporary|temp|full.?time|part.?time|fte|w2|1099|c2c)\b/;
 function roleKeyOf(companyName, jobTitle) {
+  const n = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const t = String(jobTitle || "").toLowerCase().replace(/\(([^()]*)\)/g, (m, inner) => (TAG_PAREN.test(inner.trim()) ? " " : ` ${inner} `));
+  const c = n(String(companyName || "").replace(/\(.*?\)/g, " ")), tt = n(t);
+  return c && tt ? `role|${c}|${tt}` : "";
+}
+/** The key records stored before 2026-12-05 carry (every parenthetical dropped). */
+function legacyRoleKeyOf(companyName, jobTitle) {
   const n = (v) => String(v || "").toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
   const c = n(companyName), t = n(jobTitle);
   return c && t ? `role|${c}|${t}` : "";
+}
+/** A stored record's role key: recomputed from its company and title when it
+ *  has them (so records stored under the legacy key still compare right),
+ *  else the stored one. */
+function roleKeyFor(rec) {
+  return (rec && roleKeyOf(rec.companyName, rec.jobTitle)) || (rec && rec.roleKey) || "";
 }
 
 /** Firestore document id for a form key (no slashes). */
@@ -196,9 +215,20 @@ async function recordEvent(db, uid, ev, now = new Date()) {
     if (!cur && ev.event === "start" && !ev.force) {
       const rk = roleKeyOf(ev.companyName, ev.jobTitle);
       if (rk) {
+        // Records stored before 2026-12-05 carry the legacy key: look under it
+        // too, and keep those whose own company and title give this key.
+        const legacy = legacyRoleKeyOf(ev.companyName, ev.jobTitle);
         const q = await tx.get(col.where("roleKey", "==", rk).limit(5));
+        // A legacy "(Backend)" record stored "role|stripe|software engineer",
+        // which is plain "Software Engineer"'s key now: each hit must give
+        // this key from its own company and title.
+        const docs = q.docs.filter((d) => roleKeyFor(d.data()) === rk);
+        if (legacy && legacy !== rk) {
+          const q2 = await tx.get(col.where("roleKey", "==", legacy).limit(10));
+          for (const d of q2.docs) if (roleKeyFor(d.data()) === rk && !docs.some((x) => x.id === d.id)) docs.push(d);
+        }
         // Keep the snapshot: data() makes a new object each call, so it can't be matched back by identity.
-        const priorDoc = q.docs.find((d) => d.data().status === SUBMITTED);
+        const priorDoc = docs.find((d) => d.data().status === SUBMITTED);
         if (priorDoc) {
           const prior = priorDoc.data();
           return { ok: true, duplicate: true, reason: "same role", status: SUBMITTED, docId: priorDoc.id, submittedAt: prior.submittedAt || prior.appliedAt || null, attempts: int(prior.attempts) };
@@ -215,4 +245,4 @@ async function recordEvent(db, uid, ev, now = new Date()) {
   });
 }
 
-module.exports = { formKeyOf, roleKeyOf, docIdOf, formKeyFromUrl, applyEvent, findApplication, alreadyApplied, recordEvent, cleanAnswers, cleanAttention };
+module.exports = { formKeyOf, roleKeyOf, legacyRoleKeyOf, roleKeyFor, docIdOf, formKeyFromUrl, applyEvent, findApplication, alreadyApplied, recordEvent, cleanAnswers, cleanAttention };

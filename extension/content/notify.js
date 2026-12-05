@@ -12,6 +12,10 @@
 //   __jwNotify.show(text, type?, { action?, items?, sticky? })
 //        type: working | info | success | warning | error (guessed from the text)
 //        action: { label, onClick(button) }   items: ["Field label", ...]
+//   __jwNotify.otp({ state, code?, length?, stepMs?, text? })
+//        the emailed security code, animated: "waiting" (shimmering boxes and
+//        a timer), "typing" (each character drops into its box, in step with
+//        the page), "done" (green), "failed" (a shake)
 //   __jwNotify.hide()
 (function () {
   "use strict";
@@ -70,6 +74,27 @@
     .card.working .progress { display: block; }
     .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #4f46e5; animation: prog 1.1s ease-in-out infinite; }
     @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+    /* The emailed security code (otp). */
+    .otp { display: flex; gap: 6px; margin: 14px 0 2px; justify-content: center; }
+    .cell { width: 34px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #111827; background: #f9fafb;
+      box-shadow: inset 0 0 0 1px #e5e7eb; transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
+    .otp.waiting .cell { background: linear-gradient(90deg, #f3f4f6 0%, #eef2ff 50%, #f3f4f6 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+    .otp.waiting .cell:nth-child(2) { animation-delay: .08s; } .otp.waiting .cell:nth-child(3) { animation-delay: .16s; } .otp.waiting .cell:nth-child(4) { animation-delay: .24s; }
+    .otp.waiting .cell:nth-child(5) { animation-delay: .32s; } .otp.waiting .cell:nth-child(6) { animation-delay: .4s; } .otp.waiting .cell:nth-child(7) { animation-delay: .48s; } .otp.waiting .cell:nth-child(8) { animation-delay: .56s; }
+    @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+    .cell.cur { box-shadow: inset 0 0 0 2px #4f46e5, 0 0 0 4px rgba(79,70,229,.15); transform: translateY(-2px); }
+    .cell .ch { display: inline-block; animation: drop .32s cubic-bezier(.22,1,.36,1) both; }
+    @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.7); } to { opacity: 1; transform: none; } }
+    .otp.done .cell { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.35); }
+    .otp.done .cell:nth-child(n) { animation: settle .4s ease both; }
+    @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+    .otp.failed { animation: shake .4s ease; } .otp.failed .cell { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.35); color: #b91c1c; }
+    @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+    .timer { font-size: 12px; color: #6b7280; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    @media (prefers-reduced-motion: reduce) {
+      .otp.waiting .cell, .cell .ch, .otp.done .cell, .otp.failed, .card, .progress::after { animation: none !important; transition: none !important; }
+    }
   `;
   // Heroicons (20 solid / 24 outline paths).
   const ICON = {
@@ -127,6 +152,7 @@
 
   function render(text, type, { action = null, items = null, label = null } = {}) {
     ensure();
+    if (typeof otpTimer !== "undefined") clearInterval(otpTimer);
     clearTimeout(hideTimer);
     card.className = `card on ${type}`;
     root.querySelector(".pill").textContent = label || PILL[type] || "JobWatch";
@@ -165,7 +191,63 @@
     if (card?.isConnected && card.classList.contains("idle") && root.querySelector(".btn")?.textContent === label && root.querySelector(".msg")?.textContent === tidy(text)) return;
     render(text, "idle", { action: { label, onClick } });
   }
+  // The emailed security code: one panel, updated in place so it never flickers.
+  let otpTimer = null, otpRun = 0;
+  function otp({ state = "waiting", code = "", length = 0, stepMs = 90, text = "" } = {}) {
+    const n = Math.max(code.length || length || 8, 4);
+    const msg = text || { waiting: "Waiting for the security code email…", typing: "Code found. Typing it in…", done: "Code entered. Submitting…", failed: "The code did not work." }[state] || "";
+    const type = state === "done" ? "success" : state === "failed" ? "error" : "working";
+    let panel = root?.querySelector(".otp");
+    if (!panel || panel.children.length !== n || !card?.isConnected) {
+      render(msg, type, { label: "Security code" });
+      const body = root.querySelector(".body");
+      panel = document.createElement("div");
+      panel.className = "otp";
+      for (let i = 0; i < n; i++) { const c = document.createElement("div"); c.className = "cell"; panel.appendChild(c); }
+      const timer = document.createElement("div");
+      timer.className = "timer";
+      body.insertBefore(panel, body.querySelector(".progress"));
+      body.insertBefore(timer, body.querySelector(".progress"));
+    } else {
+      card.className = `card on ${type}`;
+      root.querySelector(".pill").textContent = "Security code";
+      root.querySelector(".ico").innerHTML = ICON[type];
+      root.querySelector(".msg").textContent = tidy(msg);
+    }
+    const run = ++otpRun;
+    clearInterval(otpTimer);
+    const timer = root.querySelector(".timer");
+    const cells = [...panel.children];
+    panel.className = `otp ${state}`;
+    timer.textContent = "";
+    if (state === "waiting") {
+      cells.forEach((c) => { c.textContent = ""; c.classList.remove("cur"); });
+      const t0 = Date.now();
+      const tick = () => { const s = Math.floor((Date.now() - t0) / 1000); timer.textContent = `Checking Gmail · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+      tick();
+      otpTimer = setInterval(tick, 1000);
+      return Promise.resolve();
+    }
+    if (state === "typing") {
+      // One character at a time, the box being typed lit, in step with the page.
+      return (async () => {
+        for (let i = 0; i < cells.length; i++) {
+          if (run !== otpRun) return;
+          cells.forEach((c, k) => c.classList.toggle("cur", k === i));
+          const ch = document.createElement("span");
+          ch.className = "ch";
+          ch.textContent = code[i] || "";
+          cells[i].replaceChildren(ch);
+          await new Promise((r) => setTimeout(r, stepMs));
+        }
+        cells.forEach((c) => c.classList.remove("cur"));
+      })();
+    }
+    cells.forEach((c, i) => { c.classList.remove("cur"); if (code[i] && !c.textContent) c.textContent = code[i]; });
+    return Promise.resolve();
+  }
   function hide() {
+    clearInterval(otpTimer);
     if (!card) return;
     card.classList.remove("on");
     const h = host;
@@ -173,5 +255,5 @@
     card = null; host = null; root = null;
   }
 
-  window.__jwNotify = { show, launcher, hide };
+  window.__jwNotify = { show, launcher, hide, otp };
 })();

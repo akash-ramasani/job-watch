@@ -16,6 +16,13 @@ service firebase.storage {
                    && filename == request.auth.uid + ".svg";
     }
 
+    // ── Application records (functions/lib/apply/appRecords.cjs): written by
+    //    the server only; the owner may read their own. ──
+    match /applicationRecords/{userId}/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
     // ── Deny everything else ──
     match /{allPaths=**} {
       allow read, write: if false;

@@ -59,7 +59,28 @@
     return { ok: fixed, filled: !!last?.filled, answer, why: fixed ? "" : error ? `the form still says: ${error}` : "still empty after three rounds", required, steps: fixed ? history.flatMap((h) => h.steps || []) : [] };
   }
 
+  // The question on the page (this world), to glide to it before the AI works
+  // on it and to put the review's fixes in page order. Null when not found.
+  const nq = (s) => String(s || "").replace(/\*/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  function questionEl(question) {
+    const want = nq(question).slice(0, 160);
+    if (!want) return null;
+    for (const e of document.querySelectorAll("label, legend, [class*='question-title'], [class*='label' i], h3, h4, p")) {
+      const t = nq(e.textContent);
+      if (!t || t.length > 700) continue;
+      if (t === want || t.startsWith(want) || (want.length > 24 && t.includes(want))) {
+        return e.closest("fieldset, [data-field-path], div.field, [class*='application-question'], [data-automation-id^=formField-]") || e;
+      }
+    }
+    return null;
+  }
+
   window.__jwRescue = async function rescue(question, opts = {}) {
+    // One smooth glide to the field first (no-op when it is already in the
+    // middle, as during the check before Submit), so the page-world clicks
+    // never jump the page there.
+    const el = questionEl(question);
+    if (el && window.__jwHL?.glide) { try { await window.__jwHL.glide(el); } catch (_) { /* never in the way */ } }
     return rescueOnce(question, opts);
   };
 
@@ -74,15 +95,22 @@
     const r = await send({ type: "REVIEW_FORM", items, jobTitle: meta.jobTitle || "", companyName: meta.companyName || "" });
     if (!r?.ok) return { ok: false, error: r?.error || "review failed", issues: [], fixed: [], left: [] };
     const req = new Map(items.map((x) => [x.question, x.required]));
-    const issues = (Array.isArray(r.issues) ? r.issues : []).map((i) => ({ ...i, required: !!req.get(i.question) }));
+    // Fixed in page order, top to bottom (the AI lists them in its own order).
+    const top = (q) => { const e = questionEl(q); return e ? e.getBoundingClientRect().top + window.scrollY : Number.POSITIVE_INFINITY; };
+    const issues = (Array.isArray(r.issues) ? r.issues : []).map((i) => ({ ...i, required: !!req.get(i.question), top: top(i.question) })).sort((a, b) => a.top - b.top).map(({ top: _t, ...i }) => i);
     const fixed = [];
     const left = [];
+    const hl = window.__jwHL;
     for (const i of issues) {
       say(`fixing before Submit: ${String(i.question).slice(0, 90)}`);
+      const el = questionEl(i.question);
+      if (el && hl) { await hl.glide(el); hl.focus(el, `Fixing: ${String(i.question).slice(0, 60)}`, { noReveal: true }); }
       const res = await window.__jwRescue(i.question, { ...meta, force: true, error: `${i.problem}${i.fix ? ` The right answer: ${i.fix}` : ""}` });
+      if (el && hl) hl.mark(!!res?.ok, res?.ok ? "\u2713 Fixed" : "Needs you");
       console.log("[JobWatch/Review]", i, res);
       (res?.ok ? fixed : left).push({ ...i, answer: res?.answer || "", why: res?.why || "" });
     }
+    if (issues.length && hl) hl.hide(500);
     return { ok: true, issues, fixed, left };
   };
 

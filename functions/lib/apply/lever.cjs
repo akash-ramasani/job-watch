@@ -14,7 +14,7 @@
 
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
-const { aiContext, answerFreeText, pickOption, pool } = require("./ai-text.cjs");
+const { aiContext, answerFreeText, pickOption, pool, leadInFor } = require("./ai-text.cjs");
 
 const DEFAULT_FETCH = (...a) => fetch(...a);
 
@@ -140,7 +140,7 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
   if (openai) {
     await pool(needAi, 4, async ({ q }) => {
       try {
-        const r = await answerFreeText(q, ctx, aiDeps);
+        const r = await answerFreeText({ ...q, ...leadInFor(q.label, questions) }, ctx, aiDeps);
         if (r.answer) cache.set(q.label, r.answer); else aiNotes.set(q.label, r.reason || "AI declined");
       } catch (e) { aiNotes.set(q.label, `AI call failed: ${String(e?.message || e).slice(0, 80)}`); }
     });

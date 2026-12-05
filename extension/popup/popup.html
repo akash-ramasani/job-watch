@@ -20,9 +20,19 @@
       color: #111827;
       -webkit-font-smoothing: antialiased;
       opacity: 0;
-      transition: opacity 0.25s ease-out;
+      transition: opacity 0.12s ease-out;
     }
     body.loaded { opacity: 1; }
+    /* Before the first status ever arrives: placeholders, not a wrong "Off". */
+    @keyframes jw-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+    #screen-profile.auto-loading #auto-pill, #screen-profile.auto-loading #auto-line, #screen-profile.auto-loading #auto-stats {
+      color: transparent !important; border-color: transparent !important; box-shadow: none !important;
+      background: linear-gradient(90deg, #f3f4f6 0%, #e5e7eb 50%, #f3f4f6 100%) !important; background-size: 200% 100% !important;
+      animation: jw-shimmer 1.2s ease-in-out infinite; border-radius: 8px; }
+    #screen-profile.auto-loading #auto-pill { min-width: 52px; }
+    #screen-profile.auto-loading #auto-line { min-height: 36px; }
+    #screen-profile.auto-loading #auto-stats { min-height: 58px; display: block; }
+    @media (prefers-reduced-motion: reduce) { #screen-profile.auto-loading * { animation: none !important; } }
 
     /* ── Header ── */
     .header {
@@ -204,7 +214,7 @@
     }
     #screen-login.active, #screen-profile.active {
       display: block;
-      animation: screenIn 0.28s cubic-bezier(0.34, 1.2, 0.64, 1) forwards;
+      animation: screenIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     #screen-login.exit, #screen-profile.exit {
       animation: screenOut 0.18s ease-in forwards;
@@ -230,11 +240,13 @@
     .avatar-pop { animation: avatarPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important; }
 
     /* ── Staggered card entrance ── */
-    .anim-slide { opacity: 0; animation: slideUp 0.35s ease forwards; }
-    .anim-slide:nth-child(1) { animation-delay: 0.05s; }
-    .anim-slide:nth-child(2) { animation-delay: 0.12s; }
-    .anim-slide:nth-child(3) { animation-delay: 0.19s; }
-    .anim-slide:nth-child(4) { animation-delay: 0.26s; }
+    /* Quick and light: everything is in place within about a quarter second. */
+    .anim-slide { opacity: 0; animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-slide:nth-child(1) { animation-delay: 0s; }
+    .anim-slide:nth-child(2) { animation-delay: 0.03s; }
+    .anim-slide:nth-child(3) { animation-delay: 0.06s; }
+    .anim-slide:nth-child(4) { animation-delay: 0.09s; }
+    @media (prefers-reduced-motion: reduce) { .anim-slide, #screen-login.active, #screen-profile.active { animation: none; opacity: 1; transform: none; } }
 
     /* ── Button press feedback ── */
     .btn { transition: all 0.2s, transform 0.1s; }
@@ -296,11 +308,11 @@
   </div>
 
   <!-- Profile screen -->
-  <div class="body" id="screen-profile">
+  <div class="body auto-loading" id="screen-profile">
 
     <div class="auto-box anim-slide">
-      <div class="auto-head"><span class="section-label" style="margin:0;">Auto-apply</span><span id="auto-pill" class="auto-pill">Off</span></div>
-      <p id="auto-line" class="section-hint" style="margin:6px 0 8px;">Applies to every Ashby, Greenhouse, Lever and Workday job on your Jobs page, newest first and best match first, with a resume tailored to each role. Always on while the browser is open: it keeps the computer awake and starts on a new job within a minute of it appearing on your Jobs page.</p>
+      <div class="auto-head"><span class="section-label" style="margin:0;">Auto-apply</span><span id="auto-pill" class="auto-pill">&nbsp;</span></div>
+      <p id="auto-line" class="section-hint" style="margin:6px 0 8px;"></p>
       <div id="auto-stats" class="auto-stats"></div>
       <div id="auto-pause" class="auto-pause">
         <span>Stop for</span>

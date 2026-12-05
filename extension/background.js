@@ -44,19 +44,27 @@ async function getStoredAuth() {
 // Akash's counts, Gmail and Workday password, and would have applied with them
 // and written his mail into her record. On a change of account, the old
 // account's data is put away and the new one's comes back.
-const PER_ACCOUNT_KEYS = ["jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwRescueMemo", "jwDailyReport"];
+const PER_ACCOUNT_KEYS = ["jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwRescueMemo", "jwDailyReport", "jwPopupCache", "jwLedgerCounts"];
 let accountLock = Promise.resolve();
 function useAccount(uid) {
   const run = accountLock.then(() => useAccountNow(uid));
   accountLock = run.catch(() => {});
   return run;
 }
+// Bumped at the start and the end of an account switch. autoState() stamps the
+// state it reads with it and saveAuto() drops a write from before the switch:
+// a runner step for the old account that read jwAuto before the swap and saved
+// after it wrote the old account's jobs into the new one's state (review,
+// 2026-12-05). A lock is not used here: the switch also runs from token
+// refreshes made inside the runner's lock.
+let accountEpoch = 0;
 async function useAccountNow(uid) {
   if (!uid) return;
   let { jwDataOwner, jwAuto } = await chrome.storage.local.get(["jwDataOwner", "jwAuto"]);
   // Before 1.12.35 the data had no owner: only the admin had used auto-apply.
   if (!jwDataOwner) jwDataOwner = jwAuto ? ADMIN_UID : uid;
   if (jwDataOwner === uid) { await chrome.storage.local.set({ jwDataOwner: uid }); return; }
+  accountEpoch++;
   // The old account's open jobs stop here (their tabs would report to the new
   // account); they come back in its queue when it signs in again.
   const old = await chrome.storage.local.get(PER_ACCOUNT_KEYS);
@@ -72,6 +80,7 @@ async function useAccountNow(uid) {
   autoQueue = { at: 0, list: [], answersUpdatedAt: 0 };
   ledgerCounts = { at: 0, v: null };
   jobsStampSeen = "";
+  accountEpoch++;
   console.log(`[JobWatch] account changed: ${jwDataOwner} -> ${uid}`);
 }
 
@@ -87,7 +96,7 @@ async function saveAuth({ idToken, refreshToken, uid, expiresIn }) {
 }
 
 async function clearAuth() {
-  await chrome.storage.local.remove(["jwIdToken", "jwRefreshToken", "jwUid", "jwTokenExpiry"]);
+  await chrome.storage.local.remove(["jwIdToken", "jwRefreshToken", "jwUid", "jwTokenExpiry", "jwPopupCache", "jwLedgerCounts"]);
 }
 
 /**
@@ -511,6 +520,25 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   workdayCompletedPage(tabId, tab.url).catch(() => {});
 });
 
+// One "submitted" per application: the confirmation page is seen by both
+// ghConfirmationPage and autoThanksPage, and the page's own script may have
+// reported it already (review, 2026-12-05). In memory: the ledger ignores the
+// rare repeat that crosses a worker restart.
+const submittedSeen = new Map(); // key -> when
+function submittedFirst(key, windowMs) {
+  const now = Date.now();
+  for (const [k, at] of submittedSeen) if (now - at > 30 * 60 * 1000) submittedSeen.delete(k);
+  const at = submittedSeen.get(key);
+  if (at && now - at < windowMs) return false;
+  submittedSeen.set(key, now);
+  return true;
+}
+/** The runner's own "submitted" for a tab, unless this tab reported one in the last few minutes. */
+async function ledgerSubmittedOnce(tabId, payload) {
+  if (tabId != null && !submittedFirst(`tab:${tabId}`, 5 * 60 * 1000)) return null;
+  return callFunction("recordApplication", payload);
+}
+
 /** Workday after Submit: Candidate Home at /jobTasks/completed/application
  *  (NVIDIA, HP, 2026-11-10). The content script that pressed Submit is gone by
  *  then, so the runner records it here: the job's own company only; a tab
@@ -523,7 +551,7 @@ async function workdayCompletedPage(tabId, url) {
     await autoFinish({ status: "needs_attention", note: `this tab reached another company's Workday page (${workdayTenantOf(url)}): check your applications there` }, tabId);
     return;
   }
-  await callFunction("recordApplication", { event: "submitted", applyUrl: job.applyUrl, jobId: job.jobId, jobTitle: job.title, companyName: job.companyName }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
+  await ledgerSubmittedOnce(tabId, { event: "submitted", applyUrl: job.applyUrl, jobId: job.jobId, jobTitle: job.title, companyName: job.companyName }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
   try {
     const { idToken, uid } = await getFreshToken();
     await fsAdd(`users/${uid}`, "workdayTraces", { kind: "result", tenant: workdayTenantOf(url), jobId: job.jobId, companyName: job.companyName || "", title: job.title || "", test: !!job.test, url: String(url).slice(0, 500), at: new Date().toISOString(), version: chrome.runtime.getManifest().version, json: JSON.stringify({ status: "submitted", note: "Workday shows the application as completed", page: url }) }, idToken);
@@ -546,7 +574,7 @@ async function ghConfirmationPage(tabId, url) {
   if (!board || !token) return;
   const applyUrl = `https://job-boards.greenhouse.io/embed/job_app?for=${board}&token=${token}`;
   const job = await autoJobForTab(tabId);
-  await callFunction("recordApplication", {
+  await ledgerSubmittedOnce(tabId, {
     event: "submitted", applyUrl,
     ...(job ? { jobId: job.jobId, jobTitle: job.title, companyName: job.companyName } : {}),
   }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
@@ -576,7 +604,7 @@ async function autoThanksPage(tabId, url) {
   }).catch(() => []);
   const seen = frames.map((f) => f?.result).filter(Boolean);
   if (!seen.some((r) => r.thanks) || seen.some((r) => r.form)) return;
-  await callFunction("recordApplication", { event: "submitted", applyUrl: job.applyUrl, jobId: job.jobId, jobTitle: job.title, companyName: job.companyName }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
+  await ledgerSubmittedOnce(tabId, { event: "submitted", applyUrl: job.applyUrl, jobId: job.jobId, jobTitle: job.title, companyName: job.companyName }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
   await autoFinish({ status: "submitted", note: "" }, tabId);
 }
 
@@ -585,7 +613,7 @@ async function autoLeverThanks(tabId, url) {
   if (!/jobs\.(eu\.)?lever\.co\/[^/]+\/[0-9a-f-]{36}\/thanks/i.test(url)) return;
   const job = await autoJobForTab(tabId);
   if (!job) return;
-  await callFunction("recordApplication", { event: "submitted", applyUrl: job.applyUrl, jobId: job.jobId, jobTitle: job.title, companyName: job.companyName }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
+  await ledgerSubmittedOnce(tabId, { event: "submitted", applyUrl: job.applyUrl, jobId: job.jobId, jobTitle: job.title, companyName: job.companyName }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
   await autoFinish({ status: "submitted", note: "" }, tabId);
 }
 
@@ -678,6 +706,7 @@ async function autoDue(j, st) {
 }
 
 async function autoState() {
+  const epoch = accountEpoch; // before the read: a read that straddles a switch is stale too
   const { [AUTO_KEY]: st } = await chrome.storage.local.get(AUTO_KEY);
   // Always on: while the browser is open (and the person signed in), it applies.
   const out = st || { running: [], results: {}, startedAt: Date.now() };
@@ -701,7 +730,37 @@ async function autoState() {
     Object.assign(r, { status: "needs_attention", tabId: null, dueNow: true });
   }
   for (const [id, r] of Object.entries(out.results)) if ((["submitted", "skipped"].includes(r.status) || (r.status === "review" && !r.tabId)) && (r.at || 0) < dayAgo) delete out.results[id];
+  // Roles submitted lately (company + title): kept three days, past AUTO_CLEAR.
+  for (const [k, v] of Object.entries(out.rolesDone || {})) if ((v?.at || 0) < Date.now() - 3 * 864e5) delete out.rolesDone[k];
+  Object.defineProperty(out, "__epoch", { value: epoch, enumerable: false, configurable: true });
   return out;
+}
+/** "role|company|title" exactly as the server's ledger makes it (functions/lib/
+ *  apply/ledger.cjs TAG_PAREN and roleKeyOf, copied: keep the two in step): the
+ *  same role posted in several locations is one application. A parenthetical
+ *  naming the team stays; one naming a place, work mode or requisition goes. */
+const ROLE_TAG_PAREN = /remote|hybrid|on.?site|in.?office|office|\b(us|usa|u\.s\.a?|united states|north america|americas|canada|uk|united kingdom|emea|apac|latam|europe|eu|global|anywhere|worldwide|nationwide)\b|,|\d{3,}|\b(req|requisition|job|id|ref)\b|\b(san francisco|sf|bay area|new york|nyc|seattle|austin|boston|chicago|los angeles|la|denver|atlanta|dallas|houston|miami|portland|san diego|san jose|palo alto|mountain view|menlo park|sunnyvale|washington|dc|philadelphia|pittsburgh|toronto|vancouver|london|dublin|berlin|bangalore|bengaluru|hyderabad|singapore|sydney|tel aviv|remote first)\b|^[a-z]{2}$|\b(contract|temporary|temp|full.?time|part.?time|fte|w2|1099|c2c)\b/;
+function roleKeyOf(companyName, jobTitle) {
+  const n = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const t = String(jobTitle || "").toLowerCase().replace(/\(([^()]*)\)/g, (m, inner) => (ROLE_TAG_PAREN.test(inner.trim()) ? " " : ` ${inner} `));
+  const c = n(String(companyName || "").replace(/\(.*?\)/g, " ")), tt = n(t);
+  return c && tt ? `role|${c}|${tt}` : "";
+}
+const jobRoleKey = (j) => (j ? j.roleKey || roleKeyOf(j.companyName, j.title) : "");
+/** Whether another job for the same role is running, submitted, on Review, or
+ *  waiting on the person in an open tab: one role posted in three locations
+ *  started in three parallel slots and all three were submitted (2026-12-05).
+ *  Checked inside the runner's lock, where a job is claimed. */
+function roleTaken(j, st) {
+  if (!j || j.test) return false;
+  const rk = jobRoleKey(j);
+  if (!rk) return false;
+  if ((st.running || []).some((r) => r.jobId !== j.jobId && !r.test && jobRoleKey(r) === rk)) return true;
+  if (Object.entries(st.results || {}).some(([id, r]) => id !== String(j.jobId) && !r.test
+    && (["submitted", "review"].includes(r.status) || (r.status === "needs_attention" && r.tabId))
+    && roleKeyOf(r.companyName, r.title) === rk)) return true;
+  const done = st.rolesDone?.[rk];
+  return !!(done && String(done.jobId) !== String(j.jobId));
 }
 // The old "Feeds" list in the popup is gone: drop what it stored.
 chrome.storage.local.remove("jwAutoFeeds").catch(() => {});
@@ -713,7 +772,16 @@ function withAutoLock(fn) {
   autoLock = run.catch(() => {});
   return run;
 }
-async function saveAuto(st) { await chrome.storage.local.set({ [AUTO_KEY]: st }); }
+/** Saves the runner's state; a state read before an account switch is dropped
+ *  (returns false), so the old account's jobs never land in the new one's. */
+async function saveAuto(st) {
+  if (st && st.__epoch !== undefined && st.__epoch !== accountEpoch) {
+    console.warn("[JobWatch] runner state from before an account switch: not saved");
+    return false;
+  }
+  await chrome.storage.local.set({ [AUTO_KEY]: st });
+  return true;
+}
 
 async function callFunction(name, data) {
   const { idToken } = await getFreshToken();
@@ -846,7 +914,8 @@ async function autoNextJob(st, busy = new Set()) {
       const t = workdayTenantOf(j.applyUrl || "");
       if (wdBusy.has(t) || (st.wdDown?.[t] || 0) > Date.now()) continue;
     }
-    if (!busy.has(j.jobId) && await autoDue(j, st)) return j;
+    if (busy.has(j.jobId) || roleTaken(j, st)) continue;
+    if (await autoDue(j, st)) return j;
   }
   return null;
 }
@@ -891,6 +960,10 @@ async function autoFinishNow(result, tabId, jobId) {
   const st = await autoState();
   const cur = st.running.find((j) => (jobId ? j.jobId === jobId : j.tabId === tabId));
   if (!cur) return;
+  // The application record: its job, its outcome and the page as it ends,
+  // taken now, while the tab is still open (an error or a skip closes it below).
+  if (cur.tabId != null) await recFlush(cur.tabId, "result", { status: result.status, note: String(result.note || "").slice(0, 300) }, cur).catch(() => {});
+  if (result.status === "submitted" && !cur.test && jobRoleKey(cur)) st.rolesDone = { ...(st.rolesDone || {}), [jobRoleKey(cur)]: { jobId: cur.jobId, at: Date.now() } };
   const prev = st.results[cur.jobId];
   const tries = (prev?.tries || 0) + (result.keepTries ? 0 : 1);
   const note = String(result.note || "").slice(0, 300);
@@ -1043,6 +1116,8 @@ async function autoTick() {
   autoBusy = true;
   try {
     { const { jwUid } = await getStoredAuth(); if (jwUid) await useAccount(jwUid); }
+    // An account switch during this tick ends it (the next tick is the new account's).
+    const epoch = accountEpoch;
     // 1. Jobs whose tab is gone or that ran too long end as errors.
     const st0 = await autoState();
     // Stopped for a while from the popup (1, 2, 4 or 8 hours): jobs already
@@ -1131,8 +1206,10 @@ async function autoTick() {
     });
     // 2. Fill the free slots, one job at a time.
     for (let slot = 0; slot < AUTO_PARALLEL; slot++) {
+      if (epoch !== accountEpoch) break;
       const job = await withAutoLock(async () => {
         const st = await autoState();
+        if (st.__epoch !== epoch) return null;
         if (st.running.length >= AUTO_PARALLEL) return null;
         if (st.pausedUntil && Date.now() < st.pausedUntil) return null;
         if (st.nextAt && Date.now() < st.nextAt) return null;
@@ -1156,8 +1233,8 @@ async function autoTick() {
         }
         st.idle = false;
         st.running.push({ ...next, tabId: null, startedAt: Date.now() });
-        await saveAuto(st);
-        return next;
+        // Not saved (the account changed while the queue loaded): not claimed.
+        return (await saveAuto(st)) ? next : null;
       });
       if (!job) break;
       try {
@@ -1189,14 +1266,18 @@ async function autoTick() {
           if (st.aiDownSince) { delete st.aiDownSince; await saveAuto(st); notify("Auto-apply is back on", "The AI is answering again; applications carry on."); }
         });
         const tab = await openJobTab(job.source === "workday" ? workdayLoginUrl(job.applyUrl) : job.applyUrl);
-        await withAutoLock(async () => {
+        const tracked = await withAutoLock(async () => {
           const st = await autoState();
           const r = st.running.find((x) => x.jobId === job.jobId);
-          if (r) { r.tabId = tab.id; await saveAuto(st); }
+          if (r) { r.tabId = tab.id; return saveAuto(st); }
+          return false;
         });
+        // No longer the runner's (the account changed meanwhile): an untracked
+        // tab would sit there filling for nobody.
+        if (!tracked) { chrome.tabs.remove(tab.id).catch(() => {}); break; }
         // Make the next job's tailored resume while these fill, so it starts at once.
         const stNow = await autoState();
-        const upcoming = autoQueue.list.find((j) => !stNow.results[j.jobId] && !stNow.running.some((r) => r.jobId === j.jobId));
+        const upcoming = autoQueue.list.find((j) => !stNow.results[j.jobId] && !stNow.running.some((r) => r.jobId === j.jobId) && !roleTaken(j, stNow));
         if (upcoming) tailoredResumeFor(trRef(upcoming)).catch(() => {});
       } catch (err) {
         console.warn("[JobWatch] auto-apply could not open a job:", err.message);
@@ -1216,7 +1297,10 @@ async function autoTick() {
   }
 }
 
-chrome.alarms.create("jwAutoTick", { periodInMinutes: 1 });
+// Made only when missing: creating it again on every worker start reset its
+// timer, and a worker woken more often than once a minute (tab events while
+// browsing) never let it fire, so a hung job never timed out (review, 2026-12-05).
+chrome.alarms.get("jwAutoTick", (a) => { if (!a || a.periodInMinutes !== 1) chrome.alarms.create("jwAutoTick", { periodInMinutes: 1 }); });
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "jwAutoTick") selfUpdate().catch(() => {});
   if (a.name === "jwAutoTick" || a.name === "jwAutoKick") autoTick();
@@ -1287,10 +1371,32 @@ chrome.notifications?.onClicked.addListener((id) => {
 // The Applications page's counts (functions applicationCounts), so the popup
 // and the page always agree; refreshed at most once a minute.
 let ledgerCounts = { at: 0, v: null };
+// The counts the popup shows, never waited on: the last ones come back at
+// once (kept in storage across worker restarts) and a fresh copy is fetched
+// behind them (the popup waited on this call every time it opened, 2026-12-04).
+let ledgerCountsLoading = null;
 async function ledgerCountsNow() {
-  if (Date.now() - ledgerCounts.at < 60000) return ledgerCounts.v;
-  ledgerCounts.at = Date.now();
-  try { ledgerCounts.v = await callFunction("applicationCounts", {}); } catch (e) { console.warn("[JobWatch] applicationCounts:", e.message); }
+  const { jwUid } = await getStoredAuth();
+  // Another account's counts (kept from before a switch) are never shown.
+  if (ledgerCounts.v && ledgerCounts.uid && ledgerCounts.uid !== jwUid) ledgerCounts = { at: 0, v: null };
+  if (!ledgerCounts.v) {
+    const { jwLedgerCounts } = await chrome.storage.local.get("jwLedgerCounts");
+    if (jwLedgerCounts?.v && jwLedgerCounts.uid && jwLedgerCounts.uid === jwUid) ledgerCounts = jwLedgerCounts;
+  }
+  if (Date.now() - ledgerCounts.at >= 60000 && !ledgerCountsLoading) {
+    // Started for this account: an answer that lands after a switch is dropped.
+    const epoch = accountEpoch;
+    ledgerCountsLoading = callFunction("applicationCounts", {})
+      .then((v) => {
+        if (epoch !== accountEpoch) return null;
+        ledgerCounts = { at: Date.now(), v, uid: jwUid };
+        return chrome.storage.local.set({ jwLedgerCounts: ledgerCounts });
+      })
+      .catch((e) => { if (epoch === accountEpoch) ledgerCounts.at = Date.now(); console.warn("[JobWatch] applicationCounts:", e.message); })
+      .finally(() => { ledgerCountsLoading = null; });
+    // The very first time there is nothing to show yet: wait for it, briefly.
+    if (!ledgerCounts.v) await Promise.race([ledgerCountsLoading, new Promise((r) => setTimeout(r, 1500))]);
+  }
   return ledgerCounts.v;
 }
 async function autoStatus() {
@@ -1533,10 +1639,21 @@ async function wdFetch(url, body) {
   if (!res.ok) { const e = new Error(`HTTP ${res.status}`); e.status = res.status; throw e; }
   return res.json();
 }
+// A tenant that posted more than one page (20) since its last read: the server
+// answers needPage (every posting sent was new) and gets the next page too, up
+// to WD_MAX_PAGES (only page 1 went before 2026-12-05, so the rest were missed).
+const WD_MAX_PAGES = 5;
+const wdPage = (p) => ({ total: p?.total || 0, jobPostings: Array.isArray(p?.jobPostings) ? p.jobPostings : [] });
 async function wdReadTenant(t) {
-  const page = await wdFetch(`${t.apiBase}/jobs`, { appliedFacets: {}, limit: 20, offset: 0, searchText: "" });
-  const send = { action: "ingest", feedId: t.feedId, page: { total: page?.total || 0, jobPostings: Array.isArray(page?.jobPostings) ? page.jobPostings : [] } };
-  const r = await callFunction("workdayReader", send);
+  const pages = [wdPage(await wdFetch(`${t.apiBase}/jobs`, { appliedFacets: {}, limit: 20, offset: 0, searchText: "" }))];
+  let send = { action: "ingest", feedId: t.feedId, page: pages[0], pages };
+  let r = await callFunction("workdayReader", send);
+  while (r?.needPage != null && pages.length < WD_MAX_PAGES && Number(r.needPage) === pages.length * 20) {
+    await wdSleep(600);
+    pages.push(wdPage(await wdFetch(`${t.apiBase}/jobs`, { appliedFacets: {}, limit: 20, offset: Number(r.needPage), searchText: "" })));
+    send = { action: "ingest", feedId: t.feedId, page: pages[0], pages: [...pages] };
+    r = await callFunction("workdayReader", send);
+  }
   if (!r?.need?.length) return 0;
   const details = {};
   for (const p of r.need.slice(0, 15)) {
@@ -1582,7 +1699,266 @@ chrome.alarms.onAlarm.addListener((a) => {
 
 // ─── Message handler ──────────────────────────────────────────────────────────
 
+// ─── Application records (every part of every attempt) ───────────────────────
+// Each application tab keeps a journal of what it asked the background and got
+// back: the computed answers, every field fill and its result, the check before
+// Submit, the security code steps, Workday's sign-in and steps, the result. At
+// the end (AUTO_RESULT, a final ledger event, or the tab closing) the journal
+// and a snapshot of the page (its text, its form, every field's value) go to
+// saveApplicationRecord, which keeps them in the person's own Storage folder
+// (applicationRecords/{uid}/...), linked from the application. Passwords,
+// tokens, files and the emailed code never go in.
+const REC_TYPES = new Set(["GET_FILL_DATA", "GET_GH_FILL_DATA", "GET_ASHBY_FILL_DATA", "GET_ASHBY_SCHEMA", "GET_LEVER_FILL_DATA", "GET_GENERIC_FILL_DATA",
+  "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RESCUE", "FILL_THIS_PAGE", "APPLICATION_EVENT", "APPLICATION_DONE",
+  "AUTO_JOB", "AUTO_RESULT", "AUTO_SUBMITTING", "REVIEW_FORM", "RESCUE_FIELD", "LEARN_ANSWERS", "GET_GH_CODE",
+  "WORKDAY_TRACE", "WORKDAY_ACCOUNT", "WORKDAY_VERIFY_LINK", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
+// Only these start a record in a tab auto-apply does not run: the person asked
+// JobWatch to fill (every page sends AUTO_JOB, and Workday WORKDAY_STATUS, on
+// load, so a posting merely looked at became a saved record, 2026-12-05). The
+// other messages wait in a small in-memory buffer and join the record if one starts.
+const REC_NOT_START = new Set(["AUTO_JOB", "AUTO_RESULT", "APPLICATION_EVENT", "APPLICATION_DONE", "GET_ASHBY_SCHEMA", "LEARN_ANSWERS", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
+const REC_MAX_ENTRIES = 3000;
+// Chrome's session storage holds 10 MB for everything, the tailored-resume
+// PDFs (tr:*) included: the journals together stay under REC_TOTAL_CHARS.
+const REC_MAX_BYTES = 1.5 * 1024 * 1024; // one tab (JSON characters)
+const REC_TOTAL_CHARS = 3.5 * 1024 * 1024; // every tab together
+const recs = new Map(); // tabId -> { startedAt, meta, entries, bytes, secrets:Set }
+const recPending = new Map(); // tabId -> [entry] seen before a record started
+const recChain = new Map(); // tabId -> the last recAdd (entries go in in order; a flush waits for them)
+let recSecrets = { at: 0, list: [] };
+async function knownSecrets() {
+  if (Date.now() - recSecrets.at < 60000) return recSecrets.list;
+  const { jwWorkday } = await chrome.storage.local.get("jwWorkday");
+  recSecrets = { at: Date.now(), list: [jwWorkday?.password].filter((x) => x && String(x).length >= 4).map(String) };
+  return recSecrets.list;
+}
+// File contents never go in: a run of 200+ base64 characters (a PDF, an
+// image, a data: URL) anywhere in a string, and a file-like key holding any.
+const REC_B64_RUN = /(?:data:[\w.+-]+\/[\w.+-]+;base64,)?[A-Za-z0-9+/]{200,}={0,2}/g;
+const REC_FILE_KEY = /b64|base64|^(data|file|files|content|contents|bytes|blob|buffer|pdf|attachment)$/i;
+/** A copy safe to keep: no passwords, tokens or files; long text cut. */
+function recClean(v, secrets, depth = 0) {
+  if (v == null || typeof v === "number" || typeof v === "boolean") return v;
+  if (typeof v === "string") {
+    let t = v;
+    for (const s of secrets) if (s && t.includes(s)) t = t.split(s).join("[hidden]");
+    t = t.replace(REC_B64_RUN, (m) => `[file, ${m.length} base64 chars]`);
+    return t.length > 20000 ? `${t.slice(0, 20000)}…[${t.length - 20000} more chars]` : t;
+  }
+  if (depth > 12) return "[deep]";
+  if (Array.isArray(v)) return v.slice(0, 400).map((x) => recClean(x, secrets, depth + 1));
+  if (typeof v === "object") {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (/password|passwd|secret|token|authorization|cookie/i.test(k)) { out[k] = x ? "[hidden]" : x; continue; }
+      if (REC_FILE_KEY.test(k) && typeof x === "string" && x.length > 100 && /^(data:[^,]{0,100},)?[A-Za-z0-9+/=_\r\n-]+$/.test(x)) { out[k] = `[file, ${x.length} base64 chars]`; continue; }
+      out[k] = recClean(x, secrets, depth + 1);
+    }
+    return out;
+  }
+  return String(v);
+}
+/** The page an entry came from, for telling one application from the next in
+ *  a tab the person uses (Workday moves between paths within one application). */
+function recPageKey(url) {
+  try { const u = new URL(url); return /myworkday(jobs|site)?\.com$/i.test(u.hostname) ? u.hostname : `${u.hostname}${u.pathname.replace(/\/(apply|application|thanks|confirmation)\/?$/i, "")}`; } catch (_) { return ""; }
+}
+/** The job's fields for a record's meta (saveApplicationRecord links the record by them). */
+function recJobMeta(job) {
+  if (!job) return {};
+  return { jobId: job.jobId, jobTitle: job.title || "", companyName: job.companyName || "", applyUrl: job.applyUrl || "", source: job.source || "", auto: true, ...(job.test ? { test: true } : {}) };
+}
+function recAdd(tabId, dir, type, data, url) {
+  const run = (recChain.get(tabId) || Promise.resolve()).then(() => recAddNow(tabId, dir, type, data, url)).catch(() => {});
+  recChain.set(tabId, run);
+  run.then(() => { if (recChain.get(tabId) === run) recChain.delete(tabId); });
+  return run;
+}
+async function recAddNow(tabId, dir, type, data, url) {
+  await recsReady;
+  let r = recs.get(tabId);
+  // A tab the person uses moved on to another application: the last one is saved first.
+  if (r && !r.meta.auto && dir === "in" && url && !REC_NOT_START.has(type) && r.meta.pageKey && recPageKey(url) && recPageKey(url) !== r.meta.pageKey) {
+    await recFlushNow(tabId, "next application", { status: "left" }, null, false);
+    r = null;
+  }
+  const secrets = [...(await knownSecrets()), ...((r?.secrets) || [])];
+  // The emailed code: masked everywhere it appears from here on.
+  const codes = [];
+  if (type === "GET_GH_CODE" && dir === "out" && data?.code) codes.push(String(data.code));
+  if (type === "EXEC_MAIN_WORLD" && dir === "in" && data?.action === "ghCode") { const c = typeof data.value === "string" ? data.value : data.value?.code; if (c) codes.push(String(c)); }
+  secrets.push(...codes);
+  const allCodes = [...((r?.secrets) || []), ...codes];
+  const clean = recClean(data, secrets);
+  const masked = allCodes.length ? JSON.parse(JSON.stringify(clean, (k, v) => (typeof v === "string" ? allCodes.reduce((t, c) => t.split(c).join("[code]"), v) : v))) : clean;
+  const entry = { t: Date.now(), dir, type, data: masked };
+  const size = JSON.stringify(entry).length;
+  if (!r) {
+    // Auto-apply's own tab, or the first step of a fill the person asked for.
+    const job = await autoJobForTab(tabId).catch(() => null);
+    if (!job && REC_NOT_START.has(type)) {
+      const buf = recPending.get(tabId) || [];
+      buf.push({ entry, size, url });
+      while (buf.length > 30 || buf.reduce((n, x) => n + x.size, 0) > 200000) buf.shift();
+      recPending.set(tabId, buf);
+      return;
+    }
+    const firstUrl = url || recPending.get(tabId)?.find((x) => x.url)?.url || "";
+    r = { startedAt: Date.now(), meta: { url: firstUrl, pageKey: recPageKey(firstUrl), ...recJobMeta(job) }, entries: [], bytes: 0, secrets: new Set() };
+    for (const p of recPending.get(tabId) || []) { r.entries.push(p.entry); r.bytes += p.size; r.startedAt = Math.min(r.startedAt, p.entry.t); }
+    recPending.delete(tabId);
+    recs.set(tabId, r);
+  }
+  for (const c of codes) r.secrets.add(c);
+  const total = [...recs.values()].reduce((n, x) => n + x.bytes, 0);
+  if (r.entries.length >= REC_MAX_ENTRIES || r.bytes + size > REC_MAX_BYTES || total + size > REC_TOTAL_CHARS) { r.dropped = (r.dropped || 0) + 1; recPersist(tabId); return; }
+  r.entries.push(entry);
+  r.bytes += size;
+  if (url) r.meta.url = url;
+  if (type === "APPLICATION_EVENT" || type === "APPLICATION_DONE") {
+    for (const k of ["formKey", "source", "org", "postingId", "jobId", "jobTitle", "companyName", "applyUrl"]) if (data?.[k] && !(r.meta.auto && ["jobId", "jobTitle", "companyName", "applyUrl"].includes(k))) r.meta[k] = data[k];
+  }
+  recPersist(tabId);
+}
+// Chrome stops an idle service worker after about 30 s (a slow Workday step):
+// the journals are kept in session storage too, one key per tab (jwRec:<tabId>,
+// listed in jwRecTabs), and picked up on wake. Only the tabs that changed are written.
+const recDirty = new Set();
+let recPersistTimer = null;
+const recKey = (tabId) => `jwRec:${tabId}`;
+function recPersist(tabId) {
+  if (tabId != null) recDirty.add(tabId);
+  clearTimeout(recPersistTimer);
+  recPersistTimer = setTimeout(recPersistNow, 1000);
+}
+async function recPersistNow() {
+  const dirty = [...recDirty];
+  recDirty.clear();
+  const set = { jwRecTabs: [...recs.keys()] };
+  const gone = [];
+  for (const t of dirty) {
+    const r = recs.get(t);
+    if (r) set[recKey(t)] = { ...r, secrets: [...r.secrets] }; else gone.push(recKey(t));
+  }
+  try {
+    if (gone.length) await chrome.storage.session.remove(gone);
+    await chrome.storage.session.set(set);
+  } catch (err) { console.warn("[JobWatch] application records not kept in session storage:", err.message); }
+}
+const recsReady = (async () => {
+  try {
+    const { jwRecTabs = [], jwRecs } = await chrome.storage.session.get(["jwRecTabs", "jwRecs"]);
+    const stored = jwRecTabs.length ? await chrome.storage.session.get(jwRecTabs.map(recKey)) : {};
+    const all = { ...(jwRecs || {}) }; // earlier builds: every tab in one key (jwRecs)
+    for (const t of jwRecTabs) if (stored[recKey(t)]) all[t] = stored[recKey(t)];
+    if (jwRecs) chrome.storage.session.remove("jwRecs").catch(() => {});
+    for (const [t, r] of Object.entries(all)) {
+      const tabId = Number(t);
+      if (!recs.has(tabId)) recs.set(tabId, { ...r, secrets: new Set(r.secrets || []) });
+      recDirty.add(tabId);
+    }
+    if (Object.keys(all).length) recPersist();
+  } catch (_) { /* nothing kept */ }
+})();
+// Its tab closed while the worker slept: saved now, without a page snapshot.
+recsReady.then(async () => {
+  for (const tabId of [...recs.keys()]) {
+    if (!(await chrome.tabs.get(tabId).then(() => true).catch(() => false))) recFlush(tabId, "tab closed").catch(() => {});
+  }
+});
+/** The page as it stands: text, the form's HTML, every field and its value. */
+async function recSnapshot(tabId) {
+  try {
+    // Bounded: a hung page must not hold up the runner (autoFinishNow waits on this).
+    const [res] = await within(chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const vis = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+        const labelOf = (el) => (el.getAttribute("aria-label") || el.labels?.[0]?.innerText || el.closest("label")?.innerText
+          || el.closest("[data-automation-id^=formField-], .field, .form-group, fieldset")?.querySelector("label, legend")?.innerText || el.name || el.id || "").replace(/\s+/g, " ").trim().slice(0, 300);
+        const fields = [...document.querySelectorAll("input, select, textarea, [role=combobox], button[aria-haspopup=listbox]")].filter(vis).slice(0, 800).map((el) => ({
+          tag: el.tagName.toLowerCase(), type: el.type || el.getAttribute("role") || "", id: el.id || "", name: el.name || "", label: labelOf(el), required: !!el.required || el.getAttribute("aria-required") === "true",
+          value: el.type === "password" ? "[hidden]" : el.type === "file" ? [...(el.files || [])].map((f) => f.name).join(", ") : el.type === "checkbox" || el.type === "radio" ? (el.checked ? "checked" : "") : el.tagName === "SELECT" ? (el.selectedOptions?.[0]?.textContent || "").trim() : el.tagName === "BUTTON" || el.getAttribute("role") === "combobox" ? (el.innerText || el.value || "").trim().slice(0, 300) : String(el.value || "").slice(0, 5000),
+          invalid: el.getAttribute("aria-invalid") === "true",
+        }));
+        const form = document.querySelector("form, #application, #application_form, [data-automation-id=applyFlowPage], main") || document.body;
+        const html = (form?.outerHTML || "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<svg[\s\S]*?<\/svg>/gi, "<svg/>").slice(0, 1500000);
+        return { url: location.href, title: document.title, at: new Date().toISOString(), text: (document.body?.innerText || "").slice(0, 300000), html, fields };
+      },
+    }), 5000);
+    return res?.result || null;
+  } catch (err) { return { error: String(err?.message || err).slice(0, 200) }; }
+}
+const recFlushing = new Set();
+/** Saves a tab's record: waits for its pending entries, takes the page
+ *  snapshot (unless the tab closed), drops it from memory and session storage
+ *  at once (a worker stopped mid-upload must not send it twice), then uploads
+ *  in the background. `job` is the auto-apply job when the caller has it
+ *  (autoFinishNow, before the job leaves `running`). */
+async function recFlush(tabId, reason, outcome = {}, job = null) {
+  await (recChain.get(tabId) || Promise.resolve());
+  return recFlushNow(tabId, reason, outcome, job, reason !== "tab closed");
+}
+async function recFlushNow(tabId, reason, outcome, job, withSnapshot) {
+  await recsReady;
+  const r = recs.get(tabId);
+  if (!r || !r.entries.length || recFlushing.has(tabId)) return;
+  recFlushing.add(tabId);
+  recs.delete(tabId);
+  recPending.delete(tabId);
+  recDirty.delete(tabId);
+  await chrome.storage.session.remove(recKey(tabId)).catch(() => {});
+  await chrome.storage.session.set({ jwRecTabs: [...recs.keys()] }).catch(() => {});
+  let record = null;
+  try {
+    const snapshot = withSnapshot ? await recSnapshot(tabId) : null;
+    const secrets = [...(await knownSecrets()), ...r.secrets];
+    const j = job || (r.meta.auto ? null : await autoJobForTab(tabId).catch(() => null));
+    const { pageKey, ...meta } = r.meta;
+    record = {
+      version: 1, reason, outcome, startedAt: new Date(r.startedAt).toISOString(), endedAt: new Date().toISOString(),
+      extensionVersion: chrome.runtime.getManifest().version, userAgent: navigator.userAgent,
+      // The runner's job wins over what the page reported: a page can name a stale job.
+      meta: { ...meta, ...recJobMeta(j) },
+      entries: r.entries, dropped: r.dropped || 0,
+      snapshot: snapshot ? JSON.parse(JSON.stringify(recClean(snapshot, secrets), (k, v) => (typeof v === "string" ? [...r.secrets].reduce((t, c) => t.split(c).join("[code]"), v) : v))) : null,
+    };
+  } catch (err) {
+    console.warn("[JobWatch] application record not saved:", err.message);
+  } finally { recFlushing.delete(tabId); }
+  // Not waited on: the runner goes on while it uploads.
+  if (record) callFunction("saveApplicationRecord", { record }).catch((err) => console.warn("[JobWatch] application record not saved:", err.message));
+}
+chrome.tabs.onRemoved.addListener((tabId) => {
+  // A tab that closed while waiting for its security code no longer holds other tabs' emails back.
+  ghCodeWaiters.delete(tabId);
+  recFlush(tabId, "tab closed", { status: "tab closed" }).catch(() => {}).finally(() => recPending.delete(tabId));
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Every application step goes in the tab's record (see "Application records").
+  const recTab = sender?.tab?.id;
+  if (recTab != null && REC_TYPES.has(message?.type)) {
+    recAdd(recTab, "in", message.type, message, sender.tab.url || "");
+    const reply = sendResponse;
+    sendResponse = (res) => {
+      recAdd(recTab, "out", message.type, res, "").then(() => {
+        // The end of an attempt in a tab auto-apply does not run (the runner
+        // saves its own from autoFinishNow): a final ledger event, or an
+        // AUTO_RESULT from a tab whose job already ended.
+        if (message.type === "AUTO_RESULT") return recFlush(recTab, "result", { status: message.status, note: message.note });
+        const ev = message.event || (message.type === "APPLICATION_DONE" ? "submitted" : "");
+        if ((message.type === "APPLICATION_EVENT" || message.type === "APPLICATION_DONE") && ["submitted", "error", "dismiss"].includes(ev)) {
+          // Only a record the person's own fill started: an auto-apply job's
+          // error event arrives after its result was saved and starts none.
+          if (recs.get(recTab)?.meta?.auto) return null;
+          return autoJobForTab(recTab).then((job) => (job ? null : recFlush(recTab, `ledger ${ev}`, { status: ev, note: message.error || message.reason || "" })));
+        }
+        return null;
+      }).catch(() => {});
+      return reply(res);
+    };
+  }
   (async () => {
     try {
       // ── Unattended auto-apply ───────────────────────────────────────────
@@ -1756,7 +2132,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Wipe the popup's counts and recent list; auto-apply carries on.
         // Submitted jobs stay skipped (the server keeps them in applications).
         const st = await autoState();
-        await withAutoLock(async () => { const cur = await autoState(); await saveAuto({ on: true, running: cur.running, results: {}, startedAt: Date.now() }); });
+        await withAutoLock(async () => { const cur = await autoState(); await saveAuto({ on: true, running: cur.running, results: {}, startedAt: Date.now(), ...(cur.rolesDone ? { rolesDone: cur.rolesDone } : {}) }); });
         autoQueue = { at: 0, list: [], answersUpdatedAt: 0 };
         try { chrome.notifications.clear("jwNeeds"); } catch (_) { /* none */ }
         autoTick();
@@ -1798,16 +2174,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       if (message.type === "GET_GH_CODE") {
-        // Poll Gmail for up to three minutes for the code Greenhouse just sent.
+        // Poll Gmail for up to three minutes for the code Greenhouse just sent:
+        // every 3 seconds for the first minute (the email usually lands within
+        // 20), then every 6 (it was every 10, so a code waited up to 10 s).
+        const tabId = sender?.tab?.id ?? null;
         try {
           const t0 = Date.now();
-          let code = "";
-          while (!code && Date.now() - t0 < 3 * 60 * 1000) {
-            code = await greenhouseCode(Number(message.since) || t0, false, { tabId: sender?.tab?.id ?? null, company: (await autoJobForTab(sender?.tab?.id))?.companyName || message.company || "" });
-            if (!code) await new Promise((r) => setTimeout(r, 10000));
+          // Asked again by a tab that was already given a code: that code was
+          // refused, and Greenhouse does not send another by itself. A minute
+          // for a resent one, not three (review, 2026-12-05).
+          const { jwGhCodes = {} } = await chrome.storage.local.get("jwGhCodes");
+          const again = tabId != null && Object.values(jwGhCodes).some((c) => c?.tabId === tabId && Date.now() - (c.at || 0) < 30 * 60 * 1000);
+          const limit = again ? 60 * 1000 : 3 * 60 * 1000;
+          const company = (await autoJobForTab(tabId))?.companyName || message.company || "";
+          let code = "", gone = false;
+          while (!code && Date.now() - t0 < limit) {
+            // A closed tab stops waiting: it would keep other tabs from their codes.
+            if (tabId != null && !(await chrome.tabs.get(tabId).then(() => true).catch(() => false))) { gone = true; break; }
+            code = await greenhouseCode(Number(message.since) || t0, false, { tabId, company });
+            if (!code) await new Promise((r) => setTimeout(r, Date.now() - t0 < 60000 ? 3000 : 6000));
           }
-          sendResponse(code ? { ok: true, code } : { ok: false, error: "no security code email arrived in 3 minutes" });
+          sendResponse(code ? { ok: true, code } : { ok: false, error: gone ? "the tab was closed" : again ? "the security code was refused and no new code email arrived in a minute" : "no security code email arrived in 3 minutes" });
         } catch (err) { sendResponse({ ok: false, error: err.message }); }
+        // Done waiting, with a code or without: no longer holds other tabs' emails back.
+        finally { if (tabId != null) ghCodeWaiters.delete(tabId); }
         return;
       }
 
@@ -2735,7 +3125,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         };
 
         // Greenhouse's emailed security code: one box per character, or one box.
-        const ghCode = async (code) => {
+        const ghCode = async (arg) => {
+          // { code, stepMs } (1.12.46: typed one character at a time, in step
+          // with the card's animation); a bare string from older callers.
+          const code = typeof arg === "string" ? arg : String(arg?.code || "");
+          const stepMs = Math.min(Math.max(Number(arg?.stepMs) || 0, 0), 300);
           const vis = (el) => el && el.offsetParent !== null;
           const isCodeBox = (i) => {
             // The emailed code's own box ("security-input-0", autocomplete one-time-code,
@@ -2759,10 +3153,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             node.dispatchEvent(new Event("input", { bubbles: true }));
             node.dispatchEvent(new Event("change", { bubbles: true }));
           };
-          if (boxes.length > 1 && boxes.length >= code.length) code.split("").forEach((ch, i) => set(boxes[i], ch));
-          else set(boxes[0], code);
+          // Each box lights up as its character goes in, then settles.
+          const glow = (node) => {
+            const prev = node.style.boxShadow, prevT = node.style.transition;
+            node.style.transition = "box-shadow .2s ease";
+            node.style.boxShadow = "0 0 0 3px rgba(79,70,229,.45)";
+            setTimeout(() => { node.style.boxShadow = prev; setTimeout(() => { node.style.transition = prevT; }, 220); }, Math.max(stepMs * 2, 220));
+          };
+          const pause = () => (stepMs ? window.__jwMainWait(stepMs) : null);
+          if (boxes.length > 1 && boxes.length >= code.length) {
+            for (let i = 0; i < code.length; i++) { set(boxes[i], code[i]); if (stepMs) glow(boxes[i]); await pause(); }
+          } else if (stepMs) {
+            glow(boxes[0]);
+            for (let i = 1; i <= code.length; i++) { set(boxes[0], code.slice(0, i)); await pause(); }
+          } else set(boxes[0], code);
           await window.__jwMainWait(300);
-          return { ok: true, boxes: boxes.length };
+          // Read back: what the page holds must be the code.
+          const now = boxes.length > 1 && boxes.length >= code.length ? boxes.slice(0, code.length).map((b) => b.value).join("") : boxes[0].value;
+          const same = String(now).replace(/[^a-z0-9]/gi, "").toLowerCase() === code.replace(/[^a-z0-9]/gi, "").toLowerCase();
+          return { ok: same, boxes: boxes.length, ...(same ? {} : { error: "the page did not keep the code" }) };
         };
 
         // Diagnosis: log every write to the phone box with the code that made it
@@ -2822,7 +3231,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // already submitted answers duplicate=true so the page is left alone.
       if (message.type === "APPLICATION_EVENT" || message.type === "APPLICATION_DONE") {
         try {
-          const r = await recordApplicationEvent(message, sender);
+          const isSubmitted = (message.event || (message.type === "APPLICATION_DONE" ? "submitted" : "")) === "submitted";
+          const tabKey = sender?.tab?.id;
+          // The same form reported submitted again from the same tab (an older
+          // watcher of the page, or a second Submit pass): sent once.
+          const formSeenKey = `form:${tabKey}|${message.formKey || message.applyUrl || sender?.tab?.url || ""}`;
+          if (isSubmitted && tabKey != null && !submittedFirst(formSeenKey, 30 * 60 * 1000)) {
+            sendResponse({ ok: true, repeat: true });
+            return;
+          }
+          if (isSubmitted && tabKey != null) submittedFirst(`tab:${tabKey}`, 0);
+          const r = await recordApplicationEvent(message, sender).catch((e) => { if (isSubmitted) submittedSeen.delete(formSeenKey); throw e; });
           sendResponse({ ok: true, ...r });
           // A "needs you" tab (Ashby, Lever, Greenhouse) the person just submitted: close it too.
           const submitted = (message.event || (message.type === "APPLICATION_DONE" ? "submitted" : "")) === "submitted";

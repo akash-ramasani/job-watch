@@ -663,6 +663,30 @@
     return `submit replies: ${window.__jwNet ? (subs.length ? subs.join("; ").slice(0, 300) : "none sent") : "not watched"}; button "${(btn?.textContent || "none").trim().slice(0, 30)}"${btn?.disabled ? " disabled" : ""}; invalid boxes: ${invalid.length ? invalid.slice(0, 5).join(", ") : "none"}; near button: ${near || "(nothing)"}; url ${window.location.pathname.slice(-40)}`;
   }
 
+  // Confirmation words counted only where a board puts them, never inside the
+  // job description or the form itself (2026-12-05: a description reading
+  // "Thanks for applying!" made a refused Submit look submitted). all: every
+  // visible match; outside: matches outside `skip`.
+  function thanksOnPage(re, skip) {
+    const out = { all: 0, outside: 0, nodes: [] };
+    if (!document.body) return out;
+    const seen = new Set();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      const p = t.parentElement;
+      if (!p || seen.has(p) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+      const txt = (p.textContent || "").length < 400 ? p.textContent : t.nodeValue;
+      if (!txt || !re.test(txt)) continue;
+      seen.add(p);
+      if (!p.getClientRects().length) continue;
+      out.all++;
+      if (!skip || !p.closest(skip)) { out.outside++; out.nodes.push(p); }
+    }
+    return out;
+  }
+  const THANKS = /your application (was|has been) (successfully )?submitted|application submitted successfully|thank(s| you) for (applying|your application)/i;
+  const NOT_CONFIRMATION = ".ashby-application-form-container, .ashby-job-posting-left-pane, [class*='description' i], [class*='jobPosting' i]:not([class*='success' i]), form, #jw-notify, #jw-hl";
+  const thanksAtStart = thanksOnPage(THANKS, NOT_CONFIRMATION);
   function submitted() {
     // The form being gone is not enough on its own: Ashby's Overview tab, a
     // re-render or an error page also remove it, and the job was then recorded
@@ -674,8 +698,14 @@
     return (formGone && (sentOk || !net))
       || /success|submitted|thank/i.test(window.location.href)
       || !!document.querySelector(".ashby-application-success, [class*='successContainer'], [class*='_success_']")
-      // The green banner some boards show in place of the form (Harvey, 2026-11-02).
-      || /your application (was|has been) (successfully )?submitted|application submitted successfully|thank(s| you) for (applying|your application)/i.test((document.body?.innerText || "").slice(0, 6000));
+      // The green banner some boards show in place of the form (Harvey,
+      // 2026-11-02): outside the form and the posting's text, or new since
+      // this helper loaded (before the fill).
+      || thanksNow();
+  }
+  function thanksNow() {
+    const now = thanksOnPage(THANKS, NOT_CONFIRMATION);
+    return now.outside > thanksAtStart.outside || now.all > thanksAtStart.all;
   }
 
   window.__jwAshby = { scan, scrollTo, fillText, validate, setFile, yesNo, radio, checkboxes, date, location, choose, education, errors, submitted, sending, afterSubmit, phone };

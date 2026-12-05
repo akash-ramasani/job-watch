@@ -19,7 +19,7 @@
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { nationalPhone } = require("./prepare.cjs");
-const { aiContext, answerFreeText, pickOption: aiPickOption, pool, chatWithRetry, coverLetter, coverLetterWords } = require("./ai-text.cjs");
+const { aiContext, answerFreeText, pickOption: aiPickOption, pool, chatWithRetry, coverLetter, coverLetterWords, leadInFor } = require("./ai-text.cjs");
 const { renderCoverLetterPdf, contactLine } = require("./coverPdf.cjs");
 
 /** Other official names of a school, as school lists on job sites name it:
@@ -525,7 +525,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   if (openai) {
     await pool(needAi, 4, async ({ q }) => {
       try {
-        const r = await answerFreeText(q, ctx, aiDeps);
+        const r = await answerFreeText({ ...q, ...leadInFor(q.label, questions) }, ctx, aiDeps);
         if (r.answer) cache.set(q.label, r.answer); else aiNotes.set(q.label, r.reason || "AI declined");
       } catch (e) { aiNotes.set(q.label, `AI call failed: ${String(e?.message || e).slice(0, 80)}`); }
     });

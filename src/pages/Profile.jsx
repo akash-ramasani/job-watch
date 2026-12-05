@@ -88,6 +88,19 @@ function ProfileCard({ title, description, headerAction, children, footer, onSub
 }
 
 // ─── Main Profile Page ─────────────────────────────────────────────────────────
+// The resume's content, keys sorted, without its save stamps: equal keys mean nothing changed.
+function resumeContentKey(r) {
+  const norm = (v) => {
+    if (Array.isArray(v)) return v.map(norm);
+    if (v && typeof v === "object" && !(v instanceof Date) && typeof v.toMillis !== "function") {
+      return Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, norm(v[k])]));
+    }
+    return v;
+  };
+  const { savedAt, updatedAt, ...rest } = r || {};
+  return JSON.stringify(norm(rest));
+}
+
 export default function Profile({ user, userMeta }) {
   const { showToast } = useToast();
 
@@ -386,13 +399,17 @@ export default function Profile({ user, userMeta }) {
       savedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    // updatedAt is the resume's version: a new one makes every job score
+    // stale and re-assessed. A save that changed nothing keeps the old one.
+    const unchanged = savedResumeFull && resumeContentKey(payload) === resumeContentKey(savedResumeFull);
+    if (unchanged) delete payload.updatedAt;
     try {
       await setDoc(doc(db, "users", user.uid, "resume", "profile"), payload, { merge: true });
       // Mirror the stored file on the user doc for quick extension access.
       if (draft.resumeUrl) {
         await setDoc(doc(db, "users", user.uid), { resumeUrl: draft.resumeUrl, resumeFileName: draft.fileName || "" }, { merge: true });
       }
-      setSavedResumeFull({ ...payload, savedAt: new Date(), updatedAt: null });
+      setSavedResumeFull({ ...payload, savedAt: new Date(), updatedAt: unchanged ? savedResumeFull.updatedAt ?? null : null });
       track("resume_saved");
       showToast("Resume saved", "success");
     } catch (err) {

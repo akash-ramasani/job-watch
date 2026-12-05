@@ -65,6 +65,9 @@ const NON_US_COUNTRY_RE = /\b(canada|(?<!new )mexico|united kingdom|\buk\b|great
 
 /** Does option text `ol` name the place `t`? Whole words only, so a state
  *  abbreviation ("ca") never matches inside another city ("Chicago"). */
+// "the US and Canada", "Canada and the United States": both countries at once.
+const US_RE_SRC = "(?:united states(?: of america)?|\\bu\\.?s\\.?a?\\b\\.?|\\bamerica\\b)";
+const US_AND_OTHER_RE = new RegExp(`${US_RE_SRC}\\s*,?\\s*(?:and|&|as well as)\\s+(?:the |in )?(?:${NON_US_COUNTRY_RE.source})|(?:${NON_US_COUNTRY_RE.source})\\s*,?\\s*(?:and|&|as well as)\\s+(?:the |in )?${US_RE_SRC}`);
 function placeHit(ol, t) {
   if (!ol || !t) return false;
   if (ol === t) return true;
@@ -172,6 +175,14 @@ function classify(label, kind = "") {
   const any = (...words) => words.some((w) => l.includes(w));
   const text = ["text", "longtext", "number", "date"].includes(kind);
   const choice = ["boolean", "select", "multiselect"].includes(kind);
+  // A one-line box whose label is a prose question ("Tell us about a website
+  // you built", "Which LinkedIn API integrations have you built?"): the
+  // look-alike field rules at the end (city, state, links, EEO, hybrid) are
+  // not for it (2026-12-05 review).
+  const prose = text && /^(please )?(describe|tell (us|me)|explain|share|walk (us|me)|talk about|give (us )?an example|name (a|an|one|your favou?rite)|how (do|did|would|have) you|what (experience|is your approach|are your thoughts|do you think)|which .{0,40}\bhave you (built|used|worked|done|shipped|designed|integrated))\b/.test(l);
+  // Status, sponsorship, citizenship and export-control wording: never a
+  // place question ("Are you able to work in the US without sponsorship?").
+  const statusWords = /sponsor|\bvisa\b|citizen|authori[sz]|restrict|permanent|indefinite|\bitar\b|export|clearance|\bcleared\b|\bu\.?s\.? persons?\b|any employer|green card|immigration|\bh-?1b\b|\bopt\b/.test(l);
   // Profile questions the person answers once (Profile > Application
   // questions, 2026-11-10), asked on Workday in many wordings:
   // Criminal history (Profile: criminalHistory): convictions, pending charges,
@@ -256,6 +267,9 @@ function classify(label, kind = "") {
   // "Are you authorized to work in Canada / the UK / Germany?" (the profile's
   // work authorization is for the US only).
   if (!/veteran/.test(l) && /(authori[sz]ed|eligible|permitted|entitled|right|legally able)\b.{0,40}\b(work|employ)/.test(l) && NON_US_COUNTRY_RE.test(l) && !/united states|\bu\.?s\.?a?\b|america\b/.test(l)) return "workAuthorizedOtherCountry";
+  // "Authorized to work in the US and Canada?" asks about both: the Profile's
+  // authorization is for the US only, so No ("US or Canada" stays a US question).
+  if (!/veteran|sponsor/.test(l) && /(authori[sz]ed|eligible|permitted|entitled|right|legally able)\b.{0,40}\b(work|employ)/.test(l) && US_AND_OTHER_RE.test(l)) return "workAuthorizedOtherCountry";
   // Work authorization worded with "employed" or "begin employment": "Are you
   // authorized to be employed in the United States?" read as a past-employer
   // question and answered No (Superhuman, 2026-11-12); "If offered employment
@@ -289,7 +303,7 @@ function classify(label, kind = "") {
   if (/\bwhich (job ?board|website|site|platform|source)\b.{0,30}\b(brought|led|referred|directed) you\b/.test(l)) return "heardAboutUs";
   if (/country (you are|are you|you're|you) (planning|plan|intend|expect)(ing)? to work (from|in)|country (will|would) you (be )?work(ing)? from|which country .{0,20}work from/.test(l)) return "country";
   if (choice && /physically based in the office|which of the following best describes your (location|situation|proximity|relationship to the office)/.test(l)) return "willingToRelocate";
-  if (choice && /^are you (able|willing|open) to work (from|in|out of|at) [a-z]/.test(l) && !/remote/.test(l)) return "locationComfortable";
+  if (choice && /^are you (able|willing|open) to work (from|in|out of|at) [a-z]/.test(l) && !/remote/.test(l) && !statusWords) return "locationComfortable";
   if (choice && /requires? (u\.?s\.? )?citizenship|must be (a )?(u\.?s\.? )?citizen|u\.?s\.? citizens? only/.test(l)) return "citizenRequired";
   if (choice && /^(if|for) (you are|current) .{0,20}(current|existing) .{0,25}employee/.test(l)) return "notApplicable";
   if (/^(were|have) you (been )?referred (by|to)/.test(l)) return "referredYesNo";
@@ -384,12 +398,16 @@ function classify(label, kind = "") {
   if (choice && /\b(meet|satisfy|are you of)\b.{0,20}\b(minimum|legal) (working )?age\b/.test(l) && !/\bif (you )?(do )?not\b|\bif no\b/.test(l)) return "age18";
   // Its follow-up, for minors with a work permit: an adult answers Yes (No read as not authorized).
   if (choice && /\bif (you )?(do )?not meet the (minimum|legal) (working )?age\b/.test(l)) return "age18";
-  if (/without (any )?restrictions? (to|on|as to) the length|answer .{0,3}no.{0,3} if you are (in|on|under|hold(ing)?) (a |any )?(non.?immigrant|visa)|you must answer .{0,3}no.{0,3} if you (are|hold|have)|unrestricted (legal |lawful )?(right to work|work|employment|authori[sz]ation to work|work authori[sz]ation|authori[sz]ation)|permanent(ly)? authori[sz]ed to work|authori[sz]ation to work permanently|(authori[sz]ed|eligible) to work .{0,40}\bfor any employer without restrictions?|(authori[sz]ed|eligible|right) to work .{0,60}\b(indefinite(ly)?|on a permanent basis|permanently)\b/.test(l) && !/veteran|^(in )?(what|which) countr/.test(l)) return "unrestrictedAuth";
+  if (/without (any )?restrictions? (to|on|as to) the length|answer .{0,3}no.{0,3} if you are (in|on|under|hold(ing)?) (a |any )?(non.?immigrant|visa)|you must answer .{0,3}no.{0,3} if you (are|hold|have)|unrestricted (legal |lawful )?(right to work|work|employment|authori[sz]ation to work|work authori[sz]ation|authori[sz]ation)|permanent(ly)? authori[sz]ed to work|authori[sz]ation to work permanently|(authori[sz]ed|eligible|able) to work .{0,40}\bfor any employer( without restrictions?)?\b|(authori[sz]ed|eligible|right|able) to work .{0,60}\b(indefinite(ly)?|on a permanent basis|permanently)\b|^(is|will) your (current )?(work|employment) authori[sz]ation\b.{0,20}\b(permanent|indefinite|unrestricted)\b|\b(work|employment) authori[sz]ation (that )?is (permanent|indefinite|unrestricted)\b/.test(l) && !/veteran|^(in )?(what|which) countr/.test(l)) return "unrestrictedAuth";
+  // "Is your work authorization temporary?": the other side of the same fact.
+  if (choice && /\b(work|employment) authori[sz]ation\b.{0,25}\b(temporary|time.?limited|limited in time|expir\w*)\b|^(is|will) your (right|authori[sz]ation) to work .{0,30}\b(temporary|expire)/.test(l) && !/veteran|sponsor/.test(l)) return "temporaryAuth";
   // "Authorized to work WITHOUT sponsorship" combines work auth AND sponsorship
   // need. Must be resolved from both fields, never from workAuthorized alone.
   // "Are you eligible / able / legally permitted to work … without sponsorship?"
   // answered Yes from workAuthorized alone (4 forms, 2026-11-12 audit).
-  if (/(authori[sz]ed|eligible|able|permitted|entitled|right)\b.{0,60}\b(work|employ)|\b(work|employment) authori[sz]ation/.test(l) && /without|not requir|no need/.test(l) && /sponsor|visa|work permit|immigration/.test(l) && !/veteran/.test(l)) return "authorizedWithoutSponsorship";
+  // "Are you willing to work in a role that does not offer visa sponsorship?": the same fact.
+  if (/(role|position|job|employer|company|opportunity) that (does not|doesn't|cannot|can't|will not|won't|is unable to|is not able to) (offer|provide|support)( any)?( visa| immigration| employment)? sponsorship/.test(l) && !/veteran/.test(l)) return "authorizedWithoutSponsorship";
+  if (/(authori[sz]ed|eligible|able|permitted|entitled|right)\b.{0,60}\b(work|employ)|\b(work|employment) authori[sz]ation|^(can|could) you (legally )?work\b/.test(l) && /without|not requir|no need/.test(l) && /sponsor|visa|work permit|immigration/.test(l) && !/veteran/.test(l)) return "authorizedWithoutSponsorship";
   // "Will you require/need sponsorship" -> requiresSponsorship. Deliberately does
   // NOT match "currently in a sponsored status" (a different, status question).
   if (/(require|need).{0,20}sponsor|(require|need) (any )?(immigration|visa) support (or|and|\/) (visa |immigration )?sponsor/.test(l) || /sponsorship.{0,20}(visa|now|future|employment)/.test(l) || has("will you", "sponsorship") || /(commence|sponsor|file) (or sponsor )?an immigration (case|petition)|immigration case|(require|need) (a |an )?(visa|work permit|work visa) (to|in order to)/.test(l)) return "requiresSponsorship";
@@ -402,6 +420,9 @@ function classify(label, kind = "") {
   // Word-bounded: "opt" as a substring misfires on "option", "cpt" on
   // "acceptance", etc. (this once routed "select the option that best
   // describes you" to the visa-status handler).
+  // "Do you currently have, or will you in the future require, an H-1B?",
+  // "Will you need an H-1B visa?": the future need, not the current status.
+  if (/\bh-?1b?\b|\bvisa\b/.test(l) && /\b(will|would) you\b.{0,40}\b(require|need)\b|\bin the future\b.{0,20}\b(require|need)\b|\b(require|need)\b.{0,30}\bh-?1b\b/.test(l) && !/veteran|transfer (an? |your )?(active |existing |current )?h-?1b/.test(l)) return "requiresSponsorship";
   if (/currently.{0,20}(status|visa)/.test(l) || /\bo-?1\b|\bh-?1b\b|\bf-?1\b|\bopt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bj-?1\b/.test(l) || (l.includes("student") && l.includes("status"))) return "currentVisaStatus";
   // "Are you legally authorized for employment in the United States?" (Centene).
   // Not a veteran statement that mentions "authorized" (Cadence's VEVRAA text).
@@ -413,7 +434,7 @@ function classify(label, kind = "") {
   // (Zebra got No for a citizen of India, 2026-12): from the Profile's citizenship.
   if (choice && (/^(do|does) you (currently )?(hold|have)\b.{0,40}\bcitizenship\b.{0,20}\b(in|of) (an)?other country\b|^are you (also )?a citizen of (an)?other country\b/.test(l)) && !/select|which|following|list/.test(l)) return "otherCitizenship";
   if (!/veteran/.test(l) && (has("authorized", "work") || has("legally", "work") || has("work", "authorization") || has("right", "work") || /eligible to work|eligible for employment|eligible to be employed|authorized and eligible/.test(l))) return "workAuthorized";
-  if (/u\.?s\.? citizen\b|citizen or permanent resident|citizen or green card|citizen of the (united states|u\.?s\.?a?\b)|united states citizen/.test(l)) return "usCitizen";
+  if (/u\.?s\.? citizen\b|citizen or permanent resident|citizen or green card|^(are|is) (you|the applicant) (also )?an? (u\.?s\.? )?(lawful |legal )?permanent resident\b|\b(hold|have|possess) (a |an )?(u\.?s\.? )?(green card|permanent resident card)|^green card( holder)?\??$|citizen of the (united states|u\.?s\.?a?\b)|united states citizen/.test(l)) return "usCitizen";
   if (any("export control") || has("u.s. person") || has("us person")) return "usPersonExportControl";
   if (any("employment agreement", "non-compete", "noncompete", "post-employment", "restrictive covenant")) return "employmentAgreements";
   if (/country (are you|do you|you are|you're) (based|located|residing|reside|live|living)|country of employment|^select your country|country you (hold|have) citizenship|country of citizenship|citizenship in a second country|hold citizenship/.test(l)) {
@@ -490,9 +511,13 @@ function classify(label, kind = "") {
   if (/influence your decision to apply/.test(l)) return "surveyInfluence";
   // Address / location (guard against look-alikes: citizenship, employment
   // status, relocation, "state-owned").
-  if (/\bcity\b/.test(l) && /\bstate\b/.test(l) && !l.includes("citizen")) return "cityState";
-  if (/\bcity\b/.test(l) && !l.includes("citizen") && !/relocat|office|\bhq\b|headquarter|days (per|a) week/.test(l)) return "city";
-  if ((/\bstate\b|\bprovince\b/.test(l)) && !l.includes("united states") && !l.includes("status") && !/state.?owned/.test(l)) return "region";
+  // Not in prose ("Name a city you'd love to visit") nor a "state management"
+  // or "state machine" question ("What state management library ...?" got
+  // "California", 2026-12-05 review).
+  const techState = /\bstate(ful|less)?\b.{0,3}\b(management|machines?|store|transitions?|of the art|space|sync|hydration|containers?)\b|\b(react|redux|app|application|global|local|component|shared|ui) state\b/.test(l);
+  if (!prose && /\bcity\b/.test(l) && /\bstate\b/.test(l) && !l.includes("citizen") && !techState) return "cityState";
+  if (!prose && /\bcity\b/.test(l) && !l.includes("citizen") && !/relocat|office|\bhq\b|headquarter|days (per|a) week|\b(visit|favou?rite|dream)\b/.test(l)) return "city";
+  if (!prose && (/\bstate\b|\bprovince\b/.test(l)) && !l.includes("united states") && !l.includes("status") && !/state.?owned/.test(l) && !techState) return "region";
   if (any("postal", "zip", "pincode", "pin code")) return "postalCode";
   // Word-bounded: "unit"/"apt" as substrings misfire on "opportunity"/"aptitude"
   // (this once routed "How did you hear about this opportunity?" to Apt 20).
@@ -508,9 +533,11 @@ function classify(label, kind = "") {
   // hear about why you are interested" (Scale AI) is a motivation question.
   if (any("how did you hear", "how you hear", "referral source") || (/\bhear about (us|this|the|our|scale|[a-z]+ (role|job|position|opening|opportunity))\b/.test(l) && !/\bwhy\b/.test(l))) return "heardAboutUs";
   if (/(how many )?years (of )?.{0,90}experience/.test(l)) return "yearsExperience";
-  if (l.includes("linkedin")) return "linkedin";
-  if (l.includes("github")) return "github";
-  if (any("portfolio", "website", "personal site")) return "portfolio";
+  // A link box, not a question about LinkedIn's API or a website the person built.
+  const linkBox = !prose || /^(please )?(share|provide|include|add|list)\b/.test(l) || /\b(url|links?|profile|page|handle|username|repo(sitor(y|ies))?)\b/.test(l);
+  if (l.includes("linkedin") && linkBox && !/\bapi\b|integrat/.test(l)) return "linkedin";
+  if (l.includes("github") && linkBox && !/\bactions\b|\bapi\b|copilot/.test(l)) return "github";
+  if (any("portfolio", "website", "personal site") && linkBox && !/\b(built|build|designed|developed|created|launched|shipped)\b.{0,30}\b(website|site)\b|\b(website|site)\b.{0,30}\b(you|i) (built|designed|developed|created|launched|shipped)\b/.test(l)) return "portfolio";
   if (has("legal", "first name") || has("legal", "given name")) return "legalFirstName";
   if (has("legal", "last name") || has("legal", "family name") || has("legal", "surname")) return "legalLastName";
   if (has("legal", "name") && !l.includes("first") && !l.includes("last")) return "legalFullName";
@@ -519,13 +546,15 @@ function classify(label, kind = "") {
   if (any("pronoun")) return "pronouns";
   // "Please select your sex." / "What is your Sex?" (Ohio State, Comcast, RTX).
   if (has("gender") || l.includes("gender identity") || (choice && /\bsex\b/.test(l) && !/sexual|sex offender/.test(l))) return "eeoGender";
-  if (any("race", "ethnicity")) return "eeoEthnicity";
-  if (l.includes("veteran")) return "eeoVeteran";
-  if (l.includes("disability")) return "eeoDisability";
+  // Whole words, and never prose: "embrace", "trace", "grace" and "race
+  // condition" all once answered "Asian" (2026-12-05 review).
+  if (!prose && /\b(race|races|racial|ethnicity|ethnic (background|origin|group|identity))\b/.test(l) && !/race conditions?|\brace (to|against)\b|\b(arms|rat|drag|boat|car|horse) race\b/.test(l)) return "eeoEthnicity";
+  if (!prose && l.includes("veteran")) return "eeoVeteran";
+  if (!prose && l.includes("disability") && !/\b(users|customers|people|patients|students|clients) with\b/.test(l)) return "eeoDisability";
   if (any("salary", "compensation expectation", "expected pay", "desired salary", "ideal compensation", "compensation (usd", "base compensation", "pay expectation", "expected compensation", "target compensation", "compensation range", "desired compensation", "desired pay", "desired base")) return "salaryExpectation";
   if (any("notice period", "when can you start", "availability", "start date") || /how soon (can|could|would) you (start|begin|join)|earliest.{0,25}\b(start|join|begin|available)|when (could|can|would|are|will) you (be )?(able to )?(start|begin|join|available)|(available|availability) to (start|begin|join)|(desired|target|anticipated|preferred|ideal|expected|possible) start|date (you )?(can|could|would) (start|join|begin)/.test(l)) return "availability";
   if (has("willing", "relocate") || l.includes("relocation")) return "willingToRelocate";
-  if (any("hybrid", "in-office", "onsite", "on-site", "office hub", "anchor day") || /days.{0,20}(in|from|at).{0,25}office/.test(l) || /commut(e|ing) to .{0,40}(office|location|hq)/.test(l) || /in.?person,? ?(\d|four|five|three)/.test(l) || /(\d|three|four|five)[-+]? ?(or more )?days (a|per) week/.test(l) || /office .{0,20}(three|four|five|3|4|5) (days|times)/.test(l) || /in.?office attendance/.test(l) || /work from the office/.test(l) || /come into the .{0,30}office/.test(l) || /willing to work (from|in|at).{0,15}office/.test(l) || /work(ing)? in.?person/.test(l)) return "willingToWorkHybrid";
+  if (!(prose || /\bhybrid (cloud|apps?|mobile|search|architectures?|infrastructure|deployments?|environments? (of|for)|approach|vehicles?|retrieval)\b/.test(l)) && any("hybrid", "in-office", "onsite", "on-site", "office hub", "anchor day") || /days.{0,20}(in|from|at).{0,25}office/.test(l) || /commut(e|ing) to .{0,40}(office|location|hq)/.test(l) || /in.?person,? ?(\d|four|five|three)/.test(l) || /(\d|three|four|five)[-+]? ?(or more )?days (a|per) week/.test(l) || /office .{0,20}(three|four|five|3|4|5) (days|times)/.test(l) || /in.?office attendance/.test(l) || /work from the office/.test(l) || /come into the .{0,30}office/.test(l) || /willing to work (from|in|at).{0,15}office/.test(l) || /work(ing)? in.?person/.test(l)) return "willingToWorkHybrid";
   // Pure acknowledgements (privacy policy, truthfulness certification). Checked
   // LAST so any substantive question above wins over boilerplate phrasing.
   if (/\bi certify\b|\bi acknowledge\b|\bi have read\b|\bi consent\b|\bi agree\b|\bi understand\b|privacy (policy|notice|statement|acknowledg)|\backnowledge?ment\b|arbitration agreement|^please confirm|^by (submitting|applying)|\bi (willingly )?accept\b|\bi hereby (certify|acknowledge|confirm|agree|attest)\b|\b(check|click|tick|select)( the box)?( here)? to (agree|accept|acknowledge|confirm)\b|accept (the|these|all) terms|must agree to proceed|\bi (authorize|confirm)\b|consider me for other (job |role )?opportunit|other (job |role )?opportunities|future (job |role )?opportunities|talent (pool|community|network)/.test(l)) return "acknowledgement";
@@ -590,6 +619,7 @@ const SKILL_ALIASES = {
   "ci/cd": ["ci/cd", "github actions", "jenkins", "gitlab ci", "circleci", "pipeline"],
   devops: ["devops", "ci/cd", "terraform", "github actions", "kubernetes", "docker"],
   cloud: ["aws", "gcp", "azure", "oracle cloud", "cloud"],
+  ml: ["machine learning", "deep learning", "pytorch", "tensorflow", "scikit-learn"],
 };
 function hasSkill(rt, term) {
   if (inResume(rt, term)) return true;
@@ -1322,6 +1352,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
         ? findOnly(primary, [
           ...(profile.visaStatus?.student ? [/\bf-?1\b|\bopt\b|student visa/] : []),
           /^no\b/, /^(i am )?not\b|not any of the above|none of (the above|these)|neither|foreign national|non-?u\.?s/,
+          // A visa holder option before a bare "Other" ("US Citizen | Permanent Resident | Visa holder | Other", 2026-12-05 review).
+          /visa holder|temporary (work )?(visa|authorization)|work visa|non.?immigrant/,
           /visa holder|temporary (work )?(visa|authorization)|work visa|requires? (an? )?(export )?licen[cs]e|other \(|^other\b|\(f\)|\bother\b/])
         : findOnly(primary, [/^yes\b/, /^i am an? (u\.?s\.? )?(citizen|national)|^(u\.?s\.? )?citizen/]));
       return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1) : unanswered(`no "${ans}" option`);
@@ -1348,17 +1380,21 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     return out([{ name, value: "Yes" }], SOURCE.RULE, 0.9, "references available on request");
   }
 
-  // Years in a specific domain the resume never mentions: the lowest bucket.
-  if (key === "yearsExperience" && isSelect) {
+  // Years in a specific domain the resume never mentions: the lowest bucket,
+  // or 0 in a text or number box ("Years of experience with Rust" got the
+  // total career years, 2026-12-05 review).
+  if (key === "yearsExperience") {
     // "How many years of clinical experience in blood draw/venipuncture do you
     // have?" -> "experience in blood draw/venipuncture" (Labcorp, Boeing got the
     // total years for aerospace maintenance and phlebotomy, 2026-11-10).
-    const what = norm(label).replace(/^.*?\byears?\b\s*(of\s+)?/, "")
+    // A label that repeats its question ("How many years ... have How many years ... in ML?") reads from the last "years".
+    const what = norm(label).replace(/\bhow many years\b.*\bhow many years\b/.test(norm(label)) ? /^.*\byears?\b\s*(of\s+)?/ : /^.*?\byears?\b\s*(of\s+)?/, "")
       .replace(/\b(professional|clinical|hands.on|work|working|relevant|direct|practical)?\s*experience\b/, " ")
       .replace(/\b(do|does) you (currently )?(have|possess)\b|\bhave you (had|got)\b/g, " ")
       .replace(/\s+/g, " ").trim().replace(/^(in|with|as|at|on|of|doing)\s+/, "");
     const domainQ = `experience in ${what}`;
-    if (what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
+    if (what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
+      if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
       const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
       if (m) return out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of that on the resume");
     }
@@ -1502,6 +1538,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
 
   // Authorized with no limit on the length of employment: No for anyone on a
   // student or sponsored visa (F-1 OPT is authorized, but time-limited).
+  // Time-limited authorization (OPT, a visa): Yes exactly when unrestricted is No.
+  if (key === "temporaryAuth") {
+    const req = norm(profile.requiresSponsorship), auth = norm(profile.workAuthorized), vs = profile.visaStatus || {};
+    const ans = req === "yes" || vs.student || vs.sponsored ? "Yes" : req === "no" && auth === "yes" ? "No" : null;
+    if (!ans) return unanswered("cannot resolve time-limited work authorization from profile");
+    if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, ans === "Yes" ? "time-limited status" : "permanent authorization") : unanswered(`no "${ans}" option`); }
+    return out([{ name, value: ans }], SOURCE.PROFILE, 1);
+  }
   if (key === "unrestrictedAuth") {
     const req = norm(profile.requiresSponsorship), auth = norm(profile.workAuthorized), vs = profile.visaStatus || {};
     const ans = req === "yes" || vs.student || vs.sponsored ? "No" : req === "no" && auth === "yes" ? "Yes" : null;
@@ -1875,7 +1919,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     return m ? out([{ name, value: m.value }], SOURCE.RULE, 0.9, "full-time") : unanswered("no full-time option");
   }
   if (key === "worksFromUS") {
-    const inUS = norm(profile.country || "united states") === "united states";
+    const inUS = countryVariants("united states").includes(norm(profile.country || "united states"));
     const excluded = (norm(label).match(/excluding ([a-z, ]+)\)/) || [])[1] || "";
     const myState = norm(profile.region || "");
     const ans = inUS && !(myState && excluded.includes(myState)) ? "Yes" : "No";
@@ -1968,6 +2012,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   if (key === "militaryService") {
     const v = norm(profile.militaryService || profile.eeoVeteran || "");
     if (!v) return unanswered("military service needs profile.militaryService");
+    // A declined veteran answer says nothing about service ("I don't wish to answer" became "No").
+    if (OPT_OUT.test(v) || /\b(rather not|not (to )?(say|disclose|answer)|wish not)\b/.test(v)) return unanswered("Only you can answer: military service (the veteran answer was declined)");
     const served = /^yes|\bam a (protected )?veteran|i identify as/.test(v) && !/not/.test(v);
     return pickYesNo(served ? "Yes" : "No", served ? "veteran" : "no military service", SOURCE.PROFILE, 1);
   }
@@ -1993,7 +2039,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   if (key === "livesInJobCountry") {
     const loc = norm(profile.jobLocationName || "");
     const foreign = /\b(canada|united kingdom|uk|london|germany|berlin|france|paris|india|bangalore|bengaluru|hyderabad|australia|sydney|singapore|japan|tokyo|ireland|dublin|netherlands|amsterdam|spain|israel|tel aviv|brazil|mexico|poland|portugal|sweden|switzerland|toronto|vancouver|montreal)\b/.test(loc);
-    const inUS = norm(profile.country || "united states") === "united states";
+    const inUS = countryVariants("united states").includes(norm(profile.country || "united states"));
     if (!inUS) return unanswered("job country check needs a U.S. profile");
     return pickYesNo(foreign ? "No" : "Yes", foreign ? `role is outside the U.S. (${profile.jobLocationName})` : "lives in the U.S.", SOURCE.PROFILE, 0.9);
   }

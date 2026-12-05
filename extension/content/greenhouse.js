@@ -64,19 +64,37 @@
   // previously been employed by Stitch Fix in any capacity?" -> four
   // checkboxes): the inputs under the label, legend or heading that reads
   // the question, or null.
-  function findChoiceGroup(label) {
+  // `nth`: the same question asked twice on one form (Pinterest asks work
+  // authorization twice): the nth group that reads it, top to bottom.
+  function findChoiceGroup(label, nth = 0) {
     const want = norm(label);
     const wantSquashed = squash(label);
     const heads = [...document.querySelectorAll("legend, label, p, span, h3, h4, div")]
       .filter((e) => e.children.length <= 3 && e.textContent.length < 600 && (norm(e.textContent) === want || squash(e.textContent) === wantSquashed));
+    const groups = [];
     for (const h of heads) {
       let box = h.closest("fieldset") || h.parentElement;
       for (let k = 0; box && k < 4 && box.tagName !== "FORM"; k++, box = box.parentElement) {
         const inputs = [...box.querySelectorAll("input[type=checkbox], input[type=radio]")];
         // One box is a group too: "Please review the points below" -> "I acknowledge ...".
-        if (inputs.length >= 1) return inputs;
+        if (inputs.length >= 1) { if (!groups.some((g) => g[0] === inputs[0])) groups.push(inputs); break; }
         if (box.querySelector("input:not([type=checkbox]):not([type=radio]):not([type=hidden]), textarea, select, [role=combobox]")) break;
       }
+    }
+    return groups[nth] || groups[0] || null;
+  }
+  /** A question's checkboxes or radios by Greenhouse's own question name
+   *  (question_123, question_123[], question_123_0 ...), or null. */
+  function choiceGroupByName(name) {
+    if (!name || !/^question_\d+/.test(name)) return null;
+    const base = name.replace(/\[\]$/, "");
+    const own = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|\\[|_|-)`);
+    const inputs = [...document.querySelectorAll("input[type=checkbox], input[type=radio]")].filter((i) => own.test(i.name || "") || own.test(i.id || ""));
+    if (inputs.length) return inputs;
+    const host = document.getElementById(base);
+    if (host && !/^(INPUT|SELECT|TEXTAREA)$/.test(host.tagName)) {
+      const inside = [...host.querySelectorAll("input[type=checkbox], input[type=radio]")];
+      if (inside.length) return inside;
     }
     return null;
   }
@@ -259,7 +277,7 @@
       // landed on the first box and the second stayed empty.
       let el = f.name && /^question_\d+/.test(f.name) ? document.getElementById(f.name) : null;
       if (!el) el = findFieldByLabel(f.label);
-      if (!el && ["select", "multiselect", "boolean"].includes(f.kind)) el = findChoiceGroup(f.label)?.[0] || null;
+      if (!el && ["select", "multiselect", "boolean"].includes(f.kind)) el = choiceGroupFor(f)?.[0] || null;
       if (!el && f.kind === "location") el = findFieldByLabelPrefix("location");
       // The EEOC survey by its own ids (new boards: race, gender, ...; old: job_application_race).
       // Containment alone found the board's demographic question "Voluntary
@@ -267,6 +285,16 @@
       if (!el && f.eeo) el = EEO_IDS[f.eeo]?.map((id) => document.getElementById(id) || document.getElementById(`job_application_${id}`)).find(Boolean) || null;
       if (!el && f.eeo) el = findFieldByLabelContains(f.eeo, data.fills.filter((x) => x !== f).map((x) => x.label));
       return el;
+    }
+    // A choice question's own group: by its question name first, then by its
+    // wording, the nth group for the nth fill that asks the same thing
+    // (2026-12-05: by label alone the second fill found the first group,
+    // saw it ticked and reported success; the second group stayed empty).
+    function choiceGroupFor(f) {
+      const byName = choiceGroupByName(f.name);
+      if (byName) return byName;
+      const same = data.fills.filter((x) => ["select", "multiselect", "boolean"].includes(x.kind) && (norm(x.label) === norm(f.label) || squash(x.label) === squash(f.label)));
+      return findChoiceGroup(f.label, Math.max(0, same.indexOf(f)));
     }
     const pageTop = (f) => { const el = elementFor(f); return el ? el.getBoundingClientRect().top + window.scrollY : Number.POSITIVE_INFINITY; };
     // The moving outline (content/highlight.js) around the whole question:
@@ -297,11 +325,101 @@
       await sleep(380);
     }
 
+    /** Every field on the page, for the check before Submit (one item per
+     *  question: a checkbox or radio group is one), with what was meant to go
+     *  in and how to put it back. */
+    function verifyItems({ isOptional, rescueOne, onFilled, boardNotes }) {
+      const V = window.__jwVerify;
+      if (!V) return [];
+      const items = [];
+      const taken = new Set();
+      const labelText = (lab) => (lab?.textContent || "").replace(/\*/g, "").replace(/\s+/g, " ").trim();
+      const fillEl = new Map(data.fills.map((f) => [f, elementFor(f)]));
+      const reviewSet = new Set((data.review || []).map((r) => squash(r.label)));
+      const CHOICE = ["select", "multiselect", "boolean"];
+      const fillOf = (el, group) => {
+        if (group) return data.fills.find((f) => CHOICE.includes(f.kind) && choiceGroupFor(f)?.includes(group[0])) || data.fills.find((f) => group.includes(fillEl.get(f))) || null;
+        return data.fills.find((f) => fillEl.get(f) === el) || data.fills.find((f) => f.name && (f.name === el.id || f.name === String(el.name || "").replace(/\[\]$/, ""))) || null;
+      };
+      const problemFor = (el, group, label) => ghProblems().find((p) => (el?.id && p.id === el.id) || (group && group.some((i) => i.id && i.id === p.id)) || p.label === label) || null;
+      const fieldBlock = (el, lab) => {
+        let block = el.closest("div.field, div[class*='field'], fieldset") || el.parentElement || el;
+        if (lab && !block.contains(lab)) {
+          let n = el.parentElement;
+          while (n && n.tagName !== "FORM" && n !== document.body && !n.contains(lab)) n = n.parentElement;
+          if (n && n.tagName !== "FORM" && n !== document.body) block = n;
+        }
+        return block;
+      };
+      const make = ({ el, group, label, block, f, required }) => {
+        const isPhone = !!el && !!PHONE_WANT && el === phoneBox();
+        const kind = isPhone ? "tel" : group || (el && (isCombobox(el) || el.tagName === "SELECT")) || ["location", ...CHOICE].includes(f?.kind) ? "choice" : f?.kind === "date" ? "date" : "text";
+        const want = isPhone ? PHONE_WANT : !f || f.kind === "file" || f.kind === "cover-text" || f.kind === "date" ? null : f.values?.length ? f.values : f.value;
+        const controls = group || (el && el.type !== "file" ? [el] : null);
+        const optional = isOptional(label) || (f && f.required === false);
+        return {
+          f, label, block, kind, want,
+          required: !!required && !optional,
+          person: !f && reviewSet.has(squash(label)) && !optional,
+          read: () => V.read(controls || block),
+          error: () => problemFor(el, group, label)?.error || "",
+          fill: isPhone
+            ? async () => { await fixPhone("check before Submit"); return { ok: phoneOk(phoneBox()?.value) }; }
+            : f && f.kind !== "file" ? async () => {
+              phoneStep = `checking ${f.label}`;
+              const res = await fillOne(f);
+              if (res?.ok) {
+                onFilled(f);
+                answersLog[f.name || f.label] = { label: f.label, answer: f.kind === "cover-text" ? "<cover letter>" : String(f.value ?? ""), type: f.kind || "text", source: f.source || "" };
+              }
+              return res;
+            } : f ? async () => { const res = await fillOne(f); if (res?.ok) onFilled(f); return res; } : null,
+          rescue: optional ? null : (error) => rescueOne(label, error),
+          onResult: () => { const p = problemFor(el, group, label); if (p?.error) boardNotes.set(label, p.error); else boardNotes.delete(label); },
+        };
+      };
+      for (const lab of document.querySelectorAll("label")) {
+        const forId = lab.getAttribute("for");
+        const el = (forId && document.getElementById(forId)) || lab.closest("div")?.querySelector("input, textarea, select, [role=combobox]");
+        if (!el || taken.has(el) || el.type === "hidden" || el.closest("#jw-notify")) continue;
+        if (el.disabled || el.closest("[aria-disabled='true'], [class*='is-disabled'], [class*='--disabled']")) continue;
+        let label = labelText(lab);
+        let group = null;
+        let block;
+        let required;
+        if (el.type === "checkbox" || el.type === "radio") {
+          let g = el.closest("fieldset, [role=group], [role=radiogroup]");
+          for (let n = el.parentElement; !g && n && n.tagName !== "FORM"; n = n.parentElement) if (n.querySelectorAll(`input[type=${el.type}]`).length > 1) g = n;
+          group = g ? [...g.querySelectorAll("input[type=checkbox], input[type=radio]")] : [el];
+          const legend = g?.querySelector("legend, [class*='legend'], [id$='-label']");
+          if (legend && !legend.contains(el)) label = labelText(legend);
+          group.forEach((i) => taken.add(i));
+          block = g || fieldBlock(el, lab);
+          required = /\*/.test((legend || lab).textContent || "") || !!g?.querySelector("[aria-required='true'], [required]") || el.required;
+        } else {
+          taken.add(el);
+          block = fieldBlock(el, lab);
+          const next = lab.nextElementSibling;
+          required = /\*/.test(lab.textContent || "") || el.required || el.getAttribute("aria-required") === "true" || (!!next && !next.matches("input, select, textarea, div") && /^\s*\*\s*$/.test(next.textContent || ""));
+        }
+        if (!label || !block || !block.getClientRects().length) continue;
+        items.push(make({ el, group, label, block, f: fillOf(el, group), required }));
+      }
+      // Fills no label carries (the resume once attached, the cover letter box).
+      for (const f of data.fills) {
+        if (items.some((i) => i.f === f)) continue;
+        const block = blockFor(f);
+        if (!block || !block.getClientRects().length || items.some((i) => i.block === block || i.block.contains(block) || block.contains(i.block))) continue;
+        items.push(make({ el: f.kind === "file" ? null : elementFor(f), group: null, label: f.label, block, f, required: f.required !== false }));
+      }
+      return items;
+    }
+
     // Attempt one fill; returns the MAIN-world result ({ ok, error?, seen? }).
     async function fillOne(f) {
       // Choice questions rendered as checkboxes or radios: tick the options.
       if (["select", "multiselect", "boolean"].includes(f.kind)) {
-        const group = findChoiceGroup(f.label);
+        const group = choiceGroupFor(f);
         if (group) return fillChoices(group, f.values?.length ? f.values : [f.value]);
       }
       const el = elementFor(f);
@@ -448,6 +566,9 @@
     // Picking a country can write its dial code into the number box: put the
     // number back as computed when the digits no longer match.
     try { await fixPhone("after the fill"); } catch (e) { warn("phone fix:", e.message); }
+    // The boxes filled below glide into view first, in page order, so typing
+    // into one off screen never jumps the page there (2026-12-05).
+    const near = async (el) => { if (el && window.__jwHL?.glide) await window.__jwHL.glide(el.closest("div.field, div[class*='field'], fieldset") || el).catch(() => {}); };
     // A second Education block the board added from a saved MyGreenhouse
     // profile, with its School left empty, would hold the application back.
     // JobWatch fills one education entry: remove the empty extras.
@@ -474,7 +595,7 @@
         const e = eds[i];
         const box = (id) => document.getElementById(`${id}--${i}`);
         const empty = (el) => el && !String(el.value || "").trim() && !el.closest("[class*='select__control']")?.querySelector("[class*='single-value']");
-        const put = async (id, v) => { const el = box(id); if (!el || !empty(el) || !v) return; if (isCombobox(el)) await fillCombobox(el, v); else await fillText(el, v); };
+        const put = async (id, v) => { const el = box(id); if (!el || !empty(el) || !v) return; await near(el); if (isCombobox(el)) await fillCombobox(el, v); else await fillText(el, v); };
         if (e.start) { await put("start-month", MONTHS[(e.start.month || 8) - 1]); await put("start-year", String(e.start.year)); }
         if (e.end) { await put("end-month", MONTHS[(e.end.month || 5) - 1]); await put("end-year", String(e.end.year)); }
       }
@@ -499,6 +620,7 @@
           }
           const e = entries[i];
           const box = (id) => document.getElementById(`${id}-${i}`);
+          await near(blocks()[i]);
           const empty = (el) => el && !String(el.value || "").trim() && !el.closest("[class*='select__control']")?.querySelector("[class*='single-value']");
           if (empty(box("company-name"))) await fillText(box("company-name"), e.company);
           if (empty(box("title"))) await fillText(box("title"), e.title);
@@ -524,7 +646,7 @@
         const block = el?.closest("fieldset, [class*='employment'], [class*='experience']") || el?.closest("div")?.parentElement?.parentElement;
         if (!el || el.tagName !== "INPUT" || !/company name/i.test(block?.textContent || "")) continue;
         const clean = stripPlace(el.value);
-        if (clean && clean !== el.value) { await fillText(el, clean); log("employment title:", el.value, "<-", clean); }
+        if (clean && clean !== el.value) { await near(el); await fillText(el, clean); log("employment title:", el.value, "<-", clean); }
       }
     } catch (e) { warn("employment titles:", e.message); }
 
@@ -532,54 +654,20 @@
     const consents = await tickRequiredConsents();
     if (consents.length) { log("ticked required consents:", consents); consents.forEach((c) => (answersLog[`consent:${c}`] = { label: c, answer: "checked", type: "checkbox", source: "rule" })); }
 
-    // Verify four times, top to bottom: what is still empty and required, and
-    // what the board itself is complaining about. Fix what has a fill; the
-    // rest goes to the person with the board's own words.
+    // The check before Submit (content/highlight.js __jwVerify), 2026-12-05:
+    // one pass down the page, top to bottom, ending on Submit. It replaces four
+    // "verify" passes that scrolled to the top and jumped to each problem in
+    // answer order, then an AI rescue that jumped to each stuck field. Every
+    // field is read back without focus; what is empty, flagged by the board or
+    // not what was computed is filled again in place, and a required one still
+    // empty or flagged (or a question parked for the person) goes to the AI
+    // right there. Same checks as before: required and empty, the board's own
+    // errors, the computed answers, the AI for what is left (8 at most).
     const boardNotes = new Map(); // label -> error text
-    for (let pass = 1; pass <= 4; pass++) {
-      await sleep(pass === 1 ? 600 : 1000);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      await sleep(300);
-      const problems = ghProblems();
-      log(`verify pass ${pass}/4: ${problems.length} problem(s)`, problems);
-      if (!problems.length) break;
-      banner(`JobWatch is checking the form, pass ${pass} of 4. Fixing ${problems.length} field${problems.length === 1 ? "" : "s"}.`);
-      for (const p of problems) {
-        if (p.error) boardNotes.set(p.label, p.error);
-        // The page calls the location "Location (City)"; its fill is named "Location".
-        const f = (p.id ? data.fills.find((x) => x.name === p.id) : undefined)
-          || data.fills.find((x) => norm(x.label) === norm(p.label) || squash(x.label) === squash(p.label))
-          || (/^location\b/i.test(p.label || "") ? data.fills.find((x) => x.kind === "location") : undefined);
-        if (!f) continue;
-        try {
-          hl.focus(blockFor(f), `Fixing: ${f.label}`); phoneStep = `fixing ${f.label}`;
-          await bringIntoView(f);
-          const res = await fillOne(f);
-          await sleep(300);
-          hl.mark(!!res.ok);
-          if (res.ok) {
-            if (!filledLabels.has(f.label)) { ok++; filledLabels.add(f.label); }
-            answersLog[f.name || f.label] = { label: f.label, answer: f.kind === "file" ? data.resumeName || "resume" : f.kind === "cover-text" ? "<cover letter>" : String(f.value ?? ""), type: f.kind || "text", source: f.source || "" };
-            pending = pending.filter((x) => x !== f);
-            boardNotes.delete(p.label);
-          }
-        } catch (e) { warn("verify fix failed:", f.label, e.message); }
-      }
-      hl.hide();
-    }
-    hl.hide();
-    log(`DONE — filled ${ok}/${data.fills.length}${pending.length ? `, unfilled: ${pending.length}` : ""}. Review the form, solve any CAPTCHA, then click Submit.`);
-    // An optional field that would not fill (a cover letter the form doesn't
-    // require, a voluntary survey) never holds the application back.
-    const optionalLeft = pending.filter((f) => f.required === false || f.absent);
     const optionalSet = new Set([...(data.optionalLabels || []), ...data.fills.filter((f) => f.required === false).map((f) => f.label)].map(squash));
     const isOptional = (l) => optionalSet.has(squash(l));
-    if (optionalLeft.length) log("optional fields left empty:", optionalLeft.map((f) => f.label));
-    // AI rescue: every mandatory field ("*") still empty or flagged goes to
-    // Claude with its HTML; it says what to click, type or pick from the profile.
     const rescued = new Set();
     const rescueNotes = new Map();
-    const stuck = [...new Set([...pending.filter((f) => f.required !== false && !f.absent).map((f) => f.label), ...(data.review || []).map((r) => r.label), ...ghProblems().map((p) => p.label)])].filter((l) => l && !isOptional(l));
     // Ask the AI about the page's own label: it looks for "Location (City)",
     // not the fill's name "Location" (which it reported as "field not found").
     const pageLabelFor = (l) => {
@@ -587,15 +675,32 @@
       const lab = [...document.querySelectorAll("label, legend, [class*=label i]")].find((x) => /^location\b/i.test((x.textContent || "").trim()) && (x.textContent || "").length < 60);
       return lab ? lab.textContent.replace(/\*/g, "").trim() : l;
     };
-    for (const stuckLabel of stuck.slice(0, 8)) {
+    const meta = { jobTitle: data.jobTitle || "", companyName: data.companyName || "" };
+    const rescueOne = async (stuckLabel, error = "") => {
       const label = pageLabelFor(stuckLabel);
-      if (!window.__jwRescue) break;
-      banner(`JobWatch is asking AI how to finish: ${label}`);
-      const r = await window.__jwRescue(label, { jobTitle: data.jobTitle || "", companyName: data.companyName || "" });
+      if (!window.__jwRescue) return { ok: false, why: "no AI rescue" };
+      const r = await window.__jwRescue(label, error ? { ...meta, error } : meta);
       log("rescue:", label, r);
       if (r?.ok) { rescued.add(label); rescued.add(stuckLabel); answersLog[`rescue:${label}`] = { label, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai" }; }
       else if (r?.why) { rescueNotes.set(label, r.why); rescueNotes.set(stuckLabel, r.why); }
-    }
+      return r;
+    };
+    await sleep(600);
+    const items = verifyItems({ isOptional, rescueOne, onFilled: (f) => { if (!filledLabels.has(f.label)) { ok++; filledLabels.add(f.label); } pending = pending.filter((x) => x !== f); }, boardNotes });
+    // A stuck fill or parked question no field on the page carries (rare): the AI first.
+    const covered = (l) => items.some((i) => squash(i.label) === squash(l) || (i.f && squash(i.f.label) === squash(l)));
+    const leftovers = [...new Set([...pending.filter((f) => f.required !== false && !f.absent).map((f) => f.label), ...(data.review || []).map((r) => r.label)])].filter((l) => l && !isOptional(l) && !covered(l));
+    for (const l of leftovers.slice(0, 4)) { banner(`JobWatch is asking AI how to finish: ${pageLabelFor(l)}`); await rescueOne(l); }
+    log(`check before Submit: ${items.length} field(s), top to bottom`);
+    const checked = window.__jwVerify
+      ? await window.__jwVerify.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ghSubmitButton, maxRescues: Math.max(0, 8 - Math.min(4, leftovers.length)) })
+      : [];
+    log("check before Submit:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
+    log(`DONE — filled ${ok}/${data.fills.length}${pending.length ? `, unfilled: ${pending.length}` : ""}. Review the form, solve any CAPTCHA, then click Submit.`);
+    // An optional field that would not fill (a cover letter the form doesn't
+    // require, a voluntary survey) never holds the application back.
+    const optionalLeft = pending.filter((f) => f.required === false || f.absent);
+    if (optionalLeft.length) log("optional fields left empty:", optionalLeft.map((f) => f.label));
     // What is still wrong after the rescue, by the page's own "*" and errors.
     // An optional question (Cover Letter, the voluntary EEO survey) never
     // holds the application back, even when the page marks it.
@@ -657,9 +762,37 @@
     };
     return [...document.querySelectorAll("input")].filter((i) => visible(i) && !["hidden", "checkbox", "radio", "file"].includes(i.type) && isCodeBox(i));
   }
+  // The thank-you counts only where the board puts it, never in the job
+  // description above the form (2026-12-05: a description saying "Thanks for
+  // applying!" made a refused Submit read as submitted): by the page address,
+  // by text outside the description and the form, or by a line that was not
+  // on the page when the form first showed (thanksAtStart).
+  const THANKS = /thank you for applying|thanks for applying|application (has been |was )?(successfully )?(submitted|received)|we('ve| have) received your application/i;
+  const NOT_CONFIRMATION = ".job__description, .job-post-content, [class*='job__description'], [class*='description' i], #content .job-post, form, #application, #application_form, #application-form, #jw-notify, #jw-hl";
+  function thanksOnPage() {
+    const out = { all: 0, outside: 0 };
+    if (!document.body) return out;
+    const seen = new Set();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      const p = t.parentElement;
+      if (!p || seen.has(p) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+      const txt = (p.textContent || "").length < 400 ? p.textContent : t.nodeValue;
+      if (!txt || !THANKS.test(txt)) continue;
+      seen.add(p);
+      if (!p.getClientRects().length) continue; // hidden
+      out.all++;
+      if (!p.closest(NOT_CONFIRMATION)) out.outside++;
+    }
+    return out;
+  }
+  let thanksAtStart = null; // set when the form first shows
   function confirmed() {
-    const text = (document.body?.innerText || "").slice(0, 5000);
-    return /confirmation|thank/i.test(location.href) || /thank you for applying|thanks for applying|application (has been |was )?(successfully )?(submitted|received)|we('ve| have) received your application/i.test(text);
+    if (/confirmation|thank/i.test(location.href)) return true;
+    if (document.querySelector("#application_confirmation, .application-confirmation, [class*='confirmation' i]:not(form *)") && !ghSubmitButton()) return true;
+    const now = thanksOnPage();
+    if (now.outside > (thanksAtStart?.outside || 0)) return true;
+    return !!thanksAtStart && now.all > thanksAtStart.all;
   }
   /** Auto-apply: press Submit even when a field is listed for the person.
    *  The form says what it really wants; the AI fixes that and it goes again. */
@@ -692,7 +825,7 @@
       code: {
         needed: () => codeInputs().length > 0,
         fetch: (since) => sendMsg({ type: "GET_GH_CODE", since, company: new URLSearchParams(location.search).get("for") || location.pathname.split("/")[1] || "" }),
-        enter: async (code) => (await sendMsg({ type: "EXEC_MAIN_WORLD", action: "ghCode", value: code }))?.result || { ok: false },
+        enter: async (code, { stepMs = 90 } = {}) => (await sendMsg({ type: "EXEC_MAIN_WORLD", action: "ghCode", value: { code, stepMs } }))?.result || { ok: false },
       },
     });
   }
@@ -860,7 +993,18 @@
       if (document.querySelector("#first_name, input[id^='question_']")) { found = true; break; }
       await sleep(500);
     }
-    if (!found) return; // a posting page without the form (or a frame without it)
+    if (!found) {
+      // A posting page without the form (closed, redirected) in an auto run:
+      // the runner gets its answer now instead of waiting out its timeout
+      // (2026-12-05). Only the top frame asks, and only when no Greenhouse
+      // frame on the page could still hold the form; frames stay silent.
+      if (window.top === window && !document.querySelector("iframe[src*='greenhouse.io']")) {
+        const job = (await sendMsg({ type: "AUTO_JOB" }).catch(() => null))?.job || null;
+        if (job) { AUTO = job; autoReport("error", "the Greenhouse form never appeared (closed or moved posting?)"); }
+      }
+      return;
+    }
+    thanksAtStart = thanksOnPage();
     AUTO = (await sendMsg({ type: "AUTO_JOB" }))?.job || null;
     if (AUTO) {
       banner("Auto-apply: filling this application…");

@@ -422,7 +422,7 @@ export default function AdminUsers({ user }) {
               id: d.id,
               email: x.email || null,
               fullName: x.fullName || [x.firstName, x.lastName].filter(Boolean).join(" ") || null,
-              aiAccess: x.aiAccess !== false,
+              aiAccess: d.id === ADMIN_UID || x.aiAccess === true, // the server requires === true
               accountStatus: x.accountStatus,
               lastFetchAt: ms(x.lastFetchAt),
               createdAt: ms(x.createdAt),
@@ -680,7 +680,7 @@ export default function AdminUsers({ user }) {
               {usersList.length === 0 ? (
                 <li className="p-10 text-center text-sm text-gray-400">No users found</li>
               ) : usersList.map((u) => {
-                const hasAccess = u.aiAccess !== false;
+                const hasAccess = u.id === ADMIN_UID || u.aiAccess === true;
                 const status = u.accountStatus || "active";
 
                 return (

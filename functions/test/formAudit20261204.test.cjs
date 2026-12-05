@@ -126,3 +126,55 @@ test("Greenhouse and Ashby questions the first pass missed", () => {
   assert.notEqual(ae.classifyQuestion(sel("Please select the country where you hold citizenship / permanent residence.", ["India", "United States"])), "otherCitizenship");
   assert.equal(val(yn("Do you now or in the future require immigration support or visa sponsorship to continue working in the United States?")), "Yes");
 });
+
+test("'Second example:' carries the question above it and asks for a different accomplishment (Neuralink)", () => {
+  const { leadInFor } = require("../lib/apply/ai-text.cjs");
+  const qs = [
+    { label: "Why do you want to work here?" },
+    { label: "Please provide three examples of accomplishments that highlight your exceptional ability. Provide quantitative details and metrics to describe your impact. First example:" },
+    { label: "Second example:" },
+    { label: "Third example:" },
+    { label: "Are you currently authorized to work in the United States?" },
+  ];
+  const second = leadInFor("Second example:", qs);
+  assert.match(second.leadIn, /^Please provide three examples of accomplishments/);
+  assert.equal(second.part, 2);
+  assert.equal(leadInFor("Third example:", qs).part, 3);
+  assert.equal(leadInFor(qs[1].label, qs).part, 1);
+  assert.deepEqual(leadInFor("Why do you want to work here?", qs), {});
+  assert.deepEqual(leadInFor("Anything else you'd like us to know?", qs), {});
+});
+
+test("an AI reply that asks the form a question back is asked again, then left for the person", async () => {
+  const { answerFreeText } = require("../lib/apply/ai-text.cjs");
+  const st = await import("../lib/apply/style.mjs");
+  const engine = await import("../lib/apply/answer-engine.mjs");
+  const replies = ["I am not sure what second example you want me to write. Could you tell me which question you mean.", "At Compass Group I moved DB2 to PostgreSQL with zero downtime."];
+  const prompts = [];
+  const openai = { chat: { completions: { create: async (req) => { prompts.push(req.messages[1].content); return { choices: [{ message: { content: replies.shift() } }] }; } } } };
+  const deps = { openai, sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn, readability: null };
+  const ctx = { name: "Ada", currentTitle: "Engineer", skills: "", summary: "", roles: ["Engineer at Runn", "Engineer at Compass Group"], projects: [], education: [], jobTitle: "SWE", companyName: "Neuralink", jobDescription: "" };
+  const r = await answerFreeText({ label: "Second example:", ashbyType: "LongText", leadIn: "Please provide three examples of accomplishments", part: 2 }, ctx, deps);
+  assert.match(r.answer, /^At Compass Group/);
+  assert.match(prompts[0], /asked just above this box: Please provide three examples/);
+  assert.match(prompts[0], /example number 2/);
+  // Asking back twice: not filled.
+  const again = ["Could you tell me which question you mean.", "Can you clarify which example you want."];
+  const openai2 = { chat: { completions: { create: async () => ({ choices: [{ message: { content: again.shift() } }] }) } } };
+  const r2 = await answerFreeText({ label: "Second example:", ashbyType: "LongText" }, ctx, { ...deps, openai: openai2 });
+  assert.equal(r2.answer, null);
+});
+
+test("only boxes that name the kind continue a question: 'Additional information' does not (Lever)", () => {
+  const { leadInFor } = require("../lib/apply/ai-text.cjs");
+  const qs = [{ label: "Why do you want to join Match Group and what would you build here?" }, { label: "Additional information" }, { label: "Next steps" }, { label: "Another project:" }];
+  assert.deepEqual(leadInFor("Additional information", qs), {});
+  assert.deepEqual(leadInFor("Next steps", qs), {});
+  assert.equal(leadInFor("Another project:", qs).leadIn, "Why do you want to join Match Group and what would you build here");
+});
+
+test("'explain your answer to the previous question' gets that question (You.com)", () => {
+  const { leadInFor } = require("../lib/apply/ai-text.cjs");
+  const qs = [{ label: "Have you built developer tools used by external developers?" }, { label: "Please explain your answer to the previous question." }];
+  assert.equal(leadInFor(qs[1].label, qs).leadIn, "Have you built developer tools used by external developers");
+});
