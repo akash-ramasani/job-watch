@@ -167,8 +167,17 @@ const JOB_SOURCES = [
   ...BOARD_SOURCES.map((id) => ({ id, title: BOARD_RULES[id].title })),
 ];
 
+// The board's own name from what was typed: a pasted board link gives its
+// name as is; otherwise letters, digits, "-", "_" and "." (Ashby names can
+// carry a dot: "abnormal.ai" became "abnormalai", a board with no jobs,
+// 2026-12-05).
 function companyToSlug(name) {
-  return (name || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  const t = (name || "").trim();
+  const m = t.match(/(?:jobs\.ashbyhq\.com|api\.ashbyhq\.com\/posting-api\/job-board)\/([^/?#\s]+)/i)
+    || t.match(/boards(?:-api)?(?:\.eu)?\.greenhouse\.io\/(?:v1\/boards\/)?(?:embed\/job_board\?for=)?([^/?#&\s]+)/i)
+    || t.match(/greenhouse\.io\/[^\s]*[?&]for=([^&#\s]+)/i);
+  if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
+  return t.toLowerCase().replace(/[^a-z0-9_.-]/g, "").replace(/^\.+|\.+$/g, "");
 }
 
 function buildFeedUrl(source, slug) {
@@ -403,6 +412,9 @@ export default function Feeds({ user }) {
   // idle | checking | valid | invalid — live probe of the built endpoint
   const [endpointCheck, setEndpointCheck] = useState({ status: "idle", jobCount: 0 });
   const [feeds, setFeeds] = useState([]);
+  // How the sync is reading Greenhouse under its request budget (functions/lib/hostBudget.cjs).
+  const [ghStatus, setGhStatus] = useState(null);
+  useEffect(() => onSnapshot(doc(db, "users", ADMIN_UID, "syncState", "greenhouse"), (d) => setGhStatus(d.exists() ? d.data() : null), () => setGhStatus(null)), []);
   const [busyArchiveId, setBusyArchiveId] = useState(null);
   const [busyRunNow, setBusyRunNow] = useState(false);
 
@@ -421,7 +433,9 @@ export default function Feeds({ user }) {
   // Feeds whose last sync failed (the sync writes lastError only when a feed's
   // health changes, and clears it when the feed recovers).
   const failingFeeds = useMemo(
-    () => activeFeeds.filter((f) => f.lastError).sort((a, b) => (a.company || "").localeCompare(b.company || "")),
+    // A 429 is the board host refusing the sync for asking too often, not a
+    // broken board: the sync's budget handles it, and it is not listed here.
+    () => activeFeeds.filter((f) => f.lastError && !/\bHTTP 429\b/.test(String(f.lastError))).sort((a, b) => (a.company || "").localeCompare(b.company || "")),
     [activeFeeds]
   );
 
@@ -786,6 +800,22 @@ export default function Feeds({ user }) {
           </form>
         </div>
       </div>
+
+      {ghStatus?.last && (() => {
+        const l = ghStatus.last;
+        const f = ghStatus.fresh;
+        const resting = Number(ghStatus.coolUntil) > Date.now();
+        const pct = (n) => (f?.n ? `${Math.round((100 * n) / f.n)}%` : "");
+        return (
+          <div className={`mt-16 rounded-2xl ring-1 p-6 ${resting || l.refused ? "ring-amber-200 bg-amber-50/50" : "ring-gray-100 bg-gray-50/60"}`}>
+            <h3 className="text-sm font-bold text-gray-900">Greenhouse reading · {resting ? "resting after a refusal" : l.refused ? `${l.refused} refused last run` : "within its limit"}</h3>
+            <p className="text-xs text-gray-600 mt-1">
+              Last run read {l.read} of {l.boards} boards (budget {ghStatus.budget} a run; every board at least every {l.turnMin} min, busy ones nearly every run), {l.matched || 0} new matching posting{l.matched === 1 ? "" : "s"}.
+              {f?.n ? ` Today: ${f.n} matching postings found, ${pct(f.in2)} within 2 minutes of being published, ${pct(f.in10)} within 10, slowest ${f.maxMin} min.` : ""}
+            </p>
+          </div>
+        );
+      })()}
 
       {failingFeeds.length > 0 && (
         <div className="mt-16 rounded-2xl ring-1 ring-red-100 bg-red-50/40 p-6">

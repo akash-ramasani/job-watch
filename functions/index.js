@@ -157,6 +157,14 @@ const storageBucket = admin.storage().bucket("greenhouse-jobs-scrapper.firebases
  * ----------------------------
  */
 const REGION = "us-central1";
+// Greenhouse's public board API rate-limits callers from 2026-12-05: each run
+// reads a share of its boards under a self-adjusting budget (lib/hostBudget.cjs).
+const hostBudget = require("./lib/hostBudget.cjs");
+const ghLimiter = pLimit(hostBudget.cfgFor("greenhouse").concurrency);
+const feedDiff = require("./lib/feedDiff.cjs");
+const boardSchedule = require("./lib/boardSchedule.cjs");
+const ghDetailLimiter = pLimit(4);
+const GH_DETAIL_MAX = 40; // detail requests for one board in one run
 const FEED_CONCURRENCY = 120; // 2026-11-11: 15 → 120; the run waits on the boards' responses, so more at once is what shortens it
 
 const RECENT_WINDOW_MINUTES = 20;
@@ -1169,9 +1177,51 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   const newJobsForScoring = [];
   const writtenJobs = []; // for the incremental job-list update
 
+  // Greenhouse: this run's share of the boards (lib/hostBudget.cjs).
+  const ghRateRef = hostBudget.stateRef(db, "greenhouse");
+  const ghState = (await ghRateRef.get().catch(() => null))?.data?.() || {};
+  const { budget: ghBudget, coolUntil: ghCoolUntil, resting: ghResting } = hostBudget.budgetNow(ghState, "greenhouse");
+  const ghAll = feeds.filter((f) => String(f.source || "").toLowerCase().includes("greenhouse"));
+  // Once: each board's starting rate, from the person's applications of the
+  // last 45 days (a record of where matching postings came from).
+  let ghSeeded = ghState.seeded === true;
+  if (!ghSeeded && !onlyFeedIds) {
+    try {
+      const apps = await db.collection("users").doc(userId).collection("applications").select("jobId", "startedAt").get();
+      const rows = apps.docs.map((d) => ({ feedId: String(d.get("jobId") || "").startsWith("greenhouse|") ? String(d.get("jobId")).split("|")[1] : "", t: Date.parse(d.get("startedAt") || "") || 0 }));
+      const byLower = new Map(ghAll.map((f) => [f.id.toLowerCase(), f.id])); // job ids carry the feed id in lower case
+      const seeds = boardSchedule.seedsFromHistory(rows, now.toMillis());
+      let n = 0;
+      for (const [lid, w] of Object.entries(seeds)) {
+        const id = byLower.get(lid);
+        if (!id || Number.isFinite(prevCache[id]?.w)) continue;
+        prevCache[id] = { ...(prevCache[id] || {}), w, wt: now.toMillis() };
+        n += 1;
+      }
+      ghSeeded = true;
+      logger.info(`Greenhouse schedule: starting rates for ${n} board(s) from ${rows.filter((r) => r.feedId).length} applications`);
+    } catch (e) { logger.warn(`Greenhouse schedule: seeding failed: ${e?.message || e}`); }
+  }
+  const ghPick = new Set(onlyFeedIds ? ghAll.map((f) => f.id)
+    : ghResting ? [] : boardSchedule.pickBoards(ghAll.map((f) => f.id), (id) => prevCache[id], ghBudget, now.toMillis()));
+  // The person's job types: a board's rate counts new postings of these (lib/boardSchedule.cjs).
+  let schedTargets = null;
+  try {
+    const [pSnap, prefSnap] = await Promise.all([
+      db.collection("users").doc(userId).collection("resume").doc("profile").get(),
+      db.collection("users").doc(userId).collection("settings").doc("preferences").get(),
+    ]);
+    schedTargets = jobTypesFor(pSnap.exists ? pSnap.data() : {}, prefSnap.data() || {});
+  } catch (_) { schedTargets = null; }
+  let ghMatched = 0;
+  const ghDelays = []; // minutes from first publication to this read, per new matching posting
+  let ghWaiting = 0, gh429 = 0, ghRead = 0, ghDetail = 0, ghDetailSaved = 0;
+  let ghRestUntil = 0; // set by the first 429 of this run
   const tasks = ordered.map((feed) =>
     limiter(async () => {
       const feedId = feed.id;
+      const isGh = String(feed.source || "").toLowerCase().includes("greenhouse");
+      if (isGh && (!ghPick.has(feedId) || Date.now() < ghRestUntil)) { ghWaiting += 1; return; }
       const feedRef = db.collection("users").doc(userId).collection("feeds").doc(feedId);
 
       if (String(feed.source || "").toLowerCase() === "workday" && (wdLocal ? !wdInbox.has(feedId) : !wdPick.has(feedId))) { workdayWaiting += 1; return; }
@@ -1200,7 +1250,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           nowMs: now.toMillis(),
           maxAgeMs: TTL_DAYS * 86400000,
         });
-        const cond = isIdSource ? null : { etag: onlyFeedIds ? null : prevEntry?.e || null };
+        const cond = isIdSource ? null : { etag: onlyFeedIds ? null : prevEntry?.e || null, known: onlyFeedIds ? {} : prevEntry?.k || {} };
 
         // ID-tracked sources return only jobs whose IDs we have never seen for
         // this feed (already US-filtered and detail-enriched), so the recency
@@ -1212,7 +1262,10 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
             ? await fetchOracleNewJobs(idSourceArgs)
             : BOARD_SOURCES.has(source)
               ? await fetchBoardNewJobs(source, idSourceArgs)
-              : await fetchJobsFromFeed(url, source, recentCutoffMs, cond);
+              : isGh
+                ? await ghLimiter(() => (Date.now() < ghRestUntil ? Promise.reject(Object.assign(new Error("greenhouse resting"), { code: "JW_DEFER" })) : fetchJobsFromFeed(url, source, recentCutoffMs, cond)))
+                : await fetchJobsFromFeed(url, source, recentCutoffMs, cond);
+        if (isGh) ghRead += 1;
         jobsFetched += rawJobs.length;
         if (cond?.notModified) notModified += 1;
 
@@ -1288,7 +1341,29 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
 
         // Read and queued: remember the list's ETag and when it was read.
         if (source === "workday") wdRead[feedId] = now.toMillis();
-        if (!isIdSource) cacheUpdates[feedId] = { ...(cond?.etag ? { e: cond.etag } : {}), ok: now.toMillis() };
+        if (!isIdSource) {
+          // Versions fetched in full lately, so the next runs don't ask again.
+          const k = feedDiff.mergeKnown(prevEntry?.k, cond?.fetched, now.toMillis());
+          // What this read found, for the board's rate: postings first published
+          // since the last read that are kept (US) and of the person's job types.
+          let sched = {};
+          if (isGh) {
+            const since = (prevEntry?.ok || now.toMillis() - 86400000) - 15 * 60 * 1000;
+            const fresh = new Set(rawJobs.filter((j) => (Date.parse(j?.first_published || "") || 0) >= since).map((j) => String(j.id)));
+            const hits = recentOnly.filter((j) => fresh.has(String(j.externalId)) && shouldAssess(j.title, schedTargets).assess);
+            const n = hits.length;
+            const pub = new Map(rawJobs.map((j) => [String(j.id), Date.parse(j?.first_published || "") || 0]));
+            for (const j of hits) { const t = pub.get(String(j.externalId)); if (t) ghDelays.push((now.toMillis() - t) / 60000); }
+            sched = boardSchedule.observe(prevEntry, n, now.toMillis());
+            ghMatched += n;
+          }
+          // More postings changed than one run may fetch: keep the old mark,
+          // so the next run reads the list again and takes the rest.
+          cacheUpdates[feedId] = cond?.partial
+            ? { ...(prevEntry?.e ? { e: prevEntry.e } : {}), ...(prevEntry?.ok ? { ok: prevEntry.ok } : {}), ...(k ? { k } : {}), ...sched }
+            : { ...(cond?.etag ? { e: cond.etag } : {}), ok: now.toMillis(), ...(k ? { k } : {}), ...sched };
+          if (isGh) { ghDetail += cond?.detailCalls || 0; ghDetailSaved += cond?.detailSaved || 0; }
+        }
         finishedFeeds.add(feedId);
 
         // Feed docs are written only when their health changes (the feed-list
@@ -1296,8 +1371,16 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         if (feed.lastError) await feedRef.set({ lastError: null, lastRecoveredAt: now }, { merge: true });
       } catch (e) {
         if (e?.code === "JW_DEFER") { deferredFeeds += 1; return; }
-        failedFeeds += 1;
         const msg = e instanceof Error ? e.message : String(e);
+        // Greenhouse's rate limit: rest, and read this board on a later run.
+        if (isGh && hostBudget.is429(msg)) {
+          gh429 += 1;
+          const coolMs = hostBudget.cfgFor("greenhouse").coolMs;
+          if (!ghRestUntil) { ghRestUntil = Date.now() + coolMs; logger.warn(`Greenhouse 429 after ${ghRead} board(s) this run; resting ${coolMs / 60000} min`); }
+          deferredFeeds += 1;
+          return;
+        }
+        failedFeeds += 1;
         logger.error(`Feed failed userId=${userId} feedId=${feed.id}: ${msg}`);
         if (errorKey(msg) !== errorKey(feed.lastError)) {
           await feedRef.set({ lastError: msg, lastErrorAt: now }, { merge: true });
@@ -1307,6 +1390,19 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   );
 
   await Promise.all(tasks);
+  // Next run's Greenhouse share: smaller after a 429, larger after a clean full share.
+  if (!onlyFeedIds) {
+    const next = hostBudget.budgetNext({ budget: ghBudget, coolUntil: ghCoolUntil }, { refused: gh429, share: ghPick.size, restUntil: ghRestUntil }, "greenhouse");
+    const dayKey = new Date(now.toMillis() - 8 * 3600 * 1000).toISOString().slice(0, 10); // Pacific day
+    const fresh = boardSchedule.addFreshness(ghState.fresh, ghDelays, dayKey);
+    const freshDays = { ...(ghState.freshDays || {}), ...(ghState.fresh && ghState.fresh.day !== dayKey ? { [ghState.fresh.day]: ghState.fresh } : {}) };
+    for (const d of Object.keys(freshDays).sort().slice(0, -14)) delete freshDays[d];
+    const ghDoc = { ...next, seeded: ghSeeded, fresh, freshDays, last: { at: Date.now(), read: ghRead, matched: ghMatched, turnMin: Math.round(boardSchedule.maxAgeFor(ghAll.length, ghBudget) / 60000), detail: ghDetail, detailSaved: ghDetailSaved, refused: gh429, waiting: ghWaiting, share: ghPick.size, boards: ghAll.length } };
+    await ghRateRef.set(ghDoc).catch(() => {});
+    // The same numbers where the Feeds page can read them (the person's own data).
+    await db.collection("users").doc(userId).collection("syncState").doc("greenhouse").set({ budget: ghDoc.budget, coolUntil: ghDoc.coolUntil || 0, last: ghDoc.last, fresh: ghDoc.fresh, updatedAt: now }).catch(() => {});
+    logger.info(`Greenhouse: read ${ghRead}/${ghAll.length} boards (share ${ghPick.size}), ${ghDetail} detail call(s) (${ghDetailSaved} saved), ${ghMatched} new matching, ${gh429} refused (429); next share ${next.budget}`);
+  }
   fetchGate.deadline = Infinity; // scoring's description fetches are not board reads
   await bw.close();
   const fetchMs = Date.now() - fetchStartMs;
@@ -1674,9 +1770,22 @@ async function fetchJobsFromFeed(url, source, recentCutoffMs, cond = null) {
     // those in full (description, departments, offices).
     const base = url.split("?")[0].replace(/\/jobs\/?$/, "");
     const recent = jobs.filter((j) => (Date.parse(j.updated_at || "") || 0) >= recentCutoffMs);
-    const full = await Promise.all(recent.map(async (j) => {
-      try { return { ...j, ...(await fetchJson(`${base}/jobs/${j.id}`)) }; } catch (_) { return j; }
-    }));
+    // One detail request per job is the costly part when a board re-stamps
+    // hundreds of postings at once (lib/feedDiff.cjs, 2026-12-05): none for a
+    // posting plainly outside the US, none for a version already fetched, and
+    // at most GH_DETAIL_MAX a run (the rest on the next runs).
+    const plan = feedDiff.planDetails(recent, { known: cond?.known || {}, foreign: (j) => NON_US_LOCATION_RE.test(String(j?.location?.name || "")) && !jobMatchesLocationFilter({ title: j.title, locationTokens: extractLocationTokens(String(j?.location?.name || "")) }), max: GH_DETAIL_MAX });
+    if (cond) { cond.partial = plan.deferred > 0; cond.fetched = {}; cond.detailCalls = plan.fetch.length; cond.detailSaved = plan.skippedKnown + plan.skippedForeign; }
+    const full = await Promise.all(plan.fetch.map((j) => ghDetailLimiter(async () => {
+      try {
+        const d = { ...j, ...(await fetchJson(`${base}/jobs/${j.id}`)) };
+        if (cond) cond.fetched[String(j.id)] = Date.parse(j.updated_at || "") || 0;
+        return d;
+      } catch (e) {
+        if (hostBudget.is429(e?.message)) throw e; // the host is refusing: stop, read this board later
+        return j;
+      }
+    })));
     return full;
   }
 
@@ -1769,7 +1878,8 @@ async function fetchJsonCond(url, etag, maxRetries = 2) {
       return { notModified: true, json: null, etag };
     }
     if (!resp.ok) {
-      if ((resp.status === 429 || resp.status === 403 || resp.status >= 500) && attempts < maxRetries) {
+      // Greenhouse's 429 is its per-caller limit: retrying only spends more of it.
+      if ((resp.status === 429 || resp.status === 403 || resp.status >= 500) && attempts < maxRetries && !(resp.status === 429 && /greenhouse\.io/.test(url))) {
         attempts++;
         await new Promise((r) => setTimeout(r, 1500 * attempts));
         continue;

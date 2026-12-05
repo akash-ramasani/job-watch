@@ -160,7 +160,15 @@
         try {
           hl.focus(blockOf(f.path), `Filling: ${f.label || f.path}`);
           await lever("scrollTo", f.path).catch(() => {});
-          const r = await applyFill(f, pkg, domByPath);
+          // Sequential: finished before the next field starts. A slow list or
+          // a box still mounting gets two more tries right here, not in a
+          // later pass after the rest of the form (2026-12-05).
+          let r = await applyFill(f, pkg, domByPath);
+          for (let t = 1; t <= 2 && !r?.ok && !/no (resume|cover letter) bytes|not on page/.test(r?.error || ""); t++) {
+            hl.focus(blockOf(f.path), `Filling: ${f.label || f.path} (waiting for the list)`);
+            await sleep(700 * t);
+            r = await applyFill(f, pkg, domByPath);
+          }
           await sleep(260);
           hl.mark(!!r?.ok);
           if (r?.ok) {

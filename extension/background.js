@@ -2971,19 +2971,58 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             await wait(300);
           }
 
+          // Spelling-proof compare: "California State University, East Bay"
+          // is "California State University - East Bay" on the board, and
+          // "Master's" may carry a curly apostrophe (2026-12-05).
+          const key = (t) => String(t || "").toLowerCase().replace(/[\u2018\u2019\u02bc`]/g, "'").replace(/'s\b/g, "s").replace(/[^a-z0-9]+/g, " ").trim();
+          const wantK = key(value);
+          const wantT = wantK.split(" ").filter((w) => w.length > 1 && !/^(of|the|and|at|in|for)$/.test(w));
+          const score = (o) => {
+            const k = key(o.textContent);
+            if (!k || /^(no options|no results|loading|searching)/.test(k)) return 0;
+            if (k === wantK) return 100;
+            const ot = k.split(" ");
+            const hit = wantT.filter((w) => ot.includes(w)).length;
+            if (wantT.length && hit === wantT.length) return 90 - Math.max(0, ot.length - wantT.length); // every word, fewest extras
+            if (k.startsWith(wantK) || wantK.startsWith(k) && k.length >= 4) return 70;
+            return wantT.length ? Math.round(60 * hit / Math.max(wantT.length, ot.length)) : 0;
+          };
+          const best = () => {
+            opts = collect();
+            let top = null, sc = 0;
+            for (const o of opts) { const v = score(o); if (v > sc) { sc = v; top = o; } }
+            return sc >= 45 ? top : null;
+          };
           let opts = collect();
-          let match = opts.find(o => nrm(o.textContent) === want);
+          let match = opts.find((o) => score(o) === 100) || null;
           if (!match) {
-            // Type the value so filter-as-you-type comboboxes narrow the list.
-            // Poll up to ~2.5s: async lists (e.g. School) load from the network.
+            // Type a short query the board's search is sure to find (the first
+            // words, no punctuation: "California State University", "Masters"
+            // needs "Master"), wait only until the results arrive, and pick the
+            // best match from them by every word. A list that does not hold it
+            // gets the next, shorter query.
             const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-            try { setter.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) { /* not a text combobox */ }
-            for (let i = 0; i < 7 && !match; i++) {
-              await wait(350);
-              opts = collect();
-              match = opts.find(o => nrm(o.textContent) === want)
-                || opts.find(o => nrm(o.textContent).startsWith(want))
-                || opts.find(o => nrm(o.textContent).includes(want));
+            const typeQ = (q) => { try { setter.call(el, ""); el.dispatchEvent(new Event("input", { bubbles: true })); setter.call(el, q); el.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) { /* not a text combobox */ } };
+            const menuText = () => [...document.querySelectorAll('[class*="menu"], [role=listbox]')].filter((m) => m.offsetParent !== null).map((m) => m.textContent || "").join(" ");
+            const plain = String(value).replace(/[\u2018\u2019']s\b/gi, "").replace(/[^A-Za-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
+            const words = plain.replace(/^the\s+/i, "").split(" ");
+            // The leading words up to the first punctuation: "California State
+            // University, East Bay" -> "California State University",
+            // "Master's Degree" -> "Master" (the board may spell it "Master’s").
+            const lead = [];
+            for (const w of String(value).replace(/^the\s+/i, "").split(/\s+/)) { const m = /^[A-Za-z0-9&]+/.exec(w); if (m) lead.push(m[0]); if (!m || m[0] !== w || lead.length >= 3) break; }
+            const queries = [...new Set([lead.join(" "), words.slice(0, 3).join(" "), words.slice(0, 2).join(" "), words[0], String(value)].filter((q) => q && q.length >= 2))];
+            for (const q of queries) {
+              typeQ(q);
+              let settled = 0;
+              for (let i = 0; i < 24; i++) { // at most ~6 s per query, usually well under 1 s
+                await wait(250);
+                if (/loading|searching/i.test(menuText())) { settled = 0; continue; }
+                match = best();
+                if (match) break;
+                if (/no (options|results)/i.test(menuText()) || opts.length) { if (++settled >= 2) break; } // results are in, and it is not there
+              }
+              if (match) break;
             }
           }
           if (!match) return { ok: false, error: "option not found", want, seen: opts.slice(0, 12).map(o => o.textContent.trim()) };
@@ -3050,7 +3089,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // background tab runs the board's search on throttled timers, so the
           // list can take many seconds: keep asking (ArrowDown opens the menu,
           // retyping restarts a search that was dropped) for up to ~15 s each.
-          const queries = [...new Set([matchPrefix, city].filter(Boolean))];
+          // The list spells places "New York, New York, United States": typing
+          // that whole line narrows the search to the one right place at once
+          // (only "New York, New York" went before, 2026-12-05). A US state in
+          // the place gets ", United States"; the shorter forms follow if the
+          // board's search does not know it.
+          const spelled = (() => {
+            const parts = String(matchPrefix || city || "").split(",").map((x) => x.trim()).filter(Boolean);
+            if (parts.length < 2 || /united states|usa?$/i.test(parts[parts.length - 1])) return parts.length >= 3 ? parts.join(", ") : "";
+            const st = nrm(parts[1]);
+            const full = US[st] || (abbr[st] ? st : "");
+            if (!full) return "";
+            const title = full.replace(/\b\w/g, (c) => c.toUpperCase());
+            return `${parts[0]}, ${title}, United States`;
+          })();
+          const queries = [...new Set([spelled, matchPrefix, city].filter(Boolean))];
           let pick = null, opts = [];
           for (const q of queries) {
             type(q);

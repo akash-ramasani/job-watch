@@ -270,6 +270,7 @@
 
     // Where a fill lands on the page, so the form is filled top to bottom.
     function elementFor(f) {
+      if (f.el) return f.el.isConnected ? f.el : null; // a box JobWatch found itself (education / employment dates)
       if (f.kind === "file") return findFileInput(fileSlot(f));
       // By the question's own id first: new boards use the question name
       // (question_123) as the input id, and a form can ask the same question
@@ -417,6 +418,7 @@
 
     // Attempt one fill; returns the MAIN-world result ({ ok, error?, seen? }).
     async function fillOne(f) {
+      if (typeof f.run === "function") return f.run();
       // Choice questions rendered as checkboxes or radios: tick the options.
       if (["select", "multiselect", "boolean"].includes(f.kind)) {
         const group = choiceGroupFor(f);
@@ -486,7 +488,46 @@
     for (const f of data.fills) if (f.name === "phone") f.value = cleanPhone(f.value);
     PHONE_WANT = String(data.fills.find((f) => f.name === "phone")?.value || "");
     if (PHONE_WANT) { sendMsg({ type: "EXEC_MAIN_WORLD", action: "ghPhoneTrap" }).catch(() => {}); watchPhone(); phoneStep = "phone country"; await setPhoneCountry(); }
-    let pending = [...data.fills].map((f, i) => ({ f, i, top: pageTop(f) })).sort((a, b) => (a.top - b.top) || (a.i - b.i)).map((x) => x.f);
+    // The education and employment boxes JobWatch fills from the resume
+    // (dates by id, so they never land in each other's boxes) join the same
+    // top-to-bottom walk: filled after Discipline, before LinkedIn, in their
+    // place on the page (they used to wait for the end, 2026-12-05).
+    const extraFills = [];
+    {
+      const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      const isEmpty = (el) => el && !String(el.value || "").trim() && !el.closest("[class*='select__control']")?.querySelector("[class*='single-value'], [class*='singleValue']");
+      const add = (el, label, value) => {
+        if (!el || value == null || value === "" || !isEmpty(el)) return;
+        if (data.fills.some((x) => elementFor(x) === el)) return; // the server already fills this box
+        extraFills.push({ el, name: `jw:${el.id || label}`, label, value: String(value), kind: isCombobox(el) ? "select" : "text", source: "resume",
+          run: async () => (isEmpty(el) ? (isCombobox(el) ? fillCombobox(el, String(value)) : fillText(el, String(value))) : { ok: true, kept: el.value }) });
+      };
+      const eds = Array.isArray(data.education) ? data.education : [];
+      eds.forEach((e, i) => {
+        const box = (id) => document.getElementById(`${id}--${i}`);
+        if (e.start) { add(box("start-month"), "Start date month", MON[(e.start.month || 8) - 1]); add(box("start-year"), "Start date year", e.start.year); }
+        if (e.end) { add(box("end-month"), "End date month", MON[(e.end.month || 5) - 1]); add(box("end-year"), "End date year", e.end.year); }
+      });
+      const jobs = Array.isArray(data.employment) ? data.employment : [];
+      jobs.forEach((e, i) => {
+        const box = (id) => document.getElementById(`${id}-${i}`);
+        if (!box("company-name")) return; // blocks added with "Add another" are filled after the walk
+        add(box("company-name"), "Company name", e.company);
+        add(box("title"), "Title", e.title);
+        if (e.start?.month) add(box("start-date-month"), "Start date month", MON[e.start.month - 1]);
+        if (e.start?.year) add(box("start-date-year"), "Start date year", e.start.year);
+        if (!e.current && e.end) {
+          if (e.end.month) add(box("end-date-month"), "End date month", MON[e.end.month - 1]);
+          if (e.end.year) add(box("end-date-year"), "End date year", e.end.year);
+        }
+      });
+    }
+    // Reading order: top to bottom, and left to right on one row ("End date
+    // month" before "End date year", which sit side by side; the year went
+    // first when it came from the server and the month from the resume).
+    const pageLeft = (f) => { const el = elementFor(f); return el ? el.getBoundingClientRect().left : 0; };
+    let pending = [...data.fills, ...extraFills].map((f, i) => ({ f, i, top: pageTop(f), left: pageLeft(f) }))
+      .sort((a, b) => (Math.abs(a.top - b.top) > 30 ? a.top - b.top : (a.left - b.left) || (a.top - b.top) || (a.i - b.i))).map((x) => x.f);
     // Race shows only once "Are you Hispanic/Latino?" is answered: unseen at
     // sorting time it went last, after the whole survey. It goes right after
     // that question, in its place on the page.
@@ -507,7 +548,16 @@
         try {
           hl.focus(blockFor(f), `Filling: ${f.label}`); phoneStep = `filling ${f.label}`;
           await bringIntoView(f);
-          const res = await fillOne(f);
+          // Sequential: a field is finished before the next one starts. A
+          // list still loading from the network (School, Degree, Discipline)
+          // or a box not mounted yet gets two more tries right here, instead
+          // of waiting for a later pass after the rest of the form.
+          let res = await fillOne(f);
+          for (let t = 1; t <= 2 && !res.ok && !res.kept && !["cover letter section not found", "no resume bytes"].includes(res.error); t++) {
+            hl.focus(blockFor(f), `Filling: ${f.label} (waiting for the list)`);
+            await sleep(700 * t);
+            res = await fillOne(f);
+          }
           await sleep(260);
           if (f.eeo === "hispanic" && res.ok) {
             // Race appears once this is answered: wait for it (up to 3 s) so it is filled next.

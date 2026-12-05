@@ -253,8 +253,13 @@ function classify(label, kind = "") {
   // system" (Canonical): the GPA from Profile > Education. The AI copied the
   // form's "enter 'no degree'" (2026-11-26).
   if (!choice && /\b(bachelor'?s?|undergraduate|master'?s?|first|university) (university )?degree (result|grade|classification|score)\b|^what (was|is) your degree (result|classification)\b/.test(l)) return "degreeResult";
+  // "Please specify the GPA scale:" (4.0 / 5.0 / 0 - 100, Seven Research,
+  // 2026-12-05): the scale the Profile GPA is on.
+  if (/\bgpa scale\b|\bscale (of|for|used for) (your |the )?gpa\b|\bgpa\b.{0,20}\b(out of|on a scale)\b|\bgrading scale\b/.test(l)) return "gpaScale";
+  // "Do you have any outstanding offers or deadlines?" (Seven Research).
+  if (/\b(outstanding|competing|pending|other|existing) (job )?offers?\b|\boffers? (or|and) deadlines?\b|\bdeadlines? (for|on) (an? |any )?(other )?offers?\b|\b(currently )?(hold|have) (any )?(other )?(job )?offers?\b/.test(l) && !/\bwhy\b|\bwhat (do we|does .{0,20}) offer/.test(l)) return "outstandingOffers";
   // Scores and grades: profile values only (gpa, satScore, actScore), never guessed.
-  if (/^(cumulative |undergraduate |graduate |overall )?gpa\b|\bgpa\s*\(|\(gpa\)|what (was|is) your (\w+ ){0,3}gpa|\bgpa\b.{0,30}\b(each|every|all|both)\b.{0,15}\b(degrees?|schools?)|^(please )?(provide|list|enter|share|state) your (cumulative |overall )?gpa\b|^sat score|^act score|\b(sat|act) (score|result)/.test(l)) return "testScore";
+  if (/^(cumulative |undergraduate |graduate |overall )?gpa\b|\bgpa\s*\(|\(gpa\)|what (was|is) your (\w+ ){0,3}gpa|\bgpa\b.{0,30}\b(each|every|all|both)\b.{0,15}\b(degrees?|schools?)|^(please )?(provide|list|enter|share|state) your (current or most recent |most recent |current |latest |cumulative |overall )?(cumulative |overall )?gpa\b|^sat score|^act score|\b(sat|act) (score|result)/.test(l)) return "testScore";
   // "<Language> Proficiency", "What is your level of English proficiency?"
   if (choice && /^[a-z]+ proficiency\b|level of [a-z]+ proficiency|proficiency in [a-z]+$|fluent in\b|languages? (in which )?you (are|speak)|which languages/.test(l) && !/program|coding|computer/.test(l)) return "languageProficiency";
   // Degree gates: "Do you have a four year degree?", "Master's, PhD or equivalent".
@@ -982,6 +987,20 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const prevText = norm(opt ? opt.label : pv);
     if (/^(no|none|n\/a|not applicable)\b/.test(prevText)) return q.required ? out([{ name, value: "N/A" }], SOURCE.RULE, 0.9, "not applicable: previous answer was No") : out([], SOURCE.NONE, 0, "not applicable: previous answer was No");
   }
+  // "Please share additional detail for each option you selected above"
+  // right after "How did you hear about Seven Research?" (2026-12-05): the
+  // source the person picked, in words. Profile heardAboutUsDetail wins.
+  if (["text", "longtext"].includes(kinds[0]) && ctx.prev?.key === "heardAboutUs" && ctx.prev.answers?.length
+    && /\b(details?|specify|elaborate|which (one|board|site|event|person)|name of|more (about|information))\b|\b(selected|chose|picked|checked) above\b/.test(ll)) {
+    const pv = String(ctx.prev.answers[0].value ?? "");
+    const opt = (ctx.prevQ?.fields?.[0]?.values || []).find((v) => String(v.value) === pv);
+    const picked = String(opt ? opt.label : pv).split(/\s+[–—-]\s+(?=specify|provide|please|name)/i)[0].trim();
+    const detail = String(profile.heardAboutUsDetail || "").trim()
+      || (/job ?board|online|website|internet|search|linkedin|indeed|glassdoor|career/i.test(picked) || /job ?board/i.test(profile.heardAboutUs || "")
+        ? "Found this posting on an online job board (Greenhouse job listings) while searching for software engineering roles."
+        : "");
+    if (detail) return out([{ name, value: detail }], SOURCE.RULE, 0.85, `detail for "${picked.slice(0, 60)}"`);
+  }
   if (name === "cover_letter" || fields.some((f) => f.name === "cover_letter")) {
     // Filled later by the doc generator; optional so it never blocks.
     return out([], SOURCE.NONE, 0, "cover letter attached separately");
@@ -1628,6 +1647,28 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
 
   // How did you hear: try the profile value, else the honest "Other" option.
+  if (key === "gpaScale") {
+    const edu = Array.isArray(profile.education) ? profile.education : [];
+    const raw = String(profile.gpa || edu.find((e) => e.gpa)?.gpa || "");
+    const g = parseFloat(raw);
+    if (!Number.isFinite(g)) return unanswered("Only you can answer: GPA scale (no GPA in Profile)");
+    const scale = /\/\s*(\d+(\.\d+)?)/.exec(raw)?.[1] || (g <= 4.0 ? "4.0" : g <= 5 ? "5.0" : g <= 10 ? "10" : "100");
+    if (isSelect) {
+      const opts = primary.values || primary.options || [];
+      const n = parseFloat(scale);
+      const m = opts.find((v) => parseFloat(String(v.label).replace(/^0\s*-\s*/, "")) === n || new RegExp(`(^|[^\\d.])${escapeRe(scale)}($|[^\\d])`).test(String(v.label)));
+      return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, `GPA ${raw} is on a ${scale} scale`) : unanswered(`no ${scale} option for the GPA scale`);
+    }
+    return out([{ name, value: scale }], SOURCE.PROFILE, 1, `GPA ${raw} is on a ${scale} scale`);
+  }
+  if (key === "outstandingOffers") {
+    const has = /^y/i.test(String(profile.outstandingOffers || "")) ;
+    if (isSelect) {
+      const m = matchOption(primary, has ? "Yes" : "No") || findOnly(primary, has ? [/^yes\b/] : [/^no\b/, /^none\b/]);
+      return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 0.9, "outstanding offers (Profile, default No)") : unanswered("no Yes/No option for outstanding offers");
+    }
+    return out([{ name, value: has ? String(profile.outstandingOffersDetail || "Yes") : "No" }], SOURCE.PROFILE, 0.9, "outstanding offers (Profile, default No)");
+  }
   if (key === "heardAboutUs") {
     if (isSelect) {
       let m = profile.heardAboutUs ? matchOption(primary, profile.heardAboutUs) : null;

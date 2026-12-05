@@ -135,6 +135,12 @@
       await gen("scan", { readOptions: false }).catch(() => []);
       r = await gen("apply", f.path, f, file).catch((e) => ({ ok: false, error: e.message }));
     }
+    // A prompt list still loading: try again here, before the next field, so
+    // the form is filled in order (2026-12-05), not in a later pass.
+    for (let t = 1; t <= 2 && !r?.ok && !/no (resume|cover letter) bytes|not on page/.test(r?.error || ""); t++) {
+      await sleep(700 * t);
+      r = await gen("apply", f.path, f, file).catch((e) => ({ ok: false, error: e.message }));
+    }
     return r || { ok: false, error: "no result" };
   }
 
