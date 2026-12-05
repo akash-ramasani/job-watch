@@ -6,7 +6,8 @@
 // Flow, per page or wizard step: scan the form (lib/generic-dom.js, MAIN world)
 // -> ask the background for the computed application (prepareGenericApplication,
 // same engine as Ashby/Greenhouse/Lever) -> fill empty fields top to bottom,
-// typing like a person -> verify four times, reading the page's own errors ->
+// typing like a person -> one check top to bottom before the step's button
+// (content/highlight.js __jwVerify), reading the page's own errors ->
 // record the attempt in the ledger -> STOP. You press Next / Save and Continue
 // and Submit yourself; when the next step appears, JobWatch fills it too.
 //
@@ -468,57 +469,145 @@
     await fixWorkDates((hist.roles || []).slice(0, 8));
   }
 
-  // ── Verify ────────────────────────────────────────────────────────────────
-  async function verify(allFills) {
+  // ── The check before Next / Save and Continue / Submit ─────────────────────
+  // One pass down this page or step in page order (content/highlight.js
+  // __jwVerify, 2026-12-05), ending on the step's own button. It replaces four
+  // "verify" passes that each rescanned and jumped to every problem field, and
+  // an AI rescue that then jumped to each stuck one. Every field is read back
+  // without focus (lib/generic-dom.js fieldState); required and empty, flagged
+  // by the page, or not what this step's fill put in: filled again in place
+  // (applyWithRetry); a required one still empty or flagged, or a question
+  // parked for the person: the AI right there (8 at most, as before). Workday
+  // is one page per step: this runs on each step before its button is pressed.
+  const STEP_BUTTON = "[data-automation-id=bottom-navigation-next-button], [data-automation-id=pageFooterNextButton], [data-automation-id=wd-CommandButton_next]";
+  function stepButton() {
+    const shown = (el) => !!el && el.getClientRects().length > 0;
+    const wd = [...document.querySelectorAll(STEP_BUTTON)].find(shown);
+    if (wd) return wd;
+    const all = [...document.querySelectorAll("button, input[type=submit], [role=button]")].filter(shown);
+    const text = (el) => String(el.innerText || el.value || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+    return all.find((el) => /^(save and continue|next|continue|submit|submit application|apply|send application)$/i.test(text(el)))
+      || all.find((el) => (el.getAttribute("type") || "").toLowerCase() === "submit" && !!el.closest("form")) || null;
+  }
+  const rescueName = (label) => String(label).replace(/^(work experience|education|websites?|languages?|certifications?)\s*\d*:\s*/i, "");
+  const INTERNAL_ID = /^[a-z0-9-]+:[a-z]+#\d+$/i;
+  /** One question to the AI rescue, with the bookkeeping both callers share.
+   *  Not asked twice: the rescue finds a field by its question text, and a
+   *  field it could not finish keeps its "AI: ..." note. */
+  async function rescueOne(label, { error = "", asked = null, path = "" } = {}) {
+    if (!window.__jwRescue) return { ok: false, skipped: true };
+    const question = rescueName(label);
+    const v = attention.get(label);
+    if (INTERNAL_ID.test(question)) { attention.delete(label); return { ok: false, skipped: true }; } // an id: the same field is listed by its label too
+    if (asked?.has(question) || /\bAI: /.test(v?.note || "")) return { ok: false, skipped: true };
+    asked?.add(question);
+    const r = await window.__jwRescue(question, { jobTitle: header.jobTitle || "", companyName: header.companyName || "", ...(error ? { error, force: true } : {}) });
+    log("rescue:", question, r);
+    if (r?.ok) { attention.delete(label); answersLog[`rescue:${question}`] = { label: question, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai", step: lastStep }; }
+    else if (r?.why === "optional (no *)") attention.delete(label);
+    else if (r?.why) { const cur = v || { path, note: error ? `The form says: ${error}` : "needs you" }; attention.set(label, { ...cur, note: `${cur.note}. AI: ${r.why}` }); }
+    return r || { ok: false };
+  }
+
+  let walkedKey = ""; // the page/step last walked (tick)
+  /** Returns how many questions went to the AI (rescueStuck gets what is left of the eight).
+   *  walk: false on a later look at a step the person is working on (nothing
+   *  filled since the last walk): the page is not moved and nothing they
+   *  typed is touched; only the list of what still needs them is kept current. */
+  async function verify(allFills, { walk = true } = {}) {
     const byPath = new Map(allFills.map((f) => [f.path, f]));
-    let after = [];
-    let errs = [];
-    for (let pass = 1; pass <= 4; pass++) {
-      await sleep(pass === 1 ? 500 : 900);
-      after = await gen("scan", { readOptions: false }).catch(() => []);
-      errs = await gen("errors").catch(() => []);
-      const problems = after.filter((d) => (d.required && !d.filled) || errs.some((e) => e.path === d.id));
-      log(`verify pass ${pass}/4: ${problems.length} problem(s)`, problems.map((d) => d.label), errs);
-      // A resume once uploaded is never sent again (copies piled up on Workday).
-      const fixable = problems.filter((d) => byPath.has(d.id) && !(d.type === "file" && answersLog[d.id]));
-      if (!fixable.length) break;
-      banner(`JobWatch is checking the form, pass ${pass} of 4. Fixing ${fixable.length} field${fixable.length === 1 ? "" : "s"}.`);
-      await fillFields(fixable.map((d) => byPath.get(d.id)), pkgCache, new Map(after.map((d, i) => [d.id, i])));
-    }
+    const scanNow = () => gen("scan", { readOptions: false }).catch(() => []);
+    const errorsNow = () => gen("errors").catch(() => []);
+    await sleep(500);
+    let after = await scanNow();
+    let errs = await errorsNow();
+    const V = window.__jwVerify;
+    const asked = new Set();
+    let aiCalls = 0;
+    const parkedLabel = (d) => (attention.has(d.label) ? d.label : ([...attention.entries()].find(([, v]) => v.path && v.path === d.id) || [])[0] || "");
+    const items = V && walk ? after.map((d) => {
+      if (d.type === "password") return null; // the account forms are not this check's
+      const block = elOf(d.id);
+      if (!block) return null;
+      const f = byPath.get(d.id);
+      const label = d.label || d.id;
+      const done1 = fillResults[d.id];
+      // The answer this step's fill put in, in the page's own words (the option
+      // it picked, a masked number as the box shows it). Compared only where a
+      // second fill is harmless: plain boxes and pick lists. Uploads, dates,
+      // search pickers, lone checkboxes and Workday's My Experience rows (their
+      // own fixes: fixWorkTo, fixWorkDates) are checked for a value and for the
+      // page's errors, as before.
+      const comparable = f && done1?.ok && answersLog[d.id]?.step === lastStep
+        && !["file", "date", "multi", "location"].includes(f.kind) && ["text", "textarea", "email", "tel", "url", "number", "select", "radio", "checkbox"].includes(d.type)
+        && d.widget !== "typeahead" && !EXPERIENCE_SECTION.test(d.section || "");
+      const want = comparable ? (done1.picked || (f.values?.length ? f.values : f.value)) : null;
+      return {
+        f, label, block, want,
+        kind: d.type === "tel" ? "tel" : ["select", "radio", "checkbox"].includes(d.type) ? "choice" : "text",
+        required: !!d.required,
+        person: !f && !d.filled && !!parkedLabel(d),
+        read: async () => {
+          currentWork = `checking ${label}`;
+          let st = await gen("fieldState", d.id).catch(() => null);
+          // Redrawn since the scan: the page is read again and the field found by its id.
+          if (!st) { const now = (await scanNow()).find((x) => x.id === d.id); st = { filled: !!now?.filled, text: now?.current || "" }; }
+          // A lone optional checkbox left unticked is an answer.
+          if (d.type === "yesno") return { filled: !!st.filled || !d.required, text: st.text || "no" };
+          return { filled: !!st.filled, text: String(st.text || "") };
+        },
+        error: async () => { errs = await errorsNow(); return errs.find((e) => e.path === d.id)?.text || ""; },
+        // A resume once uploaded is never sent again (copies piled up on Workday).
+        fill: f && !(d.type === "file" && answersLog[d.id]) ? async () => {
+          currentWork = `fixing ${label} (${f.kind}, check)`;
+          const r = await applyWithRetry(f, pkgCache);
+          fillResults[f.path] = { label: f.label, kind: f.kind, source: f.source || "", value: f.values || f.value, ok: !!r.ok, error: r.error || "", picked: r.picked || r.actual || "", seen: r.ok ? undefined : r.seen, pass: "check" };
+          if (r.ok) { answersLog[f.path] = { label: f.label, answer: String(answerOf(f, r, pkgCache) ?? ""), type: f.kind, source: f.source || "", step: lastStep }; attention.delete(f.label); }
+          return r;
+        } : null,
+        rescue: async (error) => {
+          const r = await rescueOne(parkedLabel(d) || label, { error, asked, path: d.id });
+          if (!r.skipped) aiCalls++;
+          return r;
+        },
+      };
+    }).filter(Boolean) : [];
+    const btnText = String(stepButton()?.innerText || stepButton()?.value || "").replace(/\s+/g, " ").trim();
+    const checked = V && walk ? await V.run({ items, say: (t) => banner(`JobWatch: ${t}`), submit: stepButton, submitLabel: /submit|apply|send/i.test(btnText) ? "Ready to submit" : "Ready to continue", maxRescues: 8 }) : [];
+    if (walk) log("check before the step's button:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
+    currentWork = "";
+    after = await scanNow().then((x) => (x.length ? x : after));
+    errs = await errorsNow();
     for (const d of after.filter((x) => x.required && !x.filled)) {
-      if (!attention.has(d.label)) attention.set(d.label, { path: d.id, note: "still empty after four checks" });
+      if (!attention.has(d.label)) attention.set(d.label, { path: d.id, note: "still empty after the check" });
     }
     for (const e of errs) {
       if (!e.path) continue;
       const d = after.find((x) => x.id === e.path);
       const label = d?.label || e.label || e.path;
       const prev = attention.get(label);
+      if (prev && String(prev.note || "").includes(`The form says: ${e.text}`)) continue; // said already
       attention.set(label, { path: e.path, note: prev ? `${prev.note}. The form says: ${e.text}` : `The form says: ${e.text}` });
     }
     // Answered since: no longer needs the person.
     for (const d of after) if (d.filled && attention.has(d.label) && !errs.some((e) => e.path === d.id)) attention.delete(d.label);
-    return after;
+    return aiCalls;
   }
 
-  /** AI rescue for what still needs the person: Claude reads each field's HTML
-   *  and says what to click, type or pick (optional fields, no "*", are skipped). */
-  async function rescueStuck() {
+  /** AI rescue for what still needs the person and was not asked during the
+   *  check (a question with no field on this page, or past the check's limit):
+   *  Claude reads each field's HTML and says what to click, type or pick
+   *  (optional fields, no "*", are skipped). */
+  async function rescueStuck(max = 8) {
     if (!window.__jwRescue) return;
-    // The rescue finds a field by its question text: an internal id
-    // ("school-or-university:typeahead#2") or a "Education 2: " prefix never
-    // matched, and each pass added another "AI: field not found on the page".
     const asked = new Set();
-    for (const [label, v] of [...attention.entries()].slice(0, 8)) {
-      const question = String(label).replace(/^(work experience|education|websites?|languages?|certifications?)\s*\d*:\s*/i, "");
-      if (/^[a-z0-9-]+:[a-z]+#\d+$/i.test(question)) { attention.delete(label); continue; } // an id: the same field is listed by its label too
-      if (asked.has(question) || /\bAI: /.test(v.note || "")) continue;
-      asked.add(question);
-      banner(`JobWatch is asking AI how to finish: ${question}`);
-      const r = await window.__jwRescue(question, { jobTitle: header.jobTitle || "", companyName: header.companyName || "" });
-      log("rescue:", question, r);
-      if (r?.ok) { attention.delete(label); answersLog[`rescue:${question}`] = { label: question, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai", step: lastStep }; }
-      else if (r?.why === "optional (no *)") attention.delete(label);
-      else if (r?.why) attention.set(label, { ...v, note: `${v.note}. AI: ${r.why}` });
+    let n = 0;
+    for (const [label] of [...attention.entries()].slice(0, 8)) {
+      if (n >= max) break;
+      const question = rescueName(label);
+      if (!INTERNAL_ID.test(question) && !asked.has(question) && !/\bAI: /.test(attention.get(label)?.note || "")) banner(`JobWatch is asking AI how to finish: ${question}`);
+      const r = await rescueOne(label, { asked });
+      if (!r.skipped) n++;
     }
   }
 
@@ -1136,6 +1225,9 @@
           const opts = (f) => (f.options || []).map((o) => (typeof o === "string" ? o : o.label)).slice(0, 120);
           trace("step", { step, prefilledStep: true, fields: all.map((f) => ({ id: f.id, label: f.label, description: f.description || "", type: f.type, widget: f.widget || "", required: !!f.required, filledBefore: !!f.filled, section: f.section || "", wd: f.wd || "", domId: f.domId || "", fkit: f.fkit || "", options: opts(f) })), fills: [], results: {}, review: [], attention: [], after: [], errors: [] });
         }
+        // The same walk down the step before its button is pressed: nothing to
+        // put back here (no fills), so it reads each field and the page's errors.
+        if (AUTO && started && step) { const aiAsked = await verify([], { walk: true }); await rescueStuck(Math.max(0, 8 - aiAsked)); }
         if (AUTO && started) await autoAdvance(step);
         return;
       }
@@ -1183,8 +1275,13 @@
         const now = await gen("scan", { readOptions: false }).catch(() => []);
         now.forEach((f) => done.add(f.id));
       }
-      await verify(fills);
-      await rescueStuck();
+      // The walk down the page: after a fill, always before auto-apply presses
+      // the step's button, and once per step otherwise.
+      const walkKey = `${location.pathname}|${step}`;
+      const walk = fills.length > 0 || !!AUTO || walkedKey !== walkKey;
+      walkedKey = walkKey;
+      const aiAsked = await verify(fills, { walk });
+      await rescueStuck(Math.max(0, 8 - aiAsked));
       const review = await gen("onReviewStep").catch(() => false);
       if (review) banner("JobWatch: this is the review page. Check every answer, then click Submit yourself.");
       else report(step);

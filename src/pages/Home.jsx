@@ -7,6 +7,7 @@ import { db } from "../firebase";
 import { ADMIN_UID } from "../App.jsx";
 import HeroUSMap from "../components/HeroUSMap.jsx";
 import HeroOverlays from "../components/HeroOverlays.jsx";
+import SpeedCard from "../components/SpeedCard.jsx";
 
 /* ── Feature & testimonial data ────────────────────────────── */
 
@@ -177,6 +178,9 @@ export default function Home({ user, userMeta }) {
       </section>
 
       <div className="page-wrapper !space-y-16">
+
+      {/* ═══ SPEED: minutes from published to submitted, by stage and board ═══ */}
+      <SpeedCard uid={user?.uid} showEmpty={isAdmin} />
 
       {/* ═══ ADMIN NOTIFICATIONS ═══ */}
       {isAdmin && (

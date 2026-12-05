@@ -3,8 +3,11 @@
 // Greenhouse's public board API began refusing callers that ask too often on
 // 2026-12-05 ("Rate limit exceeded. To avoid this, include a job board API
 // key"; keys are per company, so there is none to send). Reading all ~1,750
-// boards every 2 minutes got ~750 refused per run. A host's budget is how many
-// of its boards one sync run may read. It finds the real limit by itself:
+// boards every 2 minutes got ~750 refused per run. A host's budget is a RATE:
+// how many of its boards may be read per PERIOD_MS (2 minutes). A run takes the
+// share of it that matches the time since the previous run started (shareFor),
+// so running every minute, or skipping a tick, never changes the request rate.
+// It finds the real limit by itself:
 // a refusal (429) shrinks the next run's budget and rests the host; a clean
 // run that used its whole budget grows it a little. The state lives in
 // system/hostBudget/{host} so every function instance sees the same numbers.
@@ -13,23 +16,56 @@
 // failing (the sync counts it as "read later").
 "use strict";
 
+// A budget is "boards per this long". Every number named budget is per 2 minutes.
+const PERIOD_MS = 2 * 60 * 1000;
+
 const DEFAULTS = {
-  // boards per run: where a host starts, its floor and ceiling, the growth
-  // after a clean full run, and the share kept after a refusal.
+  // boards per PERIOD_MS: where a host starts, its floor and ceiling, the
+  // growth per PERIOD_MS of clean full runs, and the share kept after a refusal.
   start: 400, min: 100, max: 1000, step: 50, shrink: 0.6,
   // no calls to the host for this long after a refusal
   coolMs: 5 * 60 * 1000,
   // requests in flight at once
   concurrency: 10,
 };
+// Hosts with no limit known (insurance): the budget starts above any number of
+// boards, so every run reads all of them, exactly as before, until a first 429
+// brings it down to what was being asked, less 40%.
+const OPEN = { ...DEFAULTS, start: 100000, max: 100000, min: 50 };
 const HOSTS = {
   greenhouse: { ...DEFAULTS },
+  // Ashby (about 1,730 boards) was read whole every 2 minutes with no refusal.
+  // At one run a minute that stays the request rate: each run reads the half
+  // most worth reading (lib/boardSchedule.cjs), so busy boards are seen every
+  // minute and Ashby is not asked twice as often as before (its own data
+  // refreshes every 60 seconds).
+  ashby: { ...OPEN, start: 1800, max: 2000 },
+  lever: { ...OPEN },
 };
+
+/** The budgeted host a feed source belongs to, or null (no budget: read every run). */
+function hostOf(source) {
+  const s = String(source || "").toLowerCase();
+  if (s.includes("greenhouse")) return "greenhouse";
+  if (s === "ashby" || s === "ashbyhq") return "ashby";
+  if (s === "lever") return "lever";
+  return null;
+}
+
+/** The budgeted host a request URL goes to, or null. */
+function hostOfUrl(url) {
+  const m = /^https?:\/\/([^/?#]+)/i.exec(String(url || ""));
+  const h = m ? m[1].toLowerCase() : "";
+  if (/(^|\.)greenhouse\.io$/.test(h)) return "greenhouse";
+  if (/(^|\.)ashbyhq\.com$/.test(h)) return "ashby";
+  if (/(^|\.)lever\.co$/.test(h)) return "lever";
+  return null;
+}
 
 const cfgFor = (host) => HOSTS[host] || DEFAULTS;
 const clamp = (n, cfg) => Math.max(cfg.min, Math.min(cfg.max, Math.round(n)));
 
-/** This run's budget from the stored state ({ budget, coolUntil }). */
+/** The stored state as numbers ({ budget (per PERIOD_MS), coolUntil, resting }). */
 function budgetNow(state, host, nowMs = Date.now()) {
   const cfg = cfgFor(host);
   const budget = clamp(Number(state?.budget) || cfg.start, cfg);
@@ -37,17 +73,60 @@ function budgetNow(state, host, nowMs = Date.now()) {
   return { budget, coolUntil, resting: nowMs < coolUntil };
 }
 
-/** Next run's budget after this one: { budget, coolUntil }.
- *  refused: 429s this run; share: boards this run was allowed; read: boards read. */
-function budgetNext({ budget, coolUntil = 0 }, { refused = 0, share = 0, restUntil = 0 }, host) {
+/** Time this run stands for: since the previous run started. Unknown (first
+ *  run) counts as one cadence; a long gap counts as two periods at most, so
+ *  the first run after an outage is not a burst. */
+function elapsedFor(prevRunAtMs, nowMs, { cadenceMs = 60 * 1000, periodMs = PERIOD_MS } = {}) {
+  const prev = Number(prevRunAtMs) || 0;
+  if (!prev || !(nowMs > prev)) return cadenceMs;
+  return Math.max(15 * 1000, Math.min(2 * periodMs, nowMs - prev));
+}
+
+/** Boards this run may read: budget x elapsed / period, at least 1. */
+function shareFor(budget, elapsedMs, { periodMs = PERIOD_MS } = {}) {
+  if (!(budget > 0)) return 0;
+  const e = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : periodMs;
+  return Math.max(1, Math.round((budget * e) / periodMs));
+}
+
+// A refusal shows where the host's limit is: the budget then stays under
+// CEIL_KEEP of that level instead of climbing back into it (every refusal
+// costs a rest of coolMs with no reads at all). The limit may move, so after
+// CEIL_PROBE_MS without a refusal the remembered level rises by 5% and the
+// budget may try a little higher.
+const CEIL_KEEP = 0.85;
+const CEIL_PROBE_MS = 6 * 60 * 60 * 1000;
+
+/** Next budget after this run: { budget, coolUntil, ceil?, ceilAt? }.
+ *  refused: 429s this run; share: boards this run set out to read; allowed:
+ *  what shareFor gave it (omit: the whole budget, a run per period);
+ *  elapsedMs: the time this run stood for (omit: one period). ceil / ceilAt:
+ *  the rate (per period) last refused and when. */
+function budgetNext({ budget, coolUntil = 0, ceil = 0, ceilAt = 0 }, { refused = 0, share = 0, allowed = null, elapsedMs = null, restUntil = 0, nowMs = Date.now() }, host) {
   const cfg = cfgFor(host);
-  if (refused > 0) return { budget: clamp(budget * cfg.shrink, cfg), coolUntil: Math.max(restUntil, coolUntil) };
-  // Grow only when the whole budget was used and nothing was refused.
-  if (share >= budget) return { budget: clamp(budget + cfg.step, cfg), coolUntil };
-  return { budget, coolUntil };
+  const e = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : PERIOD_MS;
+  let c = Number(ceil) > 0 ? Number(ceil) : 0;
+  let cAt = Number(ceilAt) || 0;
+  const mem = () => (c ? { ceil: Math.round(c), ceilAt: cAt } : {});
+  if (refused > 0) {
+    // Shrink from the rate really asked for: a host reading all its boards
+    // under an open budget was at share / elapsed, far below the stored number.
+    const asked = share > 0 ? Math.max(1, Math.round((share * PERIOD_MS) / e)) : budget;
+    const level = Math.min(budget, asked);
+    c = c ? Math.min(c, level) : level;
+    cAt = nowMs;
+    return { budget: clamp(level * cfg.shrink, cfg), coolUntil: Math.max(restUntil, coolUntil), ...mem() };
+  }
+  if (c && nowMs - cAt >= CEIL_PROBE_MS) { c *= 1.05; cAt = nowMs; }
+  const cap = c ? Math.max(cfg.min, Math.floor(c * CEIL_KEEP)) : cfg.max;
+  // Grow only when the whole allowance was used and nothing was refused; the
+  // step is per period, so a one-minute run adds half of it.
+  const full = share >= (allowed == null ? budget : allowed);
+  if (full) return { budget: clamp(Math.min(cap, budget + Math.max(1, Math.round((cfg.step * e) / PERIOD_MS))), cfg), coolUntil, ...mem() };
+  return { budget: clamp(Math.min(budget, Math.max(cap, cfg.min)), cfg), coolUntil, ...mem() };
 }
 
 const is429 = (msg) => /\bHTTP 429\b/.test(String(msg || ""));
 const stateRef = (db, host) => db.collection("system").doc("hostBudget").collection("hosts").doc(host);
 
-module.exports = { HOSTS, DEFAULTS, cfgFor, budgetNow, budgetNext, is429, stateRef };
+module.exports = { HOSTS, DEFAULTS, PERIOD_MS, cfgFor, hostOf, hostOfUrl, budgetNow, budgetNext, CEIL_KEEP, CEIL_PROBE_MS, elapsedFor, shareFor, is429, stateRef };

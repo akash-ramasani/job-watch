@@ -59,3 +59,8 @@ test("freshness is kept per day", () => {
   f = S.addFreshness(f, [1], "2026-12-06");
   assert.deepEqual([f.day, f.n], ["2026-12-06", 1]);
 });
+test("a read may count its postings as fractions (a weighted count), and the entry keeps only w, wt and lm", () => {
+  const o = S.observe({ w: 2, wt: NOON }, 0.5, NOON);
+  assert.deepEqual(o, { w: 2.5, wt: NOON, lm: NOON });
+  assert.deepEqual(S.observe(null, 0, NOON), { w: S.PRIOR_W, wt: NOON });
+});

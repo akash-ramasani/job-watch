@@ -1,0 +1,198 @@
+// syncPipeline.cjs — the pure rules of the read → score → signal pipeline
+// (functions/index.js does the I/O):
+//
+//   read   every minute: boards are read and jobs written (syncRecentJobsHourly);
+//   score  new jobs are handed to a second function through a queue document
+//          (scoreQueue/{id}), so a slow model call never delays the next read;
+//   signal a job scoring at or above the person's auto-apply minimum on a
+//          board auto-apply handles moves users/{uid}/syncState/applySignal,
+//          which the extension polls;
+//   keep   the slow work (re-scoring the backlog, rollup repair, queue
+//          clean-up) runs on its own schedule (syncHousekeeping).
+"use strict";
+
+const boardSchedule = require("./boardSchedule.cjs");
+
+const MIN = 60 * 1000;
+
+// ---------------------------------------------------------------- stage times
+
+/** The set-once stage fields of a job about to be written:
+ *    firstSeenAt          when JobWatch first stored it;
+ *    firstSourceUpdatedTs when it was published, as first known (boards move
+ *                         sourceUpdatedTs on every edit of the posting).
+ *  stored: the doc as it is now ({ exists, firstSeenAt, fetchedAt,
+ *  firstSourceUpdatedTs, sourceUpdatedTs }), null when there is none. A value
+ *  already stored is returned as it is, so a rewrite never changes it; a doc
+ *  from before the fields existed takes the oldest times it still has.
+ *  incoming: { sourceUpdatedTs, firstPublished } of this read (firstPublished:
+ *  the board's own first-publication time, Greenhouse's first_published).
+ *  isNew only when there was no doc at all. */
+function firstSeenFor(stored, now, { sourceUpdatedTs = null, firstPublished = null } = {}) {
+  if (!stored || !stored.exists) return { firstSeenAt: now, firstSourceUpdatedTs: firstPublished || sourceUpdatedTs || now, isNew: true };
+  return {
+    firstSeenAt: stored.firstSeenAt || stored.fetchedAt || now,
+    firstSourceUpdatedTs: stored.firstSourceUpdatedTs || firstPublished || stored.sourceUpdatedTs || sourceUpdatedTs || now,
+    isNew: false,
+  };
+}
+
+/** Is a feed of a source auto-apply does not work from due this run? Those
+ *  keep a slower rate: not when read less than gapMs ago. */
+function dueThisRun(lastOkMs, nowMs, gapMs) {
+  const last = Number(lastOkMs) || 0;
+  return !last || nowMs - last >= gapMs;
+}
+
+// ------------------------------------------------------------------ the queue
+
+const QUEUE_CHUNK = 60; // jobs per queue document (one scorer run)
+const CLAIM_MS = 9 * MIN; // a scorer run lives at most this long
+const QUEUE_KEEP_MS = 60 * MIN; // an unclaimed or abandoned document is dropped after this
+
+/** The queue documents for one batch of new jobs: light rows only (the scorer
+ *  reads the description from the job doc), no job twice, chunked. */
+function queueDocs(jobs, { ownerUid, atMs, chunk = QUEUE_CHUNK } = {}) {
+  const seen = new Set();
+  const rows = [];
+  for (const j of jobs || []) {
+    if (!j?.jobDocId || seen.has(j.jobDocId)) continue;
+    seen.add(j.jobDocId);
+    rows.push({ jobDocId: j.jobDocId, source: j.source || "", externalId: j.externalId == null ? "" : String(j.externalId), feedUrl: j.feedUrl || "", jobUrl: j.jobUrl || null });
+  }
+  const out = [];
+  for (let i = 0; i < rows.length; i += chunk) out.push({ ownerUid, at: atMs, jobs: rows.slice(i, i + chunk) });
+  return out;
+}
+
+/** May this scorer run take the queue document? Not when it is gone (done by
+ *  an earlier delivery) or another run claimed it and may still be alive. */
+function canClaim(doc, nowMs) {
+  if (!doc) return false;
+  const claimed = Number(doc.claimedAt) || 0;
+  return !claimed || nowMs - claimed > CLAIM_MS;
+}
+
+/** Is a listed job still the scorer's (queued moments ago)? The backlog leaves
+ *  such jobs alone, so a job is never scored by both at once.
+ *  j: a job-list entry ({ firstSeenAt, fetchedAt } as Timestamp, {_seconds} or ms). */
+const BACKLOG_MIN_AGE_MS = 10 * MIN;
+function tooFreshForBacklog(j, nowMs, minAgeMs = BACKLOG_MIN_AGE_MS) {
+  const ms = (t) => (t == null ? 0 : typeof t === "number" ? t : typeof t.toMillis === "function" ? t.toMillis() : typeof t._seconds === "number" ? t._seconds * 1000 : typeof t.seconds === "number" ? t.seconds * 1000 : Date.parse(t) || 0);
+  const seen = ms(j?.firstSeenAt) || ms(j?.fetchedAt);
+  return seen > 0 && nowMs - seen < minAgeMs;
+}
+
+// ----------------------------------------------------------------- the signal
+
+const SIGNAL_BOARDS = { greenhouse: "greenhouse", ashby: "ashby", ashbyhq: "ashby", lever: "lever", workday: "workday" };
+const DEFAULT_MIN_SCORE = 40; // lib/apply/autoApply.cjs MIN_SCORE
+
+/** The board auto-apply would use for a job id ("source|feed|id_…"), or "". */
+function signalBoard(jobId) {
+  return SIGNAL_BOARDS[String(jobId || "").split("|")[0].toLowerCase()] || "";
+}
+
+/** The person's auto-apply minimum (settings/preferences.autoApplyMinScore),
+ *  read the way lib/apply/autoApply.cjs reads it. */
+function minScoreOf(prefs) {
+  return Number.isFinite(Number(prefs?.autoApplyMinScore)) ? Number(prefs.autoApplyMinScore) : DEFAULT_MIN_SCORE;
+}
+
+/** The job to signal for among this batch's scores, or null: the best final
+ *  score at or above the minimum on a board auto-apply handles. A rule score
+ *  still waiting for the AI is not final. results: [{ jobId, score, fit }]. */
+function signalFor(results, minScore = DEFAULT_MIN_SCORE) {
+  let best = null;
+  for (const r of results || []) {
+    if (!r || typeof r.score !== "number" || r.score < 0 || r.score < minScore) continue;
+    if (r.fit?.aiPending || r.fit?.screened || r.fit?.blocked) continue;
+    if (!signalBoard(r.jobId)) continue;
+    if (!best || r.score > best.score) best = { jobId: r.jobId, score: r.score };
+  }
+  return best;
+}
+
+// ------------------------------------------------------- ID-tracked feed state
+
+/** seenIds to store for an ID-tracked feed once the run's job writes are
+ *  known: what was seen before (pruned), plus this run's ids. When a job write
+ *  of this feed failed for good, the ids of the jobs it kept (keptIds) stay
+ *  unseen, so the next run fetches and writes them again. */
+function seenAfterRun(prevSeen, newlySeen, keptIds, { writeFailed = false, pruneBefore = "" } = {}) {
+  const out = {};
+  for (const [id, first] of Object.entries(prevSeen || {})) if (String(first) >= pruneBefore) out[id] = first;
+  const drop = writeFailed ? new Set((keptIds || []).map(String)) : null;
+  for (const [id, first] of Object.entries(newlySeen || {})) if (!drop || !drop.has(String(id))) out[id] = first;
+  return out;
+}
+
+// -------------------------------------------------------------------- Workday
+
+/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm } }. Before
+ *  2026-12-05 it was { feedId: lastReadMs }; both read the same. */
+function parseWorkdayState(json) {
+  let raw = {};
+  try { raw = JSON.parse(json || "{}") || {}; } catch (_) { raw = {}; }
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [id, v] of Object.entries(raw)) {
+    if (typeof v === "number") { if (v > 0) out[id] = { ok: v }; continue; }
+    if (!v || typeof v !== "object") continue;
+    const e = {};
+    if (Number(v.ok) > 0) e.ok = Number(v.ok);
+    if (Number.isFinite(v.w)) { e.w = v.w; e.wt = Number(v.wt) || 0; }
+    if (Number(v.lm) > 0) e.lm = Number(v.lm);
+    if (Object.keys(e).length) out[id] = e;
+  }
+  return out;
+}
+
+/** A tenant's entry after a read that found n new postings of the person's job types. */
+function workdayAfterRead(entry, n, nowMs) {
+  return { ok: nowMs, ...boardSchedule.observe(entry, n, nowMs) };
+}
+
+/** A tenant's entry after a read that says nothing about its rate (the server's own read). */
+function workdayTouched(entry, nowMs) {
+  return { ...(entry || {}), ok: nowMs };
+}
+
+/** Starting rates from the person's applications (jobId "workday|feed|…"),
+ *  only for tenants with no rate yet. feedIds: the followed tenants (job ids
+ *  carry the feed id in lower case). Returns how many were seeded. */
+function seedWorkday(state, apps, feedIds, nowMs) {
+  const rows = (apps || []).map((a) => ({ feedId: String(a?.jobId || "").startsWith("workday|") ? String(a.jobId).split("|")[1] : "", t: Number(a?.t) || 0 }));
+  const seeds = boardSchedule.seedsFromHistory(rows, nowMs);
+  const byLower = new Map((feedIds || []).map((id) => [String(id).toLowerCase(), id]));
+  let n = 0;
+  for (const [lid, w] of Object.entries(seeds)) {
+    const id = byLower.get(lid);
+    if (!id || Number.isFinite(state[id]?.w)) continue;
+    state[id] = { ...(state[id] || {}), w, wt: nowMs };
+    n += 1;
+  }
+  return n;
+}
+
+/** The tenants Chrome reads this round: never read first, then those whose
+ *  turn has come, then the likeliest to hold a new posting (boardSchedule). */
+function workdayPlan(feedIds, state, perRound, nowMs, { roundMs = 5 * MIN } = {}) {
+  return boardSchedule.pickBoards(feedIds, (id) => state[id], perRound, nowMs, { runMs: roundMs });
+}
+
+// ---------------------------------------------------------------- read order
+
+/** Feeds in reading order: the boards auto-apply works from first, and inside
+ *  each group the ones read longest ago, so when a run's time is up it is not
+ *  always the same boards that wait. lastOk(id) -> ms of the last good read. */
+function orderFeeds(feeds, lastOk, first = new Set(["greenhouse", "ashby", "ashbyhq", "lever"])) {
+  const rank = (f) => (first.has(String(f.source || "").toLowerCase()) ? 0 : 1);
+  return [...feeds].sort((a, b) => rank(a) - rank(b) || (Number(lastOk(a.id)) || 0) - (Number(lastOk(b.id)) || 0));
+}
+
+module.exports = {
+  firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, signalBoard, minScoreOf, signalFor, seenAfterRun,
+  parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
+  QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,
+};

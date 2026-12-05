@@ -74,12 +74,12 @@ test("queue: related Ashby/Greenhouse jobs, newest first, minus applied and unre
   });
   const db = { collection: (c) => ref(c) };
   const q = await buildQueue(db, "U", { adminUid: "A" });
-  // Newest day first (Pacific), best score first within it; j3 unrelated, j4 applied, j5 not Ashby/GH/Lever, j6 not open to visa holders, j7 a hidden company.
-  assert.deepEqual(q.map((j) => j.jobId), ["j8", "j9", "j2", "j1", "j10"]);
-  assert.equal(q[1].applyUrl, "https://jobs.lever.co/plaid/3c5ad123-7c5b-4d88-b498-5a0262beb331/apply");
+  // Best score first, then the newest (2026-12-05; it was the newest day first); j3 unrelated, j4 applied, j5 not Ashby/GH/Lever, j6 not open to visa holders, j7 a hidden company.
+  assert.deepEqual(q.map((j) => j.jobId), ["j8", "j2", "j9", "j1", "j10"]);
+  assert.equal(q[2].applyUrl, "https://jobs.lever.co/plaid/3c5ad123-7c5b-4d88-b498-5a0262beb331/apply");
   assert.equal(q[3].applyUrl, "https://job-boards.greenhouse.io/embed/job_app?for=stitchfix&token=111");
-  assert.equal(q[2].source, "ashby");
-  assert.equal(q[1].source, "lever");
+  assert.equal(q[1].source, "ashby");
+  assert.equal(q[2].source, "lever");
   // By default only matching jobs: a score of 40 (Partial Match) or more; unscored ones wait.
   delete data["users/U/settings/preferences"].autoApplyMinScore;
   assert.deepEqual((await buildQueue(db, "U", { adminUid: "A" })).map((j) => j.jobId), ["j8", "j2"]);

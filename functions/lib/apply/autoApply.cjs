@@ -2,8 +2,15 @@
 //
 // Every Ashby, Greenhouse, Lever and Workday job on the person's Jobs page (the same
 // "related" rule the page uses: job types, AI/rule verdicts, visa
-// eligibility), newest day first and the best match first within a day, minus every job already applied to (by job id,
-// form key and company+title). Only matching jobs: a fit score of at least
+// eligibility), the best match first and then the newest (jobs first seen in
+// the last two hours go ahead of that), minus every job already applied to (by job id,
+// form key and company+title). The jobs come from the Jobs page lists AND from
+// the person's own scores (2026-12-05: the lists hold about 8 hours of
+// postings, so a match that arrived while the runner was busy or the laptop
+// slept was never applied to; see scoredBacklog). At most
+// settings/preferences.autoApplyPerCompany applications to one company in 30
+// days (default 3, 0 = no cap; autoApplyNoCapCompanies are never capped).
+// Only matching jobs: a fit score of at least
 // MIN_SCORE (Partial Match on the Jobs page; settings/preferences.autoApplyMinScore
 // changes it, 0 takes every job), each sent with its tailored resume
 // (2026-11-03). No daily cap. Each entry carries the URL the runner opens: the
@@ -96,9 +103,114 @@ const FRESH_MS = 2 * 60 * 60 * 1000;
 // An attempt started this recently is still being filled.
 const IN_FLIGHT_MS = 2 * 60 * 60 * 1000;
 // The ledger fields the queue reads (not answersLog, the bulk of each record).
-const APP_FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "jobTitle", "source", "postingId", "lastStartedAt", "startedAt", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore"];
+const APP_FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "jobTitle", "source", "postingId", "lastStartedAt", "startedAt", "submittedAt", "appliedAt", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore"];
 
-async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null } = {}) {
+// ── Matching jobs that left the Jobs page lists ─────────────────────────────
+// allJobs holds the newest 1,500 jobs of every kind (about 8 hours at 10,000
+// postings a day) and the score rollup (aggregations/myJobScores) mirrors
+// exactly those ids, so neither knows a match from yesterday. The person's
+// score docs do (users/{uid}/jobScores, kept 5 days): every score at or above
+// the minimum whose job is off the lists and not applied to by id has its job
+// doc read (users/{adminUid}/jobs; JobWatch drops a job doc about 3 days after
+// the posting's date, so that is how far back this reaches in practice) and
+// goes through the same checks as a listed job.
+const BACKLOG_DAYS = 5; // a posting dated longer ago is not brought back
+const BACKLOG_SCAN_MAX = 3000; // score docs read by one scan
+const BACKLOG_MAX = 400; // job docs read by one scan, the best scores first
+// One scan serves this long in a warm instance. What it holds is by
+// definition hours old, and every call still checks it against the
+// applications read fresh, so a stale scan can delay a job, never repeat one.
+const BACKLOG_CACHE_MS = 10 * 60 * 1000;
+const SCORE_FIELDS = ["score", "fit.version", "fit.profileStamp", "fit.screened", "fit.method", "fit.targetsKey", "fit.aiPending", "fit.roleFit"];
+const JOB_FIELDS = ["title", "companyKey", "companyName", "locationName", "source", "externalId", "jobUrl", "sourceUpdatedTs", "firstSeenAt", "fetchedAt", "el"];
+const backlogCache = new WeakMap(); // db -> Map(key -> { at, rows, scanned, fetched })
+
+const msOf = (ts) => (ts?.toMillis ? ts.toMillis() : ts?._seconds ? ts._seconds * 1000 : ts?.seconds ? ts.seconds * 1000 : (Date.parse(ts) || 0));
+const boardOf = (source) => {
+  const src = String(source || "").toLowerCase();
+  return ASHBY_SOURCES.has(src) ? "ashby" : LEVER_SOURCES.has(src) ? "lever" : WORKDAY_SOURCES.has(src) ? "workday" : GH_SOURCES.has(src) ? "greenhouse" : "";
+};
+/** A score doc as the rollup holds it (lib/userJobScores.cjs rollupFlags): what isRelatedJob reads. */
+function rollupEntry(x) {
+  const fit = x?.fit || null;
+  const rule = fit?.method === "rule";
+  return {
+    score: typeof x?.score === "number" ? x.score : null,
+    ...(fit?.version ? { k: `${fit.version}:${fit.profileStamp ?? ""}` } : {}),
+    ...(fit?.screened ? { t: fit.targetsKey || "" } : {}),
+    ...(rule ? { m: "r", rt: fit.targetsKey || "", ...(fit.aiPending ? { p: 1 } : {}) } : {}),
+    ...(fit?.screened || fit?.roleFit === "different" ? { o: 1 } : {}),
+  };
+}
+
+/**
+ * [{ job, score }] for the person's scored jobs that are off the lists: job in
+ * the shape of a list entry, score in the shape of a rollup entry. `skip(id)`
+ * is true for ids not worth a read (listed, applied to). Reads: the score
+ * docs at or above `minScore` (one query, a few fields each) plus one read
+ * per job doc asked for, at most BACKLOG_MAX; nothing when a scan from the
+ * last `cacheMs` is held. A db without queries (a test double) gives [].
+ */
+async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, nowMs = Date.now(), cacheMs = BACKLOG_CACHE_MS } = {}) {
+  const col = db.collection("users").doc(uid).collection("jobScores");
+  if (typeof col.where !== "function" || typeof db.getAll !== "function") return Object.assign([], { scanned: 0, fetched: 0, cached: false });
+  const key = `${uid}|${adminUid}|${minScore}`;
+  const held = backlogCache.get(db)?.get(key);
+  if (held && cacheMs > 0 && nowMs - held.at < cacheMs) return Object.assign(held.rows.filter((r) => !skip(r.job.id)), { scanned: held.scanned, fetched: held.fetched, cached: true });
+  const since = nowMs - BACKLOG_DAYS * 24 * 60 * 60 * 1000;
+  let q = col.where("score", ">=", minScore);
+  if (typeof q.select === "function") q = q.select(...SCORE_FIELDS);
+  const snap = await q.orderBy("score", "desc").limit(BACKLOG_SCAN_MAX).get();
+  const want = [];
+  for (const d of snap.docs) {
+    const x = d.data() || {};
+    if (typeof x.score !== "number" || skip(d.id)) continue;
+    // Job ids start with the board ("greenhouse|<feed>|..."): other boards need no read.
+    if (d.id.includes("|") && !boardOf(d.id.split("|")[0])) continue;
+    const score = rollupEntry(x);
+    if (score.o) continue; // another field: never related
+    want.push({ id: d.id, score });
+  }
+  const ask = want.slice(0, BACKLOG_MAX); // already best score first
+  const jobs = db.collection("users").doc(adminUid).collection("jobs");
+  const rows = [];
+  for (let i = 0; i < ask.length; i += 300) {
+    const part = ask.slice(i, i + 300);
+    const docs = await db.getAll(...part.map((w) => jobs.doc(w.id)), { fieldMask: JOB_FIELDS });
+    docs.forEach((d, k) => {
+      if (!d?.exists) return; // JobWatch no longer holds it
+      const x = d.data() || {};
+      // Recent by the date the lists go by. (expireAt is when JobWatch drops
+      // its copy, 3 days after that date, not when the posting closes; a
+      // posting closed since is found closed by the runner, as on the lists.)
+      const dated = msOf(x.sourceUpdatedTs) || msOf(x.fetchedAt) || msOf(x.firstSeenAt);
+      if (!dated || dated < since) return; // kept longer for another reason (the weekly harvest): not brought back
+      if (!boardOf(x.source)) return;
+      rows.push({ score: part[k].score, job: {
+        id: part[k].id, title: x.title || "", companyKey: x.companyKey || "", companyName: x.companyName || "Unknown",
+        locationName: x.locationName || "", source: x.source || "", externalId: x.externalId || "", jobUrl: x.jobUrl || "",
+        sourceUpdatedTs: x.sourceUpdatedTs || null, firstSeenAt: x.firstSeenAt || null, fetchedAt: x.fetchedAt || null,
+        fam: classifyTitle(x.title), ...(Array.isArray(x.el) && x.el.length ? { el: x.el } : {}),
+      } });
+    });
+  }
+  if (cacheMs > 0) {
+    if (!backlogCache.has(db)) backlogCache.set(db, new Map());
+    backlogCache.get(db).set(key, { at: nowMs, rows, scanned: snap.docs.length, fetched: ask.length });
+  }
+  return Object.assign(rows, { scanned: snap.docs.length, fetched: ask.length, cached: false });
+}
+
+// ── At most this many applications to one company in CAP_WINDOW ─────────────
+// (2026-12-05: in 30 days half of all applications went to 133 companies with
+// five or more each: Databricks 56, Waymo 48, Clera 35.)
+const PER_COMPANY = 3;
+const CAP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** A company's name as ledger.roleKeyOf reads it: "Databricks (US)" and "databricks" are one company. */
+const companyKeyOf = (name) => String(name || "").replace(/\(.*?\)/g, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+// onSkip(jobId, why): told why a supported board's job was left out (for a trace; optional).
+async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, backlogCacheMs = BACKLOG_CACHE_MS, onSkip = null } = {}) {
   const ctx = createAssistantContext(db, uid, { adminUid });
   const aggs = db.collection("users").doc(adminUid).collection("aggregations");
   // The admin's feeds come from the feedList aggregation (one read; it holds
@@ -106,7 +218,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
   // read on every call (review, 2026-12-05). Only a list without the
   // archived ids (built before they were kept) falls back to the collection.
   const apps = db.collection("users").doc(uid).collection("applications");
-  const [allSnap, recentSnap, feedListSnap, appsSnap, scores, jobTypes, sponsorship, prefs] = await Promise.all([
+  const [allSnap, recentSnap, feedListSnap, appsSnap, listedScores, jobTypes, sponsorship, prefs] = await Promise.all([
     aggs.doc("allJobs").get(),
     aggs.doc("recentJobs").get(),
     aggs.doc("feedList").get(),
@@ -128,6 +240,12 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
   const test = prefs?.autoApplyTest && typeof prefs.autoApplyTest === "object" ? prefs.autoApplyTest : null;
   const testBoard = test ? String(test.board || "workday").toLowerCase() : "";
   const perCompany = new Map();
+  // Applications to one company in 30 days (autoApplyPerCompany; 0 = no cap).
+  const capRaw = prefs?.autoApplyPerCompany;
+  const cap = capRaw == null || capRaw === "" || !Number.isFinite(Number(capRaw)) ? PER_COMPANY : Math.max(0, Math.floor(Number(capRaw)));
+  const noCap = require("../companyExclude.cjs").companyExcluder(prefs?.autoApplyNoCapCompanies);
+  const capUsed = new Map(); // company -> applications sent or under way in the window
+  const useSlot = (name) => { const ck = companyKeyOf(name); if (ck) capUsed.set(ck, (capUsed.get(ck) || 0) + 1); };
   // Workday Submit (2026-11-10): off until the person turns it on.
   // settings/preferences.autoApplySubmit: true submits every Workday job;
   // autoApplySubmitJobs: [jobId] submits only those (the first real tries).
@@ -151,6 +269,10 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
   for (const d of appsSnap.docs) {
     const a = d.data() || {};
     const pending = ["ready", "needs_attention"].includes(a.status) || (a.status === "in_progress" && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < IN_FLIGHT_MS);
+    // The company's count: submitted in the window, or filled and waiting
+    // (Review, the person, being filled now), which holds its place.
+    if (a.status === "submitted" ? nowMs - (Date.parse(a.submittedAt || a.appliedAt || a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS
+      : pending && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS) useSlot(a.companyName);
     if (pending) {
       const prk = ledger.roleKeyFor(a);
       if (prk && !pendingRoles.has(prk)) pendingRoles.set(prk, String(a.formKey || d.id));
@@ -173,45 +295,55 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
   // For the log: Ashby/Greenhouse jobs on the Jobs page, how many are applied to, how many are left.
   const stats = { ashby: { total: 0, applied: 0 }, greenhouse: { total: 0, applied: 0 }, lever: { total: 0, applied: 0 }, workday: { total: 0, applied: 0 } };
   const lists = [...(allSnap.exists ? allSnap.data()?.jobs || [] : []), ...(recentSnap.exists ? recentSnap.data()?.jobs || [] : [])];
-  for (const j of lists) {
-    if (!j?.id || seen.has(j.id)) continue;
+  // The person's scored jobs that left the lists (scoredBacklog). Not in a
+  // test run. With "every job" (a minimum of 0) the backlog still asks for a match.
+  const listedIds = new Set(lists.map((j) => j?.id).filter(Boolean));
+  const late = test ? [] : await scoredBacklog(db, uid, adminUid, {
+    minScore: minScore > 0 ? minScore : MIN_SCORE, nowMs, cacheMs: backlogCacheMs,
+    skip: (id) => listedIds.has(id) || applied.ids.has(id),
+  });
+  const scores = late.length ? { ...listedScores } : listedScores;
+  for (const r of late) if (!scores[r.job.id]) scores[r.job.id] = r.score;
+  stats.backlog = { scanned: late.scanned || 0, fetched: late.fetched || 0, open: late.length, queued: 0, cached: !!late.cached };
+  const consider = (j, isLate) => {
+    if (!j?.id || seen.has(j.id)) return;
     seen.add(j.id);
-    const src = String(j.source || "").toLowerCase();
     // Ashby, Greenhouse, Lever (back on after its 50-form test, 2026-11-02) and Workday.
-    const board = ASHBY_SOURCES.has(src) ? "ashby" : LEVER_SOURCES.has(src) ? "lever" : WORKDAY_SOURCES.has(src) ? "workday" : GH_SOURCES.has(src) ? "greenhouse" : "";
-    if (!board || (boardsOn.size && !boardsOn.has(board))) continue;
-    if (test && board !== testBoard) continue;
-    if (isHidden(j.companyName)) continue;
-    if (j.companyKey && archivedFeeds.has(j.companyKey)) continue;
+    const board = boardOf(j.source);
+    if (!board || (boardsOn.size && !boardsOn.has(board))) return;
+    if (test && board !== testBoard) return;
+    const no = (why) => { if (typeof onSkip === "function") onSkip(j.id, why); };
+    if (isHidden(j.companyName)) return no("hidden company");
+    if (j.companyKey && archivedFeeds.has(j.companyKey)) return no("archived feed");
     // The US filter again, as it reads today: jobs saved under an older one
     // ("-REMOTE, BULGARIA-" passed on its bare "REMOTE") are left out.
-    if (typeof locationOk === "function" && j.locationName && !locationOk(j.locationName, j.title)) continue;
+    if (typeof locationOk === "function" && j.locationName && !locationOk(j.locationName, j.title)) return no("location");
     const fam = Array.isArray(j.fam) ? j.fam : classifyTitle(j.title);
-    if (!test && !isRelatedJob({ ...j, fam }, scores[j.id], jobTypes, { needsSponsorship: sponsorship })) continue;
+    if (!test && !isRelatedJob({ ...j, fam }, scores[j.id], jobTypes, { needsSponsorship: sponsorship })) return no("not related");
     // Not scored yet (the AI is behind or down): only titles wholly in the
     // person's job types. "GTM Systems Engineer" is software and sales;
     // "Test & Launch Operations Engineer" is operations (2026-11-03).
-    if (!test && !scores[j.id] && Array.isArray(jobTypes) && jobTypes.length && fam.length && !fam.every((f) => jobTypes.includes(f))) continue;
+    if (!test && !scores[j.id] && Array.isArray(jobTypes) && jobTypes.length && fam.length && !fam.every((f) => jobTypes.includes(f))) return no("unscored, mixed job types");
     // A matching job only; an unscored one waits for its score (not in a test run).
-    if (!test && minScore > 0 && !(typeof scores[j.id]?.score === "number" && scores[j.id].score >= minScore)) continue;
+    if (!test && minScore > 0 && !(typeof scores[j.id]?.score === "number" && scores[j.id].score >= minScore)) return no("below the minimum score");
     if (test) {
       const co = String(j.companyKey || j.companyName || "").toLowerCase();
-      if ((perCompany.get(co) || 0) >= Math.max(1, Number(test.perCompany) || 2)) continue;
+      if ((perCompany.get(co) || 0) >= Math.max(1, Number(test.perCompany) || 2)) return;
       perCompany.set(co, (perCompany.get(co) || 0) + 1);
     }
     const st = stats[board];
     st.total++;
-    if (applied.ids.has(j.id)) { st.applied++; continue; }
+    if (applied.ids.has(j.id)) { st.applied++; return no("applied: job id"); }
     const applyUrl = applyUrlFor(j, feedSlugs);
-    if (!applyUrl) continue;
+    if (!applyUrl) return no("no apply URL");
     const key = ledger.formKeyFromUrl(applyUrl);
-    if (key && applied.forms.has(key.formKey)) { st.applied++; continue; }
+    if (key && applied.forms.has(key.formKey)) { st.applied++; return no("applied: form"); }
     const rk = ledger.roleKeyOf(j.companyName, j.title);
-    if (rk && applied.roles.has(rk)) { st.applied++; continue; }
-    if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "")) { st.applied++; continue; }
+    if (rk && applied.roles.has(rk)) { st.applied++; return no("applied: role"); }
+    if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "")) { st.applied++; return no("role waiting under another posting"); }
     // When the job came out: the board's date, or when JobWatch first saw it
     // if that is earlier (Greenhouse's date moves on every edit).
-    const ms = (ts) => (ts?.toMillis ? ts.toMillis() : ts?._seconds ? ts._seconds * 1000 : (Date.parse(ts) || 0));
+    const ms = msOf;
     const postedAt = Math.min(...[ms(j.sourceUpdatedTs), ms(j.firstSeenAt)].filter((t) => t > 0)) || 0;
     const score = typeof scores[j.id]?.score === "number" ? scores[j.id].score : -1;
     // Fresh: JobWatch first saw it within FRESH_MS. These go first (2026-11-11:
@@ -222,17 +354,20 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
       jobId: j.id, source: board, applyUrl,
       title: j.title || "", companyName: j.companyName || "", externalId: String(j.externalId || ""),
       locationName: j.locationName || "", postedAt, seenAt, score, roleKey: rk, ...(fresh ? { fresh: true } : {}), ...(test ? { test: true } : {}),
+      ...(isLate ? { backlog: true } : {}),
       ...(board === "workday" && !test && (submitAll || submitJobs.has(String(j.id))) ? { submit: true } : {}),
     });
-  }
+  };
+  for (const j of lists) consider(j, false);
+  for (const r of late) consider(r.job, true);
   // Fresh jobs first, the quick boards (Greenhouse, Ashby, Lever: about a
-  // minute each) before Workday, newest first. Then the rest: newest day
-  // first; within a day, the best match first; then the newest.
-  const day = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+  // minute each) before Workday, newest first. Then the rest: the best match
+  // first, then the newest (2026-12-05; it was the newest day first, which put
+  // yesterday's 96 behind every 60 of today).
   const slow = (j) => (j.source === "workday" ? 1 : 0);
   out.sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0)
     || (a.fresh && b.fresh ? slow(a) - slow(b) || b.seenAt - a.seenAt : 0)
-    || day(b.postedAt).localeCompare(day(a.postedAt)) || b.score - a.score || b.postedAt - a.postedAt);
+    || b.score - a.score || b.postedAt - a.postedAt);
   // Then the "needs you" forms marked for another try (the sweep, lib/apply/sweep.cjs; first
   // 2026-11-11): still open when marked, never submitted since. Each carries
   // its mark as retryToken so the runner starts it fresh.
@@ -243,7 +378,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
     const queued = new Set(out.map((j) => j.jobId));
     // A retry whose job is still listed passes the same check as a new job
     // (eligibility: a job needing US citizenship was retried, 2026-11-13).
-    const listed = new Map(lists.filter((j) => j?.id).map((j) => [String(j.id), j]));
+    const listed = new Map([...late.map((r) => r.job), ...lists].filter((j) => j?.id).map((j) => [String(j.id), j]));
     for (const d of appsSnap.docs) {
       const a = d.data() || {};
       // Only retries marked retryPriority (the sweep, score
@@ -251,8 +386,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
       // Engineer and Target's Executive Team Leader, 2026-11-13.
       if (!a.retryRequested || !a.retryPriority || a.status === "submitted" || a.status === "dismissed" || !a.retryApplyUrl) continue;
       if (isHidden(a.companyName)) continue;
-      const src = String(a.source || d.id.split("|")[0]).toLowerCase();
-      const board = ASHBY_SOURCES.has(src) ? "ashby" : LEVER_SOURCES.has(src) ? "lever" : WORKDAY_SOURCES.has(src) ? "workday" : GH_SOURCES.has(src) ? "greenhouse" : "";
+      const board = boardOf(a.source || d.id.split("|")[0]);
       if (!board || (boardsOn.size && !boardsOn.has(board))) continue;
       const jobId = a.jobId || `retry|${d.id}`;
       if (a.formKey && applied.forms.has(String(a.formKey))) continue;
@@ -263,6 +397,10 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
       if (queued.has(jobId) || applied.ids.has(jobId)) continue;
       const rk = ledger.roleKeyFor(a);
       if (rk && applied.roles.has(rk)) continue;
+      // A retry is never held back by the company's cap; it takes one of the
+      // company's places unless it already holds one (counted above as waiting).
+      const waiting = ["ready", "needs_attention"].includes(a.status) || (a.status === "in_progress" && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < IN_FLIGHT_MS);
+      if (!(waiting && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS)) useSlot(a.companyName);
       (a.retryPriority ? first : out).push({ roleKey: rk, jobId, source: board, applyUrl: a.retryApplyUrl, title: a.jobTitle || "", companyName: a.companyName || "", externalId: String(a.postingId || ""), locationName: "", postedAt: 0, score: typeof a.retryScore === "number" ? a.retryScore : -1, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}),
         ...(board === "workday" && (submitAll || submitJobs.has(String(a.jobId || ""))) ? { submit: true } : {}) });
     }
@@ -275,10 +413,36 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
   const roles = new Set();
   for (let i = 0; i < out.length; i++) {
     const rk = out[i].roleKey;
-    if (rk && roles.has(rk)) { out.splice(i--, 1); continue; }
+    if (rk && roles.has(rk)) { if (typeof onSkip === "function") onSkip(out[i].jobId, "same role earlier in the queue"); out.splice(i--, 1); continue; }
     if (rk) roles.add(rk);
   }
+  // The company cap: a company with `cap` applications in the window gets no
+  // new one; with room for n, its n best matches stay (queue order breaks a
+  // tie). Retries stay whatever the count.
+  stats.capped = { limit: cap, removed: 0, companies: {} };
+  if (cap > 0 && !test) {
+    const groups = new Map();
+    for (const j of out) {
+      if (j.retryToken) continue;
+      const ck = companyKeyOf(j.companyName);
+      if (!ck || noCap(j.companyName)) continue;
+      if (!groups.has(ck)) groups.set(ck, []);
+      groups.get(ck).push(j);
+    }
+    const drop = new Set();
+    for (const [ck, list] of groups) {
+      const room = Math.max(0, cap - (capUsed.get(ck) || 0));
+      if (list.length <= room) continue;
+      const order = new Map(list.map((j, i) => [j, i]));
+      const cut = [...list].sort((a, b) => b.score - a.score || order.get(a) - order.get(b)).slice(room);
+      for (const j of cut) { drop.add(j); if (typeof onSkip === "function") onSkip(j.jobId, "company cap"); }
+      stats.capped.removed += cut.length;
+      stats.capped.companies[list[0].companyName || ck] = cut.length;
+    }
+    if (drop.size) for (let i = out.length - 1; i >= 0; i--) if (drop.has(out[i])) out.splice(i, 1);
+  }
   for (const j of out) delete j.roleKey;
+  stats.backlog.queued = out.filter((j) => j.backlog).length;
   const list = out.slice(0, test ? Math.max(1, Number(test.limit) || 60) : limit);
   stats.ashby.left = out.filter((j) => j.source === "ashby").length;
   stats.greenhouse.left = out.filter((j) => j.source === "greenhouse").length;
@@ -288,4 +452,4 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null }
   return list;
 }
 
-module.exports = { buildQueue, applyUrlFor, feedSlug, resumeFileName };
+module.exports = { buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };

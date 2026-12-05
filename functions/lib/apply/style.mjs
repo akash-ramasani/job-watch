@@ -48,15 +48,36 @@ const AI_TELLS = [
   [/\bin order to\b/gi, "to"],
 ];
 
+// Words whose symbols are part of the word go through the cleanup whole:
+// links, email addresses and language names. Without this "C++ and C#"
+// became "C and C", ".NET" became "NET" and a GitHub link "https. Or or
+// github.com or ..." (2026-12-05). lib/apply/ai-text.cjs keepTokens did this
+// around the cleanup for AI answers and cover letters only; here it covers
+// every caller. Each is swapped for a placeholder of letters and digits,
+// which the cleanup leaves alone, and put back at the end. A version number
+// may follow the name ("C++17", "C# 12").
+const KEEP_CODE = { "c++": "C++", "c#": "C#", "f#": "F#", ".net": ".NET", "asp.net": "ASP.NET" };
+function maskTokens(text, kept, tag) {
+  const slot = (v) => { kept.push(v); return `${tag}${kept.length - 1}Q`; };
+  return text
+    .replace(/\b(?:https?:\/\/|www\.)[^\s<>()"'“”]*[^\s<>()"'“”.,;:!?]/gi, (m) => slot(m))
+    .replace(/\b[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi, (m) => slot(m))
+    .replace(/(?<![\w+#.])(c\+\+|c#|f#|asp\.net|\.net)(?![a-z_+#])/gi, (m) => slot(KEEP_CODE[m.toLowerCase()] || m));
+}
+
 /** Strip text down to the allowed style. Deterministic and idempotent.
- *  Keeps letters, numbers, spaces, the period, and the apostrophe inside
+ *  Keeps letters, numbers, spaces, the period, links, email addresses,
+ *  "C++" / "C#" / "F#" / ".NET" / "ASP.NET", and the apostrophe inside
  *  contractions (removing it turns "don't" into "dont", which reads as broken
  *  rather than casual). A comma between two real clauses becomes a period; a
  *  comma inside a list or a date is simply dropped. Everything else becomes a
  *  period or nothing. */
 export function sanitizeText(input) {
   if (!input) return "";
-  let s = String(input);
+  const kept = [];
+  let tag = "STYLEKEEP"; // never a word of the text itself
+  while (String(input).toUpperCase().includes(tag)) tag += "X";
+  let s = maskTokens(String(input), kept, tag);
 
   for (const [re, rep] of AI_TELLS) s = s.replace(re, rep);
 
@@ -116,6 +137,7 @@ export function sanitizeText(input) {
   s = s.replace(/\.\s+(Which|Because) /g, (m, w) => ` ${w.toLowerCase()} `);
   s = s.replace(/KEEPSLASH(\d+)Q/gi, (m, i) => KEEP[Number(i)] ?? "");
   if (s && !/[.]$/.test(s)) s += ".";
+  if (kept.length) s = s.replace(new RegExp(`${tag}(\\d+)Q`, "gi"), (m, i) => kept[Number(i)] ?? "");
   return s;
 }
 

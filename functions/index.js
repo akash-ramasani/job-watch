@@ -31,7 +31,7 @@ const { setGlobalOptions } = require("firebase-functions/v2");
 // The module itself (OpenAI + Anthropic SDKs, adapters, pdf tooling) needs
 // ~260 MiB at startup, so the 256 MiB default is not enough for any function.
 setGlobalOptions({ memory: "512MiB" });
-const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { onDocumentWritten, onDocumentCreated } = require("firebase-functions/v2/firestore");
 const nodeCrypto = require("crypto");
 const { defineSecret } = require("firebase-functions/params");
 const { logger } = require("firebase-functions");
@@ -44,7 +44,8 @@ const { jsonrepair } = require("jsonrepair");
 // p-limit CommonJS import fix
 const pLimitPkg = require("p-limit");
 const extraBoards = require("./lib/boards.cjs");
-const { parseCache, feedCutoffMs, mergeCache } = require("./lib/feedCache.cjs");
+const { feedCutoffMs, mergeCache, loadCache, saveCache } = require("./lib/feedCache.cjs");
+const pipeline = require("./lib/syncPipeline.cjs");
 const pLimit = pLimitPkg.default ?? pLimitPkg;
 
 // Admin user — owns the shared job corpus. All other users get personalized
@@ -164,11 +165,30 @@ const ghLimiter = pLimit(hostBudget.cfgFor("greenhouse").concurrency);
 const feedDiff = require("./lib/feedDiff.cjs");
 const boardSchedule = require("./lib/boardSchedule.cjs");
 const ghDetailLimiter = pLimit(4);
-const GH_DETAIL_MAX = 40; // detail requests for one board in one run
+// Detail requests for one board in one run. 2026-12-05: 40 a 2-minute run →
+// 20 a one-minute run (the same rate; the rest of a burst waits for the next runs).
+const GH_DETAIL_MAX = 20;
+// The read runs every minute (exports.syncRecentJobsHourly). It reads boards
+// and writes jobs, nothing else: scoring is handed to exports.scoreQueuedJobs
+// through scoreQueue/{id}, and the slow upkeep runs in exports.syncHousekeeping.
+const READ_CADENCE_MS = 60 * 1000;
+// A scheduled read stops asking boards after this long (the rest are read
+// first on the next run), so a run ends inside its minute.
+const READ_FETCH_BUDGET_MS = 42 * 1000;
+// The sync lock of a scheduled read: a little over the function's timeout, so
+// a run that died frees the lock in 3 minutes, not 9.5.
+const READ_TIMEOUT_S = 170;
+const READ_LOCK_MS = 175 * 1000;
+// Sources auto-apply does not work from keep the 2-minute rate they had:
+// a feed of theirs read less than this long ago waits for the next run.
+const SLOW_SOURCE_GAP_MS = 100 * 1000;
+// New jobs wait at most this long, mid-run, before they are put on the Jobs
+// page lists and handed to the scorer (a "wave"); the run's end sends the rest.
+const WAVE_MS = 10 * 1000;
 const FEED_CONCURRENCY = 120; // 2026-11-11: 15 → 120; the run waits on the boards' responses, so more at once is what shortens it
 
 const RECENT_WINDOW_MINUTES = 20;
-const BACKLOG_MS = 45 * 1000; // spare-time re-scoring per scheduled sync
+const BACKLOG_MS = 100 * 1000; // re-scoring per housekeeping run (every 2 minutes)
 const TTL_DAYS = 3;
 
 // Job scoring (functions/lib/jobFit.cjs). Each assessment is one ~3-5 s model
@@ -234,7 +254,8 @@ const ID_SOURCE_SEEN_RETENTION_DAYS = 45; // prune feedState entries first seen 
 const WORKDAY_CONCURRENCY = 2;
 // Tenants read per scheduled run, the longest unread first (syncState/workday):
 // ~470 tenants at 40 a run, a run every ~2 minutes, is each one about every 25 minutes.
-const WORKDAY_PER_RUN = 40;
+// 2026-12-05: 40 a 2-minute run -> 20 a one-minute run (the same rate).
+const WORKDAY_PER_RUN = 20;
 const FEED_FETCH_TIMEOUT_MS = 20 * 1000;
 // 2026-11-16: Workday answered most tenants with 429 from Nov 15 ~2 PM PT. Each
 // 429 slept in a Workday slot (5 s, 10 s, 15 s) and nothing ended the fetch, so
@@ -662,11 +683,14 @@ const NON_US_LOCATION_RE = /\b(afghanistan|albania|algeria|angola|argentina|arme
 exports.syncRecentJobsHourly = onSchedule(
   {
     region: REGION,
-    // 2026-11-11: every 5 → every 2 minutes, so a new job is found in about
-    // 2 minutes (auto-apply's goal: submitted ~5 minutes after it is posted).
-    schedule: "every 2 minutes",
+    // 2026-11-11: every 5 → every 2 minutes. 2026-12-05: every minute, and the
+    // run only reads boards and writes jobs (about 30-45 s): scoring happens in
+    // exports.scoreQueuedJobs, upkeep in exports.syncHousekeeping, so nothing
+    // slow can make the next read skip. Host budgets are rates
+    // (lib/hostBudget.cjs), so the cadence does not change what a host is asked.
+    schedule: "every 1 minutes",
     timeZone: "America/Los_Angeles",
-    timeoutSeconds: 540,
+    timeoutSeconds: READ_TIMEOUT_S,
     // 2026-11-11: 1 vCPU (the 1 GiB default is 0.58). 2 vCPU was tried: only
     // ~20% faster for ~2.8x the CPU cost; the run waits on the boards, not CPU.
     memory: "1GiB",
@@ -675,9 +699,9 @@ exports.syncRecentJobsHourly = onSchedule(
     secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY],
   },
   async () => {
-    // One sync at a time: a run takes ~3 minutes, and a slow one must not
-    // overlap the next (two runs would score and write the same jobs twice).
-    const token = await acquireSyncLock("schedule");
+    // One writer of the job lists at a time: a run still going (or "Sync now",
+    // or the nightly rebuild) makes this tick skip.
+    const token = await acquireSyncLock("schedule", { holdMs: READ_LOCK_MS });
     if (!token) { logger.info("syncRecentJobsHourly: the previous run is still going; skipping this one"); return; }
     try { await syncAllUsersNow(); } finally { await releaseSyncLock(token); }
   }
@@ -751,13 +775,14 @@ async function syncAllUsersNow() {
       );
 
       try {
-        const summary = await syncUserRecentJobs({ userId, now, recentCutoff });
+        const summary = await syncUserRecentJobs({ userId, now, recentCutoff, fetchBudgetMs: READ_FETCH_BUDGET_MS });
 
         const finishedAt = admin.firestore.Timestamp.now();
         const durationMs = finishedAt.toMillis() - startedAt.toMillis();
 
         await runRef.set(
           {
+            scoreQueued: summary.scoreQueued ?? 0,
             status: "DONE",
             finishedAt,
             durationMs,
@@ -809,6 +834,173 @@ async function syncAllUsersNow() {
     }
   }
 }
+
+/**
+ * =====================================================================================
+ * 1b) SCORING, off the read's path
+ * =====================================================================================
+ * The read hands each wave of new jobs over as one small document,
+ * scoreQueue/{id} = { ownerUid, at, jobs: [{ jobDocId, source, externalId,
+ * feedUrl, jobUrl }] }. Its creation starts exports.scoreQueuedJobs, which
+ * scores them for the admin, moves the apply signal, then scores them for the
+ * other AI-enabled users, and deletes the document. Safe to deliver twice: a
+ * run claims the document first (claimedAt), and scoring skips jobs that hold
+ * a current score. A scorer that dies leaves its jobs unscored on the Jobs
+ * page lists, where exports.syncHousekeeping finds them (rescoreBacklog).
+ */
+const scoreQueueCol = () => db.collection("scoreQueue");
+
+/** Queues new jobs for the scorer; returns how many. Never throws (the backlog is the net). */
+async function enqueueForScoring(ownerUid, jobs) {
+  const docs = pipeline.queueDocs(jobs, { ownerUid, atMs: Date.now() });
+  let n = 0;
+  for (const d of docs) {
+    try { await scoreQueueCol().add({ ...d, createdAt: admin.firestore.FieldValue.serverTimestamp() }); n += d.jobs.length; }
+    catch (err) { logger.warn(`score queue write failed (${d.jobs.length} job(s); the backlog will score them): ${err?.message || err}`); }
+  }
+  return n;
+}
+
+/** Scores jobs for one user, then moves their apply signal if one qualifies. */
+async function scoreAndSignal(uid, jobs, opts = {}) {
+  const collect = [];
+  const scored = await scoreNewJobsForUser(uid, jobs, { ...opts, collect });
+  await writeApplySignal(uid, collect).catch((err) => logger.warn(`apply signal failed for ${uid}: ${err?.message || err}`));
+  return scored;
+}
+
+/**
+ * users/{uid}/syncState/applySignal = { at, jobId, score, n }: moved when a
+ * batch of scores holds a job at or above the person's auto-apply minimum on
+ * a board auto-apply handles. The extension polls this one document and
+ * fetches its queue when it moves. At most one write per scored batch per
+ * user; one read (the preferences) only when some score is above zero.
+ */
+async function writeApplySignal(uid, results) {
+  if (!pipeline.signalFor(results, 1)) return null;
+  const prefs = (await db.collection("users").doc(uid).collection("settings").doc("preferences").get()).data() || {};
+  const hit = pipeline.signalFor(results, pipeline.minScoreOf(prefs));
+  if (!hit) return null;
+  await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set(
+    { at: admin.firestore.FieldValue.serverTimestamp(), jobId: hit.jobId, score: hit.score, n: admin.firestore.FieldValue.increment(1) },
+    { merge: true }
+  );
+  logger.info(`apply signal for ${uid}: ${hit.jobId} scored ${hit.score}`);
+  return hit;
+}
+
+// AI-enabled users, remembered for 5 minutes per instance (the scorer asks per batch).
+let _aiUsers = { at: 0, uids: null };
+async function aiEnabledUserIdsCached() {
+  if (_aiUsers.uids && Date.now() - _aiUsers.at < 5 * 60 * 1000) return _aiUsers.uids;
+  _aiUsers = { at: Date.now(), uids: await listAiEnabledUserIds() };
+  return _aiUsers.uids;
+}
+
+exports.scoreQueuedJobs = onDocumentCreated(
+  {
+    document: "scoreQueue/{id}",
+    region: REGION,
+    timeoutSeconds: 540,
+    memory: "1GiB",
+    cpu: 1,
+    // One batch per instance at a time, a few instances: a second wave is
+    // scored beside the first, and the model sees at most 4 x SCORING_CONCURRENCY calls.
+    concurrency: 1,
+    maxInstances: 4,
+    retry: false,
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY],
+  },
+  async (event) => {
+    const ref = scoreQueueCol().doc(event.params.id);
+    // Claim it: a second delivery of the same event, or one after the work is done, stops here.
+    const data = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const d = snap.data() || {};
+      if (!pipeline.canClaim({ claimedAt: d.claimedAt?.toMillis?.() || 0 }, Date.now())) return null;
+      tx.update(ref, { claimedAt: admin.firestore.Timestamp.now() });
+      return d;
+    });
+    if (!data) return;
+    const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+    const deadlineMs = Date.now() + 500 * 1000;
+    const t0 = Date.now();
+    const owner = data.ownerUid || ADMIN_UID;
+    let scored = 0;
+    if (jobs.length) {
+      // The corpus owner first: their auto-apply is what waits on these scores.
+      scored = await scoreAndSignal(owner, jobs, { deadlineMs }).catch((err) => { logger.error(`scoreQueuedJobs: scoring failed for ${owner}: ${err?.message || err}`); return 0; });
+      const ownerMs = Date.now() - t0;
+      // Then every other AI-enabled user, each against their own resume.
+      if (owner === ADMIN_UID) {
+        const others = (await aiEnabledUserIdsCached().catch(() => [])).filter((u) => u !== ADMIN_UID);
+        for (const uid of others) {
+          await scoreAndSignal(uid, jobs, { deadlineMs }).catch((err) => logger.error(`scoreQueuedJobs: fan-out failed for ${uid}: ${err?.message || err}`));
+        }
+      }
+      const waitedMs = t0 - (Number(data.at) || t0);
+      logger.info(`scoreQueuedJobs: ${jobs.length} job(s), ${scored} scored for ${owner} in ${ownerMs} ms (waited ${waitedMs} ms in the queue), all users done in ${Date.now() - t0} ms`);
+    }
+    await ref.delete().catch(() => {});
+  }
+);
+
+/**
+ * =====================================================================================
+ * 1c) UPKEEP, on its own schedule
+ * =====================================================================================
+ * Everything slow that used to ride on the read: re-scoring the Jobs page
+ * backlog for every AI-enabled user (a new resume, jobs a dead scorer left
+ * behind, scores waiting for the AI), the score rollup repair, old queue
+ * documents, and the stage clock. A slow run here only delays its own next run.
+ */
+exports.syncHousekeeping = onSchedule(
+  {
+    region: REGION,
+    schedule: "every 2 minutes",
+    timeZone: "America/Los_Angeles",
+    timeoutSeconds: 300,
+    memory: "1GiB",
+    cpu: 1,
+    maxInstances: 1,
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY],
+  },
+  async () => {
+    const until = Date.now() + BACKLOG_MS;
+    // Queue documents nobody finished (a scorer that died, a trigger never
+    // delivered): dropped; their jobs are unscored listed jobs, scored below.
+    try {
+      const old = await scoreQueueCol().where("at", "<", Date.now() - pipeline.QUEUE_KEEP_MS).limit(100).get();
+      if (!old.empty) {
+        const batch = db.batch();
+        old.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+        logger.warn(`syncHousekeeping: dropped ${old.size} stale score queue document(s)`);
+      }
+    } catch (err) { logger.warn(`syncHousekeeping: queue clean-up failed: ${err?.message || err}`); }
+
+    // Listed jobs scored while they were off the lists get their rollup entry back.
+    try {
+      const { repairScoreRollup } = require("./lib/userJobScores.cjs");
+      const { listedJobIds } = require("./lib/recentJobs.cjs");
+      const repaired = await repairScoreRollup(ADMIN_UID, await listedJobIds(db, ADMIN_UID), db);
+      if (repaired) logger.info(`score rollup repaired for ${ADMIN_UID}: ${repaired} listed jobs`);
+    } catch (err) { logger.warn(`score rollup repair failed: ${err?.message || err}`); }
+
+    const uids = await listAiEnabledUserIds().catch(() => [ADMIN_UID]);
+    for (const uid of uids) {
+      if (Date.now() > until - 5 * 1000) break;
+      await rescoreBacklog(uid, { deadlineMs: until }).catch((err) => logger.warn(`rescoreBacklog failed userId=${uid}: ${err?.message || err}`));
+    }
+
+    // The stage clock (lib/stageClock.cjs), about every 30 minutes.
+    if (new Date().getMinutes() % 30 < 2) {
+      try { await require("./lib/stageClock.cjs").updateStageClock(db, ADMIN_UID, { days: 14 }); }
+      catch (err) { logger.warn(`stage clock update failed: ${err?.message || err}`); }
+    }
+  }
+);
 
 /**
  * =====================================================================================
@@ -880,6 +1072,7 @@ async function runSyncNowLocked(req, res, userId) {
     );
 
     try {
+      // Reads and writes the jobs; their scores follow within seconds (exports.scoreQueuedJobs).
       const summary = await syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds: onlyFeedIds.length ? onlyFeedIds : null });
 
       const finishedAt = admin.firestore.Timestamp.now();
@@ -1086,8 +1279,10 @@ exports.rescoreJobs = onRequest(
  * USER SYNC CORE
  * ----------------------------
  */
-async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = null }) {
+async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = null, fetchBudgetMs = FETCH_BUDGET_MS }) {
   const deadlineMs = now.toMillis() + SYNC_TIME_BUDGET_MS;
+  const nowMs = now.toMillis();
+  const stateCol = db.collection("users").doc(userId).collection("syncState");
   // A targeted sync (e.g. a just-added feed) reads those feed docs directly,
   // so it doesn't depend on the feed-list cache having caught up.
   const feeds = onlyFeedIds
@@ -1109,15 +1304,20 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     };
   }
 
-  // The boards auto-apply works from first, so a slow run never leaves them unread.
+  // ETag + last-good-read per feed (lib/feedCache.cjs; one or more docs). A
+  // targeted catch-up (onlyFeedIds) wants the whole list, so it sends no ETag.
+  const prevCache = await loadCache(stateCol);
+  // The boards auto-apply works from first, and in each group the ones read
+  // longest ago, so a run that runs out of time never leaves the same boards unread.
   const FIRST = new Set(["greenhouse", "ashby", "ashbyhq", "lever"]);
-  const ordered = [...feeds].sort((a, b) => (FIRST.has(String(b.source || "").toLowerCase()) ? 1 : 0) - (FIRST.has(String(a.source || "").toLowerCase()) ? 1 : 0));
+  // When a feed was last read or, failing, last tried (t).
+  const lastTried = (id) => Math.max(Number(prevCache[id]?.ok) || 0, Number(prevCache[id]?.t) || 0);
+  const ordered = pipeline.orderFeeds(feeds, lastTried, FIRST);
   // Workday: this run's slice, the tenants read longest ago first; a targeted sync reads all it was given.
-  const wdRef = db.collection("users").doc(userId).collection("syncState").doc("workday");
-  let wdLast = {};
-  try { wdLast = JSON.parse((await wdRef.get()).data()?.json || "{}") || {}; } catch (_) { wdLast = {}; }
+  const wdRef = stateCol.doc("workday");
+  const wdLast = pipeline.parseWorkdayState((await wdRef.get().catch(() => null))?.data?.()?.json);
   const wdAll = feeds.filter((f) => String(f.source || "").toLowerCase() === "workday");
-  const wdPick = new Set((onlyFeedIds ? wdAll : [...wdAll].sort((a, b) => (wdLast[a.id] || 0) - (wdLast[b.id] || 0)).slice(0, WORKDAY_PER_RUN)).map((f) => f.id));
+  const wdPick = new Set((onlyFeedIds ? wdAll : [...wdAll].sort((a, b) => (wdLast[a.id]?.ok || 0) - (wdLast[b.id]?.ok || 0)).slice(0, WORKDAY_PER_RUN)).map((f) => f.id));
   const wdRead = {};
   let workdayWaiting = 0;
   // 2026-11-18: Workday refuses the sync's server-side client (429 on nearly
@@ -1135,14 +1335,14 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
       wdInbox.set(x.feedId, [...(wdInbox.get(x.feedId) || []), ...(Array.isArray(x.jobs) ? x.jobs : [])]);
     }
   }
-  fetchGate.deadline = Date.now() + Math.min(FETCH_BUDGET_MS, Math.max(30 * 1000, deadlineMs - Date.now() - 120 * 1000));
-  let deferredFeeds = 0;
+  fetchGate.deadline = Date.now() + Math.min(fetchBudgetMs, Math.max(30 * 1000, deadlineMs - Date.now() - 120 * 1000));
+  let deferredFeeds = 0, notDue = 0;
   const limiter = pLimit(FEED_CONCURRENCY);
   const idSourceRunBudget = { remaining: ID_SOURCE_MAX_NEW_PER_RUN };
-  // ETag + last-good-read per feed (lib/feedCache.cjs). A targeted catch-up
-  // (onlyFeedIds) wants the whole list, so it sends no ETag.
-  const cacheRef = db.collection("users").doc(userId).collection("syncState").doc("feeds");
-  const prevCache = parseCache((await cacheRef.get().catch(() => null))?.data?.()?.json);
+  // ID-tracked feeds' "seen" marks of this run: stored only after the job
+  // writes are known (see commitSeen), so a failed write never loses a job.
+  const deferSeen = [];
+  const jobsCol = db.collection("users").doc(userId).collection("jobs");
   const cacheUpdates = {};
   let notModified = 0;
   const fetchStartMs = Date.now();
@@ -1173,18 +1373,52 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   let jobsKeptRecent = 0;
   let jobsWritten = 0;
 
-  // Scoring metadata — collected during sync, consumed after bw.close()
-  const newJobsForScoring = [];
-  const writtenJobs = []; // for the incremental job-list update
+  // New jobs go out in waves while the run reads on: written (flush), put on
+  // the Jobs page lists, then handed to the scorer (scoreQueue/{id}, read by
+  // exports.scoreQueuedJobs). Nothing is scored in this run.
+  let jobsNew = 0; // job docs that did not exist before this run
+  let pendingJobs = []; // written this run, not yet on the lists
+  let pendingScore = []; // new job docs, not yet handed to the scorer
+  let firstPendingAt = 0, waveBusy = false, waves = 0, scoreQueued = 0;
+  let waveChain = Promise.resolve();
+  const runWave = () => {
+    waveChain = waveChain.then(async () => {
+      const jobs = pendingJobs, toScore = pendingScore;
+      pendingJobs = []; pendingScore = []; firstPendingAt = 0;
+      if (!jobs.length) return;
+      waveBusy = true; waves += 1;
+      try {
+        await bw.flush();
+        try {
+          const { mergeIntoJobLists } = require("./lib/recentJobs.cjs");
+          await mergeIntoJobLists(userId, jobs, { ttlDays: TTL_DAYS });
+        } catch (err) { logger.warn(`job list update failed for ${userId}: ${err?.message || err}`); }
+        scoreQueued += await enqueueForScoring(userId, toScore);
+      } finally { waveBusy = false; }
+    }).catch((err) => logger.error(`sync ${userId}: wave failed: ${err?.message || err}`));
+    return waveChain;
+  };
+  const waveTimer = setInterval(() => { if (firstPendingAt && !waveBusy && Date.now() - firstPendingAt >= WAVE_MS) runWave(); }, 1000);
 
-  // Greenhouse: this run's share of the boards (lib/hostBudget.cjs).
-  const ghRateRef = hostBudget.stateRef(db, "greenhouse");
-  const ghState = (await ghRateRef.get().catch(() => null))?.data?.() || {};
-  const { budget: ghBudget, coolUntil: ghCoolUntil, resting: ghResting } = hostBudget.budgetNow(ghState, "greenhouse");
-  const ghAll = feeds.filter((f) => String(f.source || "").toLowerCase().includes("greenhouse"));
+  // Each budgeted host (Greenhouse, and Ashby and Lever as insurance): this
+  // run's share of its boards. A budget is boards per 2 minutes; the share is
+  // the part of it for the time since the previous run started (lib/hostBudget.cjs).
+  const HOST_NAMES = Object.keys(hostBudget.HOSTS);
+  const hostStates = await Promise.all(HOST_NAMES.map((h) => hostBudget.stateRef(db, h).get().then((d) => d.data() || {}).catch(() => ({}))));
+  const hosts = {};
+  HOST_NAMES.forEach((host, i) => {
+    const state = hostStates[i];
+    const { budget, coolUntil, resting } = hostBudget.budgetNow(state, host, nowMs);
+    const all = feeds.filter((f) => hostBudget.hostOf(f.source) === host);
+    const elapsedMs = hostBudget.elapsedFor(state.runAt, nowMs, { cadenceMs: READ_CADENCE_MS });
+    const allowed = hostBudget.shareFor(budget, elapsedMs);
+    hosts[host] = { host, state, budget, coolUntil, resting, all, elapsedMs, allowed, share: Math.min(all.length, allowed), pick: new Set(), read: 0, refused: 0, waiting: 0, matched: 0, restUntil: 0, detail: 0, detailSaved: 0 };
+  });
+  const gh = hosts.greenhouse;
+  const ghAll = gh.all;
   // Once: each board's starting rate, from the person's applications of the
   // last 45 days (a record of where matching postings came from).
-  let ghSeeded = ghState.seeded === true;
+  let ghSeeded = gh.state.seeded === true;
   if (!ghSeeded && !onlyFeedIds) {
     try {
       const apps = await db.collection("users").doc(userId).collection("applications").select("jobId", "startedAt").get();
@@ -1202,8 +1436,14 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
       logger.info(`Greenhouse schedule: starting rates for ${n} board(s) from ${rows.filter((r) => r.feedId).length} applications`);
     } catch (e) { logger.warn(`Greenhouse schedule: seeding failed: ${e?.message || e}`); }
   }
-  const ghPick = new Set(onlyFeedIds ? ghAll.map((f) => f.id)
-    : ghResting ? [] : boardSchedule.pickBoards(ghAll.map((f) => f.id), (id) => prevCache[id], ghBudget, now.toMillis()));
+  for (const h of Object.values(hosts)) {
+    const ids = h.all.map((f) => f.id);
+    // The whole host when the share covers it (Ashby and Lever today); else
+    // the boards whose turn has come and the likeliest (lib/boardSchedule.cjs),
+    // told the real time between runs so its turn maths holds at any cadence.
+    h.pick = new Set(onlyFeedIds ? ids : h.resting ? [] : h.share >= ids.length ? ids
+      : boardSchedule.pickBoards(ids, (id) => prevCache[id], h.share, nowMs, { runMs: h.elapsedMs }));
+  }
   // The person's job types: a board's rate counts new postings of these (lib/boardSchedule.cjs).
   let schedTargets = null;
   try {
@@ -1213,18 +1453,21 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     ]);
     schedTargets = jobTypesFor(pSnap.exists ? pSnap.data() : {}, prefSnap.data() || {});
   } catch (_) { schedTargets = null; }
-  let ghMatched = 0;
   const ghDelays = []; // minutes from first publication to this read, per new matching posting
-  let ghWaiting = 0, gh429 = 0, ghRead = 0, ghDetail = 0, ghDetailSaved = 0;
-  let ghRestUntil = 0; // set by the first 429 of this run
+  // A board's learned rate fields, carried into its next cache entry.
+  const rateOf = (e) => (e && Number.isFinite(e.w) ? { w: e.w, wt: e.wt, ...(e.lm ? { lm: e.lm } : {}) } : {});
   const tasks = ordered.map((feed) =>
     limiter(async () => {
       const feedId = feed.id;
-      const isGh = String(feed.source || "").toLowerCase().includes("greenhouse");
-      if (isGh && (!ghPick.has(feedId) || Date.now() < ghRestUntil)) { ghWaiting += 1; return; }
+      const srcLower = String(feed.source || "").toLowerCase();
+      const isGh = srcLower.includes("greenhouse");
+      const hb = hosts[hostBudget.hostOf(srcLower)] || null; // this feed's budgeted host, if any
+      if (hb && (!hb.pick.has(feedId) || Date.now() < hb.restUntil)) { hb.waiting += 1; return; }
       const feedRef = db.collection("users").doc(userId).collection("feeds").doc(feedId);
 
-      if (String(feed.source || "").toLowerCase() === "workday" && (wdLocal ? !wdInbox.has(feedId) : !wdPick.has(feedId))) { workdayWaiting += 1; return; }
+      if (srcLower === "workday" && (wdLocal ? !wdInbox.has(feedId) : !wdPick.has(feedId))) { workdayWaiting += 1; return; }
+      // The other sources keep their 2-minute rate (Workday postings come from the inbox: no request).
+      if (!onlyFeedIds && !hb && srcLower !== "workday" && !pipeline.dueThisRun(lastTried(feedId), nowMs, SLOW_SOURCE_GAP_MS)) { notDue += 1; return; }
       if (Date.now() > fetchGate.deadline) { deferredFeeds += 1; return; }
       try {
         let url = String(feed.url || "").trim();
@@ -1255,17 +1498,18 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         // ID-tracked sources return only jobs whose IDs we have never seen for
         // this feed (already US-filtered and detail-enriched), so the recency
         // cutoff below does not apply to them.
-        const idSourceArgs = { userId, feedId, url, now, runBudget: idSourceRunBudget };
+        const idSourceArgs = { userId, feedId, url, now, runBudget: idSourceRunBudget, deferSeen };
+        const resting = () => Promise.reject(Object.assign(new Error(`${hb.host} resting`), { code: "JW_DEFER" }));
         const rawJobs = source === "workday"
           ? (wdLocal ? wdInbox.get(feedId) || [] : await fetchWorkdayNewJobs(idSourceArgs))
           : source === "oracle"
             ? await fetchOracleNewJobs(idSourceArgs)
             : BOARD_SOURCES.has(source)
-              ? await fetchBoardNewJobs(source, idSourceArgs)
+              ? await (hb && Date.now() < hb.restUntil ? resting() : fetchBoardNewJobs(source, idSourceArgs))
               : isGh
-                ? await ghLimiter(() => (Date.now() < ghRestUntil ? Promise.reject(Object.assign(new Error("greenhouse resting"), { code: "JW_DEFER" })) : fetchJobsFromFeed(url, source, recentCutoffMs, cond)))
-                : await fetchJobsFromFeed(url, source, recentCutoffMs, cond);
-        if (isGh) ghRead += 1;
+                ? await ghLimiter(() => (Date.now() < hb.restUntil ? resting() : fetchJobsFromFeed(url, source, recentCutoffMs, cond)))
+                : await (hb && Date.now() < hb.restUntil ? resting() : fetchJobsFromFeed(url, source, recentCutoffMs, cond));
+        if (hb) hb.read += 1;
         jobsFetched += rawJobs.length;
         if (cond?.notModified) notModified += 1;
 
@@ -1306,47 +1550,73 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           )
         );
 
-        for (const job of recentOnly) {
-          const jobRef = db.collection("users").doc(userId).collection("jobs").doc(job.jobDocId);
+        // Stage times, set once (lib/syncPipeline.cjs firstSeenFor): one read per
+        // job about to be written tells whether it is new and what it already holds.
+        let storedDocs = null;
+        if (recentOnly.length) {
+          try { storedDocs = await db.getAll(...recentOnly.map((j) => jobsCol.doc(j.jobDocId)), { fieldMask: ["firstSeenAt", "fetchedAt", "firstSourceUpdatedTs", "sourceUpdatedTs"] }); }
+          catch (err) { logger.warn(`sync ${userId}: could not read stored jobs of feed ${feedId}: ${err?.message || err}`); }
+        }
+        // Greenhouse says when a posting was first published; updated_at moves on every edit.
+        const firstPub = isGh ? new Map(rawJobs.map((j) => [String(j?.id), toTimestampOrNull(j?.first_published)])) : null;
+        const newIds = new Set();
+
+        recentOnly.forEach((job, i) => {
+          const jobRef = jobsCol.doc(job.jobDocId);
 
           const baseTs = job.sourceUpdatedTs || now;
           const expireAt = addDaysTs(baseTs, TTL_DAYS);
           // Visa / citizenship / clearance statements in the description (lib/eligibility.cjs).
           if (job.fullDescription) job.el = eligibilityOf(`${job.title || ""}. ${job.fullDescription}`).flags;
-          writtenJobs.push({ ...job, fetchedAt: now, expireAt });
+          const sd = storedDocs ? storedDocs[i] : null;
+          // Stored doc unreadable: the stage fields are left as they are and the scorer decides (it skips scored jobs).
+          const stage = sd
+            ? pipeline.firstSeenFor(sd.exists ? { exists: true, firstSeenAt: sd.get("firstSeenAt"), fetchedAt: sd.get("fetchedAt"), firstSourceUpdatedTs: sd.get("firstSourceUpdatedTs"), sourceUpdatedTs: sd.get("sourceUpdatedTs") } : null, now, { sourceUpdatedTs: job.sourceUpdatedTs || null, firstPublished: firstPub?.get(String(job.externalId)) || null })
+            : null;
+          const stageFields = stage ? { firstSeenAt: stage.firstSeenAt, firstSourceUpdatedTs: stage.firstSourceUpdatedTs } : {};
+          const isNew = stage ? stage.isNew : true;
+          if (isNew) newIds.add(job.jobDocId);
+          const written = { ...job, fetchedAt: now, expireAt, ...stageFields };
+          pendingJobs.push(written);
+          if (!firstPendingAt) firstPendingAt = Date.now();
           writeFeed.set(jobRef.path, feedId);
 
-          bw.set(
-            jobRef,
-            {
-              ...job,
-              fetchedAt: now,
-              expireAt,
-            },
-            { merge: true }
-          );
+          bw.set(jobRef, written, { merge: true });
 
           jobsWritten += 1;
 
-          // Collect for post-sync scoring
-          newJobsForScoring.push({
-            jobDocId: job.jobDocId,
-            source: job.source,
-            externalId: job.externalId,
-            feedUrl: url || feed.url,
-            jobUrl: job.jobUrl || null,
-            fullDescription: job.fullDescription || null,
-          });
-        }
+          // Only a job never stored before goes to the scorer: one already
+          // stored was handed over when it was new (a rewrite while it is being
+          // scored would score it twice), and exports.syncHousekeeping scores
+          // any listed job left without a score.
+          if (isNew) {
+            jobsNew += 1;
+            pendingScore.push({
+              jobDocId: job.jobDocId,
+              source: job.source,
+              externalId: job.externalId,
+              feedUrl: url || feed.url,
+              jobUrl: job.jobUrl || null,
+            });
+          }
+        });
 
         // Read and queued: remember the list's ETag and when it was read.
         if (source === "workday") wdRead[feedId] = now.toMillis();
+        if (isIdSource && source !== "workday") {
+          // When it was read (the reading order and the slow sources' rate go by
+          // it), and for a budgeted host (Lever) the board's rate: new postings
+          // of the person's job types.
+          const n = hb ? recentOnly.filter((j) => newIds.has(j.jobDocId) && shouldAssess(j.title, schedTargets).assess).length : 0;
+          if (hb) hb.matched += n;
+          cacheUpdates[feedId] = { ok: now.toMillis(), ...(n > 0 ? boardSchedule.observe(prevEntry, n, now.toMillis()) : rateOf(prevEntry)) };
+        }
         if (!isIdSource) {
           // Versions fetched in full lately, so the next runs don't ask again.
           const k = feedDiff.mergeKnown(prevEntry?.k, cond?.fetched, now.toMillis());
           // What this read found, for the board's rate: postings first published
           // since the last read that are kept (US) and of the person's job types.
-          let sched = {};
+          let sched = rateOf(prevEntry);
           if (isGh) {
             const since = (prevEntry?.ok || now.toMillis() - 86400000) - 15 * 60 * 1000;
             const fresh = new Set(rawJobs.filter((j) => (Date.parse(j?.first_published || "") || 0) >= since).map((j) => String(j.id)));
@@ -1355,14 +1625,20 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
             const pub = new Map(rawJobs.map((j) => [String(j.id), Date.parse(j?.first_published || "") || 0]));
             for (const j of hits) { const t = pub.get(String(j.externalId)); if (t) ghDelays.push((now.toMillis() - t) / 60000); }
             sched = boardSchedule.observe(prevEntry, n, now.toMillis());
-            ghMatched += n;
+            hb.matched += n;
+          } else if (hb) {
+            // Ashby: job docs created by this read, of the person's job types.
+            // Stored only when there are some (a rate decays by itself).
+            const n = recentOnly.filter((j) => newIds.has(j.jobDocId) && shouldAssess(j.title, schedTargets).assess).length;
+            if (n > 0) sched = boardSchedule.observe(prevEntry, n, now.toMillis());
+            hb.matched += n;
           }
           // More postings changed than one run may fetch: keep the old mark,
           // so the next run reads the list again and takes the rest.
           cacheUpdates[feedId] = cond?.partial
             ? { ...(prevEntry?.e ? { e: prevEntry.e } : {}), ...(prevEntry?.ok ? { ok: prevEntry.ok } : {}), ...(k ? { k } : {}), ...sched }
             : { ...(cond?.etag ? { e: cond.etag } : {}), ok: now.toMillis(), ...(k ? { k } : {}), ...sched };
-          if (isGh) { ghDetail += cond?.detailCalls || 0; ghDetailSaved += cond?.detailSaved || 0; }
+          if (hb) { hb.detail += cond?.detailCalls || 0; hb.detailSaved += cond?.detailSaved || 0; }
         }
         finishedFeeds.add(feedId);
 
@@ -1372,15 +1648,18 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
       } catch (e) {
         if (e?.code === "JW_DEFER") { deferredFeeds += 1; return; }
         const msg = e instanceof Error ? e.message : String(e);
-        // Greenhouse's rate limit: rest, and read this board on a later run.
-        if (isGh && hostBudget.is429(msg)) {
-          gh429 += 1;
-          const coolMs = hostBudget.cfgFor("greenhouse").coolMs;
-          if (!ghRestUntil) { ghRestUntil = Date.now() + coolMs; logger.warn(`Greenhouse 429 after ${ghRead} board(s) this run; resting ${coolMs / 60000} min`); }
+        // A budgeted host's rate limit is the caller's doing, not the board's:
+        // rest the host, read this board on a later run, record no feed error.
+        if (hb && hostBudget.is429(msg)) {
+          hb.refused += 1;
+          const coolMs = hostBudget.cfgFor(hb.host).coolMs;
+          if (!hb.restUntil) { hb.restUntil = Date.now() + coolMs; logger.warn(`${hb.host} 429 after ${hb.read} board(s) this run; resting ${coolMs / 60000} min`); }
           deferredFeeds += 1;
           return;
         }
         failedFeeds += 1;
+        // A failing feed of the slower sources is tried at their rate too, not every minute.
+        if (!hb && !onlyFeedIds) cacheUpdates[feedId] = { ...(prevCache[feedId] || {}), t: nowMs };
         logger.error(`Feed failed userId=${userId} feedId=${feed.id}: ${msg}`);
         if (errorKey(msg) !== errorKey(feed.lastError)) {
           await feedRef.set({ lastError: msg, lastErrorAt: now }, { merge: true });
@@ -1389,23 +1668,47 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     })
   );
 
-  await Promise.all(tasks);
-  // Next run's Greenhouse share: smaller after a 429, larger after a clean full share.
+  try { await Promise.all(tasks); } finally { clearInterval(waveTimer); }
+  // Each host's next budget: smaller after a 429, larger after a clean run that used its whole share.
   if (!onlyFeedIds) {
-    const next = hostBudget.budgetNext({ budget: ghBudget, coolUntil: ghCoolUntil }, { refused: gh429, share: ghPick.size, restUntil: ghRestUntil }, "greenhouse");
-    const dayKey = new Date(now.toMillis() - 8 * 3600 * 1000).toISOString().slice(0, 10); // Pacific day
-    const fresh = boardSchedule.addFreshness(ghState.fresh, ghDelays, dayKey);
-    const freshDays = { ...(ghState.freshDays || {}), ...(ghState.fresh && ghState.fresh.day !== dayKey ? { [ghState.fresh.day]: ghState.fresh } : {}) };
-    for (const d of Object.keys(freshDays).sort().slice(0, -14)) delete freshDays[d];
-    const ghDoc = { ...next, seeded: ghSeeded, fresh, freshDays, last: { at: Date.now(), read: ghRead, matched: ghMatched, turnMin: Math.round(boardSchedule.maxAgeFor(ghAll.length, ghBudget) / 60000), detail: ghDetail, detailSaved: ghDetailSaved, refused: gh429, waiting: ghWaiting, share: ghPick.size, boards: ghAll.length } };
-    await ghRateRef.set(ghDoc).catch(() => {});
-    // The same numbers where the Feeds page can read them (the person's own data).
-    await db.collection("users").doc(userId).collection("syncState").doc("greenhouse").set({ budget: ghDoc.budget, coolUntil: ghDoc.coolUntil || 0, last: ghDoc.last, fresh: ghDoc.fresh, updatedAt: now }).catch(() => {});
-    logger.info(`Greenhouse: read ${ghRead}/${ghAll.length} boards (share ${ghPick.size}), ${ghDetail} detail call(s) (${ghDetailSaved} saved), ${ghMatched} new matching, ${gh429} refused (429); next share ${next.budget}`);
+    for (const h of Object.values(hosts)) {
+      const next = hostBudget.budgetNext({ budget: h.budget, coolUntil: h.coolUntil, ceil: h.state?.ceil, ceilAt: h.state?.ceilAt }, { refused: h.refused, share: h.pick.size, allowed: h.allowed, elapsedMs: h.elapsedMs, restUntil: h.restUntil, nowMs: now.toMillis() }, h.host);
+      const turnMin = Math.round(boardSchedule.maxAgeFor(h.all.length, Math.max(1, h.share), { runMs: h.elapsedMs }) / 60000);
+      // budget: boards per 2 minutes (budgetPerMs). last: this run alone, which
+      // stood for last.everySec seconds (share = budget x everySec / 120).
+      const last = { at: Date.now(), read: h.read, matched: h.matched, turnMin, detail: h.detail, detailSaved: h.detailSaved, refused: h.refused, waiting: h.waiting, share: h.pick.size, boards: h.all.length, everySec: Math.round(h.elapsedMs / 1000) };
+      if (h.host === "greenhouse") {
+        const dayKey = new Date(now.toMillis() - 8 * 3600 * 1000).toISOString().slice(0, 10); // Pacific day
+        const fresh = boardSchedule.addFreshness(h.state.fresh, ghDelays, dayKey);
+        const freshDays = { ...(h.state.freshDays || {}), ...(h.state.fresh && h.state.fresh.day !== dayKey ? { [h.state.fresh.day]: h.state.fresh } : {}) };
+        for (const d of Object.keys(freshDays).sort().slice(0, -14)) delete freshDays[d];
+        const ghDoc = { ...next, budgetPerMs: hostBudget.PERIOD_MS, runAt: nowMs, seeded: ghSeeded, fresh, freshDays, last };
+        await hostBudget.stateRef(db, h.host).set(ghDoc).catch(() => {});
+        // The same numbers where the Feeds page can read them (the person's own data).
+        await stateCol.doc("greenhouse").set({ budget: ghDoc.budget, budgetPerMs: hostBudget.PERIOD_MS, coolUntil: ghDoc.coolUntil || 0, ceil: ghDoc.ceil || 0, last: ghDoc.last, fresh: ghDoc.fresh, updatedAt: now }).catch(() => {});
+        logger.info(`Greenhouse: read ${h.read}/${h.all.length} boards (share ${h.pick.size} for ${last.everySec} s of a budget of ${h.budget} per 2 min), ${h.detail} detail call(s) (${h.detailSaved} saved), ${h.matched} new matching, ${h.refused} refused (429); next budget ${next.budget}`);
+      } else if (h.refused > 0 || Number(h.state.budget) > 0) {
+        // Ashby, Lever: nothing is stored (and every board read every run)
+        // until a first 429; from then on the same budget as Greenhouse.
+        await hostBudget.stateRef(db, h.host).set({ ...next, budgetPerMs: hostBudget.PERIOD_MS, runAt: nowMs, last }).catch(() => {});
+        logger.info(`${h.host}: read ${h.read}/${h.all.length} boards (share ${h.pick.size}), ${h.refused} refused (429); next budget ${next.budget} per 2 min`);
+      }
+    }
   }
-  fetchGate.deadline = Infinity; // scoring's description fetches are not board reads
-  await bw.close();
+  fetchGate.deadline = Infinity;
   const fetchMs = Date.now() - fetchStartMs;
+  // The last wave: the jobs not yet sent go on the lists and to the scorer
+  // first, the bookkeeping below after.
+  await runWave();
+  await bw.close();
+  // ID-tracked feeds: ids are marked seen now that their job writes are known.
+  // A feed whose task did not finish, or with a write that failed for good,
+  // keeps the ids of the jobs it returned unseen: the next run fetches them again.
+  if (deferSeen.length) {
+    const results = await Promise.allSettled(deferSeen.map((d) => commitSeen(d, { writeFailed: failedWriteFeeds.has(d.feedId) || !finishedFeeds.has(d.feedId) })));
+    const bad = results.filter((r) => r.status === "rejected");
+    if (bad.length) logger.warn(`sync ${userId}: ${bad.length} feed state write(s) failed: ${bad[0].reason?.message || bad[0].reason}`);
+  }
   // A feed with a failed job write keeps its old cache mark: the next read starts before that job.
   for (const fid of failedWriteFeeds) delete cacheUpdates[fid];
   if (failedWriteFeeds.size) logger.warn(`sync ${userId}: job writes failed for ${failedWriteFeeds.size} feed(s); they are read again next run`);
@@ -1432,9 +1735,12 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   // Workday tenants read this run go to the back of the line; a 429'd one stays in front.
   if (Object.keys(wdRead).length) {
     try {
-      const keep = {};
-      for (const f of wdAll) if (wdRead[f.id] || wdLast[f.id]) keep[f.id] = wdRead[f.id] || wdLast[f.id];
-      await wdRef.set({ json: JSON.stringify(keep), read: Object.keys(wdRead).length, updatedAt: now });
+      await db.runTransaction(async (tx) => {
+        const st = pipeline.parseWorkdayState((await tx.get(wdRef)).data()?.json);
+        const keep = {};
+        for (const f of wdAll) { const e = wdRead[f.id] ? pipeline.workdayTouched(st[f.id], wdRead[f.id]) : st[f.id]; if (e) keep[f.id] = e; }
+        tx.set(wdRef, { json: JSON.stringify(keep), read: Object.keys(wdRead).length, updatedAt: now }, { merge: true });
+      });
     } catch (err) { logger.warn(`workday rotation save failed for ${userId}: ${err?.message || err}`); }
   }
   logger.info(`sync ${userId}: Workday ${wdLocal ? `from the Mac reader: ${inboxDocs.length} inbox doc(s)` : `read ${Object.keys(wdRead).length}/${wdPick.size}`} this run (${wdAll.length} tenants)${Date.now() < fetchGate.workdayCoolUntil ? ", paused after a 429" : ""}`);
@@ -1443,69 +1749,12 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   try {
     const activeIds = onlyFeedIds ? [...new Set([...Object.keys(prevCache), ...feeds.map((f) => f.id)])] : feeds.map((f) => f.id);
     const merged = mergeCache(prevCache, cacheUpdates, activeIds);
-    await cacheRef.set({ json: JSON.stringify(merged), count: Object.keys(merged).length, updatedAt: now });
+    await saveCache(db, stateCol, merged, { updatedAt: now });
   } catch (err) {
     logger.warn(`feed cache save failed for ${userId}: ${err?.message || err}`);
   }
-
-  // Update the Jobs page lists in place (2 reads + 2 writes) before scoring,
-  // so the score rollups know which jobs are listed.
-  let listedIds = null;
-  if (writtenJobs.length > 0) {
-    try {
-      const { mergeIntoJobLists } = require("./lib/recentJobs.cjs");
-      listedIds = await mergeIntoJobLists(userId, writtenJobs, { ttlDays: TTL_DAYS });
-    } catch (err) {
-      logger.warn(`job list update failed for ${userId}: ${err?.message || err}`);
-    }
-  }
-
-  // Listed jobs scored while they were off the lists get their rollup entry back (cheap).
-  if (listedIds) {
-    try {
-      const { repairScoreRollup } = require("./lib/userJobScores.cjs");
-      const repaired = await repairScoreRollup(userId, listedIds, db);
-      if (repaired) logger.info(`score rollup repaired for ${userId}: ${repaired} listed jobs`);
-    } catch (err) {
-      logger.warn(`score rollup repair failed for ${userId}: ${err?.message || err}`);
-    }
-  }
-
-  // AWAIT scoring — Cloud Functions terminate any un-awaited Promises immediately upon return!
-  if (newJobsForScoring.length > 0) {
-    await scoreNewJobsForUser(userId, newJobsForScoring, { deadlineMs, listedIds }).catch((err) =>
-      logger.error(`scoreNewJobsForUser failed userId=${userId}: ${err?.message || err}`)
-    );
-
-    // Fan out scoring to every other AI-enabled user. The job corpus lives
-    // under admin, so each user gets the same jobs scored against their own
-    // resume, with results written to users/{uid}/jobScores/*. Sequential to
-    // stay within OpenAI rate limits (each call uses concurrency=1 internally).
-    if (userId === ADMIN_UID) {
-      try {
-        const otherUids = (await listAiEnabledUserIds()).filter((u) => u !== ADMIN_UID);
-        logger.info(`scoring fan-out: ${otherUids.length} other user(s) [${otherUids.join(",")}] for ${newJobsForScoring.length} new jobs; ${Math.round((deadlineMs - Date.now()) / 1000)}s left`);
-        for (const uid of otherUids) {
-          await scoreNewJobsForUser(uid, newJobsForScoring, { deadlineMs, listedIds }).catch((err) =>
-            logger.error(`scoreNewJobsForUser fan-out failed userId=${uid}: ${err?.message || err}`)
-          );
-        }
-      } catch (err) {
-        logger.warn(`scoring fan-out failed: ${err?.message}`);
-      }
-    }
-  }
-
-  // Spare time: fill in and refresh each AI-enabled user's scores for the Jobs page.
-  if (userId === ADMIN_UID) {
-    const uids = await listAiEnabledUserIds().catch(() => [ADMIN_UID]);
-    const backlogUntil = onlyFeedIds ? deadlineMs : Date.now() + BACKLOG_MS;
-    for (const uid of uids) {
-      if (Date.now() > Math.min(deadlineMs, backlogUntil) - 5 * 1000) break;
-      // At most BACKLOG_MS of it per run, so the next 2-minute sync is not skipped.
-      await rescoreBacklog(uid, { deadlineMs: Math.min(deadlineMs, backlogUntil) }).catch((err) => logger.warn(`rescoreBacklog failed userId=${uid}: ${err?.message || err}`));
-    }
-  }
+  if (notDue) logger.info(`sync ${userId}: ${notDue} feed(s) of the slower sources read under ${SLOW_SOURCE_GAP_MS / 1000} s ago wait for the next run`);
+  logger.info(`sync ${userId}: ${jobsWritten} job(s) written (${jobsNew} new), ${scoreQueued} handed to the scorer in ${waves} wave(s)`);
 
   return {
     ok: true,
@@ -1520,6 +1769,10 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     workdayRead: Object.keys(wdRead).length,
     workdayWaiting,
     jobsWritten,
+    jobsNew,
+    scoreQueued,
+    waves,
+    notDue,
   };
 }
 
@@ -1879,7 +2132,8 @@ async function fetchJsonCond(url, etag, maxRetries = 2) {
     }
     if (!resp.ok) {
       // Greenhouse's 429 is its per-caller limit: retrying only spends more of it.
-      if ((resp.status === 429 || resp.status === 403 || resp.status >= 500) && attempts < maxRetries && !(resp.status === 429 && /greenhouse\.io/.test(url))) {
+      // (Ashby and Lever the same: a 429 rests the host, lib/hostBudget.cjs.)
+      if ((resp.status === 429 || resp.status === 403 || resp.status >= 500) && attempts < maxRetries && !(resp.status === 429 && hostBudget.hostOfUrl(url))) {
         attempts++;
         await new Promise((r) => setTimeout(r, 1500 * attempts));
         continue;
@@ -2042,7 +2296,7 @@ function workdayReqIdFromRow(row) {
  *   keep(row, detail)  → false to drop after the detail fetch (country code,
  *                        posting date disagreeing with the list)
  */
-async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label, pageSize, fetchPage, fetchDetail, keep, harvest = null }) {
+async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label, pageSize, fetchPage, fetchDetail, keep, harvest = null, deferSeen = null }) {
   // harvest = { maxAgeDays, wantRow(row) }: a one-off catch-up (scripts/harvest-week.mjs).
   // It ignores what was already seen, reaches back maxAgeDays, fetches details
   // only for rows wantRow() accepts, has no per-feed cap, and never seeds state.
@@ -2129,28 +2383,11 @@ async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label,
   // A catch-up only adds the IDs it fetched to an existing state (so the
   // normal sync doesn't fetch them again); a feed with no state seeds normally.
   if ((isFirstRun || Object.keys(newlySeen).length > 0) && !(harvest && (!state || harvest.dryRun))) {
-    // Drop IDs first seen long ago — the age rule retires them without a lookup.
-    const pruneBefore = new Date(now.toMillis() - ID_SOURCE_SEEN_RETENTION_DAYS * 86400000)
-      .toISOString().slice(0, 10);
-    const merged = {};
-    for (const [id, firstSeen] of Object.entries(seen)) {
-      if (String(firstSeen) >= pruneBefore) merged[id] = firstSeen;
-    }
-    Object.assign(merged, newlySeen);
-    await stateRef.set(
-      {
-        source,
-        seenIds: merged,
-        seenCount: Object.keys(merged).length,
-        listedTotal: total,
-        updatedAt: now,
-        ...(isFirstRun ? { seededAt: now } : {}),
-      },
-      // mergeFields replaces seenIds whole: with { merge: true } the map was
-      // merged key by key, so pruned IDs were never removed and the doc grew
-      // until Firestore refused it (CVS Health, failing from Nov 7).
-      { mergeFields: ["source", "seenIds", "seenCount", "listedTotal", "updatedAt", ...(isFirstRun ? ["seededAt"] : [])] }
-    );
+    const mark = { feedId, stateRef, source, prevSeen: seen, newlySeen, keptIds: results.map((r) => r.row.id), total, isFirstRun, now };
+    // The sync stores the marks itself once the jobs are written (review,
+    // 2026-12-05: marked here, a job whose write then failed was never fetched again).
+    if (deferSeen) deferSeen.push(mark);
+    else await commitSeen(mark);
   }
 
   logger.info(
@@ -2159,6 +2396,29 @@ async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label,
     `${isFirstRun ? " (seed run)" : ""}${candidates.length > toProcess.length ? " (capped, rest next run)" : ""}`
   );
   return results;
+}
+
+/** Stores an ID-tracked feed's seen ids (see fetchNewJobsById). writeFailed:
+ *  a job of this feed could not be written; the ids of the jobs it returned
+ *  stay unseen (lib/syncPipeline.cjs seenAfterRun). */
+async function commitSeen({ stateRef, source, prevSeen, newlySeen, keptIds, total, isFirstRun, now }, { writeFailed = false } = {}) {
+  // Drop IDs first seen long ago — the age rule retires them without a lookup.
+  const pruneBefore = new Date(now.toMillis() - ID_SOURCE_SEEN_RETENTION_DAYS * 86400000).toISOString().slice(0, 10);
+  const merged = pipeline.seenAfterRun(prevSeen, newlySeen, keptIds, { writeFailed, pruneBefore });
+  await stateRef.set(
+    {
+      source,
+      seenIds: merged,
+      seenCount: Object.keys(merged).length,
+      listedTotal: total,
+      updatedAt: now,
+      ...(isFirstRun ? { seededAt: now } : {}),
+    },
+    // mergeFields replaces seenIds whole: with { merge: true } the map was
+    // merged key by key, so pruned IDs were never removed and the doc grew
+    // until Firestore refused it (CVS Health, failing from Nov 7).
+    { mergeFields: ["source", "seenIds", "seenCount", "listedTotal", "updatedAt", ...(isFirstRun ? ["seededAt"] : [])] }
+  );
 }
 
 /** Days between an ISO date (YYYY-MM-DD) and now, or null when unparsable. */
@@ -2176,13 +2436,13 @@ function ageDaysFromIsoDate(isoDate, now) {
 // provided = { page, details, need }: the person's Chrome read Workday (workdayReader):
 // page is the first list page ({ total, jobPostings }), details maps externalPath to
 // jobPostingInfo; a detail not given is left unseen and its path added to need.
-async function fetchWorkdayNewJobs({ userId, feedId, url, now, runBudget, harvest = null, provided = null }) {
+async function fetchWorkdayNewJobs({ userId, feedId, url, now, runBudget, harvest = null, provided = null, deferSeen = null }) {
   const maxAge = harvest ? harvest.maxAgeDays : ID_SOURCE_MAX_AGE_DAYS;
   const parsed = parseWorkdayFeedUrl(url);
   if (!parsed) throw new Error(`Not a Workday career site URL: ${url}`);
 
   const results = await fetchNewJobsById({
-    userId, feedId, now, runBudget, harvest,
+    userId, feedId, now, runBudget, harvest, deferSeen,
     source: "workday",
     label: `Workday ${parsed.tenant}/${parsed.site}`,
     pageSize: WORKDAY_PAGE_SIZE,
@@ -2283,7 +2543,8 @@ async function oracleFetchJson(url, maxRetries = 3) {
         },
       });
       if (resp.ok) return await resp.json();
-      const retryable = resp.status === 429 || resp.status >= 500;
+      // A budgeted host's 429 (Lever) is not retried: the sync rests the host (lib/hostBudget.cjs).
+      const retryable = (resp.status === 429 && !hostBudget.hostOfUrl(url)) || resp.status >= 500;
       if (retryable && attempts < maxRetries) {
         attempts++;
         await new Promise((r) => setTimeout(r, (resp.status === 429 ? 5000 : 1500) * attempts));
@@ -2305,13 +2566,13 @@ function oracleDetailUrl(parsed, id) {
 }
 
 /** Oracle adapter. Returns [{ id, list, detail, careerUrl }] for normalizeJobMinimal. */
-async function fetchOracleNewJobs({ userId, feedId, url, now, runBudget, harvest = null }) {
+async function fetchOracleNewJobs({ userId, feedId, url, now, runBudget, harvest = null, deferSeen = null }) {
   const maxAge = harvest ? harvest.maxAgeDays : ID_SOURCE_MAX_AGE_DAYS;
   const parsed = parseOracleFeedUrl(url);
   if (!parsed) throw new Error(`Not an Oracle Recruiting Cloud career site URL: ${url}`);
 
   const results = await fetchNewJobsById({
-    userId, feedId, now, runBudget, harvest,
+    userId, feedId, now, runBudget, harvest, deferSeen,
     source: "oracle",
     label: `Oracle ${parsed.host.split(".")[0]}/${parsed.site}`,
     pageSize: ORACLE_PAGE_SIZE,
@@ -2450,7 +2711,8 @@ async function boardFetchJson(url, maxRetries = 3) {
       });
       if (resp.status >= 300 && resp.status < 400) throw new Error(`HTTP 404 Not Found for ${url}. Body: redirected, no job board here`);
       if (resp.ok) return await resp.json();
-      const retryable = resp.status === 429 || resp.status >= 500;
+      // A budgeted host's 429 (Lever) is not retried: the sync rests the host (lib/hostBudget.cjs).
+      const retryable = (resp.status === 429 && !hostBudget.hostOfUrl(url)) || resp.status >= 500;
       if (retryable && attempts < maxRetries) {
         attempts++;
         await new Promise((r) => setTimeout(r, (resp.status === 429 ? 5000 : 1500) * attempts));
@@ -2503,7 +2765,7 @@ function leverDescriptionHtml(p) {
 }
 
 /** Fetch new postings from one of BOARD_SOURCES. Returns [{ id, list, detail, parsed }] for normalizeJobMinimal. */
-async function fetchBoardNewJobs(source, { userId, feedId, url, now, runBudget, harvest = null }) {
+async function fetchBoardNewJobs(source, { userId, feedId, url, now, runBudget, harvest = null, deferSeen = null }) {
   const maxAge = harvest ? harvest.maxAgeDays : ID_SOURCE_MAX_AGE_DAYS;
   const parsed = parseBoardFeedUrl(source, url);
   if (!parsed) throw new Error(`Not a ${source} careers page URL: ${url}`);
@@ -2575,7 +2837,7 @@ async function fetchBoardNewJobs(source, { userId, feedId, url, now, runBudget, 
     ? extraBoards.adapter(source, parsed, { now, maxAge, ageDaysFromIsoDate, isUSCountry, looksUS: workdayLocationLooksUS, recentEnough })
     : null;
   const results = await fetchNewJobsById({
-    userId, feedId, now, runBudget, harvest,
+    userId, feedId, now, runBudget, harvest, deferSeen,
     source,
     label: `${source} ${parsed.slug}`,
     pageSize: extra ? extra.pageSize : source === "smartrecruiters" ? SMARTRECRUITERS_PAGE_SIZE : Number.MAX_SAFE_INTEGER,
@@ -3601,6 +3863,8 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
     todo.push({ ...job, title: jobData.title || "", companyKey: jobData.companyKey || "", fullDescription: job.fullDescription || jobData.fullDescription || null, el: Array.isArray(jobData.el) ? jobData.el : null, existingFit: fit || null });
   });
   if (todo.length === 0) return 0;
+  // When each job first got a score for this user (kept as fit.firstScoredAt).
+  const firstScored = new Map(todo.map((j) => [j.jobDocId, j.existingFit?.firstScoredAt || j.existingFit?.scoredAt || null]));
   logger.info(`scoreNewJobsForUser: ${todo.length} to score for userId=${userId}${aiOffForUser ? " (AI scoring off for this user: rule scores only)" : aiPaused ? " (AI paused: rule scores only)" : ""}`);
 
   const scorer = aiPaused || aiOffForUser ? null : requireScorer();
@@ -3846,7 +4110,9 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
   try {
     if (good.length && !dryRun) {
       const { writeUserScores } = require("./lib/userJobScores.cjs");
-      await writeUserScores(userId, good.map((r) => ({ jobId: r.jobId, score: r.score, reason: r.reason, fit: r.fit })), db, { listedIds });
+      // fit.firstScoredAt: when this job first got a score for this user, kept
+      // through every later re-score (fit.scoredAt and scoredAt are the latest).
+      await writeUserScores(userId, good.map((r) => ({ jobId: r.jobId, score: r.score, reason: r.reason, fit: r.fit ? { ...r.fit, firstScoredAt: firstScored.get(r.jobId) || r.fit.scoredAt || scoredAt } : r.fit })), db, { listedIds });
     }
   } catch (err) {
     logger.warn(`score write failed for ${userId}: ${err?.message}`);
@@ -3918,7 +4184,7 @@ async function getOrAssessFit({ uid, jobId, job, profile }) {
  * whose score for this user is missing, or came from an older method or an
  * older version of their resume. Costs two document reads.
  */
-async function staleJobsFor(userId, profileStamp, { skipIds = new Set(), tk = "", skipAiPending = false, missingOnly = false } = {}) {
+async function staleJobsFor(userId, profileStamp, { skipIds = new Set(), tk = "", skipAiPending = false, missingOnly = false, minAgeMs = 0 } = {}) {
   const { freshnessKey } = require("./lib/userJobScores.cjs");
   const aggs = db.collection("users").doc(ADMIN_UID).collection("aggregations");
   const [recentSnap, allSnap, mineSnap] = await Promise.all([
@@ -3935,6 +4201,8 @@ async function staleJobsFor(userId, profileStamp, { skipIds = new Set(), tk = ""
     for (const j of snap.data()?.jobs || []) {
       if (!j?.id || seen.has(j.id) || skipIds.has(j.id)) continue;
       seen.add(j.id);
+      // Just found: the scorer has it (exports.scoreQueuedJobs); scoring it here too would do it twice.
+      if (minAgeMs > 0 && pipeline.tooFreshForBacklog(j, Date.now(), minAgeMs)) continue;
       const s = scores[j.id];
       // Also jobs holding only a rule score while their AI score is pending
       // (a 529 or timeout): auto-apply waits on it, so it must not sit for hours.
@@ -3985,7 +4253,7 @@ async function rescoreBacklog(userId, { deadlineMs }) {
   // Recently cleared: skip the full staleness check, but still score listed
   // jobs that have no score at all (a sync cut short before saving them).
   const recentlyCleared = marker.backlogClearedFor === clearKey && marker.backlogClearedAt?.toMillis?.() > Date.now() - 6 * 3600 * 1000;
-  const stale = await staleJobsFor(userId, profileStamp, { skipIds: gaveUp, tk, skipAiPending: aiDown, missingOnly: recentlyCleared });
+  const stale = await staleJobsFor(userId, profileStamp, { skipIds: gaveUp, tk, skipAiPending: aiDown, missingOnly: recentlyCleared, minAgeMs: pipeline.BACKLOG_MIN_AGE_MS });
 
   if (stale.length === 0) {
     if (recentlyCleared) {
@@ -3999,7 +4267,7 @@ async function rescoreBacklog(userId, { deadlineMs }) {
   const batch = stale.slice(0, BACKLOG_MAX_PER_RUN).map((j) => ({ jobDocId: j.id, source: j.source, externalId: j.externalId, jobUrl: j.jobUrl, feedUrl: "" }));
   logger.info(`rescoreBacklog: userId=${userId} ${stale.length} stale on the Jobs page; scoring up to ${batch.length}`);
   const failedIds = [];
-  const scored = await scoreNewJobsForUser(userId, batch, { deadlineMs, failedIds });
+  const scored = await scoreAndSignal(userId, batch, { deadlineMs, failedIds });
   if (failedIds.length) {
     const listed = new Set(stale.map((j) => j.id));
     const next = Object.fromEntries(Object.entries(failures).filter(([id]) => listed.has(id)));
@@ -4020,6 +4288,8 @@ async function sendPushNotification(userId, summary, durationMs) {
     if (!Array.isArray(tokens) || tokens.length === 0) return;
 
     const added = summary.jobsWritten || 0;
+    // The read runs every minute now: a notice only when it brought something.
+    if (!added) return;
     const durationSec = (durationMs / 1000).toFixed(1);
 
     const payload = {
@@ -5788,6 +6058,19 @@ exports.sweepApplications = onSchedule(
  *     are missing, else { found }; new postings go to users/{uid}/workdayInbox for the sync.
  */
 const WORKDAY_BROWSER_PER_ROUND = 80;
+const WORKDAY_BROWSER_ROUND_MS = 5 * 60 * 1000; // how often the extension asks for a plan
+
+// The admin's job types for the Workday rates, remembered 10 minutes per instance.
+let _wdTargets = { at: 0, v: null };
+async function workdayTargets(uid) {
+  if (_wdTargets.v && Date.now() - _wdTargets.at < 10 * 60 * 1000) return _wdTargets.v;
+  const [pSnap, prefSnap] = await Promise.all([
+    db.collection("users").doc(uid).collection("resume").doc("profile").get(),
+    db.collection("users").doc(uid).collection("settings").doc("preferences").get(),
+  ]);
+  _wdTargets = { at: Date.now(), v: jobTypesFor(pSnap.exists ? pSnap.data() : {}, prefSnap.data() || {}) };
+  return _wdTargets.v;
+}
 // Pages of a tenant's newest postings Chrome may send in one ingest (5 x 20).
 const WORKDAY_BROWSER_MAX_PAGES = 5;
 exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 60 }, async (request) => {
@@ -5798,16 +6081,36 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
   const wdRef = db.collection("users").doc(uid).collection("syncState").doc("workday");
   if (data.action === "plan") {
     const [feeds, st] = await Promise.all([loadActiveFeeds(uid), wdRef.get()]);
-    let last = {};
-    try { last = JSON.parse(st.data()?.json || "{}") || {}; } catch (_) { last = {}; }
+    const state = pipeline.parseWorkdayState(st.data()?.json);
     const tenants = feeds
       .filter((f) => String(f.source || "").toLowerCase() === "workday")
       .map((f) => ({ feedId: f.id, parsed: parseWorkdayFeedUrl(f.url) }))
-      .filter((t) => t.parsed)
-      .sort((a, b) => (last[a.feedId] || 0) - (last[b.feedId] || 0))
-      .slice(0, WORKDAY_BROWSER_PER_ROUND)
-      .map((t) => ({ feedId: t.feedId, apiBase: t.parsed.apiBase }));
-    return { tenants };
+      .filter((t) => t.parsed);
+    const nowMs = Date.now();
+    // Once: each tenant's starting rate from the person's applications (as for Greenhouse).
+    if (st.data()?.seeded !== true) {
+      try {
+        const apps = await db.collection("users").doc(uid).collection("applications").select("jobId", "startedAt").get();
+        const rows = apps.docs.map((d) => ({ jobId: d.get("jobId"), t: Date.parse(d.get("startedAt") || "") || 0 }));
+        const ids = tenants.map((t) => t.feedId);
+        let n = 0;
+        await db.runTransaction(async (tx) => {
+          const cur = pipeline.parseWorkdayState((await tx.get(wdRef)).data()?.json);
+          n = pipeline.seedWorkday(cur, rows, ids, nowMs);
+          tx.set(wdRef, { json: JSON.stringify(cur), seeded: true, updatedAt: admin.firestore.Timestamp.now() }, { merge: true });
+          Object.assign(state, cur);
+        });
+        logger.info(`Workday schedule: starting rates for ${n} tenant(s) from ${rows.length} applications`);
+      } catch (e) { logger.warn(`Workday schedule: seeding failed: ${e?.message || e}`); }
+    }
+    // By value (2026-12-05; before: strict turns, every tenant every ~30 min):
+    // half of a round for the tenants whose turn has come, half for the
+    // likeliest to hold a new posting of the person's job types
+    // (lib/boardSchedule.cjs), so busy tenants are read every round.
+    const byId = new Map(tenants.map((t) => [t.feedId, t]));
+    const roundMs = Math.max(60 * 1000, Math.min(30 * 60 * 1000, Number(data.roundMs) || WORKDAY_BROWSER_ROUND_MS));
+    const picked = pipeline.workdayPlan([...byId.keys()], state, WORKDAY_BROWSER_PER_ROUND, nowMs, { roundMs });
+    return { tenants: picked.map((id) => ({ feedId: id, apiBase: byId.get(id).parsed.apiBase })) };
   }
   if (data.action !== "ingest") throw new HttpsError("invalid-argument", "Unknown action.");
   const feedId = String(data.feedId || "");
@@ -5829,18 +6132,28 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
   const details = data.details && typeof data.details === "object" ? data.details : null;
   const provided = { page, details: details || {}, need: [], pagesSent: Math.max(1, sentPages.length), needPage: null };
   const now = admin.firestore.Timestamp.now();
-  const jobs = await fetchWorkdayNewJobs({ userId: uid, feedId, url: String(feedSnap.data().url || "").trim(), now, runBudget: { remaining: ID_SOURCE_MAX_NEW_PER_FEED }, provided });
+  const deferSeen = [];
+  const jobs = await fetchWorkdayNewJobs({ userId: uid, feedId, url: String(feedSnap.data().url || "").trim(), now, runBudget: { remaining: ID_SOURCE_MAX_NEW_PER_FEED }, provided, deferSeen });
   if (jobs.length) await db.collection("users").doc(uid).collection("workdayInbox").add({ feedId, jobs, at: admin.firestore.FieldValue.serverTimestamp() });
+  // Marked seen only now that the postings are in the inbox (the sync writes them from there).
+  for (const mark of deferSeen) await commitSeen(mark);
   // needPage: the offset of the next page to send (every posting sent was new).
   const more = provided.needPage != null ? { needPage: provided.needPage } : {};
   if (provided.need.length && !details) return { need: provided.need, ...more };
-  // Read: to the back of the line, and the sync takes Workday from the inbox.
+  // Read: its turn is taken, its rate learns from what was found (new
+  // postings of the person's job types), and the sync takes Workday from the inbox.
+  let matched = 0;
+  if (jobs.length) {
+    try {
+      const targets = await workdayTargets(uid);
+      matched = jobs.filter((j) => shouldAssess(String(j?.list?.title || j?.detail?.title || ""), targets).assess).length;
+    } catch (_) { matched = 0; }
+  }
   await db.runTransaction(async (tx) => {
     const st = await tx.get(wdRef);
-    let last = {};
-    try { last = JSON.parse(st.data()?.json || "{}") || {}; } catch (_) { last = {}; }
-    last[feedId] = now.toMillis();
-    tx.set(wdRef, { json: JSON.stringify(last), updatedAt: now }, { merge: true });
+    const state = pipeline.parseWorkdayState(st.data()?.json);
+    state[feedId] = pipeline.workdayAfterRead(state[feedId], matched, now.toMillis());
+    tx.set(wdRef, { json: JSON.stringify(state), updatedAt: now }, { merge: true });
   });
   await db.collection("system").doc("workdayReader").set({ lastRunAt: now, via: "chrome" }, { merge: true });
   return { found: jobs.length, ...more };

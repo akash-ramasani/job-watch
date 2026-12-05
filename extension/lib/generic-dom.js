@@ -30,6 +30,10 @@
 
   const sleep = (ms) => (window.__jwMainWait ? window.__jwMainWait(ms) : new Promise((r) => setTimeout(r, ms)));
   const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  // While the check before Submit / Save and Continue walks the page
+  // (content/highlight.js sets data-jw-verifying), it alone scrolls: a fix
+  // made in place must not pull the page back up to centre its own control.
+  const centerOrStay = () => (document.documentElement.hasAttribute("data-jw-verifying") ? "nearest" : "center");
   const nrm = (s) => clean(s).toLowerCase().replace(/[*✱]/g, "").replace(/\s+/g, " ").trim();
   const PLACEHOLDER = /^[-–—\s]*(select( one| an option| an answer|\.\.\.|…)?|choose( one| an option)?|please (select|choose)( one)?|none selected|search)?[-–—\s]*$/i;
   const reg = new Map(); // id -> record { id, type, el, inputs, box, label }
@@ -204,7 +208,7 @@
   }
   async function openPopup(btn) {
     await noListOpen();
-    btn.scrollIntoView({ block: "center" });
+    btn.scrollIntoView({ block: centerOrStay() });
     realClick(btn);
     let opts = await waitOptions(800);
     for (const key of [" ", "Enter", "ArrowDown"]) {
@@ -421,7 +425,7 @@
         let options = [];
         if (!filled && readOptions) {
           await noListOpen();
-          el.scrollIntoView({ block: "center" });
+          el.scrollIntoView({ block: centerOrStay() });
           el.focus();
           realClick(el);
           const o = await waitOptions(1200);
@@ -541,7 +545,7 @@
 
   async function fillText(r, value) {
     let node = r.el;
-    node.scrollIntoView({ block: "center" });
+    node.scrollIntoView({ block: centerOrStay() });
     node.click();
     await sleep(80);
     await typeInto(node, value);
@@ -627,7 +631,7 @@
     // read the A–Z list and missed "Computer Science", 2026-11-10).
     let shownBefore = "";
     const search = async (term) => {
-      el.scrollIntoView({ block: "center" });
+      el.scrollIntoView({ block: centerOrStay() });
       el.focus();
       realClick(el);
       await sleep(150);
@@ -745,7 +749,7 @@
     const picked = [];
     const base = (t) => nrm(t).replace(/\s*\([^)]*\)$/, "");
     for (const v of values) {
-      el.scrollIntoView({ block: "center" });
+      el.scrollIntoView({ block: centerOrStay() });
       el.focus();
       realClick(el);
       await sleep(150);
@@ -780,7 +784,7 @@
     if (!picked.length) {
       for (const v of values.slice(0, 6)) {
         setNative(el, "");
-        el.scrollIntoView({ block: "center" });
+        el.scrollIntoView({ block: centerOrStay() });
         focusIn(el);
         realClick(el);
         await sleep(150);
@@ -813,7 +817,7 @@
   }
   async function clickInput(input) {
     const target = input.closest("label") || (input.id && forLabel(input)) || input;
-    target.scrollIntoView({ block: "center" });
+    target.scrollIntoView({ block: centerOrStay() });
     realClick(target === input ? input : target);
     await sleep(150);
     if (!input.checked) { realClick(input); await sleep(120); }
@@ -844,7 +848,7 @@
     const box = r.el;
     if (box.checked !== want) {
       const target = box.closest("label") || box;
-      target.scrollIntoView({ block: "center" });
+      target.scrollIntoView({ block: centerOrStay() });
       realClick(target);
       await sleep(150);
       if (box.checked !== want) { realClick(box); await sleep(120); }
@@ -885,7 +889,7 @@
         const which = p.getAttribute("data-automation-id") || "";
         const v = /Month/.test(which) ? mm : /Day/.test(which) ? dd : /Year/.test(which) ? yyyy : "";
         if (!v) continue;
-        p.scrollIntoView({ block: "center" });
+        p.scrollIntoView({ block: centerOrStay() });
         focusIn(p);
         realClick(p);
         await sleep(80);
@@ -1136,7 +1140,7 @@
   async function workdayAdd(sectionName) {
     const s = workdaySections().find((x) => nrm(x.name).startsWith(nrm(sectionName)));
     if (!s) return { ok: false, error: `no Add button for ${sectionName}` };
-    s.button.scrollIntoView({ block: "center" });
+    s.button.scrollIntoView({ block: centerOrStay() });
     realClick(s.button);
     await sleep(900);
     return { ok: true };
@@ -1149,7 +1153,7 @@
   function press1(btn) {
     const filter = btn.parentElement?.querySelector("[data-automation-id=click_filter]") || (btn.matches("[data-automation-id=click_filter]") ? btn : null);
     const el = filter && visible(filter) ? filter : btn;
-    el.scrollIntoView({ block: "center" });
+    el.scrollIntoView({ block: centerOrStay() });
     realClick(el);
     if (el === btn) return;
     btn.click?.();
@@ -1361,5 +1365,40 @@
     }
     return out;
   }
-  window.__jwGeneric = { fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
+  /** What one field holds now, read without touching it: { filled, text }, by
+   *  the same rules as scan(). null: the field is no longer on the page. For
+   *  the check before Submit / Save and Continue (content/universal.js). */
+  function fieldState(id) {
+    const r = record(id);
+    if (!r) return null;
+    const el = r.el;
+    const labels = (list) => list.map(optionLabel).filter(Boolean).join("; ");
+    if (r.type === "file") {
+      const shown = r.box?.querySelector("[data-automation-id=file-upload-item], [data-automation-id=file-upload-successful], [data-automation-id=file-upload-item-name], [data-automation-id=fileName], [class*=file-name], [class*=filename]");
+      const name = (el.files && el.files[0]?.name) || (shown ? textOf(shown) : "");
+      return { filled: !!name, text: clean(name) };
+    }
+    if (r.type === "radio" || r.type === "checkbox") {
+      const on = r.inputs.filter((i) => i.checked);
+      return { filled: on.length > 0, text: labels(on) };
+    }
+    if (r.type === "yesno") return { filled: !!el.checked, text: el.checked ? "yes" : "no" };
+    if (r.type === "date") {
+      if (r.native || !r.inputs?.length) return { filled: !!clean(el.value), text: clean(el.value) };
+      return { filled: r.inputs.every((p) => clean(p.value) && !/^(mm|dd|yyyy)$/i.test(p.value)), text: r.inputs.map((p) => clean(p.value)).join("/") };
+    }
+    if (r.type === "select") {
+      if (el.tagName === "SELECT") { const o = el.options[el.selectedIndex]; const ok = selectFilled(el); return { filled: ok, text: ok ? clean(o.textContent) : "" }; }
+      const shown = clean(textOf(el));
+      const ok = !!shown && !PLACEHOLDER.test(shown) && !/^select/i.test(shown);
+      return { filled: ok, text: ok ? shown : "" };
+    }
+    if (r.type === "typeahead") {
+      const box = el.closest("[data-automation-id^=formField-]") || el.parentElement?.parentElement;
+      const items = [...(box?.querySelectorAll("[data-automation-id=selectedItem], [data-automation-id=selectedItemList] li, [class*=multi-value], [class*=singleValue], [class*=single-value]") || [])].map(textOf).filter(Boolean);
+      return { filled: typeaheadFilled(el), text: [...new Set(items)].join("; ") || clean(el.value) };
+    }
+    return { filled: !!clean(el.value), text: String(el.value ?? "") };
+  }
+  window.__jwGeneric = { fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
 })();

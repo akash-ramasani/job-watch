@@ -27,3 +27,17 @@ test("only a 429 counts as a refusal", () => {
   assert.equal(is429("HTTP 429 Too Many Requests for https://boards-api.greenhouse.io/v1/boards/x/jobs"), true);
   assert.equal(is429("HTTP 404 Not Found"), false);
 });
+
+test("after a refusal the budget stays under the refused level, and probes higher only later", () => {
+  const { CEIL_KEEP, CEIL_PROBE_MS } = require("../lib/hostBudget.cjs");
+  const t0 = 1_000_000;
+  let st = budgetNext({ budget: 1000 }, { refused: 3, share: 1000, restUntil: t0 + 300000, nowMs: t0 }, "greenhouse");
+  assert.equal(st.budget, 600);
+  assert.equal(st.ceil, 1000);
+  for (let i = 0; i < 30; i++) st = budgetNext(st, { share: st.budget, nowMs: t0 + (i + 1) * 120000 }, "greenhouse");
+  assert.equal(st.budget, Math.floor(1000 * CEIL_KEEP)); // 850: held, not climbing back into the limit
+  st = budgetNext(st, { share: st.budget, nowMs: t0 + CEIL_PROBE_MS + 1 }, "greenhouse");
+  assert.ok(st.ceil > 1000 && st.budget > 850); // a careful probe after hours without a refusal
+  const again = budgetNext({ ...st, budget: 880 }, { refused: 1, share: 880, nowMs: t0 + CEIL_PROBE_MS + 2 }, "greenhouse");
+  assert.equal(again.ceil, 880); // a lower refusal lowers the remembered level
+});

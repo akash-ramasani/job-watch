@@ -285,7 +285,8 @@
   //   person           parked for the person (amber unless it reads right after the AI)
   //   onResult(state, note)
   // }]
-  // say(text): the card's progress line. submit(): the Submit button.
+  // say(text): the card's progress line. submit(): the Submit button (or a
+  // step's Next / Save and Continue, with submitLabel "Ready to continue").
   const nrm = (v) => String(v ?? "").toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9@+.'/ ]+/g, " ").replace(/\s+/g, " ").trim();
   const PLACEHOLDER = /^(select|choose|please select|select an option|select\.\.\.|--|—|-)\b/i;
   const textOf = (el) => (el?.textContent || "").replace(/\s+/g, " ").trim();
@@ -375,7 +376,7 @@
     if (a && a !== document.body && (!block || block.contains(a) || a.closest?.("[role=listbox]"))) { try { a.blur(); } catch (_) { /* gone */ } }
   }
 
-  async function runCheck({ items = [], say = () => {}, submit = null, maxRescues = 8 } = {}) {
+  async function runCheck({ items = [], say = () => {}, submit = null, maxRescues = 8, submitLabel = "Ready to submit" } = {}) {
     if (!ensure()) return [];
     // Page order, top to bottom, whatever order the answers came in.
     const list = items.filter((i) => i.block?.isConnected).sort((a, b) => (a.block === b.block ? 0 : a.block.compareDocumentPosition(b.block) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
@@ -460,11 +461,11 @@
       // End on the Submit button.
       const btn = typeof submit === "function" ? submit() : submit;
       if (btn) {
-        say(`Checked ${list.length} field${list.length === 1 ? "" : "s"}. Ready to submit.`);
+        say(`Checked ${list.length} field${list.length === 1 ? "" : "s"}. ${submitLabel}.`);
         await glide(btn, { force: true });
-        focus(btn, "Ready to submit", { noReveal: true, check: true });
+        focus(btn, submitLabel, { noReveal: true, check: true });
         await pause(300);
-        mark(true, "Ready to submit");
+        mark(true, submitLabel);
         await pause(350);
       }
     } finally {

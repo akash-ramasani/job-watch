@@ -2,8 +2,8 @@
 //
 // Flow: scrape the form (lib/lever-dom.js scan, MAIN world) -> ask the background
 // for the computed application (prepareLeverApplication) -> fill every field
-// top to bottom, typing like a person -> verify four times, reading the board's
-// own errors -> record the attempt in the ledger -> STOP before submit. You
+// top to bottom, typing like a person -> one check before Submit, top to bottom
+// (content/highlight.js __jwVerify), reading the board's own errors -> record the attempt in the ledger -> STOP before submit. You
 // solve the hCaptcha and click "Submit application" yourself.
 // Auto-apply (a tab the background runner opened): fills without the
 // Autofill button and submits when nothing is left for the person; a visible
@@ -90,6 +90,10 @@
     return el.closest(".application-question") || el.closest("li, .application-field")?.parentElement || el.parentElement;
   }
 
+  /** Every control of one field (its radios or checkboxes, or its one input). */
+  const controlsOf = (name) => [...document.querySelectorAll(`#application-form [name="${CSS.escape(name)}"]`)];
+  const leverSubmitButton = () => document.querySelector("#btn-submit, #application-form button[type=submit], button.postings-btn[type=submit]");
+
   // ── Unattended auto-apply ─────────────────────────────────────────────────
   let AUTO = null;
   const autoReport = (status, note) => sendMsg({ type: "AUTO_RESULT", status, note }).catch(() => {});
@@ -103,7 +107,7 @@
       name: "Lever",
       prefix: "Auto-apply",
       say: (t, items) => banner(t, items ? { items } : {}),
-      button: () => document.querySelector("#btn-submit, #application-form button[type=submit], button.postings-btn[type=submit]"),
+      button: leverSubmitButton,
       submitted: async () => { try { return (await lever("submitted")) === true; } catch { return !document.getElementById("application-form"); } },
       errors: async () => (await lever("errors").then((x) => (Array.isArray(x) ? x : [])).catch(() => [])).map((e) => ({ label: e.label || e.path || "", text: e.text || "", path: e.path || "", form: !e.label && !e.path })),
       empty: async () => (await scanNow()).filter((d) => d.required && !d.filled && d.type !== "file").map((d) => d.label),
@@ -152,6 +156,12 @@
     if (skipped.length) log("not on page (skipped):", skipped);
     const answersLog = {};
     const failures = [];
+    // What each field took, in the board's words (the option picked from a list).
+    const picked = new Map();
+    const noteFilled = (f, r) => {
+      answersLog[f.path] = { label: f.label, answer: String(answerOf(f, r, pkg) ?? ""), type: f.kind, source: f.source || "" };
+      if (r?.picked != null && String(r.picked) !== "") picked.set(f.path, r.picked);
+    };
     banner(`JobWatch is filling ${pending.length} fields, top to bottom.`);
     for (let pass = 1; pass <= 3 && pending.length; pass++) {
       if (pass > 1) await sleep(900);
@@ -172,7 +182,7 @@
           await sleep(260);
           hl.mark(!!r?.ok);
           if (r?.ok) {
-            answersLog[f.path] = { label: f.label, answer: String(answerOf(f, r, pkg) ?? ""), type: f.kind, source: f.source || "" };
+            noteFilled(f, r);
           } else {
             still.push(f);
             if (pass === 3) failures.push({ ...f, error: r?.error, seen: r?.seen });
@@ -185,64 +195,97 @@
     }
     hl.hide();
 
-    // Verify four times, top to bottom: rescan, read what the board itself
-    // says is wrong, fix what has a fill, and only then report what is left.
+    // The check before Submit (content/highlight.js __jwVerify), 2026-12-05:
+    // one pass down the form in page order, ending on Submit. It replaces four
+    // "verify" passes that each scrolled to the top and jumped to every
+    // problem, and an AI rescue that then jumped to each stuck field. Every
+    // field is read back without focus; empty, flagged by Lever, or not the
+    // computed answer: filled again in place; a required one still empty or
+    // flagged, or a question parked for the person: the AI right there (8 at
+    // most, as before). Same checks as before: required and empty, Lever's
+    // own error texts (and the browser's, once the form is "touched"), the
+    // computed answers, the AI for what is left.
     await lever("touched").catch(() => {});
     const fillByPath = new Map(pkg.fills.map((f) => [f.path, f]));
-    let after = [];
-    let boardErrors = [];
-    for (let pass = 1; pass <= 4; pass++) {
-      await sleep(pass === 1 ? 500 : 900);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      await sleep(300);
-      after = await lever("scan").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
-      boardErrors = await lever("errors").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
-      const problems = after.filter((d) => (d.required && !d.filled) || boardErrors.some((e) => e.path === d.id));
-      log(`verify pass ${pass}/4: ${problems.length} problem(s)`, problems.map((d) => d.label), boardErrors);
-      if (!problems.length) break;
-      banner(`JobWatch is checking the form, pass ${pass} of 4. Fixing ${problems.length} field${problems.length === 1 ? "" : "s"}.`);
-      for (const d of problems) {
-        const f = fillByPath.get(d.id);
-        if (!f) continue; // the engine parked it; it stays for the person
-        try {
-          hl.focus(blockOf(d.id), `Fixing: ${f.label || d.label || d.id}`);
-          await lever("scrollTo", d.id).catch(() => {});
-          const r = await applyFill(f, pkg, domByPath);
-          await sleep(300);
-          hl.mark(!!r?.ok);
+    const scanNow = () => lever("scan").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
+    const errorsNow = () => lever("errors").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
+    await sleep(500);
+    let after = await scanNow();
+    let boardErrors = await errorsNow();
+    const rescued = new Set();
+    const optional = new Set();
+    const rescueNotes = new Map();
+    const rescueOne = async (label, error = "") => {
+      if (!window.__jwRescue) return { ok: false, why: "no AI rescue" };
+      // A field the board flags is fixed even when optional: it blocks Submit all the same.
+      const r = await window.__jwRescue(label, { jobTitle: header.jobTitle || "", companyName: header.companyName || "", error, force: !!error });
+      log("rescue:", label, r);
+      if (r?.ok) { rescued.add(label); answersLog[`rescue:${label}`] = { label, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai" }; }
+      else if (r?.why === "optional (no *)") optional.add(label);
+      else if (r?.why) rescueNotes.set(label, r.why);
+      return r;
+    };
+    const V = window.__jwVerify;
+    const parkedFor = (d) => (pkg.review || []).find((r) => (r.path && r.path === d.id) || (!r.path && r.label === d.label));
+    const items = V ? after.map((d) => {
+      const block = blockOf(d.id);
+      if (!block) return null;
+      const f = fillByPath.get(d.id);
+      const label = (f && f.label) || d.label || d.id;
+      const choice = ["select", "radio", "checkbox", "location"].includes(d.type);
+      // What went in, in the board's own words where it picked from a list.
+      const want = !f || f.kind === "file" || d.type === "file" ? null : (picked.get(f.path) ?? (f.values?.length ? f.values : f.value));
+      return {
+        f, label, block, want,
+        kind: d.type === "tel" ? "tel" : choice ? "choice" : "text",
+        required: !!d.required,
+        person: !f && !!parkedFor(d),
+        read: async () => {
+          // The field's own controls: two fields can share one block.
+          const v = V.read(controlsOf(d.id));
+          // An upload is shown by its file name beside the input: Lever's scan says.
+          if (d.type === "file") { const now = (await scanNow()).find((x) => x.id === d.id); return { filled: !!now?.filled, text: v.text }; }
+          return v;
+        },
+        error: async () => { boardErrors = await errorsNow(); return boardErrors.find((e) => e.path === d.id)?.text || ""; },
+        fill: f ? async () => {
+          const r = await applyFill(f, pkg, domByPath).catch((e) => ({ ok: false, error: e.message }));
           if (r?.ok) {
-            answersLog[f.path] = { label: f.label, answer: String(answerOf(f, r, pkg) ?? ""), type: f.kind, source: f.source || "" };
+            noteFilled(f, r);
             const i = failures.findIndex((x) => x.path === f.path);
             if (i >= 0) failures.splice(i, 1);
-          } else if (!failures.some((x) => x.path === f.path)) {
-            failures.push({ ...f, error: r?.error, seen: r?.seen });
-          }
-        } catch (e) { if (!failures.some((x) => x.path === f.path)) failures.push({ ...f, error: e.message }); }
-      }
-      hl.hide();
-    }
-    hl.hide();
+          } else if (!failures.some((x) => x.path === f.path)) failures.push({ ...f, error: r?.error, seen: r?.seen });
+          return r;
+        } : null,
+        rescue: (error) => rescueOne(parkedFor(d)?.label || d.label || label, error),
+      };
+    }).filter(Boolean) : [];
+    // A parked question with no field on the page to walk to: the AI first.
+    const leftovers = (pkg.review || []).filter((r) => r.label && !after.some((d) => (r.path && r.path === d.id) || d.label === r.label)).map((r) => r.label);
+    for (const l of leftovers.slice(0, 3)) { banner(`JobWatch is asking AI how to finish: ${l}`); await rescueOne(l); }
+    const checked = V ? await V.run({ items, say: (t) => banner(`JobWatch: ${t}`), submit: leverSubmitButton, maxRescues: 8 - Math.min(3, leftovers.length) }) : [];
+    log("check before Submit:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
+    after = await scanNow().then((x) => (x.length ? x : after));
+    boardErrors = await errorsNow();
 
     const stillEmpty = after.filter((d) => d.required && !d.filled);
     const manual = new Map(); // label -> { path, note }
-    for (const r of pkg.review || []) manual.set(r.label, { path: r.path || "", note: r.note || "needs you" });
-    for (const d of stillEmpty) if (!manual.has(d.label)) manual.set(d.label, { path: d.id, note: failures.find((f) => f.path === d.id)?.error || "still empty after four checks" });
+    for (const r of pkg.review || []) {
+      if (optional.has(r.label)) continue;
+      if (rescued.has(r.label) && !stillEmpty.some((d) => d.label === r.label)) continue;
+      manual.set(r.label, { path: r.path || "", note: rescueNotes.has(r.label) ? `${r.note || "needs you"}. AI: ${rescueNotes.get(r.label)}` : r.note || "needs you" });
+    }
+    for (const d of stillEmpty) {
+      if (manual.has(d.label)) continue;
+      const why = failures.find((f) => f.path === d.id)?.error || "still empty after the check before Submit";
+      manual.set(d.label, { path: d.id, note: rescueNotes.has(d.label) ? `${why}. AI: ${rescueNotes.get(d.label)}` : why });
+    }
     for (const e of boardErrors) {
       if (!e.path) continue;
       const d = after.find((x) => x.id === e.path);
       const label = d?.label || e.label || e.path;
       const prev = manual.get(label);
       manual.set(label, { path: e.path, note: prev ? `${prev.note}. The form says: ${e.text}` : `The form says: ${e.text}` });
-    }
-    // AI rescue: Claude reads each stuck mandatory field's HTML and says what to do.
-    for (const [label, v] of [...manual.entries()].slice(0, 8)) {
-      if (!window.__jwRescue) break;
-      banner(`JobWatch is asking AI how to finish: ${label}`);
-      const r = await window.__jwRescue(label, { jobTitle: header.jobTitle || "", companyName: header.companyName || "" });
-      log("rescue:", label, r);
-      if (r?.ok) { manual.delete(label); answersLog[`rescue:${label}`] = { label, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai" }; }
-      else if (r?.why === "optional (no *)") manual.delete(label);
-      else if (r?.why) manual.set(label, { ...v, note: `${v.note}. AI: ${r.why}` });
     }
     const needsAttention = [...manual.entries()].map(([label, v]) => ({ label, path: v.path, note: v.note }));
     const filled = Object.keys(answersLog).length;

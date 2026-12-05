@@ -21,6 +21,27 @@
 //
 // Per board, in the feed cache entry: w (decayed count of matching new
 // postings), wt (when w was last decayed, ms), lm (last matching posting, ms).
+//
+// Tried and not kept (2026-12-05, scripts/simulate-board-schedule.cjs over
+// Dec 1-4, learning on one part and replaying the rest, split at 40, 50 and
+// 60% of the period, budgets 250 / 400 / 600):
+//   - Each board's own posting hours (a decayed count per 3-hour Pacific
+//     bucket, 8 characters a board, blended with the clock above): the hours
+//     a board posted at on Dec 1-2 did not say when it posted on Dec 3-4. Of
+//     164 replayed postings on boards with two or more learned ones, 8% fell
+//     in the board's own busiest bucket, against 13% for a guess from the
+//     clock alone (postings come in batches at odd hours). In the replay:
+//     250 reads, within 10 minutes 76 -> 80%; 400 reads, within 4 minutes
+//     72 -> 69%, within 10 91 -> 89%, p90 9 -> 10 minutes; 600 unchanged;
+//     worse at 250 and 400 with the split at 40%.
+//   - Counting a posting by its fit score instead of as 1 (observe() takes a
+//     fraction; --score-weight in the simulator): with the square of
+//     score/60, at the 50% split 400 reads found 60% within 2 minutes
+//     instead of 50%, but 70% instead of 72% within 4; at 40% it was worse at
+//     250 (median 2.6 -> 3.2 minutes) and at 60% worse at 400 (within 10
+//     minutes 91 -> 89%, p90 9 -> 10). p99 never moved. That is the size of
+//     the change from moving the split itself, so it is noise, not a gain.
+// Try both again when there are a few weeks of posting times to learn from.
 "use strict";
 
 const HOUR = 3600 * 1000;

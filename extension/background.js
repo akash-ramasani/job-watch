@@ -44,7 +44,7 @@ async function getStoredAuth() {
 // Akash's counts, Gmail and Workday password, and would have applied with them
 // and written his mail into her record. On a change of account, the old
 // account's data is put away and the new one's comes back.
-const PER_ACCOUNT_KEYS = ["jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwRescueMemo", "jwDailyReport", "jwPopupCache", "jwLedgerCounts"];
+const PER_ACCOUNT_KEYS = ["jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwRescueMemo", "jwDailyReport", "jwPopupCache", "jwLedgerCounts", "jwQueue"];
 let accountLock = Promise.resolve();
 function useAccount(uid) {
   const run = accountLock.then(() => useAccountNow(uid));
@@ -77,9 +77,10 @@ async function useAccountNow(uid) {
   await chrome.storage.local.set({ [key(jwDataOwner)]: old });
   await chrome.storage.local.remove([...PER_ACCOUNT_KEYS, key(uid)]);
   await chrome.storage.local.set({ ...mine, jwDataOwner: uid });
-  autoQueue = { at: 0, list: [], answersUpdatedAt: 0 };
+  // The new account's own stored queue (PER_ACCOUNT_KEYS) is read on its next tick.
+  autoQueue = emptyQueue();
+  queueLoaded = false;
   ledgerCounts = { at: 0, v: null };
-  jobsStampSeen = "";
   accountEpoch++;
   console.log(`[JobWatch] account changed: ${jwDataOwner} -> ${uid}`);
 }
@@ -626,8 +627,9 @@ async function autoLeverThanks(tabId, url) {
 // listed in the popup. State lives in chrome.storage.local so a restarted
 // service worker carries on; a one-minute alarm keeps the loop alive.
 //
-// Always on: when the queue runs dry the runner checks every minute whether
-// the job list changed and starts on a new job at once, starts again when the browser opens,
+// Always on: when the queue runs dry the runner reads the server's apply signal
+// (one document, applySignal below) on every tick, at least once a minute, and
+// fetches the queue and starts the new job when it moved; starts again when the browser opens,
 // and keeps the computer awake while it is on (chrome.power). Failed jobs are
 // retried on their own (30 minutes, then 2 hours; three tries in all; closed
 // postings never). A job that needed the person is retried once they add a
@@ -646,7 +648,8 @@ const WORKDAY_DOWN = /workday is currently unavailable|workday[-_ ]maintenance|a
 const WORKDAY_JOB_TIMEOUT_MS = 25 * 60 * 1000; // account, verification email and five or six steps
 const WORKDAY_MAX_REVIEW = 5; // Workday applications waiting on Review before more start
 const AUTO_GAP_MS = [1500, 3000]; // back to back: just long enough for the tab to close
-const AUTO_IDLE_MS = 15 * 60 * 1000; // the queue is fetched again at least this often
+const AUTO_IDLE_MS = 15 * 60 * 1000; // no apply signal on the server: the queue is fetched again at least this often
+const AUTO_SIGNAL_IDLE_MS = 15 * 60 * 1000; // with the apply signal: the queue is fetched again this often when the signal did not move (never more often than before the signal)
 const AUTO_POLL_MS = 20 * 1000; // nothing to do: check whether the job list changed this often (2026-11-11: 60 s → 20 s, new jobs start sooner)
 const AUTO_RETRY_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000]; // after the 1st and 2nd failure
 const AUTO_MAX_TRIES = 3;
@@ -657,7 +660,32 @@ const AUTO_PARALLEL = 3; // jobs applied to at the same time, each in its own ta
 const WORKDAY_MAX_PARALLEL = 1;
 const CLOSED_POSTING = /not found|no longer (accepting|available|open)|position (has been )?(filled|closed)|job (is )?closed|posting (was )?(removed|expired|closed)|\b404\b/i;
 let autoBusy = false;
-let autoQueue = { at: 0, list: [], answersUpdatedAt: 0 };
+// The queue as getAutoApplyQueue last gave it, with what told the runner it was
+// current: `signal` (users/{uid}/syncState/applySignal, "at|n") and `stamp`
+// (jobsStamp, used only while the server writes no signal). Kept in
+// chrome.storage.local ("jwQueue", per account) as well: the service worker
+// stops after 30 idle seconds, and with the queue only in memory every restart
+// fetched it again (about 4,000 document reads a call).
+const QUEUE_KEY = "jwQueue";
+const emptyQueue = () => ({ at: 0, list: [], answersUpdatedAt: 0, signal: "", stamp: "" });
+let autoQueue = emptyQueue();
+let queueLoaded = false;
+/** Reads the stored queue once per worker start (and again after an account switch). */
+async function loadQueue() {
+  if (queueLoaded) return;
+  const epoch = accountEpoch;
+  const { [QUEUE_KEY]: q } = await chrome.storage.local.get(QUEUE_KEY);
+  if (epoch !== accountEpoch || queueLoaded) return; // the account changed during the read, or the queue was dropped
+  queueLoaded = true;
+  if (q && Array.isArray(q.list) && q.at) autoQueue = { ...emptyQueue(), ...q };
+}
+/** Forget the queue (a setting that changes it was saved): the next tick fetches it. */
+function dropQueue() {
+  autoQueue = emptyQueue();
+  queueLoaded = true;
+  chrome.storage.local.remove(QUEUE_KEY).catch(() => {});
+}
+loadQueue().catch(() => {});
 
 /** Keep the computer awake while auto-apply is on (the display may still sleep). */
 function keepAwake(on) {
@@ -877,8 +905,8 @@ async function withTailoredResume(data, tailoredP) {
 }
 
 /** When the job list or the match scores last changed (two one-field reads):
- *  a new value means new jobs, so the queue is fetched again at once. */
-let jobsStampSeen = "";
+ *  a new value means new jobs, so the queue is fetched again at once. Used only
+ *  while the server writes no apply signal (applySignal below). */
 async function jobsStamp() {
   try {
     const { idToken, uid } = await getFreshToken();
@@ -891,14 +919,66 @@ async function jobsStamp() {
   } catch (_) { return ""; }
 }
 
-async function autoNextJob(st, busy = new Set()) {
-  const stamp = await jobsStamp();
-  const changed = stamp && stamp !== jobsStampSeen;
-  if (Date.now() - autoQueue.at > AUTO_IDLE_MS || !autoQueue.at || changed) {
-    const r = await callFunction("getAutoApplyQueue", {});
-    autoQueue = { at: Date.now(), list: r.queue || [], answersUpdatedAt: Number(r.answersUpdatedAt) || 0 };
-    if (stamp) jobsStampSeen = stamp;
+/** The server's apply signal: users/{uid}/syncState/applySignal = { at, jobId,
+ *  score, n }, written each time a job scores at or above the person's
+ *  auto-apply minimum. One document read; returns "at|n", or null when there
+ *  is no signal to go by (the document is not there yet, the rules refuse it,
+ *  or the read failed): the runner then works as it did before the signal.
+ *  One read serves a whole tick (three slots ask in a row). */
+let signalRead = { at: 0, v: null, epoch: -1 };
+async function applySignal() {
+  if (signalRead.epoch === accountEpoch && Date.now() - signalRead.at < 15000) return signalRead.v;
+  const epoch = accountEpoch;
+  let v = null;
+  try {
+    const { idToken, uid } = await getFreshToken();
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${uid}/syncState/applySignal`, { headers: { Authorization: `Bearer ${idToken}` } });
+    if (r.ok) {
+      const f = (await r.json())?.fields || {};
+      const val = (x) => (x ? String(x.timestampValue ?? x.integerValue ?? x.doubleValue ?? x.stringValue ?? "") : "");
+      if (val(f.at) || val(f.n)) v = `${val(f.at)}|${val(f.n)}`;
+    }
+  } catch (_) { /* no signal this time */ }
+  signalRead = { at: Date.now(), v, epoch };
+  return v;
+}
+
+/** Fetches the queue (getAutoApplyQueue, about 4,000 document reads) only when
+ *  something says it changed:
+ *   - there is none (first run, or a setting that changes it was saved);
+ *   - the apply signal moved since the queue was fetched (a job just scored at
+ *     or above the minimum): fetched at once, so that job starts within a minute;
+ *   - the signal did not move for AUTO_SIGNAL_IDLE_MS (a missed signal, a retry
+ *     mark from the sweep, a newly saved answer).
+ *  No signal on the server: as before it (jobsStamp changed, or AUTO_IDLE_MS). */
+async function refreshQueue() {
+  await loadQueue();
+  const epoch = accountEpoch;
+  const age = Date.now() - autoQueue.at;
+  const signal = await applySignal();
+  let stamp = "", why = "";
+  if (signal !== null) {
+    if (!autoQueue.at) why = "no queue yet";
+    else if (signal !== autoQueue.signal) why = `apply signal ${signal}`;
+    else if (age > AUTO_SIGNAL_IDLE_MS) why = "apply signal quiet for 15 minutes";
+  } else {
+    stamp = await jobsStamp();
+    if (!autoQueue.at) why = "no queue yet";
+    else if (stamp && stamp !== autoQueue.stamp) why = "the job list changed (no apply signal)";
+    else if (age > AUTO_IDLE_MS) why = "15 minutes old (no apply signal)";
   }
+  if (!why || epoch !== accountEpoch) return;
+  const r = await callFunction("getAutoApplyQueue", {});
+  if (epoch !== accountEpoch) return; // another account's queue by now
+  // The signal and stamp as read BEFORE the fetch: one that moved meanwhile fetches again.
+  autoQueue = { at: Date.now(), list: r.queue || [], answersUpdatedAt: Number(r.answersUpdatedAt) || 0, signal: signal ?? autoQueue.signal, stamp: stamp || autoQueue.stamp };
+  queueLoaded = true;
+  await chrome.storage.local.set({ [QUEUE_KEY]: autoQueue }).catch(() => {});
+  console.log(`[JobWatch] queue fetched (${why}): ${autoQueue.list.length} job(s)`);
+}
+
+async function autoNextJob(st, busy = new Set()) {
+  await refreshQueue();
   // Workday: only with its password saved, and while few wait on Review.
   const { jwWorkday } = await chrome.storage.local.get("jwWorkday");
   const reviewOpen = Object.values(st.results).filter((r) => r.status === "review" && r.tabId && !r.test).length;
@@ -1338,7 +1418,7 @@ async function requeueRefusedNow({ browserRestarted = false } = {}) {
     n++;
   }
   if (browserRestarted) await saveAuto(st);
-  if (n) { st.idle = false; st.nextAt = 0; autoQueue = { at: 0, list: [], answersUpdatedAt: 0 }; await saveAuto(st); console.log(`[JobWatch] re-queued ${n} refused job(s) after the update`); }
+  if (n) { st.idle = false; st.nextAt = 0; dropQueue(); await saveAuto(st); console.log(`[JobWatch] re-queued ${n} refused job(s) after the update`); }
 }
 
 /** The extension is loaded unpacked, and Edge keeps running the old code when
@@ -1997,7 +2077,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         const w = await workdayState();
         await chrome.storage.local.set({ jwWorkday: { ...w, ...(password ? { password } : {}), ...(email ? { email } : {}) } });
-        if (password) { autoQueue = { at: 0, list: [], answersUpdatedAt: 0 }; autoTick(); }
+        if (password) { dropQueue(); autoTick(); }
         sendResponse({ ok: true });
         return;
       }
@@ -2091,7 +2171,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await saveAuto(st);
         });
         keepAwake(true);
-        autoQueue = { at: 0, list: [], answersUpdatedAt: 0 };
+        dropQueue();
         autoTick();
         sendResponse({ ok: true });
         return;
@@ -2123,7 +2203,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           st.idle = false; st.nextAt = 0;
           await saveAuto(st);
         });
-        autoQueue = { at: 0, list: [], answersUpdatedAt: 0 };
+        dropQueue();
         if (st.on) autoTick();
         sendResponse({ ok: true, retried: n });
         return;
@@ -2133,7 +2213,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Submitted jobs stay skipped (the server keeps them in applications).
         const st = await autoState();
         await withAutoLock(async () => { const cur = await autoState(); await saveAuto({ on: true, running: cur.running, results: {}, startedAt: Date.now(), ...(cur.rolesDone ? { rolesDone: cur.rolesDone } : {}) }); });
-        autoQueue = { at: 0, list: [], answersUpdatedAt: 0 };
+        dropQueue();
         try { chrome.notifications.clear("jwNeeds"); } catch (_) { /* none */ }
         autoTick();
         sendResponse({ ok: true, cleared: Object.keys(st.results || {}).length });

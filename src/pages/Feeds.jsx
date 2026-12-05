@@ -810,7 +810,7 @@ export default function Feeds({ user }) {
           <div className={`mt-16 rounded-2xl ring-1 p-6 ${resting || l.refused ? "ring-amber-200 bg-amber-50/50" : "ring-gray-100 bg-gray-50/60"}`}>
             <h3 className="text-sm font-bold text-gray-900">Greenhouse reading · {resting ? "resting after a refusal" : l.refused ? `${l.refused} refused last run` : "within its limit"}</h3>
             <p className="text-xs text-gray-600 mt-1">
-              Last run read {l.read} of {l.boards} boards (budget {ghStatus.budget} a run; every board at least every {l.turnMin} min, busy ones nearly every run), {l.matched || 0} new matching posting{l.matched === 1 ? "" : "s"}.
+              Last run read {l.read} of {l.boards} boards (budget {ghStatus.budget} boards per 2 minutes{ghStatus.ceil ? `, held under the level Greenhouse last refused (${ghStatus.ceil})` : ""}; every board at least every {l.turnMin} min, busy ones about every minute), {l.matched || 0} new matching posting{l.matched === 1 ? "" : "s"}.
               {f?.n ? ` Today: ${f.n} matching postings found, ${pct(f.in2)} within 2 minutes of being published, ${pct(f.in10)} within 10, slowest ${f.maxMin} min.` : ""}
             </p>
           </div>
