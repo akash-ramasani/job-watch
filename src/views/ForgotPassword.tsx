@@ -1,20 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../firebase";
-import { useToast } from "../components/Toast/ToastProvider";
-import { ArrowLeft } from "lucide-react";
-import { LogoMark } from "@/components/brand/Logo";
-import { Center } from "@astryxdesign/core/Center";
-import { VStack } from "@astryxdesign/core/VStack";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Card } from "@astryxdesign/core/Card";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Button } from "@astryxdesign/core/Button";
-import { Banner } from "@astryxdesign/core/Banner";
+import { useToast } from "../components/Toast/ToastProvider"; 
 
 /** The message of a thrown value, or "" when it has none. */
 function errorMessage(err: unknown): string {
@@ -28,21 +18,14 @@ function errorMessage(err: unknown): string {
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const { showToast } = useToast();
+  const { showToast } = useToast(); 
 
-  async function onSubmit(e: FormEvent<HTMLElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
-    if (!email.trim()) {
-      setErr("Enter your email address.");
-      return;
-    }
-    setErr("");
     setBusy(true);
     try {
       await sendPasswordResetEmail(auth, email.trim());
-      showToast("Reset link sent. Please check your inbox.", "success");
+      showToast("Reset link sent! Please check your inbox.", "success");
     } catch (err) {
       showToast(errorMessage(err) || "Failed to send reset email.", "error");
     } finally {
@@ -51,39 +34,57 @@ export default function ForgotPassword() {
   }
 
   return (
-    <Center role="main" axis="both" padding={6} minHeight="100dvh" className="bg-body">
-      <VStack gap={6} width="100%" maxWidth={400}>
-        <HStack gap={2} align="center" justify="center">
-          <LogoMark size={32} />
-          <Text weight="semibold" size="lg">JobWatch</Text>
-        </HStack>
+    <div className="flex h-screen w-full">
+      <div className="flex w-full flex-col justify-center px-4 py-12 lg:w-[45%] lg:px-20 xl:px-24">
+        <div className="mx-auto w-full max-w-sm">
+          <div className="flex items-center gap-2 mb-8">
+            <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center">
+              <span className="text-white font-bold text-lg">J</span>
+            </div>
+            <span className="text-xl font-bold tracking-tight text-gray-900">JobWatch</span>
+          </div>
+          <h2 className="text-3xl font-bold tracking-tight text-gray-900">Reset Password</h2>
+          <p className="mt-2 text-sm text-gray-500">We&apos;ll send a link to your email.</p>
 
-        <Card padding={6} width="100%">
-          <VStack gap={5}>
-            <VStack gap={1}>
-              <Heading level={1}>Reset password</Heading>
-              <Text type="supporting" color="secondary">We&apos;ll send a link to your email.</Text>
-            </VStack>
-
-            {err && <Banner status="error" title={err} />}
-
-            <VStack as="form" gap={4} onSubmit={onSubmit}>
-              <TextInput
-                label="Email address"
-                type="email"
+          <form onSubmit={onSubmit} className="mt-10 space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-900 mb-2">Email address</label>
+              <input 
+                type="email" 
+                required 
                 autoComplete="email"
-                inputMode="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={setEmail}
+                placeholder="email@example.com" 
+                value={email} 
+                onChange={(e) => setEmail(e.target.value)} 
+                className="input-standard" 
               />
-              <Button type="submit" variant="primary" label="Send link" width="100%" isLoading={busy} />
-            </VStack>
+            </div>
 
-            <Button href="/login" variant="ghost" label="Back to sign in" icon={<ArrowLeft size={16} aria-hidden />} width="100%" />
-          </VStack>
-        </Card>
-      </VStack>
-    </Center>
+            <button 
+              type="submit" 
+              disabled={busy} 
+              className="btn-primary w-full py-2.5"
+            >
+              {busy ? "Sending..." : "Send Link"}
+            </button>
+
+            <Link 
+              href="/login"
+              className="block w-full text-center text-sm font-semibold text-indigo-600 mt-4 hover:text-indigo-500"
+            >
+              &larr; Back to login
+            </Link>
+          </form>
+        </div>
+      </div>
+      <div className="relative hidden w-0 flex-1 lg:block">
+        <img 
+          className="absolute inset-0 size-full object-cover" 
+          src="https://images.unsplash.com/photo-1496917756835-20cb06e75b4e?auto=format&fit=crop&w=1908&q=80" 
+          alt="Workspace" 
+        />
+        <div className="absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-white to-transparent" />
+      </div>
+    </div>
   );
 }

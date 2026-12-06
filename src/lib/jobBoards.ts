@@ -69,28 +69,28 @@ export const EXTRA_BOARD_SOURCES: string[] = Object.keys(EXTRA_BOARD_RULES);
 export const BOARD_SOURCES: string[] = ["lever", "workable", "smartrecruiters", "bamboohr", "rippling", ...EXTRA_BOARD_SOURCES];
 
 export const BOARD_RULES: Record<string, BoardRule> = {
-  ...Object.fromEntries(EXTRA_BOARD_SOURCES.map((id) => [id, { title: EXTRA_BOARD_RULES[id].title, label: `${EXTRA_BOARD_RULES[id].title} careers page URL`, placeholder: EXTRA_BOARD_RULES[id].placeholder, example: EXTRA_BOARD_RULES[id].example }])),
+  ...Object.fromEntries(EXTRA_BOARD_SOURCES.map((id) => [id, { title: EXTRA_BOARD_RULES[id].title, label: `${EXTRA_BOARD_RULES[id].title} Careers Page URL`, placeholder: EXTRA_BOARD_RULES[id].placeholder, example: EXTRA_BOARD_RULES[id].example }])),
   lever: {
     title: "Lever",
-    label: "Lever careers page URL",
+    label: "Lever Careers Page URL",
     placeholder: "https://jobs.lever.co/<company>",
     example: "e.g. Palantir, Plaid, Mistral",
   },
   workable: {
     title: "Workable",
-    label: "Workable careers page URL",
+    label: "Workable Careers Page URL",
     placeholder: "https://apply.workable.com/<company>",
     example: "e.g. Design Pickle, Fullmind",
   },
   smartrecruiters: {
     title: "SmartRecruiters",
-    label: "SmartRecruiters careers page URL",
+    label: "SmartRecruiters Careers Page URL",
     placeholder: "https://jobs.smartrecruiters.com/<CompanyId>",
     example: "e.g. ServiceNow, Western Digital, Experian",
   },
   bamboohr: {
     title: "BambooHR",
-    label: "BambooHR careers page URL",
+    label: "BambooHR Careers Page URL",
     placeholder: "https://<company>.bamboohr.com/careers",
     example: "e.g. RF|Binder",
   },

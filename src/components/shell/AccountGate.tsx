@@ -3,10 +3,6 @@
 import { useEffect, type ReactNode } from "react";
 import { signOut } from "firebase/auth";
 import { doc, updateDoc } from "firebase/firestore";
-import { Ban, Clock, Hourglass } from "lucide-react";
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { VStack } from "@astryxdesign/core/VStack";
 import { auth, db } from "../../firebase";
 import type { AuthUser, FirestoreDate, UserMeta } from "../../types";
 
@@ -14,17 +10,16 @@ function toDate(value: FirestoreDate): Date {
   return typeof value === "object" && "toDate" in value ? value.toDate() : new Date(value);
 }
 
-function GateScreen({ icon, title, children }: { icon: ReactNode; title: string; children: string }) {
+function GateScreen({ tone, icon, title, children }: { tone: string; icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <VStack minHeight="60dvh" hAlign="center" vAlign="center" paddingBlock={10}>
-      <EmptyState
-        headingLevel={1}
-        icon={icon}
-        title={title}
-        description={children}
-        actions={<Button label="Sign out" onClick={() => signOut(auth)} />}
-      />
-    </VStack>
+    <div className="flex h-screen items-center justify-center bg-white px-4">
+      <div className="text-center max-w-sm">
+        <div className={`mx-auto mb-6 h-16 w-16 rounded-2xl ${tone} flex items-center justify-center`}>{icon}</div>
+        <h2 className="text-xl font-bold text-gray-900">{title}</h2>
+        <p className="mt-2 text-sm text-gray-500">{children}</p>
+        <button onClick={() => signOut(auth)} className="mt-6 btn-secondary text-sm">Sign Out</button>
+      </div>
+    </div>
   );
 }
 
@@ -54,8 +49,13 @@ export function accountGate(user: AuthUser, userMeta: UserMeta): ReactNode {
         <>
           <DeactivateExpired uid={user.uid} />
           <GateScreen
-            title={isTrial ? "Trial expired" : "Access expired"}
-            icon={<Clock size={32} aria-hidden />}
+            tone="bg-red-50"
+            title={isTrial ? "Trial Expired" : "Access Expired"}
+            icon={
+              <svg className="h-8 w-8 text-red-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            }
           >
             {isTrial
               ? "Your free trial has ended. Please contact us to continue using JobWatch."
@@ -69,10 +69,15 @@ export function accountGate(user: AuthUser, userMeta: UserMeta): ReactNode {
   if (status === "pending") {
     return (
       <GateScreen
-        title="Account pending activation"
-        icon={<Hourglass size={32} aria-hidden />}
+        tone="bg-amber-50"
+        title="Account Pending Activation"
+        icon={
+          <svg className="h-8 w-8 text-amber-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+          </svg>
+        }
       >
-        {"Your account is being reviewed. You'll get access as soon as it's activated."}
+        Your account is being reviewed. You&apos;ll get access as soon as it&apos;s activated.
       </GateScreen>
     );
   }
@@ -80,8 +85,13 @@ export function accountGate(user: AuthUser, userMeta: UserMeta): ReactNode {
   if (status === "deactivated") {
     return (
       <GateScreen
-        title="Account deactivated"
-        icon={<Ban size={32} aria-hidden />}
+        tone="bg-gray-100"
+        title="Account Deactivated"
+        icon={
+          <svg className="h-8 w-8 text-gray-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+          </svg>
+        }
       >
         Your account has been deactivated. Please contact us if you believe this is a mistake.
       </GateScreen>

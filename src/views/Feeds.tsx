@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, useRef, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   addDoc,
@@ -12,28 +12,6 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
-import { Archive, Copy, ExternalLink } from "lucide-react";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { Avatar } from "@astryxdesign/core/Avatar";
-import { Badge } from "@astryxdesign/core/Badge";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Link } from "@astryxdesign/core/Link";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Section } from "@astryxdesign/core/Section";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Token } from "@astryxdesign/core/Token";
 import { db } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
 import { BOARD_SOURCES, BOARD_RULES, parseBoardCareerUrl } from "../lib/jobBoards";
@@ -58,41 +36,73 @@ function isAbortError(err: unknown): boolean {
   return (err as { name?: unknown } | null | undefined)?.name === "AbortError";
 }
 
+const ScrollReveal = ({ children, delay = 0 }: { children: ReactNode; delay?: number }) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setTimeout(() => {
+            setIsVisible(true);
+          }, delay);
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.1, rootMargin: "0px 0px -50px 0px" }
+    );
+    if (ref.current) observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [delay]);
+
+  return (
+    <div
+      ref={ref}
+      className={`h-full transition-all duration-1000 ease-out ${
+        isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-12"
+      }`}
+    >
+      {children}
+    </div>
+  );
+};
+
 const URL_RULES: Record<string, UrlRule> = {
   greenhouse: {
-    label: "Greenhouse API endpoint",
+    label: "Greenhouse API Endpoint",
     placeholder: "https://boards-api.greenhouse.io/v1/boards/<company>/jobs",
     isValid: (u) =>
       /^https:\/\/boards-api\.greenhouse\.io\/v1\/boards\/[^/]+\/jobs(?:\?.*)?$/i.test(u),
     normalize: (u) => u.trim().toLowerCase(),
   },
   ashby: {
-    label: "AshbyHQ job board endpoint",
+    label: "AshbyHQ Job Board Endpoint",
     placeholder: "https://api.ashbyhq.com/posting-api/job-board/<company>",
     isValid: (u) =>
       /^https:\/\/api\.ashbyhq\.com\/posting-api\/job-board\/[^/?#]+(?:\?.*)?$/i.test(u),
     normalize: (u) => u.trim(),
   },
   eightfold: {
-    label: "Eightfold.ai / Microsoft careers API",
+    label: "Eightfold.ai / Microsoft Careers API",
     placeholder: "https://<company>.eightfold.ai/api/pcsx/search?domain=<company>.com&...",
     isValid: (u) => /\/api\/pcsx\/search/i.test(u),
     normalize: (u) => u.trim(),
   },
   netflix: {
-    label: "Netflix careers API",
+    label: "Netflix Careers API",
     placeholder: "https://explore.jobs.netflix.net/api/apply/v2/jobs?domain=netflix.com&...",
     isValid: (u) => u.includes("explore.jobs.netflix.net/api/apply/v2/jobs"),
     normalize: (u) => u.trim(),
   },
   workday: {
-    label: "Workday career site URL",
+    label: "Workday Career Site URL",
     placeholder: "https://<company>.wd5.myworkdayjobs.com/<SiteName>",
     isValid: (u) => parseWorkdayCareerUrl(u) !== null,
     normalize: (u) => parseWorkdayCareerUrl(u)?.careerUrl || u.trim(),
   },
   oracle: {
-    label: "Oracle Recruiting Cloud career site URL",
+    label: "Oracle Recruiting Cloud Career Site URL",
     placeholder: "https://<pod>.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/<Site>",
     isValid: (u) => parseOracleCareerUrl(u) !== null,
     normalize: (u) => parseOracleCareerUrl(u)?.careerUrl || u.trim(),
@@ -251,6 +261,31 @@ function prettySourceLabel(source: string): string {
   return source ? source.replace(/^./, (c) => c.toUpperCase()) : "Career site";
 }
 
+// One colour per platform family so a wall of cards reads at a glance.
+const SOURCE_TONE: Record<string, string> = {
+  greenhouse: "bg-emerald-50 text-emerald-700 ring-emerald-600/15",
+  ashby: "bg-violet-50 text-violet-700 ring-violet-600/15",
+  ashbyhq: "bg-violet-50 text-violet-700 ring-violet-600/15",
+  lever: "bg-sky-50 text-sky-700 ring-sky-600/15",
+  rippling: "bg-amber-50 text-amber-800 ring-amber-600/15",
+  workday: "bg-blue-50 text-blue-700 ring-blue-600/15",
+  oracle: "bg-red-50 text-red-700 ring-red-600/15",
+  smartrecruiters: "bg-lime-50 text-lime-700 ring-lime-600/15",
+  workable: "bg-cyan-50 text-cyan-700 ring-cyan-600/15",
+  bamboohr: "bg-green-50 text-green-700 ring-green-600/15",
+  peopleadmin: "bg-amber-50 text-amber-700 ring-amber-600/15",
+  neogov: "bg-orange-50 text-orange-700 ring-orange-600/15",
+  paycom: "bg-teal-50 text-teal-700 ring-teal-600/15",
+  adp: "bg-rose-50 text-rose-700 ring-rose-600/15",
+  icims: "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-600/15",
+  cornerstone: "bg-indigo-50 text-indigo-700 ring-indigo-600/15",
+  taleo: "bg-stone-100 text-stone-700 ring-stone-600/15",
+  ukg: "bg-pink-50 text-pink-700 ring-pink-600/15",
+  phenom: "bg-purple-50 text-purple-700 ring-purple-600/15",
+  successfactors: "bg-yellow-50 text-yellow-800 ring-yellow-600/15",
+};
+const sourceTone = (source: string): string => SOURCE_TONE[source] || "bg-slate-50 text-slate-700 ring-slate-600/15";
+
 /** "3m ago" / "2h ago" / "Oct 12" for a Firestore Timestamp, Date or ISO string. */
 function relTime(value: FirestoreDate | null | undefined): string | null {
   const d = hasToDate(value) ? value.toDate() : value ? new Date(value) : null;
@@ -347,6 +382,41 @@ function getDomainFromFeed(feed: Feed): string {
   }
 }
 
+// Global cache to track which logos have already finished loading in this session
+const LOADED_LOGOS_CACHE = new Set<string>();
+
+const LogoImage = ({ src, alt, company }: { src: string; alt?: string; company?: string }) => {
+  const [loaded, setLoaded] = useState(LOADED_LOGOS_CACHE.has(src));
+
+  const handleLoad = () => {
+    LOADED_LOGOS_CACHE.add(src);
+    setLoaded(true);
+  };
+
+  return (
+    <div className="relative flex h-full w-full items-center justify-center">
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        onLoad={handleLoad}
+        className={`max-h-9 max-w-[40px] object-contain filter grayscale group-hover:grayscale-0 transition-all duration-700 ease-out ${
+          loaded ? "opacity-100 scale-100" : "opacity-0 scale-95"
+        }`}
+        onError={(e) => {
+          e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(String(company))}&background=f3f4f6&color=6366f1&bold=true`;
+          handleLoad();
+        }}
+      />
+      {!loaded && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="w-8 h-8 bg-gray-50 rounded-full animate-pulse" />
+        </div>
+      )}
+    </div>
+  );
+};
+
 /** "HTTP 404 Not Found for https://… Body: …" → "HTTP 404 Not Found". */
 function shortFeedError(msg: unknown): string {
   return String(msg || "").split(". Body:")[0].replace(/ for https?:\/\/\S+/, "").slice(0, 120);
@@ -371,29 +441,11 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
   const LOGO_KEY = process.env.NEXT_PUBLIC_LOGO_DEV_KEY || "";
 
-  const [feedsLoaded, setFeedsLoaded] = useState(false);
-  const [feedsError, setFeedsError] = useState(false);
-  // The feed waiting on the archive confirmation.
-  const [feedToArchive, setFeedToArchive] = useState<Feed | null>(null);
-  // Filters for the active feed list.
-  const [feedQuery, setFeedQuery] = useState("");
-  const [feedSourceFilter, setFeedSourceFilter] = useState("all");
-
   useEffect(() => {
     const feedsRef = collection(db, "users", ADMIN_UID, "feeds");
     const qFeeds = query(feedsRef, orderBy("createdAt", "desc"));
-    return onSnapshot(
-      qFeeds,
-      (snap) => {
-        setFeeds(snap.docs.map((d): Feed => ({ id: d.id, ...d.data() })));
-        setFeedsError(false);
-        setFeedsLoaded(true);
-      },
-      (err) => {
-        console.error(err);
-        setFeedsError(true);
-        setFeedsLoaded(true);
-      }
+    return onSnapshot(qFeeds, (snap) =>
+      setFeeds(snap.docs.map((d): Feed => ({ id: d.id, ...d.data() })))
     );
   }, [user.uid]);
 
@@ -407,21 +459,6 @@ export default function Feeds({ user }: { user: AuthUser }) {
     () => activeFeeds.filter((f) => f.lastError && !/\bHTTP 429\b/.test(String(f.lastError))).sort((a, b) => (a.company || "").localeCompare(b.company || "")),
     [activeFeeds]
   );
-  // The boards the active feeds use, for the list's board filter.
-  const activeSourceOptions = useMemo(() => {
-    const ids = new Set(activeFeeds.map((f) => f.source || detectSourceFromUrl(f.url)));
-    return [
-      { value: "all", label: "All boards" },
-      ...[...ids].map((id) => ({ value: id, label: prettySourceLabel(id) })).sort((a, b) => a.label.localeCompare(b.label)),
-    ];
-  }, [activeFeeds]);
-  const visibleFeeds = useMemo(() => {
-    const q = feedQuery.trim().toLowerCase();
-    return activeFeeds.filter((f) => {
-      if (feedSourceFilter !== "all" && (f.source || detectSourceFromUrl(f.url)) !== feedSourceFilter) return false;
-      return !q || (f.company || "").toLowerCase().includes(q) || (f.url || "").toLowerCase().includes(q);
-    });
-  }, [activeFeeds, feedQuery, feedSourceFilter]);
 
   // Live-check the built endpoint on every company/radio change (debounced).
   useEffect(() => {
@@ -643,95 +680,56 @@ export default function Feeds({ user }: { user: AuthUser }) {
   // The pasted career-site URL in its canonical form, for the line under the form.
   const parsedCareer = URL_SOURCES.has(source) ? parseCareerUrlFor(source, careerSiteUrl) : null;
 
-  // The line under the form: the endpoint the feed will read and what the live check found.
-  const endpointHint = URL_SOURCES.has(source)
-    ? parsedCareer
-      ? `${parsedCareer.apiUrl}${
-          !parsedCareer.probe
-            ? " · verified on first sync"
-            : endpointCheck.status === "valid"
-              ? ` · ${endpointCheck.jobCount}${endpointCheck.jobCount >= (parsedCareer.probe.cap || Infinity) ? "+" : ""} ${parsedCareer.probe.unit || "jobs"} live`
-              : endpointCheck.status === "invalid"
-                ? source === "smartrecruiters"
-                  ? " · no US jobs for this company ID"
-                  : " · no jobs on this board"
-                : " · checking…"
-        }`
-      : careerSiteUrl.trim()
-        ? `Not a ${prettySourceLabel(source)} career site URL. Expected ${URL_RULES[source].placeholder}`
-        : `Paste the company's ${prettySourceLabel(source)} career page; the JSON endpoint is derived from it.`
-    : companyToSlug(company)
-      ? `${buildFeedUrl(source, companyToSlug(company))}${
-          endpointCheck.status === "valid"
-            ? ` · ${endpointCheck.jobCount} jobs live`
-            : endpointCheck.status === "invalid"
-              ? " · no data at this endpoint"
-              : " · checking…"
-        }`
-      : "The API endpoint is built automatically from the company name.";
-  const endpointDot =
-    endpointCheck.status === "valid"
-      ? { variant: "success" as const, label: "Endpoint found" }
-      : endpointCheck.status === "invalid"
-        ? { variant: "error" as const, label: "Endpoint not found" }
-        : endpointCheck.status === "checking"
-          ? { variant: "neutral" as const, label: "Checking endpoint" }
-          : null;
-
   return (
-    <VStack gap={10} paddingBlock={6}>
-      <AlertDialog
-        isOpen={feedToArchive !== null}
-        onOpenChange={(open) => { if (!open) setFeedToArchive(null); }}
-        title="Archive feed?"
-        description={`${feedToArchive?.company || "This feed"} stops syncing and its board is no longer checked for new jobs. You can restore it from Archived at any time.`}
-        actionLabel="Archive"
-        onAction={() => {
-          const target = feedToArchive;
-          setFeedToArchive(null);
-          if (target) archiveFeed(target.id);
-        }}
-      />
+    <div className="page-wrapper">
+      <div className="page-header">
+        <h1>Feed Management</h1>
+        <p>Connect Greenhouse, AshbyHQ, Workday, Oracle Cloud, Lever, Rippling, Workable, SmartRecruiters and BambooHR job boards, manage your sources, and trigger syncs.</p>
+      </div>
 
-      {/* Header */}
-      <HStack gap={4} vAlign="end" hAlign="between" wrap="wrap">
-        <VStack gap={1}>
-          <Heading level={1}>Feed management</Heading>
-          <Text color="secondary">Connect job boards, manage your sources and trigger syncs.</Text>
-          <Text type="supporting">
-            Run sync now triggers the backend ingestion immediately. Check results in the{" "}
-            <Link href="/history" type="supporting">sync history</Link>.
-          </Text>
-        </VStack>
-        <Button label={busyRunNow ? "Syncing…" : "Run sync now"} onClick={runSyncNow} isLoading={busyRunNow} />
-      </HStack>
+      <div className="section-grid">
+        <div className="bg-indigo-50/30 p-6 rounded-2xl border border-indigo-100/50">
+          <h2 className="text-[10px] font-black uppercase tracking-widest text-indigo-900/60">
+            Job Board Sources
+          </h2>
+          <p className="mt-2 text-sm text-indigo-900/80 leading-relaxed">
+            Connect <span className="font-semibold">Greenhouse</span>,{" "}
+            <span className="font-semibold">AshbyHQ</span>,{" "}
+            <span className="font-semibold">Workday</span> (NVIDIA, Salesforce, Intel, etc.),{" "}
+            <span className="font-semibold">Oracle Cloud</span> (Oracle, JPMorgan Chase, Dell, etc.),{" "}
+            <span className="font-semibold">Lever</span>, <span className="font-semibold">Rippling</span>,{" "}
+            <span className="font-semibold">Workable</span>,{" "}
+            <span className="font-semibold">SmartRecruiters</span> (ServiceNow, Western Digital, etc.),{" "}
+            <span className="font-semibold">BambooHR</span> and{" "}
+            <span className="font-semibold">Eightfold.ai</span> (Microsoft, etc.) job boards.
+          </p>
 
-      {/* Add a feed */}
-      <Section padding={0}>
-        <VStack gap={4} maxWidth={640}>
-          <VStack gap={1}>
-            <Heading level={2}>Add a feed</Heading>
-            <Text type="supporting">
-              Greenhouse, AshbyHQ, Workday (NVIDIA, Salesforce, Intel, etc.), Oracle Cloud (Oracle, JPMorgan Chase,
-              Dell, etc.), Lever, Rippling, Workable, SmartRecruiters (ServiceNow, Western Digital, etc.), BambooHR and
-              Eightfold.ai (Microsoft, etc.) job boards.
-            </Text>
-          </VStack>
-          <form onSubmit={addFeed}>
-            <VStack gap={4}>
-              <FormLayout>
-                <Selector
-                  label="Job board"
-                  options={JOB_SOURCES.map((s) => ({ value: s.id, label: s.title }))}
-                  value={source}
-                  onChange={(v) => setSource(v || "greenhouse")}
-                  hasSearch
-                  searchPlaceholder="Search job boards"
-                />
-                <TextInput
-                  label="Company name"
+          <div className="mt-6">
+            <button
+              onClick={runSyncNow}
+              disabled={busyRunNow}
+              className="btn-primary w-full shadow-lg shadow-indigo-200/50 uppercase tracking-widest text-[11px] font-black py-3"
+            >
+              {busyRunNow ? "Syncing..." : "Run sync now"}
+            </button>
+          </div>
+
+          <p className="mt-4 text-[11px] text-indigo-900/50 leading-relaxed italic">
+            This triggers the backend ingestion immediately. Check results in the sync history.
+          </p>
+        </div>
+
+        <div className="md:col-span-2">
+          <form onSubmit={addFeed} className="space-y-4 bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-6">
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-black uppercase tracking-widest text-gray-400">
+                  Company Name
+                </label>
+                <input
                   value={company}
-                  onChange={setCompany}
+                  onChange={(e) => setCompany(e.target.value)}
+                  className="input-standard mt-2"
                   placeholder={
                     source === "workday"
                       ? "e.g. NVIDIA, Salesforce, Intel"
@@ -742,30 +740,95 @@ export default function Feeds({ user }: { user: AuthUser }) {
                           : "e.g. otter, stradahq, thetradedesk"
                   }
                 />
-                {URL_SOURCES.has(source) && (
-                  <TextInput
-                    label={URL_RULES[source].label}
-                    type="url"
+              </div>
+
+              {URL_SOURCES.has(source) && (
+                <div className="col-span-full">
+                  <label className="block text-xs font-black uppercase tracking-widest text-gray-400">
+                    {URL_RULES[source].label}
+                  </label>
+                  <input
                     value={careerSiteUrl}
-                    onChange={setCareerSiteUrl}
+                    onChange={(e) => setCareerSiteUrl(e.target.value)}
+                    className="input-standard mt-2"
                     placeholder={URL_RULES[source].placeholder}
-                    hasSpellCheck={false}
+                    spellCheck={false}
                   />
-                )}
-              </FormLayout>
-              <HStack gap={2} vAlign="start">
-                {endpointDot && <StatusDot variant={endpointDot.variant} label={endpointDot.label} />}
-                <StackItem size="fill">
-                  <Text type="supporting" maxLines={3} wordBreak="break-all">{endpointHint}</Text>
-                </StackItem>
-              </HStack>
-              <HStack hAlign="end">
-                <Button type="submit" variant="primary" label="Add feed" />
-              </HStack>
-            </VStack>
+                </div>
+              )}
+
+              <div className="col-span-full">
+                <fieldset>
+                  <legend className="text-xs font-black uppercase tracking-widest text-gray-400">
+                    Job Board
+                  </legend>
+                  <div className="mt-3 space-y-6 sm:flex sm:flex-wrap sm:items-center sm:space-y-0 sm:gap-x-10 sm:gap-y-3">
+                    {JOB_SOURCES.map((jobSource) => (
+                      <div key={jobSource.id} className="flex items-center">
+                        <input
+                          checked={source === jobSource.id}
+                          onChange={() => setSource(jobSource.id)}
+                          id={jobSource.id}
+                          name="job-source"
+                          type="radio"
+                          className="relative size-4 appearance-none rounded-full border border-gray-300 bg-white before:absolute before:inset-1 before:rounded-full before:bg-white not-checked:before:hidden checked:border-indigo-600 checked:bg-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:before:bg-gray-400 forced-colors:appearance-auto forced-colors:before:hidden"
+                        />
+                        <label htmlFor={jobSource.id} className="ml-3 block text-sm/6 font-medium text-gray-900">
+                          {jobSource.title}
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                </fieldset>
+                <p
+                  className={`mt-3 text-[11px] leading-relaxed break-all ${
+                    endpointCheck.status === "valid"
+                      ? "text-emerald-600"
+                      : endpointCheck.status === "invalid"
+                        ? "text-red-600"
+                        : "text-gray-400"
+                  }`}
+                >
+                  {URL_SOURCES.has(source)
+                    ? parsedCareer
+                      ? `${parsedCareer.apiUrl}${
+                          !parsedCareer.probe
+                            ? " — verified on first sync"
+                            : endpointCheck.status === "valid"
+                              ? ` — ${endpointCheck.jobCount}${endpointCheck.jobCount >= (parsedCareer.probe.cap || Infinity) ? "+" : ""} ${parsedCareer.probe.unit || "jobs"} live`
+                              : endpointCheck.status === "invalid"
+                                ? source === "smartrecruiters"
+                                  ? " — no US jobs for this company ID"
+                                  : " — no jobs on this board"
+                                : " — checking…"
+                        }`
+                      : careerSiteUrl.trim()
+                        ? `Not a ${prettySourceLabel(source)} career site URL — expected ${URL_RULES[source].placeholder}`
+                        : `Paste the company's ${prettySourceLabel(source)} career page; the JSON endpoint is derived from it.`
+                    : companyToSlug(company)
+                      ? `${buildFeedUrl(source, companyToSlug(company))}${
+                          endpointCheck.status === "valid"
+                            ? ` — ${endpointCheck.jobCount} jobs live`
+                            : endpointCheck.status === "invalid"
+                              ? " — no data at this endpoint"
+                              : " — checking…"
+                        }`
+                      : "The API endpoint is built automatically from the company name."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                className="btn-primary uppercase tracking-widest text-[11px] font-black px-8"
+              >
+                Add Feed
+              </button>
+            </div>
           </form>
-        </VStack>
-      </Section>
+        </div>
+      </div>
 
       {ghStatus?.last && (() => {
         const l = ghStatus.last;
@@ -774,223 +837,169 @@ export default function Feeds({ user }: { user: AuthUser }) {
         const resting = Number(ghStatus.coolUntil) > Date.now();
         const pct = (n: number | undefined) => (f?.n ? `${Math.round((100 * Number(n)) / f.n)}%` : "");
         return (
-          <Banner
-            status={resting || l.refused ? "warning" : "info"}
-            title={`Greenhouse reading · ${resting ? "resting after a refusal" : l.refused ? `${l.refused} refused last run` : "within its limit"}`}
-            description={
-              `Last run read ${l.read} of ${l.boards} boards (budget ${ghStatus.budget} boards per 2 minutes${ghStatus.ceil ? `, held under the level Greenhouse last refused (${ghStatus.ceil})` : ""}; every board at least every ${l.turnMin} min, busy ones about every minute), ${l.matched || 0} new matching posting${l.matched === 1 ? "" : "s"}.` +
-              (f?.n ? ` Today: ${f.n} matching postings found, ${pct(f.in2)} within 2 minutes of being published, ${pct(f.in10)} within 10, slowest ${f.maxMin} min.` : "")
-            }
-          />
+          <div className={`mt-16 rounded-2xl ring-1 p-6 ${resting || l.refused ? "ring-amber-200 bg-amber-50/50" : "ring-gray-100 bg-gray-50/60"}`}>
+            <h3 className="text-sm font-bold text-gray-900">Greenhouse reading · {resting ? "resting after a refusal" : l.refused ? `${l.refused} refused last run` : "within its limit"}</h3>
+            <p className="text-xs text-gray-600 mt-1">
+              Last run read {l.read} of {l.boards} boards (budget {ghStatus.budget} boards per 2 minutes{ghStatus.ceil ? `, held under the level Greenhouse last refused (${ghStatus.ceil})` : ""}; every board at least every {l.turnMin} min, busy ones about every minute), {l.matched || 0} new matching posting{l.matched === 1 ? "" : "s"}.
+              {f?.n ? ` Today: ${f.n} matching postings found, ${pct(f.in2)} within 2 minutes of being published, ${pct(f.in10)} within 10, slowest ${f.maxMin} min.` : ""}
+            </p>
+          </div>
         );
       })()}
 
       {failingFeeds.length > 0 && (
-        <Section padding={0}>
-          <VStack gap={3}>
-            <VStack gap={1}>
-              <HStack gap={2} vAlign="center">
-                <Heading level={2}>Needs attention</Heading>
-                <Badge variant="error" label={failingFeeds.length} />
-              </HStack>
-              <Text type="supporting">
-                These boards errored on their last sync, so their jobs aren&apos;t coming in. A 404 usually means the company renamed its board or moved to another job system. Boards that return 404 for 14 days are archived automatically.
-              </Text>
-            </VStack>
-            <List hasDividers>
-              {failingFeeds.map((feed) => {
-                const since = hasToDate(feed.lastErrorAt) ? feed.lastErrorAt.toDate() : null;
-                return (
-                  <ListItem
-                    key={feed.id}
-                    startContent={<StatusDot variant="error" label="Failing" tooltip={feed.lastError ?? undefined} />}
-                    label={
-                      <HStack gap={2} vAlign="center" wrap="wrap">
-                        <Text weight="semibold">{feed.company}</Text>
-                        <Text color="secondary">{prettySourceLabel(feed.source || detectSourceFromUrl(feed.url))}</Text>
-                      </HStack>
-                    }
-                    description={
-                      <Text type="supporting" maxLines={2} wordBreak="break-word">
-                        {shortFeedError(feed.lastError)}{since ? ` · since ${since.toLocaleDateString()}` : ""}
-                      </Text>
-                    }
-                    endContent={
-                      <HStack gap={1} vAlign="center">
-                        <Button size="sm" variant="ghost" label="Copy URL" onClick={() => copyToClipboard(feed.url)} />
-                        <Button
-                          size="sm"
-                          label="Archive"
-                          isLoading={busyArchiveId === feed.id}
-                          onClick={() => setFeedToArchive(feed)}
-                        />
-                      </HStack>
-                    }
-                  />
-                );
-              })}
-            </List>
-          </VStack>
-        </Section>
+        <div className="mt-16 rounded-2xl ring-1 ring-red-100 bg-red-50/40 p-6">
+          <h3 className="text-sm font-bold text-gray-900">Needs attention · {failingFeeds.length} failing</h3>
+          <p className="text-xs text-gray-500 mt-1">
+            These boards errored on their last sync, so their jobs aren&apos;t coming in. A 404 usually means the company renamed its board or moved to another job system. Boards that return 404 for 14 days are archived automatically.
+          </p>
+          <ul className="mt-4 divide-y divide-red-100">
+            {failingFeeds.map((feed) => {
+              const since = hasToDate(feed.lastErrorAt) ? feed.lastErrorAt.toDate() : null;
+              return (
+                <li key={feed.id} className="py-2.5 flex items-center gap-3">
+                  <span className="h-2 w-2 flex-shrink-0 rounded-full bg-red-400" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-gray-900 truncate">
+                      {feed.company} <span className="font-normal text-gray-400">· {prettySourceLabel(feed.source || detectSourceFromUrl(feed.url))}</span>
+                    </p>
+                    <p className="text-xs text-gray-500 truncate" title={feed.lastError ?? undefined}>
+                      {shortFeedError(feed.lastError)}{since ? ` · since ${since.toLocaleDateString()}` : ""}
+                    </p>
+                  </div>
+                  <button type="button" onClick={() => copyToClipboard(feed.url)} className="text-xs text-gray-500 hover:text-indigo-600">Copy URL</button>
+                  <button
+                    type="button"
+                    onClick={() => archiveFeed(feed.id)}
+                    disabled={busyArchiveId === feed.id}
+                    className="text-xs font-semibold text-amber-700 hover:text-amber-800 disabled:opacity-50"
+                  >
+                    Archive
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
 
-      {/* Active feeds */}
-      <Section padding={0}>
-        <VStack gap={3}>
-          <VStack gap={1}>
-            <HStack gap={2} vAlign="center">
-              <Heading level={2}>Active monitoring</Heading>
-              {feedsLoaded && <Badge label={activeFeeds.length} />}
-            </HStack>
-            <Text type="supporting">Currently tracking {activeFeeds.length} job boards</Text>
-          </VStack>
+      <div className="mt-16">
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h3 className="text-xl font-bold text-gray-900">Active Monitoring</h3>
+            <p className="text-sm text-gray-500 mt-1">Currently tracking {activeFeeds.length} job boards</p>
+          </div>
+        </div>
 
-          {feedsError && (
-            <Banner status="error" title="Could not load feeds" description="The feed list failed to load. Reload the page to try again." />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {activeFeeds.map((feed, idx) => {
+            const domain = getDomainFromFeed(feed);
+            const logoUrl = `https://img.logo.dev/${domain}?token=${LOGO_KEY}&retina=true`;
+            const source = feed.source || detectSourceFromUrl(feed.url);
+            // Feed docs change only when their health changes, so the caption is the
+            // failure time when there is one and the day the feed was added otherwise.
+            const failedAgo = feed.lastError ? relTime(feed.lastErrorAt) : null;
+            const added = relTime(feed.createdAt);
+
+            return (
+              <ScrollReveal key={feed.id} delay={(idx % 4) * 60}>
+                <div className={`group relative flex h-full flex-col rounded-2xl bg-white p-5 shadow-sm ring-1 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-indigo-500/10 ${feed.lastError ? "ring-red-200" : "ring-gray-100 hover:ring-indigo-100"}`}>
+                  <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    <button
+                      onClick={() => copyToClipboard(feed.url)}
+                      className="rounded-md bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+                      title="Copy feed URL"
+                    >
+                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => archiveFeed(feed.id)}
+                      disabled={busyArchiveId === feed.id}
+                      className="rounded-md bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-amber-50 hover:text-amber-600"
+                      title="Archive feed"
+                    >
+                      <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div className="flex items-start gap-3.5 pr-14">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gray-50 ring-1 ring-gray-100">
+                      <LogoImage src={logoUrl} alt={feed.company} company={feed.company} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight text-gray-900" title={feed.company}>
+                        {feed.company}
+                      </h4>
+                      <a
+                        href={feed.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-0.5 block truncate text-xs text-gray-400 transition-colors hover:text-indigo-600"
+                        title={feed.url}
+                      >
+                        {domain}
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset ${sourceTone(source)}`}>
+                        {prettySourceLabel(source)}
+                      </span>
+                      {feed.capExempt && (
+                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/15" title="H-1B cap-exempt employer">
+                          Cap-exempt
+                        </span>
+                      )}
+                    </div>
+                    {feed.lastError ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-red-500" title={feed.lastError}>
+                        <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                        Sync failed{failedAgo ? ` · ${failedAgo}` : ""}
+                      </span>
+                    ) : added ? (
+                      <span className="shrink-0 text-[11px] text-gray-400" title="Added">
+                        Added {added}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </ScrollReveal>
+            );
+          })}
+
+          {activeFeeds.length === 0 && (
+            <div className="col-span-full bg-white py-20 text-center">
+              <p className="text-sm text-gray-400 italic">No active feeds. Add one above to start monitoring.</p>
+            </div>
           )}
+        </div>
 
-          {activeFeeds.length > 0 && (
-            <HStack gap={2} wrap="wrap" vAlign="end">
-              <StackItem size="fill">
-                <TextInput
-                  type="search"
-                  label="Search feeds"
-                  isLabelHidden
-                  placeholder="Search by company or URL"
-                  startIcon="search"
-                  value={feedQuery}
-                  onChange={setFeedQuery}
-                  hasClear
-                />
-              </StackItem>
-              <Selector
-                label="Filter by job board"
-                isLabelHidden
-                options={activeSourceOptions}
-                value={feedSourceFilter}
-                onChange={(v) => setFeedSourceFilter(v || "all")}
-                width={200}
-              />
-            </HStack>
-          )}
-
-          {!feedsLoaded ? (
-            <VStack gap={4} paddingBlock={2}>
-              {[0, 1, 2, 3, 4].map((i) => (
-                <HStack key={i} gap={3} vAlign="center">
-                  <Skeleton width={36} height={36} radius={2} index={i} />
-                  <VStack gap={1.5} width="100%">
-                    <Skeleton width="30%" height={14} index={i} />
-                    <Skeleton width="45%" height={12} index={i} />
-                  </VStack>
-                </HStack>
+        {archivedFeeds.length > 0 && (
+          <div className="mt-16">
+            <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-6">Archived History</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
+               {archivedFeeds.map((feed) => (
+                <div key={feed.id} className="group bg-gray-50/50 p-4 rounded-xl border border-gray-100 flex flex-col items-center opacity-60 hover:opacity-100 transition-opacity">
+                  <span className="text-[10px] font-bold text-gray-900 truncate w-full text-center">{feed.company}</span>
+                  <button
+                    onClick={() => restoreFeed(feed.id)}
+                    className="mt-2 text-[9px] font-black uppercase tracking-widest text-indigo-600 hover:text-indigo-800"
+                  >
+                    Restore
+                  </button>
+                </div>
               ))}
-            </VStack>
-          ) : activeFeeds.length === 0 ? (
-            !feedsError && (
-              <EmptyState
-                title="No active feeds"
-                description="Add one above to start monitoring."
-                actions={<Button label="Add a feed" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} />}
-              />
-            )
-          ) : visibleFeeds.length === 0 ? (
-            <EmptyState
-              title="No feeds match"
-              description="Try another company name or job board."
-              isCompact
-              actions={<Button label="Clear filters" onClick={() => { setFeedQuery(""); setFeedSourceFilter("all"); }} />}
-            />
-          ) : (
-            <List hasDividers>
-              {visibleFeeds.map((feed) => {
-                const domain = getDomainFromFeed(feed);
-                const logoUrl = `https://img.logo.dev/${domain}?token=${LOGO_KEY}&retina=true`;
-                const feedSource = feed.source || detectSourceFromUrl(feed.url);
-                // Feed docs change only when their health changes, so the caption is the
-                // failure time when there is one and the day the feed was added otherwise.
-                const failedAgo = feed.lastError ? relTime(feed.lastErrorAt) : null;
-                const added = relTime(feed.createdAt);
-
-                return (
-                  <ListItem
-                    key={feed.id}
-                    startContent={<Avatar src={logoUrl} name={feed.company} alt={feed.company} shape="rounded" size="md" tooltip={false} />}
-                    label={<Text weight="semibold" maxLines={1}>{feed.company}</Text>}
-                    description={
-                      <HStack gap={2} vAlign="center" wrap="wrap">
-                        <Link href={feed.url} isExternalLink type="supporting" color="secondary" tooltip={feed.url}>
-                          {domain}
-                        </Link>
-                        <Token size="sm" label={prettySourceLabel(feedSource)} />
-                        {feed.capExempt && <Token size="sm" color="green" label="Cap-exempt" description="H-1B cap-exempt employer" />}
-                        {feed.lastError ? (
-                          <HStack gap={1} vAlign="center">
-                            <StatusDot variant="error" label="Sync failed" tooltip={feed.lastError} />
-                            <Text type="supporting">Sync failed{failedAgo ? ` · ${failedAgo}` : ""}</Text>
-                          </HStack>
-                        ) : added ? (
-                          <Text type="supporting">Added {added}</Text>
-                        ) : null}
-                      </HStack>
-                    }
-                    endContent={
-                      <MoreMenu
-                        size="sm"
-                        label={`Actions for ${feed.company}`}
-                        alignment="end"
-                        items={[
-                          { label: "Copy feed URL", icon: <Icon icon={Copy} />, onClick: () => copyToClipboard(feed.url) },
-                          { label: "Open job board", icon: <Icon icon={ExternalLink} />, href: feed.url, target: "_blank", rel: "noreferrer" },
-                          { type: "divider" },
-                          {
-                            label: "Archive feed",
-                            icon: <Icon icon={Archive} />,
-                            variant: "destructive",
-                            isDisabled: busyArchiveId === feed.id,
-                            onClick: () => setFeedToArchive(feed),
-                          },
-                        ]}
-                      />
-                    }
-                  />
-                );
-              })}
-            </List>
-          )}
-        </VStack>
-      </Section>
-
-      {archivedFeeds.length > 0 && (
-        <Section padding={0}>
-          <VStack gap={2}>
-            <HStack gap={2} vAlign="center">
-              <Heading level={2}>Archived</Heading>
-              <Badge label={archivedFeeds.length} />
-            </HStack>
-            <Collapsible defaultIsOpen={false} trigger={<Text color="secondary">Show archived feeds</Text>}>
-              <List hasDividers>
-                {archivedFeeds.map((feed) => (
-                  <ListItem
-                    key={feed.id}
-                    label={<Text maxLines={1}>{feed.company}</Text>}
-                    description={prettySourceLabel(feed.source || detectSourceFromUrl(feed.url))}
-                    endContent={
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        label="Restore"
-                        isLoading={busyArchiveId === feed.id}
-                        onClick={() => restoreFeed(feed.id)}
-                      />
-                    }
-                  />
-                ))}
-              </List>
-            </Collapsible>
-          </VStack>
-        </Section>
-      )}
-    </VStack>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
+

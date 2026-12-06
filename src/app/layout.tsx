@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { Analytics as VercelAnalytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { SITE_URL } from "@/lib/constants";
@@ -11,28 +11,19 @@ import {
   OG_IMAGE,
   SITE_NAME,
   THEME_COLOR,
-  THEME_COLOR_DARK,
 } from "@/lib/seo/site";
 import { RESTORING_SCRIPT } from "@/contexts/signedInHint";
-import "../layers.css"; // first: names the cascade layers
-import "../index.css";
 import Providers from "./providers";
+import "../index.css";
 
-// IBM Plex Sans for the interface, Plex Mono for code and ids. Exposed as CSS
-// variables that the JobWatch theme (src/themes/jobwatch) names as its font
-// families. Plex has true tabular figures, which keeps counts, scores and
-// times steady as they update.
-const plexSans = IBM_Plex_Sans({
+// Design-system font. Exposed as a CSS variable that src/index.css wires into
+// Tailwind's --font-sans, so every element inherits it.
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: ["300", "400", "500", "600", "700", "800"],
+  style: ["normal", "italic"],
   display: "swap",
-  variable: "--font-plex-sans",
-});
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  display: "swap",
-  variable: "--font-plex-mono",
+  variable: "--font-plus-jakarta",
 });
 
 export const metadata: Metadata = {
@@ -88,19 +79,17 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: THEME_COLOR },
-    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR_DARK },
-  ],
-  colorScheme: "light dark",
+  themeColor: THEME_COLOR,
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${plexSans.variable} ${plexMono.variable} h-full`} suppressHydrationWarning>
+    <html lang="en" className={`${plusJakartaSans.variable} h-full bg-white`}>
       <body className="h-full">
         {/* Before #root is parsed: keeps the visitor page from flashing for a signed-in browser. */}
         <script dangerouslySetInnerHTML={{ __html: RESTORING_SCRIPT }} />
+        {/* #root is styled in index.css (full height, above the page backdrop). */}
         <div id="root" className="h-full">
           <Providers>{children}</Providers>
         </div>

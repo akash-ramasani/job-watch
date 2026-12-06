@@ -1,29 +1,58 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
 import { doc, onSnapshot } from "firebase/firestore";
-import { Plus } from "lucide-react";
-import { HStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { Link } from "@astryxdesign/core/Link";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { useDataCache } from "../contexts/DataCacheContext";
 import { db } from "../firebase";
 import { ADMIN_UID } from "../lib/constants";
 import { isRelatedJob, useJobTypes, needsSponsorship } from "../lib/jobRelevance";
-import type { AuthUser, JobScoreEntry, UserMeta } from "../types";
-import type { BubblePositions, RecentJob, RecentJobsDoc } from "../types/landing";
+import type { AuthUser, FirestoreDate, JobScoreEntry, UserMeta } from "../types";
+import type { BubblePosition, BubblePositions, CompanyStatsDoc, MapClustersDoc, RecentJob, RecentJobsDoc } from "../types/landing";
 
-/** The map legend: bubble size by jobs in a city. Sizes follow radiusFor in HeroUSMap. */
-const LEGEND: { label: string; size: string }[] = [
-  { label: "25+", size: "h-1.5 w-1.5" },
-  { label: "50+", size: "h-2 w-2" },
-  { label: "100+", size: "h-2.5 w-2.5" },
-  { label: "200+", size: "h-3 w-3" },
-];
+/* ── Utility helpers ──────────────────────────────────────── */
 
-/* ── Hero overlays: the quiet surfaces over the dashboard map ── */
+function timeOfDayClass(hour: number): string {
+  // Returns a subtle backdrop gradient tint based on hour of day
+  if (hour >= 5 && hour < 11) return "hero-tint-morning";
+  if (hour >= 11 && hour < 17) return "hero-tint-day";
+  if (hour >= 17 && hour < 21) return "hero-tint-sunset";
+  return "hero-tint-night";
+}
+
+/* ── Animated tickering number ────────────────────────────── */
+
+interface TickerProps {
+  value: number;
+  /** Length of the count animation in milliseconds. */
+  duration?: number;
+}
+
+function Ticker({ value, duration = 1200 }: TickerProps) {
+  const [display, setDisplay] = useState(0);
+  const fromRef = useRef(0);
+
+  useEffect(() => {
+    const from = fromRef.current;
+    const to = value || 0;
+    const start = performance.now();
+    let raf: number;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(Math.round(from + (to - from) * eased));
+      if (t < 1) raf = requestAnimationFrame(step);
+      else fromRef.current = to;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+
+  return <span>{display.toLocaleString()}</span>;
+}
+
+/* ── Hero Overlays — all floating glass cards over the map ── */
 
 export interface HeroOverlaysProps {
   user?: AuthUser | null;
@@ -32,7 +61,17 @@ export interface HeroOverlaysProps {
   bubblePositions?: BubblePositions;
 }
 
+// Stable default, so the memo that reads the positions is not reset on every render.
 export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
+
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const hour = now.getHours();
+
   /* ── Live job feed (most recent 20 related to this user) ── */
   // Reads the shared recentJobs list (one document, newest first) and keeps
   // only jobs related to this user, like the Jobs page does.
@@ -64,7 +103,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
   // Live totals for the counter strip: companies with open roles and open
   // postings, from the shared rollups every signed-in user can read.
   const { getCompanyStats, getMapClusters } = useDataCache();
-  const [live, setLive] = useState<{ loaded: boolean; failed: boolean; companies: number; jobs: number }>({ loaded: false, failed: false, companies: 0, jobs: 0 });
+  const [live, setLive] = useState({ companies: 0, jobs: 0 });
   useEffect(() => {
     let cancelled = false;
     // Through the shared cache: the Jobs page and the map ask for the same two
@@ -72,15 +111,10 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
     Promise.all([getCompanyStats(), getMapClusters()]).then(([companies, clusters]) => {
       if (cancelled) return;
       setLive({
-        loaded: true,
-        failed: false,
         companies: Number(companies?.totalCompanies) || 0,
         jobs: Number(clusters?.totalJobs) || 0,
       });
-    }).catch((err) => {
-      console.warn("HeroOverlays: live totals failed", err);
-      if (!cancelled) setLive((prev) => ({ ...prev, loaded: true, failed: true }));
-    });
+    }).catch((err) => console.warn("HeroOverlays: live totals failed", err));
     return () => { cancelled = true; };
   }, [getCompanyStats, getMapClusters]);
 
@@ -89,67 +123,126 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
     [allRecent, myScores, jobTypes, userMeta]
   );
 
+  // Pulse when a new related job arrives: the newest job's id changes.
+  const flashKey = recentJobs[0]?.id || "none";
+
   const isEmpty = recentJobs.length === 0;
 
-  // Quiet surfaces over the map: the theme's surface, a hairline border, a low shadow.
-  const surface = "pointer-events-auto rounded-full border border-border bg-surface shadow-sm";
-
   return (
-    <div className="hero-overlays pointer-events-none absolute inset-0 z-20">
-      <div className="relative mx-auto flex h-full w-full max-w-7xl flex-col gap-4 px-4 pb-14 pt-6 sm:px-6 lg:px-8">
+    <div className={`hero-overlays pointer-events-none absolute inset-0 z-20 ${timeOfDayClass(hour)}`}>
+      {/* Flash on new job */}
+      <AnimatePresence>
+        <motion.div
+          key={flashKey}
+          initial={{ opacity: 0.35 }}
+          animate={{ opacity: 0 }}
+          transition={{ duration: 1.2 }}
+          className="absolute inset-0 bg-emerald-200/30 pointer-events-none"
+        />
+      </AnimatePresence>
+
+      <div className="relative h-full w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 pb-12 sm:pb-10 flex flex-col gap-4">
+
+        {/* ── MIDDLE FLEX SPACE (kept for vertical layout) ───── */}
         <div className="flex-1" />
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-          {/* Onboarding prompt while the user has no related jobs yet */}
-          <div className="order-2 flex w-full flex-col items-start gap-2 sm:order-1 sm:max-w-xs">
+        {/* ── BOTTOM ROW ───────────────────────────────────── */}
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 sm:gap-4">
+          {/* LEFT cluster: onboarding pill when the user has nothing yet */}
+          <div className="flex flex-col items-start gap-2 w-full sm:max-w-[300px] order-2 sm:order-1">
             {isEmpty && (
-              <div className={`${surface} px-3 py-1.5`}>
-                <HStack gap={1.5} align="center">
-                  <Plus size={16} aria-hidden="true" className="text-accent" />
-                  <Link href="/feeds" type="supporting" weight="semibold">Add your first company in 30 seconds</Link>
-                </HStack>
-              </div>
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.3 }}
+                className="pointer-events-auto rounded-full bg-white/80 backdrop-blur-xl border border-indigo-100 shadow-lg px-4 py-2 text-xs font-bold text-indigo-700 flex items-center gap-2"
+              >
+                <span>👋</span>
+                <Link href="/feeds" className="hover:text-indigo-900">
+                  Add your first company in 30 seconds →
+                </Link>
+              </motion.div>
             )}
           </div>
 
-          {/* Map legend */}
-          <div className="order-1 hidden justify-end sm:order-2 sm:flex">
-            <div className={`${surface} px-3 py-1.5`} role="group" aria-label="Map legend: open jobs per city">
-              <HStack gap={3} align="center">
-                <Text type="supporting" color="secondary">Jobs per city</Text>
-                {LEGEND.map((l) => (
-                  <HStack key={l.label} gap={1} align="center">
-                    <span aria-hidden="true" className={`${l.size} rounded-full bg-accent`} />
-                    <Text type="supporting" color="secondary" hasTabularNumbers>{l.label}</Text>
-                  </HStack>
-                ))}
-              </HStack>
-            </div>
+          {/* Right cluster: map legend */}
+          <div className="flex items-center sm:items-end justify-end gap-3 order-1 sm:order-2">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.4 }}
+              className="hidden sm:flex pointer-events-auto rounded-full bg-white/70 backdrop-blur-xl border border-white/60 shadow-md px-3 py-1.5 text-[10px] font-semibold text-gray-600 items-center gap-3"
+            >
+              <span className="flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" /> 25+
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-indigo-500" /> 50+
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> 100+
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-3 w-3 rounded-full bg-indigo-500" /> 200+
+              </span>
+            </motion.div>
           </div>
         </div>
 
-        {/* Live counter strip */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-4">
-          <div className="max-w-full rounded-full border border-border bg-surface px-3 py-1 shadow-sm" aria-live="polite">
-            {!live.loaded ? (
-              <Skeleton width={260} height={16} radius="rounded" />
-            ) : live.failed ? (
-              <Text type="supporting" color="secondary">Live totals are unavailable right now</Text>
-            ) : (
-              <HStack gap={1.5} align="center" wrap="wrap" justify="center">
-                <StatusDot variant="success" label="Monitoring" />
-                <Text type="supporting" color="secondary">
-                  Right now monitoring{" "}
-                  <Text type="supporting" color="primary" weight="semibold" hasTabularNumbers>{live.companies.toLocaleString()}</Text>
-                  {" "}companies with open roles ·{" "}
-                  <Text type="supporting" color="primary" weight="semibold" hasTabularNumbers>{live.jobs.toLocaleString()}</Text>
-                  {" "}open postings
-                </Text>
-              </HStack>
-            )}
-          </div>
+        {/* ── Live counter strip (very bottom, subtle) ─────── */}
+        <div className="absolute left-0 right-0 bottom-3 flex justify-center pointer-events-none">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6, delay: 0.6 }}
+            className="rounded-full bg-white/40 backdrop-blur-md border border-white/40 px-4 py-1 text-[10px] font-semibold text-gray-500 tracking-wide"
+          >
+            <span className="text-emerald-600">●</span> Right now monitoring{" "}
+            <span className="text-gray-900 font-bold">
+              <Ticker value={live.companies} />
+            </span>{" "}
+            companies with open roles ·{" "}
+            <span className="text-gray-900 font-bold">
+              <Ticker value={live.jobs} />
+            </span>{" "}
+            open postings
+          </motion.div>
         </div>
       </div>
+
+      <style>{`
+        @keyframes hero-wave {
+          0%, 60%, 100% { transform: rotate(0deg); }
+          10% { transform: rotate(14deg); }
+          20% { transform: rotate(-8deg); }
+          30% { transform: rotate(14deg); }
+          40% { transform: rotate(-4deg); }
+          50% { transform: rotate(10deg); }
+        }
+        .animate-wave { animation: hero-wave 2.4s ease-in-out infinite; display: inline-block; }
+
+        /* Time-of-day tint overlays applied to the hero-overlays root */
+        .hero-tint-morning::before {
+          content: ""; position: absolute; inset: 0; pointer-events: none;
+          background: linear-gradient(180deg, rgba(254,243,199,0.20) 0%, transparent 60%);
+        }
+        .hero-tint-day::before {
+          content: ""; position: absolute; inset: 0; pointer-events: none;
+          background: linear-gradient(180deg, rgba(219,234,254,0.18) 0%, transparent 60%);
+        }
+        .hero-tint-sunset::before {
+          content: ""; position: absolute; inset: 0; pointer-events: none;
+          background: linear-gradient(180deg, rgba(254,215,170,0.22) 0%, transparent 60%);
+        }
+        .hero-tint-night::before {
+          content: ""; position: absolute; inset: 0; pointer-events: none;
+          background: linear-gradient(180deg, rgba(199,210,254,0.18) 0%, transparent 60%);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .animate-wave { animation: none; }
+        }
+      `}</style>
     </div>
   );
 }

@@ -18,14 +18,7 @@
 import { useEffect, useState } from "react";
 import { auth } from "../firebase";
 import { onAuthStateChanged } from "firebase/auth";
-import { LogoMark } from "@/components/brand/Logo";
-import { Center } from "@astryxdesign/core/Center";
-import { VStack } from "@astryxdesign/core/VStack";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
-import { Button } from "@astryxdesign/core/Button";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import Link from "next/link";
 import type { CreateExtensionCodeResponse, ExtensionAuthStatus } from "../types/landing";
 
 const FUNCTIONS_BASE = "https://us-central1-greenhouse-jobs-scrapper.cloudfunctions.net";
@@ -78,53 +71,86 @@ export default function ExtensionAuth() {
   }, [redirectUri]);
 
   return (
-    <Center axis="both" padding={6} minHeight="100dvh" className="bg-body">
-      <VStack gap={6} width="100%" maxWidth={400} hAlign="center">
-        <VStack gap={3} hAlign="center">
-          <LogoMark size={40} />
-          <VStack gap={1} hAlign="center">
-            <Heading level={1} justify="center">JobWatch extension</Heading>
-            <Text type="supporting" color="secondary" justify="center">
-              Connecting your account to the browser extension.
-            </Text>
-          </VStack>
-        </VStack>
+    <div className="min-h-screen bg-white flex items-center justify-center px-4">
+      <div className="w-full max-w-sm text-center">
+        {/* Logo */}
+        <div className="flex justify-center mb-6">
+          <div
+            className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg"
+            style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)" }}
+          >
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+              <text x="16" y="23" fontFamily="Ubuntu,Arial,sans-serif" fontSize="20" fontWeight="700" fill="white" textAnchor="middle">J</text>
+            </svg>
+          </div>
+        </div>
 
-        <VStack gap={4} width="100%" hAlign="center" aria-live="polite">
-          {status === "checking" && <Spinner size="lg" label="Checking session…" />}
+        <h1 className="text-xl font-bold text-gray-900 mb-1">JobWatch Extension</h1>
+        <p className="text-sm text-gray-500 mb-8">Connecting your account to the browser extension.</p>
 
-          {status === "authorizing" && (
-            <VStack gap={2} hAlign="center">
-              <Spinner size="lg" label="Authorizing extension…" />
-              <Text type="supporting" color="secondary">You&apos;ll be redirected in a moment.</Text>
-            </VStack>
-          )}
+        {status === "checking" && (
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-6 h-6 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin" />
+            <p className="text-sm text-gray-400">Checking session…</p>
+          </div>
+        )}
 
-          {status === "done" && (
-            <VStack gap={2} width="100%">
-              <Banner status="success" title="Authorized. Redirecting…" />
-            </VStack>
-          )}
+        {status === "authorizing" && (
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-6 h-6 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin" />
+            <p className="text-sm font-medium text-indigo-600">Authorizing extension…</p>
+            <p className="text-xs text-gray-400">You&apos;ll be redirected in a moment.</p>
+          </div>
+        )}
 
-          {status === "no-session" && (
-            <VStack gap={4} width="100%">
-              <Banner
-                status="warning"
-                title="Not signed in"
-                description="Sign in to JobWatch first, then click the extension again."
-              />
-              <Button href="/login" variant="primary" label="Sign in to JobWatch" width="100%" />
-            </VStack>
-          )}
+        {status === "done" && (
+          <div className="flex flex-col items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-green-50 flex items-center justify-center">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+            <p className="text-sm font-semibold text-green-700">Success! Redirecting…</p>
+          </div>
+        )}
 
-          {status === "error" && (
-            <VStack gap={4} width="100%">
-              <Banner status="error" title="Authorization failed" description={errorMsg || undefined} />
-              <Button variant="secondary" label="Try again" width="100%" onClick={() => window.location.reload()} />
-            </VStack>
-          )}
-        </VStack>
-      </VStack>
-    </Center>
+        {status === "no-session" && (
+          <div className="flex flex-col items-center gap-4">
+            <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.5">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-gray-800">Not signed in</p>
+              <p className="text-xs text-gray-500 mt-1">Sign in to JobWatch first, then click the extension again.</p>
+            </div>
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white"
+              style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)" }}
+            >
+              Sign in to JobWatch →
+            </Link>
+          </div>
+        )}
+
+        {status === "error" && (
+          <div className="flex flex-col items-center gap-3">
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-left w-full">
+              <p className="text-sm font-semibold text-red-700 mb-1">Authorization failed</p>
+              <p className="text-xs text-red-500">{errorMsg}</p>
+            </div>
+            <button
+              onClick={() => window.location.reload()}
+              className="text-sm text-indigo-600 hover:underline font-medium"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

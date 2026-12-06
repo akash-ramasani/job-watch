@@ -1,40 +1,16 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type FormEventHandler, type ReactNode } from "react";
 import { doc, getDoc, serverTimestamp, setDoc, collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
 import { getIdToken, linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
-import { Check, Copy, Monitor, Plus, Puzzle, Smartphone, Tablet, Trash2 } from "lucide-react";
-import { Avatar } from "@astryxdesign/core/Avatar";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
-import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Grid } from "@astryxdesign/core/Grid";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Section } from "@astryxdesign/core/Section";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { Selector } from "@astryxdesign/core/Selector";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { StackItem } from "@astryxdesign/core/Stack";
-import { Switch } from "@astryxdesign/core/Switch";
-import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { Token } from "@astryxdesign/core/Token";
-import { VStack } from "@astryxdesign/core/VStack";
 import { db, messaging, auth } from "../firebase";
 import { getToken } from "firebase/messaging";
 import { useToast } from "../components/Toast/ToastProvider";
+import { motion } from "framer-motion";
+import Select from "../components/Select";
 import OtpInput from "../components/OtpInput";
 import PhoneInput from "../components/PhoneInput";
-import { diceBearUrl, getCachedAvatarUrl } from "../utils/avatar";
+import UserAvatar from "../components/UserAvatar";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
 import ResumeProfileSection from "../components/Resume/ResumeProfileSection";
@@ -104,70 +80,46 @@ function formatPhone(raw: string): string {
   return `+1 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
 
-
-// ─── Settings section ──────────────────────────────────────────────────────────
-// One settings group: a heading with supporting text, then its controls.
-interface SettingsSectionProps {
-  title: string;
+// ─── Section Header ────────────────────────────────────────────────────────────
+interface ProfileCardProps {
+  title?: string;
   description?: string;
+  headerAction?: ReactNode;
   children: ReactNode;
+  footer?: ReactNode;
+  /** With onSubmit the card is a form. */
+  onSubmit?: FormEventHandler<HTMLFormElement>;
+  bodyClassName?: string;
 }
 
-function SettingsSection({ title, description, children }: SettingsSectionProps) {
-  return (
-    <Section variant="transparent" padding={0} paddingBlock={8} dividers={["bottom"]}>
-      <VStack gap={6}>
-        <VStack gap={1}>
-          <Heading level={3} accessibilityLevel={2}>{title}</Heading>
-          {description && <Text type="supporting" color="secondary">{description}</Text>}
-        </VStack>
+function ProfileCard({ title, description, headerAction, children, footer, onSubmit, bodyClassName = "" }: ProfileCardProps) {
+  const shell = "bg-white shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden";
+  const body = (
+    <>
+      <div className={`px-4 py-6 sm:p-8 ${bodyClassName}`}>
+        {(title || description || headerAction) && (
+          <div className="mb-6 flex items-start justify-between gap-4">
+            <div>
+              {title && <h2 className="text-base font-semibold text-gray-900">{title}</h2>}
+              {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
+            </div>
+            {headerAction}
+          </div>
+        )}
         {children}
-      </VStack>
-    </Section>
+      </div>
+      {footer && (
+        <div className="flex items-center justify-end gap-x-6 border-t border-gray-900/10 bg-gray-50 px-4 py-4 sm:px-8 sm:rounded-b-2xl">
+          {footer}
+        </div>
+      )}
+    </>
   );
-}
-
-// ─── Options ───────────────────────────────────────────────────────────────────
-const PRONOUN_OPTIONS = ["He/Him", "She/Her", "They/Them", "He/They", "She/They", "Ze/Zir", "Prefer not to say"];
-const OPT_OPTIONS = [{ label: "Not set", value: "" }, "Initial OPT", "STEM OPT"];
-const HS_RANK_OPTIONS = [{ label: "Not set", value: "" }, "Top 0.01% in the region", "Top 0.1% in the region", "Top 1% in the region", "Top 5% at school", "Top 10% at school", "Top 20% at school", "Top 50% at school", "Not a strength"];
-const CLEARANCE_STATUS_OPTIONS = ["None", "Active", "Inactive / Expired", "Eligible"];
-const CLEARANCE_LEVEL_OPTIONS = ["None", "Confidential", "Secret", "Top Secret (TS)", "TS/SCI", "TS/SCI with CI Poly", "TS/SCI with Full Poly", "Other"];
-
-const YES_NO_QUESTIONS = [
-  { key: "workAuthorized", label: "Are you legally authorized to work in the US?" },
-  { key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" },
-  { key: "usPersonExportControl", label: "Are you a U.S. Person for export control purposes? (U.S. citizen, LPR, asylee, or refugee)" },
-  { key: "willingToRelocate", label: "Are you willing to relocate?" },
-  { key: "willingToWorkHybrid", label: "Are you open to hybrid / in-office work arrangements?" },
-  { key: "smsConsent", label: "Do you consent to receive SMS/text messages about your application?" },
-  { key: "driversLicense", label: "Do you have a valid U.S. driver's license?" },
-  { key: "willingToTravel", label: "Are you willing to travel for work?" },
-  { key: "employmentAgreements", label: "Are you bound by a non-compete, non-solicit or similar agreement?" },
-  { key: "priorGovernmentEmployment", label: "Have you worked for a government (federal, state or local) in the last 5 years?" },
-  { key: "outsideActivities", label: "Do you sit on a company board, own a business, or have a second job?" },
-  { key: "everTerminated", label: "Have you ever been fired or asked to resign?" },
-  { key: "criminalHistory", label: "Have you ever been convicted of a felony or other crime, or are you under indictment?" },
-  { key: "aiUsageDisclosure", label: "Did you use AI to write or complete your applications?" },
-  { key: "onStudentVisa", label: "Are you working on an F-1 student visa (OPT / STEM OPT)?" },
-  { key: "currentlyH1B", label: "Do you currently hold an H-1B visa?" },
-  { key: "aiConsent", label: "May companies use AI tools to review your application?" },
-  { key: "futureRolesConsent", label: "May companies consider you for other or future roles?" },
-] satisfies { key: ProfileTextField; label: string }[];
-
-const EEO_FIELDS = [
-  { key: "eeoGender", label: "Gender identity", options: ["Male", "Female", "Non-binary / third gender", "Prefer to self-describe", "Decline to self-identify"] },
-  { key: "eeoEthnicity", label: "Race / ethnicity", options: ["Hispanic or Latino", "White (Not Hispanic or Latino)", "Black or African American", "Asian", "Native Hawaiian or Other Pacific Islander", "American Indian or Alaska Native", "Two or More Races", "Decline to self-identify"] },
-  { key: "eeoVeteran", label: "Veteran status", options: ["I am a protected veteran", "I am not a protected veteran", "Decline to self-identify"] },
-  { key: "eeoDisability", label: "Disability status", options: ["Yes, I have a disability (or previously had one)", "No, I don't have a disability", "Decline to self-identify"] },
-] satisfies { key: ProfileTextField; label: string; options: string[] }[];
-
-// The device a session signed in from, as a Lucide icon.
-function deviceIconFor(deviceType: string, os: string) {
-  if (deviceType === "Extension") return Puzzle;
-  if (deviceType === "Mobile" || /ios|android/i.test(os)) return Smartphone;
-  if (deviceType === "Tablet" || /ipadOS/i.test(os)) return Tablet;
-  return Monitor;
+  return onSubmit ? (
+    <form onSubmit={onSubmit} className={shell}>{body}</form>
+  ) : (
+    <div className={shell}>{body}</div>
+  );
 }
 
 // ─── Main Profile Page ─────────────────────────────────────────────────────────
@@ -215,8 +167,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const [togglingAi, setTogglingAi] = useState(false);
   const isAdmin = user?.uid === ADMIN_UID;
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
-  const [sessionsLoaded, setSessionsLoaded] = useState(false);
-  const [sessionsError, setSessionsError] = useState(false);
   
   // Phone Auth Linking
   const [linkPhoneTo, setLinkPhoneTo] = useState("");
@@ -243,9 +193,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     const qSessions = query(sessionsRef, orderBy("loginAt", "desc"), limit(5));
     const unsubSessions = onSnapshot(qSessions, (snap) => {
       setSessions(snap.docs.map((d): SessionRecord => ({ id: d.id, ...d.data() })));
-      setSessionsLoaded(true);
-      setSessionsError(false);
-    }, () => { setSessionsLoaded(true); setSessionsError(true); });
+    });
 
     return () => {
       unsubSessions();
@@ -361,6 +309,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     }
   }
 
+  const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   async function handleSave(e?: FormEvent<HTMLFormElement>) {
     if (e) e.preventDefault();
@@ -400,7 +349,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         const token = await getToken(messaging, { vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY });
         if (token) {
           await setDoc(doc(db, "users", user.uid), { fcmTokens: [token] }, { merge: true });
-          showToast("Notifications enabled", "success");
+          showToast("Notifications enabled!", "success");
         }
       }
     } catch { showToast("Failed to enable notifications", "error"); }
@@ -429,7 +378,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       // Missing verifier (cleared after a failed send): Firebase rejects and the catch below reports it.
       const confirmation = await linkWithPhoneNumber(user, linkPhoneTo, recaptchaWindow().recaptchaVerifier as RecaptchaVerifier);
       setLinkConfirmation(confirmation);
-      showToast("Code sent by SMS", "success");
+      showToast("OTP sent via SMS!", "success");
     } catch (e) {
       console.error(e);
       showToast((e as Error).message || "Failed to send OTP", "error");
@@ -445,7 +394,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     setLinkingBusy(true);
     try {
       await linkConfirmation.confirm(linkOtp);
-      showToast("Phone number linked", "success");
+      showToast("Phone number successfully linked!", "success");
       setLinkConfirmation(null);
       setLinkPhoneTo("");
       setLinkOtp("");
@@ -532,455 +481,663 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     track("resume_downloaded", { format, renderer });
   }
 
-
-  const avatarSeed = user?.uid || user?.email || userMeta?.fullName || "anon";
-  const field = (key: ProfileTextField) => ({
-    value: formData[key],
-    onChange: (value: string) => setFormData((f) => ({ ...f, [key]: value })),
-  });
-  const pick = (key: ProfileTextField) => ({
-    value: formData[key],
-    onChange: (value: string | null) => setFormData((f) => ({ ...f, [key]: value ?? "" })),
-  });
-
   return (
-    <VStack gap={0} maxWidth={960} className="mx-auto w-full px-4 py-8 sm:px-6">
+    <div className="page-wrapper space-y-12">
 
-      {/* ═══ PROFILE HEADER ═══ */}
-      <HStack gap={4} vAlign="center" className="pb-8 border-b border-border">
-        <Avatar
-          src={userMeta?.avatarUrl || getCachedAvatarUrl(user?.uid) || diceBearUrl(avatarSeed)}
-          fallbackSrc={diceBearUrl(avatarSeed)}
-          name={userMeta?.fullName || user?.email || "User avatar"}
-          size={64}
-          shape="rounded"
-          tooltip={false}
-        />
-        <StackItem size="fill" className="min-w-0">
-          <VStack gap={1}>
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <Heading level={1} maxLines={1}>{userMeta?.fullName || "Your profile"}</Heading>
-              {user?.emailVerified && <Token label="Verified" color="green" size="sm" icon={<Icon icon={Check} />} />}
-            </HStack>
-            <Text color="secondary" maxLines={1}>{user?.email}</Text>
-          </VStack>
-        </StackItem>
-      </HStack>
+      {/* ═══ PROFILE HERO ═══ */}
+      {/* One gradient band, half the old height: no white lower half. */}
+      <div className="overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-500/20 via-indigo-400/10 to-indigo-500/5 shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200">
+        <div className="flex items-center gap-x-4 px-4 py-4 sm:px-8">
+          <div className="h-16 w-16 shrink-0 rounded-2xl bg-white p-1 shadow-md ring-1 ring-gray-900/5">
+            <UserAvatar
+              uid={user?.uid}
+              avatarUrl={userMeta?.avatarUrl}
+              name={userMeta?.fullName}
+              email={user?.email}
+              size="xl"
+              className="rounded-xl"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              <h1 className="truncate text-xl font-bold tracking-tight text-gray-900">
+                {userMeta?.fullName || "Your Profile"}
+              </h1>
+              {user?.emailVerified && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 ring-1 ring-inset ring-emerald-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                  Verified
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-sm font-medium text-gray-500">{user?.email}</p>
+          </div>
+        </div>
+      </div>
 
       {/* ═══ PERSONAL INFORMATION ═══ */}
-      <SettingsSection
-        title="Personal information"
-        description="These details help us tailor job recommendations to your background."
-      >
-        <form onSubmit={handleSave}>
-          <FormLayout>
-            <Grid columns={{ minWidth: 200, max: 3 }} gap={4}>
-              <TextInput label="First name" htmlName="firstName" {...field("firstName")} autoComplete="given-name" placeholder="Jane" />
-              <TextInput label="Middle name" htmlName="middleName" isOptional {...field("middleName")} autoComplete="additional-name" placeholder="Marie" />
-              <TextInput label="Last name" htmlName="lastName" {...field("lastName")} autoComplete="family-name" placeholder="Smith" />
-            </Grid>
-            <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-              <TextInput label="Email address" type="email" value={user?.email || ""} isReadOnly />
-              <TextInput
-                label="Phone number"
-                type="tel"
-                htmlName="phone"
-                value={formData.phone}
-                onChange={(v) => setFormData((f) => ({ ...f, phone: formatPhone(v) }))}
-                isDisabled={!!user?.phoneNumber}
-                disabledMessage="Your sign-in phone number. It can't be changed here."
-                autoComplete="tel"
-                placeholder="+1 (555) 000-0000"
-              />
-              <TextInput label="Country" htmlName="country" {...field("country")} autoComplete="country-name" placeholder="United States" />
-            </Grid>
-            <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-              <TextInput label="Address line 1" htmlName="addressLine1" {...field("addressLine1")} autoComplete="address-line1" placeholder="123 Main St" />
-              <TextInput label="Address line 2" htmlName="addressLine2" {...field("addressLine2")} autoComplete="address-line2" placeholder="Apt, suite, unit…" />
-            </Grid>
-            <Grid columns={{ minWidth: 160, max: 3 }} gap={4}>
-              <TextInput label="City" htmlName="city" {...field("city")} />
-              <TextInput label="State / province" htmlName="region" {...field("region")} />
-              <TextInput label="ZIP code" htmlName="postalCode" {...field("postalCode")} />
-            </Grid>
-            <HStack>
-              <Button type="submit" variant="primary" label="Save personal info" isLoading={busy} />
-            </HStack>
-          </FormLayout>
-        </form>
-      </SettingsSection>
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+        <ProfileCard
+          onSubmit={handleSave}
+          title="Personal Information"
+          description="These details help us tailor job recommendations to your background."
+          footer={
+            <button disabled={busy} type="submit" className="btn-primary">
+              {busy ? "Saving…" : "Save Personal Info"}
+            </button>
+          }
+        >
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              <div>
+                <label htmlFor="firstName" className="caps-label block mb-2">First Name</label>
+                <input id="firstName" name="firstName" type="text" value={formData.firstName} onChange={handleChange} autoComplete="given-name" className="input-standard" placeholder="Jane" />
+              </div>
+              <div>
+                <label htmlFor="middleName" className="caps-label block mb-2">Middle Name <span className="normal-case font-normal text-gray-400">(optional)</span></label>
+                <input id="middleName" name="middleName" type="text" value={formData.middleName} onChange={handleChange} autoComplete="additional-name" className="input-standard" placeholder="Marie" />
+              </div>
+              <div>
+                <label htmlFor="lastName" className="caps-label block mb-2">Last Name</label>
+                <input id="lastName" name="lastName" type="text" value={formData.lastName} onChange={handleChange} autoComplete="family-name" className="input-standard" placeholder="Smith" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="email-display" className="caps-label block mb-2">Email Address</label>
+                <div className="relative">
+                  <input id="email-display" type="email" disabled value={user?.email || ""} className="input-standard" />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="phone" className="caps-label block mb-2">Phone Number</label>
+                <input id="phone" name="phone" type="tel" disabled={!!user?.phoneNumber} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })} autoComplete="tel" className="input-standard" placeholder="+1 (555) 000-0000" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="country" className="caps-label block mb-2">Country</label>
+                <input id="country" name="country" type="text" value={formData.country} onChange={handleChange} autoComplete="country-name" className="input-standard" placeholder="United States" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="addressLine1" className="caps-label block mb-2">Address Line 1</label>
+                <input id="addressLine1" name="addressLine1" type="text" value={formData.addressLine1} onChange={handleChange} autoComplete="address-line1" className="input-standard" placeholder="123 Main St" />
+              </div>
+              <div>
+                <label htmlFor="addressLine2" className="caps-label block mb-2">Address Line 2</label>
+                <input id="addressLine2" name="addressLine2" type="text" value={formData.addressLine2} onChange={handleChange} autoComplete="address-line2" className="input-standard" placeholder="Apt, Suite, Unit…" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              <div>
+                <label htmlFor="city" className="caps-label block mb-2">City</label>
+                <input id="city" name="city" type="text" value={formData.city} onChange={handleChange} className="input-standard" />
+              </div>
+              <div>
+                <label htmlFor="region" className="caps-label block mb-2">State / Province</label>
+                <input id="region" name="region" type="text" value={formData.region} onChange={handleChange} className="input-standard" />
+              </div>
+              <div>
+                <label htmlFor="postalCode" className="caps-label block mb-2">ZIP Code</label>
+                <input id="postalCode" name="postalCode" type="text" value={formData.postalCode} onChange={handleChange} className="input-standard" />
+              </div>
+            </div>
+          </div>
+        </ProfileCard>
+      </motion.div>
 
       {/* ═══ APPLICATION DEFAULTS ═══ */}
-      <SettingsSection
-        title="Application defaults"
-        description="What application forms ask on every job site, filled from here."
-      >
-        <form onSubmit={handleSave}>
-          <VStack gap={8}>
-            <FormLayout>
-              <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-                <Selector label="Pronouns" htmlName="pronouns" options={PRONOUN_OPTIONS} {...pick("pronouns")} />
-                <HStack gap={2} vAlign="end">
-                  <StackItem size="fill" className="min-w-0">
-                    <TextInput label="Name pronunciation" htmlName="namePronunciation" {...field("namePronunciation")} placeholder="e.g. Ah-kash Rah-mah-sah-nee" />
-                  </StackItem>
-                  <Button label="Generate" onClick={handleGeneratePronunciation} isLoading={generatingPronunciation} />
-                </HStack>
-              </Grid>
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.05 }}>
+        <ProfileCard
+          onSubmit={handleSave}
+          title="Application Defaults"
+          description="What application forms ask on every job site, filled from here."
+          footer={
+            <button disabled={busy} type="submit" className="btn-primary">
+              {busy ? "Saving…" : "Save Defaults"}
+            </button>
+          }
+        >
+          <div className="space-y-5">
+            {/* Pronouns + Name Pronunciation */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="pronouns" className="caps-label block mb-2">Pronouns</label>
+                <Select
+                  id="pronouns" name="pronouns"
+                  value={formData.pronouns} onChange={handleChange}
+                  options={["He/Him", "She/Her", "They/Them", "He/They", "She/They", "Ze/Zir", "Prefer not to say"]}
+                />
+              </div>
+              <div>
+                <label htmlFor="namePronunciation" className="caps-label block mb-2">Name Pronunciation</label>
+                <div className="flex gap-2">
+                  <input
+                    id="namePronunciation" name="namePronunciation" type="text"
+                    value={formData.namePronunciation} onChange={handleChange}
+                    className="input-standard flex-1"
+                    placeholder="e.g. Ah-kash Rah-mah-sah-nee"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleGeneratePronunciation}
+                    disabled={generatingPronunciation}
+                    className="btn-secondary whitespace-nowrap text-xs px-3"
+                  >
+                    {generatingPronunciation ? "Generating…" : "✨ Generate"}
+                  </button>
+                </div>
+              </div>
+            </div>
 
-              <Grid columns={{ minWidth: 200, max: 3 }} gap={4}>
-                <TextInput label="LinkedIn URL" htmlName="linkedin" value={formData.linkedin}
-                  onChange={(v) => setFormData((f) => ({ ...f, linkedin: toLinkedInSlug(v) }))} placeholder="/in/akash-ramasani" />
-                <TextInput label="GitHub URL" htmlName="github" value={formData.github}
-                  onChange={(v) => setFormData((f) => ({ ...f, github: toGithubSlug(v) }))} placeholder="/akash-ramasani" />
-                <TextInput label="Portfolio / website" htmlName="portfolio" {...field("portfolio")} placeholder="akashramasani.com" />
-              </Grid>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              <div>
+                <label htmlFor="linkedin" className="caps-label block mb-2">LinkedIn URL</label>
+                <input id="linkedin" name="linkedin" type="text" value={formData.linkedin}
+                  onChange={e => setFormData(f => ({ ...f, linkedin: toLinkedInSlug(e.target.value) }))}
+                  className="input-standard" placeholder="/in/akash-ramasani" />
+              </div>
+              <div>
+                <label htmlFor="github" className="caps-label block mb-2">GitHub URL</label>
+                <input id="github" name="github" type="text" value={formData.github}
+                  onChange={e => setFormData(f => ({ ...f, github: toGithubSlug(e.target.value) }))}
+                  className="input-standard" placeholder="/akash-ramasani" />
+              </div>
+              <div>
+                <label htmlFor="portfolio" className="caps-label block mb-2">Portfolio / Website</label>
+                <input id="portfolio" name="portfolio" type="text" value={formData.portfolio} onChange={handleChange} className="input-standard" placeholder="akashramasani.com" />
+              </div>
+            </div>
 
-              <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-                <TextInput label="Availability / start date" htmlName="availability" {...field("availability")} placeholder="Immediately / 2 weeks / 1 month…" />
-                <TextInput label="Hourly rate" htmlName="hourlyRate" {...field("hourlyRate")} placeholder="75 USD per hour" />
-                <TextInput label="Salary expectation" htmlName="salaryExpectation" {...field("salaryExpectation")} placeholder="120,000 USD base, flexible" />
-                <TextInput label="Visa you would need" htmlName="visaType" {...field("visaType")} placeholder="H-1B" />
-                <TextInput label="Citizenship" htmlName="citizenshipCountry" {...field("citizenshipCountry")} placeholder="India" />
-                <TextInput label="Startups you worked at" htmlName="startupCompanies" {...field("startupCompanies")} placeholder="Runn Technologies" />
-              </Grid>
-            </FormLayout>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="availability" className="caps-label block mb-2">Availability / Start Date</label>
+                <input id="availability" name="availability" type="text" value={formData.availability} onChange={handleChange} className="input-standard" placeholder="Immediately / 2 weeks / 1 month…" />
+              </div>
+              <div>
+                <label htmlFor="hourlyRate" className="caps-label block mb-2">Hourly Rate</label>
+                <input id="hourlyRate" name="hourlyRate" type="text" value={formData.hourlyRate} onChange={handleChange} className="input-standard" placeholder="75 USD per hour" />
+              </div>
+              <div>
+                <label htmlFor="salaryExpectation" className="caps-label block mb-2">Salary Expectation</label>
+                <input id="salaryExpectation" name="salaryExpectation" type="text" value={formData.salaryExpectation} onChange={handleChange} className="input-standard" placeholder="120,000 USD base, flexible" />
+              </div>
+              <div>
+                <label htmlFor="visaType" className="caps-label block mb-2">Visa You Would Need</label>
+                <input id="visaType" name="visaType" type="text" value={formData.visaType} onChange={handleChange} className="input-standard" placeholder="H-1B" />
+              </div>
+              <div>
+                <label htmlFor="citizenshipCountry" className="caps-label block mb-2">Citizenship</label>
+                <input id="citizenshipCountry" name="citizenshipCountry" type="text" value={formData.citizenshipCountry} onChange={handleChange} className="input-standard" placeholder="India" />
+              </div>
+              <div>
+                <label htmlFor="startupCompanies" className="caps-label block mb-2">Startups You Worked At</label>
+                <input id="startupCompanies" name="startupCompanies" type="text" value={formData.startupCompanies} onChange={handleChange} className="input-standard" placeholder="Runn Technologies" />
+              </div>
+            </div>
 
-            {/* Yes/No questions, one row each. */}
-            <VStack gap={3}>
-              {YES_NO_QUESTIONS.map(({ key, label }, i) => (
-                <VStack key={key} gap={3}>
-                  {i > 0 && <Divider />}
-                  <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                    <StackItem size="fill" className="min-w-0 basis-64">
-                      <Text>{label}</Text>
-                    </StackItem>
-                    <SegmentedControl label={label} size="sm" value={formData[key]} onChange={(v) => setFormData((f) => ({ ...f, [key]: v }))}>
-                      <SegmentedControlItem value="Yes" label="Yes" />
-                      <SegmentedControlItem value="No" label="No" />
-                    </SegmentedControl>
-                  </HStack>
-                </VStack>
+            <div className="space-y-4 pt-1">
+              {([
+                { key: "workAuthorized", label: "Are you legally authorized to work in the US?" },
+                { key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" },
+                { key: "usPersonExportControl", label: "Are you a U.S. Person for export control purposes? (U.S. citizen, LPR, asylee, or refugee)" },
+                { key: "willingToRelocate", label: "Are you willing to relocate?" },
+                { key: "willingToWorkHybrid", label: "Are you open to hybrid / in-office work arrangements?" },
+                { key: "smsConsent", label: "Do you consent to receive SMS/text messages about your application?" },
+                { key: "driversLicense", label: "Do you have a valid U.S. driver's license?" },
+                { key: "willingToTravel", label: "Are you willing to travel for work?" },
+                { key: "employmentAgreements", label: "Are you bound by a non-compete, non-solicit or similar agreement?" },
+                { key: "priorGovernmentEmployment", label: "Have you worked for a government (federal, state or local) in the last 5 years?" },
+                { key: "outsideActivities", label: "Do you sit on a company board, own a business, or have a second job?" },
+                { key: "everTerminated", label: "Have you ever been fired or asked to resign?" },
+                { key: "criminalHistory", label: "Have you ever been convicted of a felony or other crime, or are you under indictment?" },
+                { key: "aiUsageDisclosure", label: "Did you use AI to write or complete your applications?" },
+                { key: "onStudentVisa", label: "Are you working on an F-1 student visa (OPT / STEM OPT)?" },
+                { key: "currentlyH1B", label: "Do you currently hold an H-1B visa?" },
+                { key: "aiConsent", label: "May companies use AI tools to review your application?" },
+                { key: "futureRolesConsent", label: "May companies consider you for other or future roles?" },
+              ] satisfies { key: ProfileTextField; label: string }[]).map(({ key, label }) => (
+                <div key={key} className="flex items-center justify-between gap-4">
+                  <span className="text-sm text-gray-700 flex-1">{label}</span>
+                  <div className="flex rounded-lg overflow-hidden border border-gray-200 flex-shrink-0">
+                    {["Yes", "No"].map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => setFormData((f) => ({ ...f, [key]: opt }))}
+                        className={`px-4 py-1.5 text-xs font-bold transition-colors ${
+                          formData[key] === opt
+                            ? "bg-indigo-600 text-white"
+                            : "bg-white text-gray-500 hover:bg-gray-50"
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
-            </VStack>
+            </div>
 
-            <FormLayout>
-              {formData.onStudentVisa === "Yes" && (
-                <Selector label="Which OPT are you on now?" htmlName="optStage" options={OPT_OPTIONS} placeholder="Not set" {...pick("optStage")} />
-              )}
-              <TextInput label="Other names you have used" description="Leave empty if none." htmlName="otherNames" {...field("otherNames")} placeholder="For example a maiden name" />
-            </FormLayout>
+            {formData.onStudentVisa === "Yes" && (
+              <div>
+                <label htmlFor="optStage" className="caps-label block mb-2">Which OPT are you on now?</label>
+                <Select
+                  id="optStage" name="optStage"
+                  value={formData.optStage} onChange={handleChange}
+                  options={[{ label: "Not set", value: "" }, "Initial OPT", "STEM OPT"]}
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="otherNames" className="caps-label block mb-2">Other names you have used (leave empty if none)</label>
+              <input id="otherNames" name="otherNames" value={formData.otherNames} onChange={handleChange} type="text" placeholder="For example a maiden name" className="input-standard" />
+            </div>
 
             {/* High school results: some forms (Canonical) rank each subject and
                 ask for evidence. Answered only from here, never guessed. */}
-            <VStack gap={4}>
-              <Heading level={4} accessibilityLevel={3}>High school results</Heading>
-              <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-                <Selector label="Mathematics" htmlName="hsMath" options={HS_RANK_OPTIONS} placeholder="Not set" {...pick("hsMath")} />
-                <Selector label="Native language" htmlName="hsLanguage" options={HS_RANK_OPTIONS} placeholder="Not set" {...pick("hsLanguage")} />
-              </Grid>
-              <TextArea
-                label="Evidence, in your own words"
-                description="Marks, board, ranks, entrance exams."
-                htmlName="hsEvidence"
-                rows={3}
-                {...field("hsEvidence")}
-                placeholder="For example: 12th grade, Board of Intermediate Education: 96%, 75/75 in mathematics. EAMCET rank 4,512 of about 200,000."
-              />
-            </VStack>
+            <div className="space-y-4">
+              <p className="caps-label">High school results</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {([["hsMath", "Mathematics"], ["hsLanguage", "Native language"]] as const).map(([key, label]) => (
+                  <div key={key}>
+                    <label htmlFor={key} className="text-sm text-gray-700 block mb-2">{label}</label>
+                    <Select
+                      id={key} name={key}
+                      value={formData[key]} onChange={handleChange}
+                      options={[{ label: "Not set", value: "" }, "Top 0.01% in the region", "Top 0.1% in the region", "Top 1% in the region", "Top 5% at school", "Top 10% at school", "Top 20% at school", "Top 50% at school", "Not a strength"]}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div>
+                <label htmlFor="hsEvidence" className="text-sm text-gray-700 block mb-2">Evidence, in your own words (marks, board, ranks, entrance exams)</label>
+                <textarea id="hsEvidence" name="hsEvidence" rows={3} value={formData.hsEvidence} onChange={handleChange} className="input-standard" placeholder="For example: 12th grade, Board of Intermediate Education: 96%, 75/75 in mathematics. EAMCET rank 4,512 of about 200,000." />
+              </div>
+            </div>
 
-            {/* Security clearance */}
-            <VStack gap={4}>
-              <Heading level={4} accessibilityLevel={3}>Security clearance</Heading>
-              <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-                <Selector label="Clearance status" htmlName="clearanceStatus" options={CLEARANCE_STATUS_OPTIONS} {...pick("clearanceStatus")} />
-                <Selector
-                  label="Clearance level"
-                  htmlName="clearanceLevel"
-                  options={CLEARANCE_LEVEL_OPTIONS}
-                  {...pick("clearanceLevel")}
-                  isDisabled={formData.clearanceStatus === "None"}
-                  disabledMessage="Set a clearance status first."
+            {/* Security Clearance */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="clearanceStatus" className="caps-label block mb-2">Security Clearance Status</label>
+                <Select
+                  id="clearanceStatus" name="clearanceStatus"
+                  value={formData.clearanceStatus} onChange={handleChange}
+                  options={["None", "Active", "Inactive / Expired", "Eligible"]}
                 />
-              </Grid>
-            </VStack>
+              </div>
+              <div>
+                <label htmlFor="clearanceLevel" className="caps-label block mb-2">Clearance Level</label>
+                <Select
+                  id="clearanceLevel" name="clearanceLevel"
+                  value={formData.clearanceLevel} onChange={handleChange}
+                  disabled={formData.clearanceStatus === "None"}
+                  options={["None", "Confidential", "Secret", "Top Secret (TS)", "TS/SCI", "TS/SCI with CI Poly", "TS/SCI with Full Poly", "Other"]}
+                />
+              </div>
+            </div>
 
             {/* Education + Certifications, as forms ask for them (with dates). */}
-            <VStack gap={4}>
-              <HStack gap={2} vAlign="center" hAlign="between">
-                <Heading level={4} accessibilityLevel={3}>Education</Heading>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={<Icon icon={Plus} />}
-                  label="Add school"
-                  onClick={() => setFormData((f) => ({ ...f, applicationEducation: [...f.applicationEducation, { institution: "", degree: "", field: "", startDate: "", endDate: "", gpa: "" }] }))}
-                />
-              </HStack>
-              {formData.applicationEducation.map((ed, i) => {
-                const setEd = (patch: Partial<ApplicationEducation>) => setFormData((f) => ({ ...f, applicationEducation: f.applicationEducation.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
-                return (
-                  <VStack key={i} gap={3} className="border-t border-border pt-4">
-                    <HStack gap={2} vAlign="center" hAlign="between">
-                      <Text weight="semibold" maxLines={1}>{ed.institution || `School ${i + 1}`}</Text>
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        label="Remove school"
-                        tooltip="Remove school"
-                        icon={<Icon icon={Trash2} />}
+            <div className="pt-2 border-t border-gray-100">
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-xs font-bold uppercase tracking-widest text-gray-400">Education</p>
+                <button type="button" className="text-xs font-bold text-indigo-600 hover:text-indigo-800"
+                  onClick={() => setFormData((f) => ({ ...f, applicationEducation: [...f.applicationEducation, { institution: "", degree: "", field: "", startDate: "", endDate: "", gpa: "" }] }))}>
+                  + Add school
+                </button>
+              </div>
+              <div className="space-y-3">
+                {formData.applicationEducation.map((ed, i) => {
+                  const setEd = (patch: Partial<ApplicationEducation>) => setFormData((f) => ({ ...f, applicationEducation: f.applicationEducation.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+                  return (
+                    <div key={i} className="relative rounded-xl border border-gray-200 bg-gray-50/60 p-4 pr-10">
+                      <button type="button" aria-label="Remove school" title="Remove school"
                         onClick={() => setFormData((f) => ({ ...f, applicationEducation: f.applicationEducation.filter((_, j) => j !== i) }))}
-                      />
-                    </HStack>
-                    <Grid columns={{ minWidth: 240, max: 2 }} gap={3}>
-                      <TextInput label="School" value={ed.institution} onChange={(v) => setEd({ institution: v })} />
-                      <TextInput label="Degree" placeholder="e.g. Master of Science" value={ed.degree} onChange={(v) => setEd({ degree: v })} />
-                      <TextInput label="Field of study" placeholder="e.g. Computer Science" value={ed.field} onChange={(v) => setEd({ field: v })} />
-                      <Grid columns={{ minWidth: 96, max: 3 }} gap={3}>
-                        <TextInput label="Start" placeholder="Aug 2024" value={ed.startDate} onChange={(v) => setEd({ startDate: v })} />
-                        <TextInput label="End" placeholder="May 2026" value={ed.endDate} onChange={(v) => setEd({ endDate: v })} />
-                        <TextInput label="GPA" placeholder="3.6" value={ed.gpa || ""} onChange={(v) => setEd({ gpa: v })} />
-                      </Grid>
-                    </Grid>
-                  </VStack>
-                );
-              })}
-              {!formData.applicationEducation.length && <Text type="supporting" color="secondary">No schools yet.</Text>}
-              <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-                <TextInput label="SAT score" htmlName="satScore" {...field("satScore")} placeholder="Leave blank if none" />
-                <TextInput label="ACT score" htmlName="actScore" {...field("actScore")} placeholder="Leave blank if none" />
-              </Grid>
-              <TextArea
-                label="Certifications"
-                description="One per line."
-                htmlName="certifications"
-                rows={3}
-                {...field("certifications")}
-                placeholder="e.g. AWS Certified Solutions Architect – Associate"
-              />
-            </VStack>
+                        className="absolute top-3 right-3 h-6 w-6 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50">✕</button>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input type="text" aria-label="School" className="input-standard" placeholder="School" value={ed.institution} onChange={(e) => setEd({ institution: e.target.value })} />
+                        <input type="text" aria-label="Degree" className="input-standard" placeholder="Degree, e.g. Master of Science" value={ed.degree} onChange={(e) => setEd({ degree: e.target.value })} />
+                        <input type="text" aria-label="Field of study" className="input-standard" placeholder="Field of study, e.g. Computer Science" value={ed.field} onChange={(e) => setEd({ field: e.target.value })} />
+                        <div className="grid grid-cols-3 gap-3">
+                          <input type="text" aria-label="Start" className="input-standard" placeholder="Start, e.g. Aug 2024" value={ed.startDate} onChange={(e) => setEd({ startDate: e.target.value })} />
+                          <input type="text" aria-label="End" className="input-standard" placeholder="End, e.g. May 2026" value={ed.endDate} onChange={(e) => setEd({ endDate: e.target.value })} />
+                          <input type="text" aria-label="GPA" className="input-standard" placeholder="GPA, e.g. 3.6" value={ed.gpa || ""} onChange={(e) => setEd({ gpa: e.target.value })} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {!formData.applicationEducation.length && <p className="text-xs text-gray-400">No schools yet.</p>}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-5">
+                <div>
+                  <label htmlFor="satScore" className="caps-label block mb-2">SAT Score</label>
+                  <input id="satScore" name="satScore" type="text" value={formData.satScore} onChange={handleChange} className="input-standard" placeholder="Leave blank if none" />
+                </div>
+                <div>
+                  <label htmlFor="actScore" className="caps-label block mb-2">ACT Score</label>
+                  <input id="actScore" name="actScore" type="text" value={formData.actScore} onChange={handleChange} className="input-standard" placeholder="Leave blank if none" />
+                </div>
+              </div>
+              <div className="mt-5">
+                <label htmlFor="certifications" className="caps-label block mb-2">Certifications</label>
+                <textarea id="certifications" name="certifications" rows={3} value={formData.certifications} onChange={handleChange} className="input-standard" placeholder={"One per line, e.g. AWS Certified Solutions Architect – Associate"} />
+              </div>
+            </div>
 
-            {/* EEO survey defaults */}
-            <VStack gap={4}>
-              <Heading level={4} accessibilityLevel={3}>EEO survey defaults</Heading>
-              <Grid columns={{ minWidth: 240, max: 2 }} gap={4}>
-                {EEO_FIELDS.map(({ key, label, options }) => (
-                  <Selector key={key} label={label} htmlName={key} options={options} {...pick(key)} />
-                ))}
-              </Grid>
-            </VStack>
-
-            <HStack>
-              <Button type="submit" variant="primary" label="Save defaults" isLoading={busy} />
-            </HStack>
-          </VStack>
-        </form>
-      </SettingsSection>
+            {/* EEO Survey Defaults */}
+            <div className="pt-2 border-t border-gray-100">
+              <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-4">EEO Survey Defaults</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label htmlFor="eeoGender" className="caps-label block mb-2">Gender Identity</label>
+                  <Select id="eeoGender" name="eeoGender" value={formData.eeoGender} onChange={handleChange}
+                    options={["Male", "Female", "Non-binary / third gender", "Prefer to self-describe", "Decline to self-identify"]} />
+                </div>
+                <div>
+                  <label htmlFor="eeoEthnicity" className="caps-label block mb-2">Race / Ethnicity</label>
+                  <Select id="eeoEthnicity" name="eeoEthnicity" value={formData.eeoEthnicity} onChange={handleChange}
+                    options={["Hispanic or Latino", "White (Not Hispanic or Latino)", "Black or African American", "Asian", "Native Hawaiian or Other Pacific Islander", "American Indian or Alaska Native", "Two or More Races", "Decline to self-identify"]} />
+                </div>
+                <div>
+                  <label htmlFor="eeoVeteran" className="caps-label block mb-2">Veteran Status</label>
+                  <Select id="eeoVeteran" name="eeoVeteran" value={formData.eeoVeteran} onChange={handleChange}
+                    options={["I am a protected veteran", "I am not a protected veteran", "Decline to self-identify"]} />
+                </div>
+                <div>
+                  <label htmlFor="eeoDisability" className="caps-label block mb-2">Disability Status</label>
+                  <Select id="eeoDisability" name="eeoDisability" value={formData.eeoDisability} onChange={handleChange}
+                    options={["Yes, I have a disability (or previously had one)", "No, I don't have a disability", "Decline to self-identify"]} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </ProfileCard>
+      </motion.div>
 
       {/* ═══ SAVED ANSWERS ═══ */}
-      <SettingsSection
-        title="Your answers for applications"
-        description="The one place JobWatch answers application questions from, with your details above and your resume."
-      >
-        <SavedAnswersCard uid={user?.uid} notify={showToast} />
-      </SettingsSection>
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.05 }}>
+        <ProfileCard
+          title="Your answers for applications"
+          description="The one place JobWatch answers application questions from, with your details above and your resume."
+        >
+          <SavedAnswersCard uid={user?.uid} notify={showToast} />
+        </ProfileCard>
+      </motion.div>
 
       {/* ═══ YOUR RESUME ═══ */}
-      <SettingsSection
-        title="Your resume"
-        description="We use it to rank jobs for you and to make a version for each job you apply to."
-      >
-        <ResumeProfileSection
-          saved={savedResumeFull}
-          contact={contactFromUser(user, userMeta)}
-          onReadFile={readResumeFile}
-          onSave={saveResume}
-          onDownload={downloadResume}
-          notify={showToast}
-        />
-      </SettingsSection>
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.1 }}>
+        <ProfileCard
+          title="Your resume"
+          description="We use it to rank jobs for you and to make a version for each job you apply to."
+        >
+          <ResumeProfileSection
+            saved={savedResumeFull}
+            contact={contactFromUser(user, userMeta)}
+            onReadFile={readResumeFile}
+            onSave={saveResume}
+            onDownload={downloadResume}
+            notify={showToast}
+          />
+        </ProfileCard>
+      </motion.div>
 
       {/* ═══ NOTIFICATIONS & ADVANCED ═══ */}
-      <SettingsSection
-        title="Notifications and advanced"
-        description="Enable push alerts for new job postings and background syncs."
-      >
-        <VStack gap={6}>
-          {/* Push notifications */}
-          <HStack gap={4} vAlign="center" hAlign="between" wrap="wrap">
-            <StackItem size="fill" className="min-w-0 basis-64">
-              <VStack gap={0.5}>
-                <Text weight="semibold">Push notifications</Text>
-                <Text type="supporting" color="secondary">
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.2 }}>
+        <ProfileCard
+          title="Notifications & Advanced"
+          description="Enable push alerts for new job postings and background syncs."
+        >
+          <div className="space-y-4">
+            {/* Push Notifications Card */}
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-gray-900">Push Notifications</p>
+                <p className="text-xs text-gray-400 mt-0.5">
                   {pushStatus === "granted" && "You'll be alerted when new jobs are posted."}
                   {pushStatus === "denied" && "Notifications are blocked in your browser settings."}
                   {pushStatus === "default" && "Get instant alerts for new openings."}
-                </Text>
-              </VStack>
-            </StackItem>
-            {pushStatus === "granted" ? (
-              <Button label="Enabled" icon={<Icon icon={Check} />} onClick={handleEnablePush} />
-            ) : (
-              <Button variant="primary" label="Enable alerts" onClick={handleEnablePush} />
-            )}
-          </HStack>
+                </p>
+              </div>
+              <button onClick={handleEnablePush} className={pushStatus === "granted" ? "btn-secondary" : "btn-primary"}>
+                {pushStatus === "granted" ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400"></span>
+                    Enabled
+                  </span>
+                ) : "Enable Alerts"}
+              </button>
+            </div>
 
-          <Divider />
+            {/* AI Scoring Card */}
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-gray-900">AI Features</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {isAdmin
+                    ? "Admin account. AI is always enabled."
+                    : aiScoringEnabled
+                    ? "AI is enabled for job scoring, cover letter generation, and the assistant."
+                    : "AI features are off. Jobs will be synced but not evaluated or analyzed."}
+                </p>
+              </div>
+              <button
+                id="ai-scoring-toggle"
+                onClick={handleToggleAiScoring}
+                disabled={togglingAi || isAdmin}
+                className={(isAdmin || aiScoringEnabled) ? "btn-primary" : "btn-secondary"}
+                title={isAdmin ? "AI is always enabled for the admin account" : undefined}
+              >
+                {togglingAi ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-gray-300 animate-pulse" />
+                    Saving…
+                  </span>
+                ) : (isAdmin || aiScoringEnabled) ? (
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    {isAdmin ? "Always On" : "Enabled"}
+                  </span>
+                ) : "Enable Scoring"}
+              </button>
+            </div>
 
-          {/* AI features */}
-          <Switch
-            label="AI features"
-            description={
-              isAdmin
-                ? "Admin account. AI is always enabled."
-                : aiScoringEnabled
-                ? "AI is enabled for job scoring, cover letter generation, and the assistant."
-                : "AI features are off. Jobs will be synced but not evaluated or analyzed."
-            }
-            value={isAdmin || aiScoringEnabled}
-            onChange={() => { handleToggleAiScoring(); }}
-            isLoading={togglingAi}
-            isDisabled={isAdmin || togglingAi}
-            disabledMessage={isAdmin ? "AI is always enabled for the admin account" : undefined}
-            labelPosition="start"
-            labelSpacing="spread"
-            width="100%"
-          />
+            {(isAdmin || aiScoringEnabled) && <JobTypesCard user={user} />}
 
-          {(isAdmin || aiScoringEnabled) && (
-            <>
-              <Divider />
-              <JobTypesCard user={user} />
-            </>
-          )}
+            <SkipCompaniesCard user={user} />
 
-          <Divider />
-          <SkipCompaniesCard user={user} />
-
-          <Divider />
-
-          {/* User ID */}
-          <VStack gap={2}>
-            <VStack gap={0.5}>
-              <Text weight="semibold">User ID</Text>
-              <Text type="supporting" color="secondary">For the JobWatch MCP server.</Text>
-            </VStack>
-            <HStack gap={2} vAlign="center">
-              <StackItem size="fill" className="min-w-0 truncate">
-                <Code color="secondary">{user?.uid}</Code>
-              </StackItem>
-              <IconButton
-                label="Copy user ID"
-                tooltip="Copy user ID"
-                icon={<Icon icon={Copy} />}
-                onClick={() => { navigator.clipboard.writeText(user?.uid); showToast("Copied", "success"); }}
-              />
-            </HStack>
-          </VStack>
-        </VStack>
-      </SettingsSection>
+            {/* User ID Card */}
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+              <p className="text-sm font-semibold text-gray-900">User ID</p>
+              <p className="mt-0.5 mb-3 text-xs text-gray-400">For the JobWatch MCP server.</p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 truncate rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-xs font-mono text-gray-600">
+                  {user?.uid}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard.writeText(user?.uid); showToast("Copied!", "success"); }}
+                  className="btn-secondary flex-shrink-0 !py-2 !px-3"
+                >
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </ProfileCard>
+      </motion.div>
 
       {/* ═══ SECURITY & SESSIONS ═══ */}
-      <SettingsSection
-        title="Security and sign-in"
-        description="Manage your sign-in methods and review recent active devices."
-      >
-        <VStack gap={8}>
-          <VStack gap={4}>
-            <Heading level={4} accessibilityLevel={3}>Sign-in methods</Heading>
-            <VStack gap={0.5}>
-              <Text weight="semibold">Email address</Text>
-              <Text color="secondary">{user?.email}</Text>
-            </VStack>
-            <Divider />
-            <VStack gap={3}>
-              <VStack gap={0.5}>
-                <Text weight="semibold">Phone number</Text>
-                {user?.phoneNumber ? (
-                  <HStack gap={2} vAlign="center" wrap="wrap">
-                    <Text color="secondary" hasTabularNumbers>{formatPhone(user.phoneNumber)}</Text>
-                    <Token label="Linked" color="green" size="sm" />
-                  </HStack>
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.3 }}>
+        <ProfileCard
+          title="Security & Authentication"
+          description="Manage your sign-in methods and review recent active devices."
+        >
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 border-b border-gray-100">
+                <p className="text-sm font-semibold text-gray-900">Sign-in methods</p>
+              </div>
+              <div className="p-5 space-y-6">
+                <div>
+                  <p className="text-sm font-semibold text-gray-900">Email Address</p>
+                  <p className="text-sm text-gray-500 mt-1">{user?.email}</p>
+                </div>
+                <div className="border-t border-gray-50 pt-6">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-semibold text-gray-900">Phone Number</p>
+                      {user?.phoneNumber ? (
+                        <p className="text-sm text-gray-500 mt-1">
+                          {formatPhone(user.phoneNumber)}
+                          <span className="ml-3 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-emerald-600">Linked</span>
+                        </p>
+                      ) : (
+                        <p className="text-sm text-gray-500 mt-1 max-w-sm">
+                          Add a phone number to sign in seamlessly using SMS OTPs instead of a password.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {!user?.phoneNumber && (
+                    <div className="mt-4">
+                      {!linkConfirmation ? (
+                        <div className="flex gap-3">
+                          <div className="w-full max-w-xs">
+                            <PhoneInput value={linkPhoneTo} onChange={setLinkPhoneTo} disabled={linkingBusy} />
+                          </div>
+                          <button type="button" disabled={linkingBusy} onClick={handleSendLinkOTP} className="btn-secondary whitespace-nowrap">
+                            {linkingBusy ? "Sending..." : "Send OTP"}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-4">
+                          <div>
+                            <label className="block text-sm font-medium text-gray-900 mb-4">Verification Code</label>
+                            <OtpInput value={linkOtp} onChange={setLinkOtp} disabled={linkingBusy} />
+                            <p className="mt-4 text-xs text-gray-500 text-center">Enter the code sent to {linkPhoneTo}.</p>
+                          </div>
+                          <div className="flex justify-center gap-3">
+                            <button type="button" disabled={linkingBusy} onClick={handleVerifyLinkOTP} className="btn-primary">
+                              {linkingBusy ? "Verifying..." : "Verify & Link"}
+                            </button>
+                            <button type="button" disabled={linkingBusy} onClick={() => setLinkConfirmation(null)} className="text-sm font-semibold text-gray-500 hover:text-gray-700">Cancel</button>
+                          </div>
+                        </div>
+                      )}
+
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                <p className="text-sm font-semibold text-gray-900">Login history</p>
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-gray-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  Active Now
+                </span>
+              </div>
+              <ul className="divide-y divide-gray-50">
+                {sessions.length === 0 ? (
+                  <li className="p-6 text-center text-sm text-gray-400">No session history available.</li>
                 ) : (
-                  <Text color="secondary">Add a phone number to sign in with a code sent by SMS instead of a password.</Text>
+                  sessions.map((session, i) => {
+                    // Read from nested deviceInfo (new) with fallback to top-level (old records)
+                    const browser    = session.deviceInfo?.browser    || session.browser    || "Unknown Browser";
+                    const os         = session.deviceInfo?.os         || session.os         || "Unknown OS";
+                    const deviceType = session.deviceInfo?.deviceType || session.deviceType || "Desktop";
+                    const location   = session.deviceInfo?.location   || session.location   || null;
+
+                    // Pick icon based on device type / OS
+                    const isMobileDevice = deviceType === "Mobile" || /ios|android/i.test(os);
+                    const isTablet       = deviceType === "Tablet"  || /ipadOS/i.test(os);
+                    const isExtension    = deviceType === "Extension";
+
+                    const iconColor = i === 0
+                      ? "bg-emerald-50 text-emerald-600"
+                      : "bg-gray-50 text-gray-400";
+
+                    const DeviceIcon = () => {
+                      if (isExtension) return (
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M14.25 6.087c0-.355.186-.676.401-.959.221-.29.349-.634.349-1.003 0-1.035-.84-1.875-1.875-1.875c-1.035 0-1.875.84-1.875 1.875 0 .369.128.713.349 1.003.215.283.401.604.401.959v0a.64.64 0 01-.657.643 48.39 48.39 0 01-4.163-.3c.186 1.613.293 3.25.315 4.907a.656.656 0 01-.658.663v0c-.355 0-.676-.186-.959-.401a1.647 1.647 0 00-1.003-.349c-1.035 0-1.875.84-1.875 1.875s.84 1.875 1.875 1.875c.369 0 .713-.128 1.003-.349.283-.215.604-.401.959-.401v0c.31 0 .555.26.532.57a48.039 48.039 0 01-.642 5.056c1.518.19 3.058.309 4.616.354a.64.64 0 00.657-.643v0c0-.355-.186-.676-.401-.959a1.647 1.647 0 01-.349-1.003c0-1.035.84-1.875 1.875-1.875s1.875.84 1.875 1.875c0 .369-.128.713-.349 1.003-.215.283-.401.604-.401.959v0c0 .31.26.555.57.532a48.073 48.073 0 005.054-.642A48.082 48.082 0 0021 12a48.082 48.082 0 00-.642-5.054 48.073 48.073 0 00-5.054-.642.641.641 0 00-.57.532v0z" />
+                        </svg>
+                      );
+                      if (isMobileDevice) return (
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 1.5H8.25A2.25 2.25 0 006 3.75v16.5a2.25 2.25 0 002.25 2.25h7.5A2.25 2.25 0 0018 20.25V3.75a2.25 2.25 0 00-2.25-2.25H13.5m-3 0V3h3V1.5m-3 0h3m-3 18.75h3" />
+                        </svg>
+                      );
+                      if (isTablet) return (
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5h3m-6.75 2.25h10.5a2.25 2.25 0 002.25-2.25v-15a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 4.5v15a2.25 2.25 0 002.25 2.25z" />
+                        </svg>
+                      );
+                      // Desktop / default
+                      return (
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0H3" />
+                        </svg>
+                      );
+                    };
+
+                    return (
+                      <li key={session.id} className="p-5 flex items-center justify-between gap-4 hover:bg-gray-50/50 transition-colors">
+                        <div className="flex items-center gap-4">
+                          <div className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl ${iconColor}`}>
+                            <DeviceIcon />
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-gray-900">
+                              {browser} <span className="text-gray-400 font-normal">on</span> {os}
+                            </p>
+                            <p className="text-xs text-gray-400 mt-0.5">
+                              {location ? `${location} (${session.ip})` : session.ip} &nbsp;·&nbsp;
+                              {hasToDate(session.loginAt)
+                                ? new Date(session.loginAt.toDate()).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+                                : "Recently"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+
+                          {i === 0 ? (
+                            <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-emerald-600 ring-1 ring-inset ring-emerald-700/10">
+                              Current
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-red-600 ring-1 ring-inset ring-red-700/10">
+                              Revoked
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })
                 )}
-              </VStack>
+              </ul>
 
-              {!user?.phoneNumber && (
-                !linkConfirmation ? (
-                  <HStack gap={3} vAlign="center" wrap="wrap">
-                    <StackItem className="w-full max-w-xs">
-                      <PhoneInput label="Phone number to link" value={linkPhoneTo} onChange={setLinkPhoneTo} disabled={linkingBusy} />
-                    </StackItem>
-                    <Button label="Send code" onClick={handleSendLinkOTP} isLoading={linkingBusy} />
-                  </HStack>
-                ) : (
-                  <VStack gap={4}>
-                    <VStack gap={2}>
-                      <OtpInput label="Verification code" isLabelVisible value={linkOtp} onChange={setLinkOtp} disabled={linkingBusy} />
-                      <Text type="supporting" color="secondary">Enter the code sent to {linkPhoneTo}.</Text>
-                    </VStack>
-                    <HStack gap={2}>
-                      <Button variant="primary" label="Verify and link" onClick={handleVerifyLinkOTP} isLoading={linkingBusy} />
-                      <Button variant="ghost" label="Cancel" onClick={() => setLinkConfirmation(null)} isDisabled={linkingBusy} />
-                    </HStack>
-                  </VStack>
-                )
-              )}
-            </VStack>
-          </VStack>
-
-          <VStack gap={3}>
-            <Heading level={4} accessibilityLevel={3}>Login history</Heading>
-            {!sessionsLoaded ? (
-              <VStack gap={2}>
-                {[0, 1, 2].map((i) => <Skeleton key={i} height={48} index={i} />)}
-              </VStack>
-            ) : sessionsError ? (
-              <Banner status="error" title="Couldn't load your login history." description="Reload the page to try again." collapsible={false} />
-            ) : sessions.length === 0 ? (
-              <EmptyState isCompact headingLevel={5} title="No session history available." />
-            ) : (
-              <List hasDividers edge="flush">
-                {sessions.map((session, i) => {
-                  // Read from nested deviceInfo (new) with fallback to top-level (old records)
-                  const browser    = session.deviceInfo?.browser    || session.browser    || "Unknown Browser";
-                  const os         = session.deviceInfo?.os         || session.os         || "Unknown OS";
-                  const deviceType = session.deviceInfo?.deviceType || session.deviceType || "Desktop";
-                  const location   = session.deviceInfo?.location   || session.location   || null;
-                  const DeviceIcon = deviceIconFor(deviceType, os);
-                  const where = location ? `${location} (${session.ip})` : session.ip;
-
-                  return (
-                    <ListItem
-                      key={session.id}
-                      startContent={<Icon icon={DeviceIcon} size="lg" color={i === 0 ? "success" : "secondary"} />}
-                      label={`${browser} on ${os}`}
-                      description={
-                        <Text type="supporting" color="secondary">
-                          {where}{" · "}
-                          {hasToDate(session.loginAt)
-                            ? <Timestamp value={session.loginAt.toDate().getTime()} format="date_time" />
-                            : "Recently"}
-                        </Text>
-                      }
-                      endContent={i === 0
-                        ? <Token label="Current" color="green" size="sm" />
-                        : <Token label="Revoked" color="red" size="sm" />}
-                    />
-                  );
-                })}
-              </List>
-            )}
-            <Text type="supporting" color="secondary">
-              Signing in on a new device immediately revokes access on all other devices to protect your account.
-            </Text>
-          </VStack>
-        </VStack>
-      </SettingsSection>
-
-      {/* Invisible reCAPTCHA host for phone linking (Firebase renders into it by id). */}
-      <div id="link-recaptcha-container" />
-    </VStack>
+            </div>
+            <p className="mt-4 text-[11px] text-gray-400 leading-relaxed italic px-2">
+              Logging into a new device will automatically and immediately revoke access for all other active devices to protect your account.
+            </p>
+          </div>
+        </ProfileCard>
+      </motion.div>
+      <div id="link-recaptcha-container"></div>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
@@ -9,20 +10,6 @@ import { generateAndUploadAvatar } from "../utils/avatar";
 import { track } from "../lib/analytics";
 import type { AccountStatus, FirestoreDate } from "../types";
 import type { InviteDoc } from "../types/landing";
-import { LogoMark } from "@/components/brand/Logo";
-import { Center } from "@astryxdesign/core/Center";
-import { VStack } from "@astryxdesign/core/VStack";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Grid } from "@astryxdesign/core/Grid";
-import { Card } from "@astryxdesign/core/Card";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
-import { Link } from "@astryxdesign/core/Link";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Button } from "@astryxdesign/core/Button";
-import { Banner } from "@astryxdesign/core/Banner";
-
-const MIN_PASSWORD_LENGTH = 6;
 
 /** The `code` and `message` of a thrown value (Firebase errors carry both). */
 function errorInfo(err: unknown): { code: string; message: string } {
@@ -64,18 +51,8 @@ export default function Signup() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  async function onSubmit(e: FormEvent<HTMLElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
-    // Every field is required; the password needs at least 6 characters.
-    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password || !inviteCode.trim()) {
-      setErr("Fill in every field.");
-      return;
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setErr(`Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`);
-      return;
-    }
     setErr("");
     setBusy(true);
     try {
@@ -147,7 +124,7 @@ export default function Signup() {
         console.warn("[signup] avatar generation failed:", (avatarErr as { message?: unknown } | null | undefined)?.message);
       }
 
-      showToast("Account created successfully.", "success");
+      showToast("Account created successfully!", "success");
       track("signup_completed", {
         account_type: accountType,
         trial_days: trialDays,
@@ -176,53 +153,123 @@ export default function Signup() {
   }
 
   return (
-    <Center role="main" axis="both" padding={6} minHeight="100dvh" className="bg-body">
-      <VStack gap={6} width="100%" maxWidth={440}>
-        <HStack gap={2} align="center" justify="center">
-          <LogoMark size={32} />
-          <Text weight="semibold" size="lg">JobWatch</Text>
-        </HStack>
+    <div className="flex h-screen w-full overflow-hidden bg-white">
+      <div className="flex w-full flex-col justify-center px-4 py-12 sm:px-6 lg:w-[45%] lg:flex-none lg:px-20 xl:px-24">
+        <div className="mx-auto w-full max-w-sm">
+          <div>
+            <div className="flex items-center gap-2 mb-8">
+              <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center">
+                <span className="text-white font-bold text-lg">J</span>
+              </div>
+              <span className="text-xl font-bold tracking-tight text-gray-900">JobWatch</span>
+            </div>
+            <h2 className="text-3xl font-bold tracking-tight text-gray-900">Create account</h2>
+            <p className="mt-2 text-sm text-gray-500">
+              Already have an account?{' '}
+              <Link href="/login" className="font-semibold text-indigo-600 hover:text-indigo-500">
+                Sign in instead
+              </Link>
+            </p>
+          </div>
 
-        <Card padding={6} width="100%">
-          <VStack gap={5}>
-            <VStack gap={1}>
-              <Heading level={1}>Create account</Heading>
-              <Text type="supporting" color="secondary">
-                Already have an account? <Link href="/login">Sign in instead</Link>
-              </Text>
-            </VStack>
+          <div className="mt-10">
+            <form onSubmit={onSubmit} className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-900">First name</label>
+                  <div className="mt-2">
+                    <input
+                      type="text"
+                      required
+                      autoComplete="given-name"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      className="input-standard"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-900">Last name</label>
+                  <div className="mt-2">
+                    <input
+                      type="text"
+                      required
+                      autoComplete="family-name"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      className="input-standard"
+                    />
+                  </div>
+                </div>
+              </div>
 
-            {err && <Banner status="error" title={err} />}
+              <div>
+                <label className="block text-sm font-medium text-gray-900">Email address</label>
+                <div className="mt-2">
+                  <input
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="input-standard"
+                  />
+                </div>
+              </div>
 
-            <VStack as="form" gap={4} onSubmit={onSubmit}>
-              <Grid columns={{ minWidth: 140, max: 2, repeat: "fit" }} gap={4}>
-                <TextInput label="First name" autoComplete="given-name" value={firstName} onChange={setFirstName} />
-                <TextInput label="Last name" autoComplete="family-name" value={lastName} onChange={setLastName} />
-              </Grid>
-              <TextInput label="Email address" type="email" autoComplete="username" inputMode="email" value={email} onChange={setEmail} />
-              <TextInput
-                label="Password"
-                type="password"
-                autoComplete="new-password"
-                description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
-                value={password}
-                onChange={setPassword}
-              />
-              <TextInput
-                label="Invite code"
-                autoComplete="off"
-                autoCapitalize="characters"
-                placeholder="Enter your unique invite code"
-                isReadOnly={!!prefilledInvite}
-                status={prefilledInvite ? { type: "success", message: "Invite link detected. Code applied automatically." } : undefined}
-                value={inviteCode}
-                onChange={setInviteCode}
-              />
-              <Button type="submit" variant="primary" label="Create account" width="100%" isLoading={busy} />
-            </VStack>
-          </VStack>
-        </Card>
-      </VStack>
-    </Center>
+              <div>
+                <label className="block text-sm font-medium text-gray-900">Password</label>
+                <div className="mt-2">
+                  <input
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="input-standard"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-900">Invite Code</label>
+                <div className="mt-2">
+                  <input
+                    type="text"
+                    required
+                    readOnly={!!prefilledInvite}
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    className={`input-standard ${prefilledInvite ? "bg-gray-50 text-gray-500 cursor-not-allowed" : ""}`}
+                    placeholder="Enter your unique invite code"
+                  />
+                  {prefilledInvite && (
+                    <p className="mt-1.5 text-xs text-indigo-600">Invite link detected. Code applied automatically.</p>
+                  )}
+                </div>
+              </div>
+
+              {err && <div className="text-red-500 text-sm font-medium">{err}</div>}
+
+              <div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="btn-primary w-full py-2.5 text-base"
+                >
+                  {busy ? "Creating account..." : "Create account"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div className="relative hidden w-0 flex-1 lg:block">
+        <img className="absolute inset-0 size-full object-cover" src="https://images.unsplash.com/photo-1507537297725-24a1c029d3ca?auto=format&fit=crop&w=1908&q=80" alt="Job Search" />
+        <div className="absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-white to-transparent" />
+      </div>
+    </div>
   );
 }

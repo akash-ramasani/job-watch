@@ -6,13 +6,6 @@
 // Matched by name as typed: "CVS" covers "CVS Health" (lib/companyExclude.js).
 import { useEffect, useState, type FormEvent } from "react";
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
-import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
-import { StackItem } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Token } from "@astryxdesign/core/Token";
-import { VStack } from "@astryxdesign/core/VStack";
 import { db } from "../firebase";
 import { useToast } from "./Toast/ToastProvider";
 import { track } from "../lib/analytics";
@@ -57,40 +50,38 @@ export default function SkipCompaniesCard({ user }: { user: Pick<AuthUser, "uid"
   };
 
   return (
-    <VStack gap={3}>
-      <VStack gap={0.5}>
-        <Text weight="semibold">Companies to skip</Text>
-        <Text type="supporting" color="secondary">
-          Auto-apply never applies to these, and their jobs are hidden on the Jobs page. A name covers its variants: &quot;CVS&quot; also skips CVS Health.
-        </Text>
-      </VStack>
-      <form onSubmit={add}>
-        <HStack gap={2} vAlign="end">
-          <StackItem size="fill" className="min-w-0">
-            <TextInput
-              label="Companies to skip"
-              isLabelHidden
-              value={text}
-              onChange={setText}
-              placeholder="Company names, separated by commas"
-            />
-          </StackItem>
-          <Button type="submit" variant="primary" label="Add" isLoading={saving} isDisabled={!text.trim()} />
-        </HStack>
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+      <p className="text-sm font-semibold text-gray-900">Companies to skip</p>
+      <p className="text-xs text-gray-400 mt-0.5">
+        Auto-apply never applies to these, and their jobs are hidden on the Jobs page. A name covers its variants: &quot;CVS&quot; also skips CVS Health.
+      </p>
+      <form onSubmit={add} className="mt-3 flex gap-2">
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className="input-standard flex-1"
+          placeholder="Company names, separated by commas"
+          aria-label="Companies to skip"
+        />
+        <button type="submit" disabled={saving || !text.trim()} className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50">
+          {saving ? "Adding…" : "Add"}
+        </button>
       </form>
       {list.length > 0 && (
-        <HStack gap={2} wrap="wrap">
+        <div className="mt-3 flex flex-wrap gap-2">
           {list.map((c) => (
-            <Token
+            <button
               key={c}
-              label={c}
-              size="sm"
-              description={`Remove to apply to ${c} again`}
-              onRemove={() => remove(c)}
-            />
+              type="button"
+              onClick={() => remove(c)}
+              title={`Apply to ${c} again`}
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ring-1 bg-gray-50 text-gray-700 ring-gray-200 hover:bg-red-50 hover:text-red-700 hover:ring-red-200"
+            >
+              {c} <span aria-hidden="true">×</span>
+            </button>
           ))}
-        </HStack>
+        </div>
       )}
-    </VStack>
+    </div>
   );
 }

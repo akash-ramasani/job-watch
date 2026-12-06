@@ -1,40 +1,34 @@
 "use client";
 
-import type { ComponentProps } from "react";
-import { Avatar } from "@astryxdesign/core/Avatar";
 import { diceBearUrl, getCachedAvatarUrl } from "../utils/avatar";
 
 export type AvatarSize = "xs" | "sm" | "md" | "lg" | "xl";
 
-type AstryxAvatarProps = ComponentProps<typeof Avatar>;
-
-interface UserAvatarProps
-  extends Omit<AstryxAvatarProps, "src" | "fallbackSrc" | "name" | "alt" | "size" | "shape" | "className"> {
+interface UserAvatarProps {
   uid?: string | null;
   avatarUrl?: string | null;
   name?: string | null;
   email?: string | null;
   size?: AvatarSize;
-  /** A `rounded-*` class gives the avatar rounded corners instead of a circle. */
   className?: string;
   alt?: string;
 }
 
-// Astryx avatars come in fixed pixel sizes.
-const PIXELS: Record<AvatarSize, AstryxAvatarProps["size"]> = {
-  xs: 20,
-  sm: 32,
-  md: 40,
-  lg: 48,
-  xl: 64,
+const SIZE_CLASSES: Record<AvatarSize, string> = {
+  xs: "h-5 w-5",
+  sm: "h-8 w-8",
+  md: "h-10 w-10",
+  lg: "h-12 w-12",
+  xl: "h-full w-full",
 };
 
 /**
  * Renders the user's avatar. Resolution order:
  *   1. avatarUrl prop (e.g. from Firestore userMeta)
  *   2. localStorage cache for this uid
- *   3. Deterministic DiceBear URL fallback (also the image used when 1 or 2 fails to load)
- * Extra Avatar props (onClick, href, ref, aria-*) pass through, so it can be a menu trigger.
+ *   3. Deterministic DiceBear URL fallback
+ * The chosen URL is used directly in <img src>, so the browser HTTP cache
+ * handles repeat loads. Firebase Storage uploads set immutable cache headers.
  */
 export default function UserAvatar({
   uid,
@@ -44,24 +38,27 @@ export default function UserAvatar({
   size = "sm",
   className = "",
   alt,
-  tooltip = false,
-  ...rest
 }: UserAvatarProps) {
   const seed = uid || email || name || "anon";
-  const fallback = diceBearUrl(seed);
-  const src = avatarUrl || getCachedAvatarUrl(uid) || fallback;
+  const src = avatarUrl || getCachedAvatarUrl(uid) || diceBearUrl(seed);
+  const sizeCls = SIZE_CLASSES[size] || SIZE_CLASSES.sm;
+  const roundCls = className.includes("rounded-") ? "" : "rounded-full";
 
   return (
-    <Avatar
-      {...rest}
+    // Avatars come from Firebase Storage or DiceBear at their final size; next/image adds nothing here.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
       src={src}
-      fallbackSrc={fallback}
-      name={name || email || undefined}
       alt={alt || name || email || "User avatar"}
-      size={PIXELS[size] ?? PIXELS.sm}
-      shape={className.includes("rounded-") ? "rounded" : "circle"}
-      tooltip={tooltip}
-      className={className || undefined}
+      draggable={false}
+      loading="lazy"
+      decoding="async"
+      onError={(e) => {
+        if (e.currentTarget.src !== diceBearUrl(seed)) {
+          e.currentTarget.src = diceBearUrl(seed);
+        }
+      }}
+      className={`${sizeCls} ${roundCls} shrink-0 object-cover bg-gray-100 ${className}`}
     />
   );
 }

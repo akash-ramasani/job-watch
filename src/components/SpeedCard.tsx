@@ -3,13 +3,6 @@
 import React, { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
-import { Card } from "@astryxdesign/core/Card";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { VStack } from "@astryxdesign/core/Stack";
-import { Table, proportional } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { Timestamp } from "@astryxdesign/core/Timestamp";
 import type { FirestoreDate } from "../types";
 
 // The stage clock (functions/lib/stageClock.cjs): minutes from a job being
@@ -75,17 +68,10 @@ const shortDay = (key: string): string => new Date(`${key}T12:00:00Z`).toLocaleD
 
 /** "6.4 (17)": median, then the 90th percentile; "n/a" when the stage is unknown. */
 function StageCell({ stage, slowest }: { stage: StageStat | undefined; slowest?: boolean }) {
-  if (!known(stage)) return <Text color="disabled">n/a</Text>;
-  const value = (
-    <Text hasTabularNumbers color="primary" weight={slowest ? "semibold" : undefined}>
-      {stage.p50.toFixed(1)} <Text color="secondary" hasTabularNumbers>({Math.round(stage.p90)})</Text>
-    </Text>
-  );
-  if (!slowest) return value;
-  // The slowest stage: a muted accent wash, and a word for screen readers (color is not the only signal).
+  if (!known(stage)) return <span className="text-gray-300">n/a</span>;
   return (
-    <span className="inline-block rounded-sm bg-accent-muted px-2 py-0.5">
-      {value}<span className="sr-only"> (slowest stage)</span>
+    <span className={slowest ? "inline-block rounded-md bg-indigo-50 px-2 py-0.5 font-bold text-gray-900" : "text-gray-700"}>
+      {stage.p50.toFixed(1)} <span className={slowest ? "font-semibold text-gray-600" : "text-gray-400"}>({Math.round(stage.p90)})</span>
     </span>
   );
 }
@@ -94,17 +80,16 @@ function StageCell({ stage, slowest }: { stage: StageStat | undefined; slowest?:
 function DayBars({ days, dayKeys, board }: { days: StageClockData["days"]; dayKeys: string[]; board: BoardId }) {
   const values: (number | null)[] = dayKeys.map((k) => { const t = days?.[k]?.[board]?.total; return known(t) ? t.p50 : null; });
   const max = Math.max(0, ...values.filter((v): v is number => v !== null));
-  if (!max) return <Text color="disabled">n/a</Text>;
+  if (!max) return <span className="text-gray-300">n/a</span>;
   return (
-    <div className="flex h-7 items-end gap-0.5" role="img" aria-label={`Median total by day: ${dayKeys.map((k, i) => { const v = values[i]; return `${shortDay(k)} ${v === null ? "none" : v.toFixed(1)}`; }).join(", ")}`}>
+    <div className="flex h-7 items-end gap-[2px]" role="img" aria-label={`Median total by day: ${dayKeys.map((k, i) => { const v = values[i]; return `${shortDay(k)} ${v === null ? "none" : v.toFixed(1)}`; }).join(", ")}`}>
       {values.map((v, i) => (
         <div key={dayKeys[i]} className="group relative flex h-full w-3 items-end">
           {v === null
-            ? <div className="h-px w-full bg-muted" />
-            /* The bar's height is the day's share of the week's highest median. */
-            : <div className="w-full rounded-t-sm bg-accent opacity-80 group-hover:opacity-100" style={{ height: `${Math.max(8, (v / max) * 100)}%` }} />}
-          <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-surface px-2 py-1 shadow-md group-hover:block">
-            <Text type="supporting" color="primary" hasTabularNumbers>{shortDay(dayKeys[i])}: {v === null ? "none" : `${v.toFixed(1)} min`}</Text>
+            ? <div className="h-px w-full bg-gray-200" />
+            : <div className="w-full rounded-t-[3px] bg-indigo-500 group-hover:bg-indigo-700" style={{ height: `${Math.max(8, (v / max) * 100)}%` }} />}
+          <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block">
+            {shortDay(dayKeys[i])}: {v === null ? "none" : `${v.toFixed(1)} min`}
           </div>
         </div>
       ))}
@@ -124,60 +109,64 @@ interface SpeedProps {
   nowMs: number;
 }
 
-type SpeedRow = { id: BoardId; label: string; s: BoardStats | undefined };
-
 export function SpeedTable({ data, nowMs }: SpeedProps) {
   const dayKeys = lastSevenDays(nowMs);
-  const rows: SpeedRow[] = BOARDS.map(([id, label]) => ({ id, label, s: data?.last7?.[id] })).filter((r) => r.id === "all" || r.s);
+  const rows = BOARDS.map(([id, label]) => ({ id, label, s: data?.last7?.[id] })).filter((r) => r.id === "all" || r.s);
   const updated = toDate(data?.updatedAt);
   const late = data?.last7?.all?.late || 0;
-  const slowestOf = (s: BoardStats | undefined): StageId | undefined =>
-    STAGES.map(([k]) => k).filter((k) => known(s?.[k])).sort((a, b) => (s?.[b]?.p50 ?? 0) - (s?.[a]?.p50 ?? 0))[0];
   return (
-    <Card padding={0}>
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
       <div className="overflow-x-auto">
-        <Table<SpeedRow>
-          data={rows}
-          idKey="id"
-          density="balanced"
-          hasHover
-          columns={[
-            { key: "label", header: "Board", width: proportional(1, { minWidth: 120 }), renderCell: (r) => <Text weight="semibold">{r.label}</Text> },
-            { key: "n", header: "Applications", align: "end", renderCell: (r) => <Text hasTabularNumbers>{r.s?.n ?? 0}</Text> },
-            ...STAGES.map(([k, label]) => ({
-              key: k,
-              header: label,
-              align: "end" as const,
-              renderCell: (r: SpeedRow) => <StageCell stage={r.s?.[k]} slowest={k === slowestOf(r.s)} />,
-            })),
-            { key: "total", header: "Total", align: "end", renderCell: (r) => <StageCell stage={r.s?.total} /> },
-            { key: "days", header: "Total by day", renderCell: (r) => <DayBars days={data?.days} dayKeys={dayKeys} board={r.id} /> },
-          ]}
-        />
+        <table className="min-w-full divide-y divide-gray-100">
+          <thead className="bg-gray-50/50 text-[10px] font-black uppercase tracking-widest text-gray-400">
+            <tr>
+              <th className="px-6 py-4 text-left rounded-tl-2xl">Board</th>
+              <th className="px-4 py-4 text-right">Applications</th>
+              {STAGES.map(([id, label]) => <th key={id} className="px-4 py-4 text-right">{label}</th>)}
+              <th className="px-4 py-4 text-right">Total</th>
+              <th className="px-6 py-4 text-left rounded-tr-2xl">Total by day</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50 text-sm tabular-nums">
+            {rows.map(({ id, label, s }) => {
+              const slowest = STAGES.map(([k]) => k).filter((k) => known(s?.[k])).sort((a, b) => (s?.[b]?.p50 ?? 0) - (s?.[a]?.p50 ?? 0))[0];
+              return (
+                <tr key={id} className="hover:bg-indigo-50/30 transition-colors">
+                  <td className="px-6 py-3 whitespace-nowrap font-bold text-gray-900">{label}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-right text-gray-700">{s?.n ?? 0}</td>
+                  {STAGES.map(([k]) => (
+                    <td key={k} className="px-4 py-3 whitespace-nowrap text-right"><StageCell stage={s?.[k]} slowest={k === slowest} /></td>
+                  ))}
+                  <td className="px-4 py-3 whitespace-nowrap text-right font-semibold"><StageCell stage={s?.total} /></td>
+                  <td className="px-6 py-3"><DayBars days={data?.days} dayKeys={dayKeys} board={id} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-      <div className="border-t border-border px-4 py-3">
-        <Text type="supporting" color="secondary">
-          Minutes: median (90th percentile). The slowest stage in each row is marked. Bars: {shortDay(dayKeys[0])} to {shortDay(dayKeys[6])}.
-          {late > 0 && ` ${late} over 24 hours left out.`}
-          {updated && <> Updated <Timestamp value={updated.getTime()} format="date_time" />.</>}
-        </Text>
-      </div>
-    </Card>
+      <p className="border-t border-gray-50 px-6 py-3 text-xs text-gray-400">
+        Minutes: median (90th percentile). The slowest stage in each row is marked. Bars: {shortDay(dayKeys[0])} to {shortDay(dayKeys[6])}.
+        {late > 0 && ` ${late} over 24 hours left out.`}
+        {updated && ` Updated ${updated.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`}
+      </p>
+    </div>
   );
 }
 
 export function SpeedSection({ data, nowMs }: SpeedProps) {
   const empty = !data || !data.last7 || !data.last7.all;
   return (
-    <VStack gap={4} as="section" aria-labelledby="speed-heading">
-      <VStack gap={1}>
-        <Heading level={2} id="speed-heading">From published to submitted</Heading>
-        <Text type="supporting" color="secondary">Where the minutes went, last 7 days.</Text>
-      </VStack>
+    <div>
+      <div className="mb-6">
+        <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-1">Speed</h2>
+        <p className="text-xl font-bold text-gray-900">From published to submitted</p>
+        <p className="mt-1 text-sm text-gray-500">Where the minutes went, last 7 days.</p>
+      </div>
       {empty
-        ? <Card><EmptyState title="No timings yet" description="Timings appear here once applications are submitted." headingLevel={3} isCompact /></Card>
+        ? <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center text-gray-400">No timings yet</div>
         : <SpeedTable data={data} nowMs={nowMs} />}
-    </VStack>
+    </div>
   );
 }
 

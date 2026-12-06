@@ -15,20 +15,16 @@ export const DEFAULT_DESCRIPTION =
   "JobWatch watches Greenhouse, Ashby, Lever and Workday job boards for new postings, scores each one against your resume and helps you apply first from Chrome.";
 
 /** Brand colours, from the site's theme (indigo-600 on white, see src/index.css). */
-/** The browser bar follows the page background (the JobWatch theme's body color, light and dark). */
-export const THEME_COLOR = "#eef1f5";
-export const THEME_COLOR_DARK = "#151c26";
-/** The installed app's splash and title bar: the theme's accent and page background. */
-export const BRAND_COLOR = "#0f766e";
-export const BACKGROUND_COLOR = "#eef1f5";
+export const THEME_COLOR = "#4f46e5";
+export const BACKGROUND_COLOR = "#ffffff";
 
 /** public/og-image.png; the size is the file's real size. */
 export const OG_IMAGE = {
   url: "/og-image.png",
-  width: 1200,
-  height: 630,
+  width: 1540,
+  height: 793,
   type: "image/png",
-  alt: "JobWatch: new job postings from company job boards, scored against your resume",
+  alt: "JobWatch dashboard: new job postings from tracked company job boards",
 };
 
 /** Pages a visitor can open without an account. */
@@ -117,38 +113,38 @@ export function privatePageMetadata(title: string): Metadata {
 /** The six features named on the landing page, in its order and wording. */
 export const LANDING_FEATURES = [
   {
-    title: "Feeds that sync every minute",
+    title: "Auto-Sync Feeds",
     description:
       "Connect Greenhouse, AshbyHQ, Lever, Workable, SmartRecruiters, BambooHR, Workday, Oracle Cloud and Eightfold.ai job boards once; JobWatch checks for new postings automatically every minute.",
   },
   {
-    title: "Push notifications",
+    title: "Push Notifications",
     description: "Desktop and mobile alerts when a company posts a new role.",
   },
   {
-    title: "Smart filters",
+    title: "Smart Filters",
     description: "Filter by company, role title, location and state.",
   },
   {
-    title: "Sync history",
+    title: "Sync History",
     description: "See when each sync ran, how many jobs were found, and whether anything failed.",
   },
   {
-    title: "Secure by design",
+    title: "Secure by Design",
     description: "Built on Firebase with per-user data isolation.",
   },
   {
-    title: "Works on your phone",
+    title: "Mobile Ready",
     description: "Responsive design for phone, tablet and desktop.",
   },
 ] as const;
 
 /** The figures in the landing page's stats row (shown there from this list). */
 export const LANDING_STATS = [
-  { value: "28K+", label: "Job postings monitored" },
-  { value: "4,700+", label: "Companies tracked" },
-  { value: "28", label: "Job board platforms" },
-  { value: "~3 min", label: "Median time to spot a new posting" },
+  { value: "28K+", label: "Job Postings Monitored" },
+  { value: "4,700+", label: "Companies Tracked" },
+  { value: "28", label: "Job Board Platforms" },
+  { value: "~3 min", label: "Median Time to Spot a New Posting" },
 ] as const;
 
 /**

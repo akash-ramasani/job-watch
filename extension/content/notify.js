@@ -1,7 +1,7 @@
 // notify.js — the JobWatch card in the bottom-right corner of an application.
 //
-// One card, styled like the JobWatch app and popup (white, teal accents,
-// IBM Plex Sans), inside a shadow root so the board's CSS never touches it. It
+// One card, styled like the JobWatch app and popup (white, indigo accents,
+// rounded), inside a shadow root so the board's CSS never touches it. It
 // starts as the Autofill launcher; nothing fills until the person presses it.
 // After that it shows progress, what still needs the person, errors, and the
 // optional Submit button (which the person presses too).
@@ -21,28 +21,15 @@
   "use strict";
   if (window.__jwNotify) return;
 
-  // The web app's theme, always light (the card sits on someone else's page):
-  // white card, teal accent, success/warning/error tones, Lucide icons,
-  // IBM Plex Sans bundled with the extension (system font if it fails to load).
-  // @font-face is ignored inside a shadow root, so the faces go to the
-  // document's FontFaceSet under names no page uses.
-  if (!window.__jwFonts) {
-    window.__jwFonts = true;
-    try {
-      const url = (f) => chrome.runtime.getURL(`fonts/${f}`);
-      for (const [family, file, weight] of [["JobWatch Plex Sans", "ibm-plex-sans-latin-var.woff2", "400 700"], ["JobWatch Plex Mono", "ibm-plex-mono-latin-400.woff2", "400"], ["JobWatch Plex Mono", "ibm-plex-mono-latin-500.woff2", "500"]]) {
-        const face = new FontFace(family, `url(${url(file)}) format("woff2")`, { weight, display: "swap" });
-        document.fonts.add(face);
-        face.load().catch(() => {});
-      }
-    } catch (_) { /* system font */ }
-  }
+  // The web app's tokens: white rounded-2xl card, ring-1 ring-gray-200,
+  // indigo-600 actions, green-600 success, red-600 errors, Heroicons,
+  // Plus Jakarta Sans (where the page has it; system font otherwise).
   const CSS = `
     :host { all: initial; }
     .card {
       position: fixed; right: 24px; bottom: 24px; z-index: 2147483647; width: 352px; max-width: calc(100vw - 48px);
-      box-sizing: border-box; font-family: 'JobWatch Plex Sans', 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      -webkit-font-smoothing: antialiased; background: #fff; color: #0b1220; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
+      box-sizing: border-box; font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased; background: #fff; color: #111827; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
       box-shadow: 0 0 0 1px #e5e7eb, 0 20px 40px -8px rgba(17,24,39,.22), 0 8px 16px -6px rgba(17,24,39,.12);
       transform: translateY(20px); opacity: 0; transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
     }
@@ -50,50 +37,50 @@
     .card.lift { bottom: 96px; }
     .card * { box-sizing: border-box; }
     .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
-    .logo { width: 28px; height: 28px; flex-shrink: 0; display: flex; }
-    .logo svg { width: 28px; height: 28px; display: block; }
-    .title { flex: 1; font-size: 14px; font-weight: 600; color: #0b1220; }
+    .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+      background: #4f46e5; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
+    .title { flex: 1; font-size: 14px; font-weight: 700; color: #111827; }
     .pill { display: inline-flex; align-items: center; font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
-      background: #a8e2da; color: #0c6962; box-shadow: inset 0 0 0 1px rgba(15,118,110,.12); white-space: nowrap; }
-    .card.success .pill { background: #e4f3de; color: #146a00; box-shadow: inset 0 0 0 1px rgba(25,129,0,.2); }
-    .card.warning .pill { background: #ffce2f; color: #2b2100; box-shadow: none; }
-    .card.error .pill { background: #fbe7e8; color: #b3262f; box-shadow: inset 0 0 0 1px rgba(201,48,58,.2); }
-    .x { border: 0; background: transparent; color: #5b6778; cursor: pointer; padding: 4px; border-radius: 6px; display: flex; }
-    .x:hover { color: #0b1220; background: #eef1f5; }
+      background: #eef2ff; color: #4338ca; box-shadow: inset 0 0 0 1px rgba(79,70,229,.2); white-space: nowrap; }
+    .card.success .pill { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.2); }
+    .card.warning .pill { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1px rgba(217,119,6,.2); }
+    .card.error .pill { background: #fef2f2; color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
+    .x { border: 0; background: transparent; color: #9ca3af; cursor: pointer; padding: 4px; border-radius: 6px; display: flex; }
+    .x:hover { color: #4b5563; background: #f3f4f6; }
     .x svg { width: 16px; height: 16px; }
     .body { padding: 10px 16px 16px; }
     .row { display: flex; gap: 10px; align-items: flex-start; }
     .body.bare { padding: 0 16px 14px; }
     .body.bare .row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #0f766e; }
-    .card.success .ico { color: #198100; } .card.warning .ico { color: #a87a00; } .card.error .ico { color: #c9303a; }
+    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #4f46e5; }
+    .card.success .ico { color: #16a34a; } .card.warning .ico { color: #d97706; } .card.error .ico { color: #dc2626; }
     .spin { animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .msg { flex: 1; font-size: 13px; line-height: 1.55; color: #3a485b; margin: 0; word-break: break-word; }
+    .msg { flex: 1; font-size: 13px; line-height: 1.55; color: #374151; margin: 0; word-break: break-word; }
     .items { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 168px; overflow: auto; scrollbar-width: none; }
     .items::-webkit-scrollbar { display: none; }
-    .items li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #0b1220;
-      background: #fff6d6; border-radius: 6px; padding: 6px 10px; box-shadow: inset 0 0 0 1px rgba(214,160,0,.3); }
-    .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #e0a800; flex-shrink: 0; margin-top: 6px; }
-    .card.error .items li { background: #fbe7e8; box-shadow: inset 0 0 0 1px rgba(201,48,58,.2); }
-    .card.error .items li::before { background: #c9303a; }
-    .btn { margin-top: 14px; width: 100%; border: 0; border-radius: 6px; padding: 9px 14px; cursor: pointer;
-      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #0f766e;
+    .items li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #374151;
+      background: #fffbeb; border-radius: 8px; padding: 6px 10px; box-shadow: inset 0 0 0 1px rgba(217,119,6,.2); }
+    .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #f59e0b; flex-shrink: 0; margin-top: 6px; }
+    .card.error .items li { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
+    .card.error .items li::before { background: #ef4444; }
+    .btn { margin-top: 14px; width: 100%; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer;
+      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #4f46e5;
       box-shadow: 0 1px 2px rgba(0,0,0,.05); transition: background-color .15s, opacity .15s;
       display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .btn:hover:not(:disabled) { background: #0c6962; }
-    .btn:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+    .btn:hover:not(:disabled) { background: #6366f1; }
+    .btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
     .btn:disabled { opacity: .5; cursor: default; }
-    .btn.green { background: #198100; } .btn.green:hover:not(:disabled) { background: #146a00; }
+    .btn.green { background: #16a34a; } .btn.green:hover:not(:disabled) { background: #22c55e; }
     .btn svg { width: 16px; height: 16px; }
-    .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #e0f2ef; display: none; }
+    .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #eef2ff; display: none; }
     /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
-    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #0f766e; animation: prog 1.1s ease-in-out infinite; }
+    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #4f46e5; animation: prog 1.1s ease-in-out infinite; }
     @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
     /* Required fields as a soft wash behind the card. Two passes in one colour:
        it fills as fields go in, drains when the check before Submit starts, and
        fills again as each is confirmed. No line, no numbers; the pill names the stage. */
-    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #e0f2ef; }
+    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #eef0ff; }
     .head, .body { position: relative; z-index: 1; }
     .card.metered .row .ico { display: none; }
     .card.metered .progress { display: none; }
@@ -101,38 +88,36 @@
     /* The emailed security code (otp). */
     .otp { display: flex; gap: 6px; margin: 14px 0 2px; justify-content: center; }
     .cell { width: 34px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
-      font-family: 'JobWatch Plex Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 500; color: #0b1220; background: #f5f7fa;
-      box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
-    .otp.waiting .cell { background: linear-gradient(90deg, #eef1f5 0%, #e0f2ef 50%, #eef1f5 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #111827; background: #f9fafb;
+      box-shadow: inset 0 0 0 1px #e5e7eb; transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
+    .otp.waiting .cell { background: linear-gradient(90deg, #f3f4f6 0%, #eef2ff 50%, #f3f4f6 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
     .otp.waiting .cell:nth-child(2) { animation-delay: .08s; } .otp.waiting .cell:nth-child(3) { animation-delay: .16s; } .otp.waiting .cell:nth-child(4) { animation-delay: .24s; }
     .otp.waiting .cell:nth-child(5) { animation-delay: .32s; } .otp.waiting .cell:nth-child(6) { animation-delay: .4s; } .otp.waiting .cell:nth-child(7) { animation-delay: .48s; } .otp.waiting .cell:nth-child(8) { animation-delay: .56s; }
     @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
-    .cell.cur { box-shadow: inset 0 0 0 2px #0f766e, 0 0 0 4px rgba(15,118,110,.15); transform: translateY(-2px); }
+    .cell.cur { box-shadow: inset 0 0 0 2px #4f46e5, 0 0 0 4px rgba(79,70,229,.15); transform: translateY(-2px); }
     .cell .ch { display: inline-block; animation: drop .32s cubic-bezier(.22,1,.36,1) both; }
     @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.7); } to { opacity: 1; transform: none; } }
-    .otp.done .cell { background: #e4f3de; color: #146a00; box-shadow: inset 0 0 0 1px rgba(25,129,0,.35); }
+    .otp.done .cell { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.35); }
     .otp.done .cell:nth-child(n) { animation: settle .4s ease both; }
     @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
-    .otp.failed { animation: shake .4s ease; } .otp.failed .cell { background: #fbe7e8; box-shadow: inset 0 0 0 1px rgba(201,48,58,.35); color: #b3262f; }
+    .otp.failed { animation: shake .4s ease; } .otp.failed .cell { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.35); color: #b91c1c; }
     @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
-    .timer { font-size: 12px; color: #3a485b; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    .timer { font-size: 12px; color: #6b7280; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
     @media (prefers-reduced-motion: reduce) {
       .otp.waiting .cell, .cell .ch, .otp.done .cell, .otp.failed, .card, .progress::after { animation: none !important; transition: none !important; }
     }
   `;
-  // Lucide icons (24 viewBox, stroke 2); the spinner is drawn by hand.
-  const LUCIDE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  // Heroicons (20 solid / 24 outline paths).
   const ICON = {
-    idle: LUCIDE + '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg>',
+    idle: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M15.98 1.804a1 1 0 0 0-1.96 0l-.24 1.192a1 1 0 0 1-.784.785l-1.192.238a1 1 0 0 0 0 1.962l1.192.238a1 1 0 0 1 .785.785l.238 1.192a1 1 0 0 0 1.962 0l.238-1.192a1 1 0 0 1 .785-.785l1.192-.238a1 1 0 0 0 0-1.962l-1.192-.238a1 1 0 0 1-.785-.785l-.238-1.192ZM6.949 5.684a1 1 0 0 0-1.898 0l-.683 2.051a1 1 0 0 1-.633.633l-2.051.683a1 1 0 0 0 0 1.898l2.051.684a1 1 0 0 1 .633.632l.683 2.051a1 1 0 0 0 1.898 0l.683-2.051a1 1 0 0 1 .633-.633l2.051-.683a1 1 0 0 0 0-1.898l-2.051-.683a1 1 0 0 1-.633-.633L6.95 5.684Z"/></svg>',
     working: '<svg class="spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".2" stroke-width="3"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
-    info: LUCIDE + '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
-    success: LUCIDE + '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
-    warning: LUCIDE + '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
-    error: LUCIDE + '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
+    info: '<svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd"/></svg>',
+    success: '<svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd"/></svg>',
+    warning: '<svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>',
+    error: '<svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>',
   };
-  const X_ICON = LUCIDE + '<path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-  const SEND_ICON = LUCIDE + '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>';
-  const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f766e"/><path d="M18 8v10a5.5 5.5 0 0 1-11 0" fill="none" stroke="#fff" stroke-width="3.25" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="9" r="2.75" fill="#5eead4"/></svg>';
+  const X_ICON = '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>';
+  const SEND_ICON = '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M3.105 2.288a.75.75 0 0 0-.826.95l1.414 4.926A1.5 1.5 0 0 0 5.135 9.25h6.115a.75.75 0 0 1 0 1.5H5.135a1.5 1.5 0 0 0-1.442 1.086l-1.414 4.926a.75.75 0 0 0 .826.95 28.897 28.897 0 0 0 15.293-7.155.75.75 0 0 0 0-1.114A28.897 28.897 0 0 0 3.105 2.288Z"/></svg>';
   const PILL = { working: "Working", info: "JobWatch", success: "Done", warning: "Needs you", error: "Error", idle: "Ready" };
 
   let host = null, root = null, card = null, hideTimer = null, keeper = null;
@@ -146,7 +131,7 @@
     host.setAttribute("style", "all: initial !important;");
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${CSS}</style><div class="card">
-      <div class="head"><div class="logo">${LOGO}</div><div class="title">JobWatch</div><span class="pill"></span><button class="x" title="Close" aria-label="Close">${X_ICON}</button></div>
+      <div class="head"><div class="logo">J</div><div class="title">JobWatch</div><span class="pill"></span><button class="x" title="Close" aria-label="Close">${X_ICON}</button></div>
       <div class="body"></div></div>`;
     card = root.querySelector(".card");
     root.querySelector(".x").addEventListener("click", hide);

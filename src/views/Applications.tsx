@@ -6,40 +6,27 @@
 // recordApplication function); the only writes here are the manual
 // resolutions: mark submitted, dismiss, reopen.
 //
-// Layout follows the other signed-in pages (Jobs, History): a page heading,
-// tabs with counts, a search field, and one table of rows with dividers;
-// a row opens in place to show what was filled and what is left.
+// Layout follows the other signed-in pages (Jobs, History): page-wrapper +
+// page-header, a segmented tab control, and one white ring panel with a caps
+// header strip and hover rows.
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc, setDoc } from "firebase/firestore";
-import { Check, ChevronDown, ExternalLink, RotateCcw, Search, X } from "lucide-react";
-import { Badge } from "@astryxdesign/core/Badge";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Grid } from "@astryxdesign/core/Grid";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { VStack } from "@astryxdesign/core/VStack";
+import { AnimatePresence, motion } from "framer-motion";
 import { db } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
 import type { AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";
+import {
+  ExclamationTriangleIcon, CheckCircleIcon, PaperAirplaneIcon, XCircleIcon, ArrowTopRightOnSquareIcon, ArrowPathIcon,
+} from "@heroicons/react/24/outline";
+
+type HeroIcon = typeof CheckCircleIcon;
 
 interface StatusStyle {
   label: string;
-  /** StatusDot variant; the label always shows beside it. */
-  dot: "success" | "warning" | "error" | "accent" | "neutral";
+  cls: string;
+  icon: string;
+  Icon: HeroIcon;
 }
 
 type TabKey = "attention" | "retrying" | "ready" | "submitted" | "all";
@@ -58,12 +45,12 @@ interface DayCount {
 }
 
 const STATUS: Record<ApplicationStatus, StatusStyle> = {
-  needs_attention: { label: "Needs attention", dot: "warning" },
-  error: { label: "Fill failed", dot: "error" },
-  in_progress: { label: "In progress", dot: "neutral" },
-  ready: { label: "Ready to submit", dot: "accent" },
-  submitted: { label: "Submitted", dot: "success" },
-  dismissed: { label: "Dismissed", dot: "neutral" },
+  needs_attention: { label: "Needs attention", cls: "bg-amber-50 text-amber-700 ring-amber-200", icon: "text-amber-500", Icon: ExclamationTriangleIcon },
+  error: { label: "Fill failed", cls: "bg-red-50 text-red-700 ring-red-200", icon: "text-red-500", Icon: XCircleIcon },
+  in_progress: { label: "In progress", cls: "bg-sky-50 text-sky-700 ring-sky-200", icon: "text-sky-500", Icon: ArrowPathIcon },
+  ready: { label: "Ready to submit", cls: "bg-indigo-50 text-indigo-700 ring-indigo-200", icon: "text-indigo-500", Icon: CheckCircleIcon },
+  submitted: { label: "Submitted", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", icon: "text-emerald-500", Icon: PaperAirplaneIcon },
+  dismissed: { label: "Dismissed", cls: "bg-gray-100 text-gray-500 ring-gray-200", icon: "text-gray-300", Icon: XCircleIcon },
 };
 // Marked for auto-apply to try again (the sweep, functions/lib/apply/sweep.cjs) and
 // not started since: waiting in the queue, not waiting on the person. A retry
@@ -96,31 +83,43 @@ function toDate(v: FirestoreDate | null | undefined): Date | null {
 const DAILY_FROM = "2026-11-03T00:00:00";
 const BOARD_NAME: Record<string, string> = { ashby: "Ashby", greenhouse: "Greenhouse", lever: "Lever", workday: "Workday", rippling: "Rippling" };
 const when = (a: ApplicationRow): Date => toDate(a.updatedAt) || toDate(a.submittedAt) || toDate(a.appliedAt) || toDate(a.startedAt) || new Date(0);
-/** A stored date as epoch milliseconds for Timestamp; null when empty or unreadable. */
-function millis(v: FirestoreDate | null | undefined): number | null {
-  const t = toDate(v)?.getTime();
-  return t === undefined || Number.isNaN(t) ? null : t;
+function fmt(v: FirestoreDate | null | undefined): string {
+  const d = toDate(v);
+  if (!d || Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
-/** A stored date, shown with its date and time; "N/A" when there is none. */
-function When({ value, format = "date_time" }: { value: FirestoreDate | null | undefined; format?: "date_time" | "relative" }) {
-  const ms = millis(value);
-  return ms === null ? <Text type="supporting">N/A</Text> : <Timestamp value={ms} format={format} className="tabular-nums" />;
+function fmtAgo(v: FirestoreDate | null | undefined): string {
+  const d = toDate(v);
+  if (!d || Number.isNaN(d.getTime())) return "N/A";
+  const mins = Math.floor((Date.now() - d.getTime()) / 60000);
+  const hours = Math.floor(mins / 60);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return `${days}d ago`;
+  if (hours > 0) return `${hours}h ago`;
+  if (mins > 0) return `${mins}m ago`;
+  return "just now";
 }
+
+const Chevron = ({ open }: { open: boolean }) => (
+  <div className={`p-1.5 rounded-lg transition-all ${open ? "bg-indigo-50 text-indigo-600 rotate-180" : "text-gray-300"}`}>
+    <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+      <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+    </svg>
+  </div>
+);
 
 export default function Applications({ user }: { user: AuthUser }) {
   const [rows, setRows] = useState<ApplicationRow[] | null>(null);
   const [tab, setTab] = useState<TabKey>("attention");
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [loadError, setLoadError] = useState("");
   const { showToast } = useToast();
 
   useEffect(() => {
     if (!user?.uid) return undefined;
     const unsub = onSnapshot(collection(db, "users", user.uid, "applications"), (snap) => {
-      setLoadError("");
       setRows(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ApplicationRow));
-    }, (err) => { console.error(err); showToast("Could not load applications", "error"); setLoadError("Could not load applications. Check your connection and reload the page."); });
+    }, (err) => { console.error(err); showToast("Could not load applications", "error"); });
     return unsub;
   }, [user?.uid, showToast]);
 
@@ -179,304 +178,298 @@ export default function Applications({ user }: { user: AuthUser }) {
   const stop = (fn: () => unknown) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
   const tabLabel = TABS.find((t) => t.key === tab)?.label || "All";
 
-  const renderStatus = (st: StatusStyle) => (
-    <HStack gap={1.5} vAlign="center">
-      <StatusDot variant={st.dot} label={st.label} />
-      <Text type="supporting" color="primary">{st.label}</Text>
-    </HStack>
-  );
-
-  const renderProgress = (a: ApplicationRow, attention: number) => (
-    <HStack gap={3} vAlign="center" wrap="wrap">
-      {Number.isFinite(a.filledCount) && (
-        <Text type="supporting" className="tabular-nums">
-          <Text type="supporting" weight="semibold" color="primary">{a.filledCount}{a.totalFields ? ` / ${a.totalFields}` : ""}</Text> filled
-        </Text>
-      )}
-      {attention > 0 && a.status !== "submitted" && (
-        <Text type="supporting" weight="semibold" className="tabular-nums text-warning">{attention} to do</Text>
-      )}
-      {(a.attempts ?? 0) > 1 && <Text type="supporting" className="tabular-nums">{a.attempts} attempts</Text>}
-    </HStack>
-  );
-
-  const renderDetails = (a: ApplicationRow, attention: NonNullable<ApplicationRow["needsAttention"]>, canResolve: boolean) => {
-    const answers = a.answersLog && typeof a.answersLog === "object" ? Object.values(a.answersLog) : [];
-    const timing = ([
-      ["Started", a.startedAt ? <When value={a.startedAt} /> : null],
-      ["Filled", a.filledAt ? <When value={a.filledAt} /> : null],
-      ["Submitted", a.submittedAt ? <When value={a.submittedAt} /> : null],
-      ["Extension", a.extensionVersion ? <Text type="code">{a.extensionVersion}</Text> : null],
-    ] as [string, React.ReactNode][]).filter(([, v]) => v);
-    return (
-      <VStack gap={5} paddingBlock={2}>
-        {timing.length > 0 ? (
-          <MetadataList orientation="horizontal">
-            {timing.map(([k, v]) => <MetadataListItem key={k} label={k}>{v}</MetadataListItem>)}
-          </MetadataList>
-        ) : (
-          <Text type="supporting">No timing recorded.</Text>
-        )}
-
-        <Grid columns={{ minWidth: 280, max: 2 }} gap={6}>
-          <VStack gap={2}>
-            <Heading level={3}>Needs you{attention.length ? ` (${attention.length})` : ""}</Heading>
-            {attention.length === 0 ? (
-              <Text type="supporting">Nothing left. {a.status === "submitted" ? "Submitted." : "Review the form and click Submit."}</Text>
-            ) : (
-              <List hasDividers density="compact" edge="flush">
-                {attention.map((n, i) => (
-                  <ListItem
-                    key={`${n.path}-${i}`}
-                    label={n.label || n.path || "Field"}
-                    description={n.note ? <Text type="supporting">{n.note}</Text> : undefined}
-                  />
-                ))}
-              </List>
-            )}
-            {a.lastError && (
-              <Banner
-                status="error"
-                title="Last error"
-                description={<Text type="code" wordBreak="break-all" className="whitespace-pre-wrap">{a.lastError}</Text>}
-              />
-            )}
-            {Array.isArray(a.gateReasons) && a.gateReasons.length > 0 && (
-              <Text type="supporting">Gate: {a.gateReasons.join("; ")}</Text>
-            )}
-          </VStack>
-
-          <VStack gap={2}>
-            <Heading level={3}>Filled <Text type="supporting" className="tabular-nums">({answers.length})</Text></Heading>
-            {answers.length === 0 ? (
-              <Text type="supporting">No answers recorded.</Text>
-            ) : (
-              <VStack isScrollable className="max-h-80">
-                <List hasDividers density="compact" edge="flush">
-                  {answers.map((v, i) => (
-                    <ListItem
-                      key={i}
-                      label={<Text type="supporting">{v.label}</Text>}
-                      description={<Text wordBreak="break-word">{String(v.answer ?? "").slice(0, 300)}</Text>}
-                      endContent={v.source ? <Text type="supporting">{v.source}</Text> : undefined}
-                    />
-                  ))}
-                </List>
-              </VStack>
-            )}
-          </VStack>
-        </Grid>
-
-        {/* Below sm the resolve buttons live here instead of in the row. */}
-        {(canResolve || a.status === "dismissed") && (
-          <HStack gap={2} wrap="wrap" className="sm:hidden">
-            {canResolve && (
-              <>
-                <Button size="sm" label="Mark submitted" icon={<Check size={16} aria-hidden />} onClick={() => setStatus(a, "submitted")} />
-                <Button size="sm" variant="ghost" label="Dismiss" onClick={() => setStatus(a, "dismissed")} />
-              </>
-            )}
-            {a.status === "dismissed" && (
-              <Button size="sm" variant="ghost" label="Reopen" onClick={() => setStatus(a, attention.length ? "needs_attention" : "ready")} />
-            )}
-          </HStack>
-        )}
-      </VStack>
-    );
-  };
-
   const renderRow = (a: ApplicationRow) => {
     const st = statusStyle(a.status) || STATUS.in_progress;
     const isOpen = open === a.id;
     const attention = Array.isArray(a.needsAttention) ? a.needsAttention : [];
+    const answers = a.answersLog && typeof a.answersLog === "object" ? Object.values(a.answersLog) : [];
     const stamp = a.status === "submitted" ? (a.submittedAt || a.appliedAt) : a.updatedAt;
     const canResolve = a.status !== "submitted" && a.status !== "dismissed";
-    const toggle = () => setOpen(isOpen ? null : a.id);
-    const stampLabel = a.status === "submitted" ? "Submitted" : "Updated";
 
     return (
-      <React.Fragment key={a.id}>
-        {/* A click anywhere on the row opens it; the chevron button does the same from the keyboard. */}
-        <TableRow onClick={toggle} className="cursor-pointer">
-          <TableCell>
-            <VStack gap={1}>
-              <Text type="supporting">
-                <Text type="supporting" weight="medium" color="primary">{a.companyName || a.org || "Unknown company"}</Text>
-                {a.source ? ` · ${a.source}` : ""}
-              </Text>
-              <Text weight="semibold">{a.jobTitle || "Untitled role"}</Text>
-              {/* Below md, status and progress sit under the title. */}
-              <VStack gap={1} className="md:hidden">
-                {renderStatus(st)}
-                {renderProgress(a, attention.length)}
-                <Text type="supporting">{stampLabel} <When value={stamp} format="relative" /></Text>
-              </VStack>
-            </VStack>
-          </TableCell>
-          <TableCell className="hidden md:table-cell">{renderStatus(st)}</TableCell>
-          <TableCell className="hidden lg:table-cell">{renderProgress(a, attention.length)}</TableCell>
-          <TableCell className="hidden md:table-cell">
-            <Text type="supporting">{stampLabel} <When value={stamp} format="relative" /></Text>
-          </TableCell>
-          <TableCell>
-            <HStack gap={1} hAlign="end" vAlign="center" wrap="wrap">
-              {a.jobUrl && (
-                <Button
-                  size="sm"
-                  label="Open form"
-                  href={a.jobUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  icon={<ExternalLink size={16} aria-hidden />}
-                  onClick={(e) => e.stopPropagation()}
-                />
+      <li
+        key={a.id}
+        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-indigo-500 cursor-pointer"
+        onClick={() => setOpen(isOpen ? null : a.id)}
+      >
+        <div className="absolute top-0 left-0 right-0 h-[1px] bg-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="text-xs font-bold text-indigo-600 uppercase tracking-tight">{a.companyName || a.org || "Unknown company"}</span>
+              {a.source && (
+                <>
+                  <span className="text-gray-300">|</span>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">{a.source}</span>
+                </>
               )}
-              {canResolve && (
-                <HStack gap={1} className="hidden sm:flex">
-                  <Button size="sm" variant="ghost" label="Mark submitted" icon={<Check size={16} aria-hidden />} onClick={stop(() => setStatus(a, "submitted"))} />
-                  <Button size="sm" variant="ghost" label="Dismiss" icon={<X size={16} aria-hidden />} onClick={stop(() => setStatus(a, "dismissed"))} />
-                </HStack>
+            </div>
+
+            <h3 className="text-base font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors truncate">
+              {a.jobTitle || "Untitled role"}
+            </h3>
+
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${st.cls}`}>
+                <st.Icon className={`h-3 w-3 ${st.icon}`} />
+                {st.label}
+              </span>
+              {Number.isFinite(a.filledCount) && (
+                <span className="text-xs text-gray-400">
+                  <span className="font-semibold text-gray-600">{a.filledCount}{a.totalFields ? ` / ${a.totalFields}` : ""}</span> filled
+                </span>
               )}
-              {a.status === "dismissed" && (
-                <HStack className="hidden sm:flex">
-                  <Button size="sm" variant="ghost" label="Reopen" icon={<RotateCcw size={16} aria-hidden />} onClick={stop(() => setStatus(a, attention.length ? "needs_attention" : "ready"))} />
-                </HStack>
+              {attention.length > 0 && a.status !== "submitted" && (
+                <span className="text-xs font-bold text-amber-600">{attention.length} to do</span>
               )}
-              <IconButton
-                size="sm"
-                variant="ghost"
-                label={isOpen ? "Hide details" : "Show details"}
-                aria-expanded={isOpen}
-                icon={<ChevronDown size={16} aria-hidden className={isOpen ? "rotate-180" : undefined} />}
-                onClick={stop(toggle)}
-              />
-            </HStack>
-          </TableCell>
-        </TableRow>
-        {isOpen && (
-          <TableRow className="bg-muted">
-            <TableCell colSpan={5}>{renderDetails(a, attention, canResolve)}</TableCell>
-          </TableRow>
-        )}
-      </React.Fragment>
+              {(a.attempts ?? 0) > 1 && <span className="text-xs text-gray-400">{a.attempts} attempts</span>}
+              <span className="text-xs text-gray-400">{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0 z-10">
+            {a.jobUrl && (
+              <a
+                href={a.jobUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors"
+              >
+                Open form <ArrowTopRightOnSquareIcon className="h-3 w-3" />
+              </a>
+            )}
+            {canResolve && (
+              <>
+                <button
+                  onClick={stop(() => setStatus(a, "submitted"))}
+                  className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 hover:bg-emerald-100 ring-1 ring-inset ring-emerald-200/60 transition-colors"
+                >
+                  Mark submitted
+                </button>
+                <button
+                  onClick={stop(() => setStatus(a, "dismissed"))}
+                  className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-500 bg-white hover:bg-gray-50 ring-1 ring-inset ring-gray-200 transition-colors"
+                >
+                  Dismiss
+                </button>
+              </>
+            )}
+            {a.status === "dismissed" && (
+              <button
+                onClick={stop(() => setStatus(a, attention.length ? "needs_attention" : "ready"))}
+                className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-500 bg-white hover:bg-gray-50 ring-1 ring-inset ring-gray-200 transition-colors"
+              >
+                Reopen
+              </button>
+            )}
+            <Chevron open={isOpen} />
+          </div>
+        </div>
+
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="overflow-hidden cursor-default"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mt-5 pt-5 border-t border-gray-100 space-y-5">
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700 bg-gray-50/50 p-4 rounded-xl ring-1 ring-inset ring-gray-100">
+                  {([
+                    ["Started", a.startedAt && fmt(a.startedAt)],
+                    ["Filled", a.filledAt && fmt(a.filledAt)],
+                    ["Submitted", a.submittedAt && fmt(a.submittedAt)],
+                    ["Extension", a.extensionVersion],
+                  ] as [string, React.ReactNode][]).filter(([, v]) => v).map(([k, v], i) => (
+                    <React.Fragment key={k}>
+                      {i > 0 && <span className="text-gray-300">•</span>}
+                      <div>
+                        <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest mr-1.5">{k}</span>
+                        <span className="font-bold">{v}</span>
+                      </div>
+                    </React.Fragment>
+                  ))}
+                  {!a.startedAt && !a.filledAt && !a.submittedAt && !a.extensionVersion && (
+                    <span className="text-gray-400">No timing recorded.</span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-white p-4 rounded-xl ring-1 ring-inset ring-gray-200 shadow-sm">
+                    <div className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-3">
+                      Needs you{attention.length ? ` (${attention.length})` : ""}
+                    </div>
+                    {attention.length === 0 && (
+                      <p className="text-sm text-gray-500">Nothing left. {a.status === "submitted" ? "Submitted." : "Review the form and click Submit."}</p>
+                    )}
+                    <ul className="space-y-2">
+                      {attention.map((n, i) => (
+                        <li key={`${n.path}-${i}`} className="rounded-lg bg-amber-50 ring-1 ring-inset ring-amber-100 px-3 py-2 text-sm">
+                          <div className="font-semibold text-gray-900">{n.label}</div>
+                          {n.note && <div className="mt-0.5 text-xs text-amber-800">{n.note}</div>}
+                        </li>
+                      ))}
+                    </ul>
+                    {a.lastError && (
+                      <div className="mt-3 p-3 rounded-lg bg-red-50 border border-red-100">
+                        <span className="text-[9px] font-black uppercase text-red-700 tracking-widest block mb-1">Last error</span>
+                        <p className="text-[11px] font-mono text-red-800 leading-relaxed break-all whitespace-pre-wrap">{a.lastError}</p>
+                      </div>
+                    )}
+                    {Array.isArray(a.gateReasons) && a.gateReasons.length > 0 && (
+                      <p className="mt-3 text-xs text-gray-500">Gate: {a.gateReasons.join("; ")}</p>
+                    )}
+                  </div>
+
+                  <div className="bg-white p-4 rounded-xl ring-1 ring-inset ring-gray-200 shadow-sm">
+                    <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Filled ({answers.length})</div>
+                    <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-1 custom-scrollbar">
+                      {answers.map((v, i) => (
+                        <li key={i} className="text-sm">
+                          <span className="text-gray-500">{v.label}: </span>
+                          <span className="text-gray-900 break-words">{String(v.answer ?? "").slice(0, 300)}</span>
+                          {v.source && <span className="ml-1 text-[9px] font-black uppercase tracking-widest text-gray-300">{v.source}</span>}
+                        </li>
+                      ))}
+                      {answers.length === 0 && <li className="text-sm text-gray-500">No answers recorded.</li>}
+                    </ul>
+                  </div>
+                </div>
+
+                {(canResolve || a.status === "dismissed") && (
+                  <div className="flex flex-wrap gap-2 sm:hidden">
+                    {canResolve && (
+                      <>
+                        <button onClick={() => setStatus(a, "submitted")} className="btn-primary !py-2 text-xs">Mark submitted</button>
+                        <button onClick={() => setStatus(a, "dismissed")} className="btn-secondary text-xs">Dismiss</button>
+                      </>
+                    )}
+                    {a.status === "dismissed" && (
+                      <button onClick={() => setStatus(a, attention.length ? "needs_attention" : "ready")} className="btn-secondary text-xs">Reopen</button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </li>
     );
   };
 
-  const skeletonRows = Array.from({ length: 4 }).map((_, i) => (
-    <TableRow key={`skeleton-${i}`}>
-      <TableCell>
-        <VStack gap={2}>
-          <Skeleton width={100} height={12} index={i} />
-          <Skeleton width="65%" height={16} index={i} />
-        </VStack>
-      </TableCell>
-      <TableCell className="hidden md:table-cell"><Skeleton width={110} height={12} index={i} /></TableCell>
-      <TableCell className="hidden lg:table-cell"><Skeleton width={80} height={12} index={i} /></TableCell>
-      <TableCell className="hidden md:table-cell"><Skeleton width={90} height={12} index={i} /></TableCell>
-      <TableCell><Skeleton width={100} height={28} index={i} /></TableCell>
-    </TableRow>
-  ));
-
-  const submittedSince = daily.reduce((n, d) => n + d.total, 0);
-
   return (
-    <VStack gap={6} paddingBlock={6}>
-      <VStack gap={1}>
-        <Heading level={1}>Applications</Heading>
-        <Text type="supporting">Every form the extension touched. Rows that need you list exactly what is left to do.</Text>
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          {since ? (
-            <Text type="supporting">
-              Showing activity since <Timestamp value={since} format="date_time" className="tabular-nums" />.
-            </Text>
-          ) : null}
-          <Button size="sm" variant="ghost" label="Start fresh" onClick={startFresh} />
-        </HStack>
-      </VStack>
+    <div className="page-wrapper">
+
+      <div className="page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1>Applications</h1>
+          <p>Every form the extension touched. Rows that need you list exactly what is left to do.</p>
+          <p className="mt-1 text-xs text-gray-500">
+            {since ? `Showing activity since ${new Date(since).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. ` : ""}
+            <button type="button" onClick={startFresh} className="font-semibold text-indigo-600 hover:text-indigo-800">Start fresh</button>
+          </p>
+        </div>
+
+        <div className="flex justify-center w-full md:w-auto overflow-hidden">
+          <div className="inline-flex p-1 bg-gray-100 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-0.5">
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${tab === t.key ? "bg-white text-indigo-600 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+              >
+                {t.label}
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${tab === t.key ? "bg-indigo-50 text-indigo-600" : "bg-gray-200/70 text-gray-500"}`}>
+                  {counts[t.key] ?? 0}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
 
       {/* Submitted per day, from Nov 3 on. */}
-      <VStack gap={2}>
-        <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-          <Heading level={2}>Submitted per day</Heading>
-          <Text type="supporting" className="tabular-nums">{submittedSince} since Nov 3</Text>
-        </HStack>
-        {rows === null && !loadError ? (
-          <Skeleton width="100%" height={40} />
-        ) : daily.length === 0 ? (
-          <Text type="supporting">Nothing submitted since Nov 3 yet.</Text>
+      <div className="mb-6 bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl p-5">
+        <div className="flex items-baseline justify-between mb-3">
+          <h2 className="text-sm font-bold text-gray-900">Submitted per day</h2>
+          <span className="text-xs text-gray-500">{daily.reduce((n, d) => n + d.total, 0)} since Nov 3</span>
+        </div>
+        {daily.length === 0 ? (
+          <p className="text-sm text-gray-500">Nothing submitted since Nov 3 yet.</p>
         ) : (
-          <List hasDividers density="compact" edge="flush">
+          <ul className="divide-y divide-gray-100">
             {daily.map((d) => (
-              <ListItem
-                key={d.key}
-                label={<Timestamp value={new Date(`${d.key}T12:00:00`).getTime()} format="date_weekday" type="body" color="primary" hasTooltip={false} />}
-                description={<Text type="supporting">{Object.entries(d.boards).map(([b, n]) => `${BOARD_NAME[b] || b} ${n}`).join(" · ")}</Text>}
-                endContent={<Text weight="semibold" hasTabularNumbers>{d.total}</Text>}
-              />
+              <li key={d.key} className="flex items-center justify-between py-2 text-sm">
+                <span className="font-medium text-gray-800">{new Date(`${d.key}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</span>
+                <span className="flex items-center gap-3">
+                  <span className="text-xs text-gray-500">{Object.entries(d.boards).map(([b, n]) => `${BOARD_NAME[b] || b} ${n}`).join(" · ")}</span>
+                  <span className="min-w-[2.5rem] text-right font-bold text-indigo-600">{d.total}</span>
+                </span>
+              </li>
             ))}
-          </List>
+          </ul>
         )}
-      </VStack>
+      </div>
 
-      <VStack gap={3}>
-        <VisuallyHidden as="h2">Applications by status</VisuallyHidden>
-        <TabList value={tab} onChange={(v) => setTab(v as TabKey)} hasDivider>
-          {TABS.map((t) => (
-            <Tab
-              key={t.key}
-              value={t.key}
-              label={t.label}
-              endContent={<Badge label={String(counts[t.key] ?? 0)} className="tabular-nums" />}
-            />
-          ))}
-        </TabList>
+      <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm">
+        <label className="caps-label mb-2 block px-1 text-gray-400 uppercase tracking-widest text-[10px] font-black">
+          Search
+        </label>
+        <input
+          placeholder="e.g. Stripe or Software Engineer"
+          className="input-standard !bg-gray-50 border-transparent focus:!bg-white h-11 w-full"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </div>
 
-        <HStack gap={3} vAlign="end" hAlign="between" wrap="wrap">
-          <TextInput
-            label="Search"
-            placeholder="e.g. Stripe or Software Engineer"
-            startIcon={<Search size={16} aria-hidden />}
-            value={q}
-            onChange={(v) => setQ(v)}
-            hasClear
-            containerClassName="min-w-0 flex-1 basis-64 max-w-xl"
-          />
-          <HStack gap={3} vAlign="center">
-            {rows !== null && (
-              <Text type="supporting" className="tabular-nums">{tabLabel}: {list.length}</Text>
-            )}
-            <HStack gap={1.5} vAlign="center">
-              <StatusDot variant="success" label="Live" />
-              <Text type="supporting">Live</Text>
-            </HStack>
-          </HStack>
-        </HStack>
+      <div className="bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl overflow-hidden flex flex-col min-h-[500px] transition-all">
+        <div className="px-6 py-4 border-b bg-gray-50/50 border-gray-100 flex items-center justify-between">
+          <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-600">
+            {tabLabel}
+            {rows !== null && <span className="ml-1 text-gray-400">({list.length})</span>}
+          </h3>
+          <div className="flex items-center gap-2">
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Live Ledger</span>
+          </div>
+        </div>
 
-        {loadError && <Banner status="error" title={loadError} />}
-
-        {rows === null && loadError ? null : rows !== null && list.length === 0 ? (
-          <EmptyState
-            title="Nothing here"
-            description={q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}
-            actions={q.trim()
-              ? <Button label="Clear search" onClick={() => setQ("")} />
-              : <Button label="Browse jobs" href="/jobs" />}
-          />
+        {rows === null ? (
+          <div className="flex-grow divide-y divide-gray-100">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="px-6 py-5 animate-pulse">
+                <div className="h-3 w-24 bg-gray-100 rounded mb-2.5" />
+                <div className="h-4 w-2/3 bg-gray-100 rounded mb-2.5" />
+                <div className="h-3 w-40 bg-gray-100 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : list.length === 0 ? (
+          <div className="flex-grow flex flex-col items-center justify-center py-32 text-center bg-gray-50/10">
+            <p className="text-sm font-semibold text-gray-900 tracking-tight">Nothing here</p>
+            <p className="text-xs text-gray-400 mt-1 max-w-[240px] leading-relaxed">
+              {q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}
+            </p>
+          </div>
         ) : (
-          <Table hasHover verticalAlign="top" aria-busy={rows === null || undefined}>
-            <TableHeader>
-              <TableRow>
-                <TableHeaderCell>Application</TableHeaderCell>
-                <TableHeaderCell className="hidden md:table-cell">Status</TableHeaderCell>
-                <TableHeaderCell className="hidden lg:table-cell">Progress</TableHeaderCell>
-                <TableHeaderCell className="hidden md:table-cell">Last activity</TableHeaderCell>
-                <TableHeaderCell><VisuallyHidden>Actions</VisuallyHidden></TableHeaderCell>
-              </TableRow>
-            </TableHeader>
-            <TableBody>{rows === null ? skeletonRows : list.map(renderRow)}</TableBody>
-          </Table>
+          <div className="flex-grow">
+            <ul className="divide-y divide-gray-100">{list.map(renderRow)}</ul>
+          </div>
         )}
-      </VStack>
-    </VStack>
+
+        <div className="h-12 flex items-center justify-center border-t border-gray-50">
+          {rows !== null && list.length > 0 && (
+            <span className="text-[10px] font-black text-gray-200 uppercase tracking-widest">End of Ledger</span>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -2,8 +2,6 @@
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Spinner } from "@astryxdesign/core/Spinner";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useAuth } from "../../contexts/AuthContext";
 import { liftRestoringCover, SIGNED_IN_HINT_KEY } from "../../contexts/signedInHint";
 import type { AuthUser, Preferences, UserMeta } from "../../types";
@@ -20,18 +18,20 @@ export interface SignedInAuth {
 /** Full-screen placeholder while Firebase restores the session. */
 export function AuthLoading() {
   return (
-    <VStack minHeight="100dvh" hAlign="center" vAlign="center" className="bg-body">
-      <Spinner size="lg" label="Loading JobWatch" />
-    </VStack>
+    <div className="flex h-screen items-center justify-center bg-white">
+      <div className="text-sm font-medium text-gray-400 animate-pulse tracking-widest uppercase">
+        Loading JobWatch...
+      </div>
+    </div>
   );
 }
 
 /** Fallback shown while a lazily-loaded route chunk is fetched. */
 export function PageFallback() {
   return (
-    <VStack hAlign="center" vAlign="center" paddingBlock={10} className="flex-1">
-      <Spinner size="lg" aria-label="Loading page" />
-    </VStack>
+    <div className="flex flex-1 items-center justify-center py-24">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+    </div>
   );
 }
 
