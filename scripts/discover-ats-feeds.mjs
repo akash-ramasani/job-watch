@@ -90,11 +90,25 @@ function feedKey(source, url) {
   return `${/ashby/i.test(source) ? "ashby" : "greenhouse"}:${slug.toLowerCase()}`;
 }
 
+// Greenhouse refuses callers that ask too often (lib/hostBudget.cjs): its
+// requests start GH_GAP_MS apart (480 per 2 minutes), and after a 429 every
+// Greenhouse request waits 5 minutes before it is tried again.
+const GH_GAP_MS = 250;
+let ghNext = 0, ghRestUntil = 0;
+async function ghTurn() {
+  const at = Math.max(Date.now(), ghNext, ghRestUntil);
+  ghNext = at + GH_GAP_MS;
+  if (at > Date.now()) await new Promise((res) => setTimeout(res, at - Date.now()));
+}
+
 async function getJson(url) {
+  const gh = /greenhouse\.io/i.test(url);
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (gh) await ghTurn();
     const r = await fetch(url, { headers: { "User-Agent": "JobWatch feed discovery" } }).catch(() => null);
     if (r?.ok) return { ok: true, json: await r.json().catch(() => null) };
     if (r && r.status !== 429 && r.status < 500) return { ok: false, status: r.status };
+    if (gh && r?.status === 429) { if (Date.now() >= ghRestUntil) { ghRestUntil = Date.now() + 5 * 60 * 1000; console.log("  Greenhouse 429: resting 5 minutes"); } continue; }
     await new Promise((res) => setTimeout(res, 2000 * (attempt + 1)));
   }
   return { ok: false, status: "network" };

@@ -41,6 +41,10 @@ const HOSTS = {
   // refreshes every 60 seconds).
   ashby: { ...OPEN, start: 1800, max: 2000 },
   lever: { ...OPEN },
+  // ADP (54 boards) refuses bursts ("Exceeded requests limit"): with all 54
+  // asked at once every 2 minutes, 14 to 27 were refused per run (2026-12-05).
+  // Small numbers, so it settles under ADP's limit instead of flapping.
+  adp: { ...DEFAULTS, start: 24, min: 6, max: 60, step: 4 },
 };
 
 /** The budgeted host a feed source belongs to, or null (no budget: read every run). */
@@ -49,6 +53,7 @@ function hostOf(source) {
   if (s.includes("greenhouse")) return "greenhouse";
   if (s === "ashby" || s === "ashbyhq") return "ashby";
   if (s === "lever") return "lever";
+  if (s === "adp") return "adp";
   return null;
 }
 
@@ -59,6 +64,7 @@ function hostOfUrl(url) {
   if (/(^|\.)greenhouse\.io$/.test(h)) return "greenhouse";
   if (/(^|\.)ashbyhq\.com$/.test(h)) return "ashby";
   if (/(^|\.)lever\.co$/.test(h)) return "lever";
+  if (/(^|\.)adp\.com$/.test(h)) return "adp";
   return null;
 }
 
