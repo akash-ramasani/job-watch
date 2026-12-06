@@ -6,8 +6,7 @@ import { signInWithEmailAndPassword, signInWithPhoneNumber, RecaptchaVerifier, t
 import { httpsCallable } from "firebase/functions";
 import { auth, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
-import OtpInput from "../components/OtpInput";
-import PhoneInput from "../components/PhoneInput";
+import { Checkbox, PhoneInput, TextInput, VerificationCodeInput, hintCls, labelCls } from "../components/kit";
 import { track } from "../lib/analytics";
 
 /** The `code` and `message` of a thrown value (Firebase errors carry both). */
@@ -171,18 +170,15 @@ export default function Login() {
           {loginMethod === "email" && (
             <form onSubmit={onSubmit} className="mt-8 space-y-6">
               <div>
-                <label className="block text-sm font-medium text-gray-900">Email address</label>
-                <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="input-standard mt-2" />
+                <label htmlFor="login-email" className={labelCls}>Email address</label>
+                <TextInput id="login-email" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-2" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-900">Password</label>
-                <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="input-standard mt-2" />
+                <label htmlFor="login-password" className={labelCls}>Password</label>
+                <TextInput id="login-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-2" />
               </div>
               <div className="flex items-center justify-between">
-                <div className="flex gap-2">
-                  <input id="remember" type="checkbox" className="size-4 rounded border-gray-300 text-indigo-600" />
-                  <label htmlFor="remember" className="text-sm text-gray-900">Remember me</label>
-                </div>
+                <Checkbox id="remember" label="Remember me" />
                 <Link href="/forgot-password" className="text-sm font-semibold text-indigo-600">Forgot password?</Link>
               </div>
               {err && <div className="text-red-500 text-sm">{err}</div>}
@@ -195,9 +191,9 @@ export default function Login() {
               {!confirmationResult ? (
                 <form onSubmit={onSendOTP} className="space-y-6">
                   <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-2">Phone number</label>
-                    <PhoneInput value={phone} onChange={setPhone} disabled={busy} />
-                    <p className="mt-2 text-xs text-gray-500">Must include country code. We&apos;ll send you an SMS with a verification code.</p>
+                    <label htmlFor="login-phone" className={labelCls}>Phone number</label>
+                    <PhoneInput id="login-phone" value={phone} onChange={setPhone} disabled={busy} className="mt-2" />
+                    <p className={hintCls}>Must include country code. We&apos;ll send you an SMS with a verification code.</p>
                   </div>
                   {err && <div className="text-red-500 text-sm">{err}</div>}
                   <button type="submit" disabled={busy} className="btn-primary py-2.5">{busy ? "Sending Code..." : "Send Verification Code"}</button>
@@ -206,9 +202,9 @@ export default function Login() {
               ) : (
                 <form onSubmit={onVerifyOTP} className="space-y-6">
                   <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-4 text-center">Verification Code</label>
-                    <OtpInput value={otp} onChange={setOtp} disabled={busy} />
-                    <p className="mt-4 text-xs text-gray-500 text-center">Enter the code sent to {phone}.</p>
+                    <label htmlFor="login-otp" className={`${labelCls} text-center`}>Verification code</label>
+                    <VerificationCodeInput id="login-otp" value={otp} onChange={setOtp} disabled={busy} className="mx-auto mt-3" />
+                    <p className={`${hintCls} mt-3 text-center`}>Enter the code sent to {phone}.</p>
                   </div>
                   {err && <div className="text-red-500 text-sm">{err}</div>}
                   <button type="submit" disabled={busy} className="btn-primary py-2.5">{busy ? "Verifying..." : "Verify & Sign In"}</button>

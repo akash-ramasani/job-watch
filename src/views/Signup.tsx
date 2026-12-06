@@ -10,6 +10,7 @@ import { generateAndUploadAvatar } from "../utils/avatar";
 import { track } from "../lib/analytics";
 import type { AccountStatus, FirestoreDate } from "../types";
 import type { InviteDoc } from "../types/landing";
+import { FormField, TextInput } from "../components/kit";
 
 /** The `code` and `message` of a thrown value (Firebase errors carry both). */
 function errorInfo(err: unknown): { code: string; message: string } {
@@ -175,80 +176,38 @@ export default function Signup() {
           <div className="mt-10">
             <form onSubmit={onSubmit} className="space-y-6">
               <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-900">First name</label>
-                  <div className="mt-2">
-                    <input
-                      type="text"
-                      required
-                      autoComplete="given-name"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      className="input-standard"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-900">Last name</label>
-                  <div className="mt-2">
-                    <input
-                      type="text"
-                      required
-                      autoComplete="family-name"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      className="input-standard"
-                    />
-                  </div>
-                </div>
+                <FormField id="signup-first-name" label="First name" span="">
+                  <TextInput id="signup-first-name" type="text" required autoComplete="given-name" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                </FormField>
+                <FormField id="signup-last-name" label="Last name" span="">
+                  <TextInput id="signup-last-name" type="text" required autoComplete="family-name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
+                </FormField>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-900">Email address</label>
-                <div className="mt-2">
-                  <input
-                    type="email"
-                    required
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="input-standard"
-                  />
-                </div>
-              </div>
+              <FormField id="signup-email" label="Email address">
+                <TextInput id="signup-email" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </FormField>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-900">Password</label>
-                <div className="mt-2">
-                  <input
-                    type="password"
-                    required
-                    autoComplete="new-password"
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="input-standard"
-                  />
-                </div>
-              </div>
+              <FormField id="signup-password" label="Password" hint="At least 6 characters.">
+                <TextInput id="signup-password" type="password" required autoComplete="new-password" minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+              </FormField>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-900">Invite Code</label>
-                <div className="mt-2">
-                  <input
-                    type="text"
-                    required
-                    readOnly={!!prefilledInvite}
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value)}
-                    className={`input-standard ${prefilledInvite ? "bg-gray-50 text-gray-500 cursor-not-allowed" : ""}`}
-                    placeholder="Enter your unique invite code"
-                  />
-                  {prefilledInvite && (
-                    <p className="mt-1.5 text-xs text-indigo-600">Invite link detected. Code applied automatically.</p>
-                  )}
-                </div>
-              </div>
+              <FormField
+                id="signup-invite"
+                label="Invite code"
+                hint={prefilledInvite ? <span className="text-indigo-600">Invite link detected. Code applied automatically.</span> : undefined}
+              >
+                <TextInput
+                  id="signup-invite"
+                  type="text"
+                  required
+                  readOnly={!!prefilledInvite}
+                  readOnlyStyle={!!prefilledInvite}
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  placeholder="Enter your unique invite code"
+                />
+              </FormField>
 
               {err && <div className="text-red-500 text-sm font-medium">{err}</div>}
 

@@ -12,6 +12,7 @@ import { useToast } from "./Toast/ToastProvider";
 import { JOB_TYPES } from "../lib/jobTypes";
 import { track } from "../lib/analytics";
 import type { AuthUser } from "../types";
+import { ActionButton, SectionCard, ToggleChip } from "./kit";
 
 const sameSet = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -68,61 +69,54 @@ export default function JobTypesCard({ user }: { user: Pick<AuthUser, "uid"> }) 
 
   if (auto === null) return null;
 
-  return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold text-gray-900">Job types to score</p>
-          <p className="text-xs text-gray-400 mt-0.5">
-            {current.length === 0
-              ? "Add your resume and these fill in from your experience. Until then every job is scored."
-              : saved
-                ? "Your own pick. Other job types show as not your field and aren't scored."
-                : "Picked from your resume. Other job types show as not your field and aren't scored."}
-          </p>
-        </div>
-        <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 whitespace-nowrap">
-          {showAll ? "Show selected" : "Edit"}
-        </button>
-      </div>
+  const description = current.length === 0
+    ? "Add your resume and these fill in from your experience. Until then every job is scored."
+    : saved
+      ? "Your own pick. Other job types show as not your field and aren't scored."
+      : "Picked from your resume. Other job types show as not your field and aren't scored.";
 
+  return (
+    <SectionCard
+      title="Job types to score"
+      description={description}
+      action={
+        <ActionButton variant="link" onClick={() => setShowAll((v) => !v)} className="whitespace-nowrap">
+          {showAll ? "Show selected" : "Edit"}
+        </ActionButton>
+      }
+      footer={(dirty || (showAll && saved)) ? (
+        <>
+          {saved && auto.length > 0 && (
+            <ActionButton variant="ghost" disabled={saving} onClick={() => save(null)} className="mr-auto">
+              Match my resume again
+            </ActionButton>
+          )}
+          {dirty && <ActionButton variant="ghost" onClick={() => setDraft(null)}>Cancel</ActionButton>}
+          {dirty && (
+            <ActionButton disabled={selected.length === 0} loading={saving} loadingLabel="Saving…" onClick={() => save(selected)}>
+              Save job types
+            </ActionButton>
+          )}
+        </>
+      ) : undefined}
+    >
       {visible.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           {visible.map((t) => {
             const on = selected.includes(t.id);
             return (
-              <button
+              <ToggleChip
                 key={t.id}
-                type="button"
+                pressed={on}
                 disabled={!showAll}
                 onClick={() => toggle(t.id)}
-                aria-pressed={on}
-                className={`rounded-full px-3 py-1 text-xs font-medium ring-1 transition-colors ${
-                  on ? "bg-indigo-50 text-indigo-700 ring-indigo-200" : "bg-white text-gray-500 ring-gray-200 hover:ring-gray-300"
-                } ${showAll ? "cursor-pointer" : "cursor-default"}`}
               >
                 {t.label}
-              </button>
+              </ToggleChip>
             );
           })}
         </div>
       )}
-
-      {(dirty || (showAll && saved)) && (
-        <div className="mt-4 flex items-center gap-3">
-          {dirty && (
-            <button type="button" disabled={saving || selected.length === 0} onClick={() => save(selected)} className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50">
-              {saving ? "Saving…" : "Save"}
-            </button>
-          )}
-          {dirty && <button type="button" onClick={() => setDraft(null)} className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>}
-          {saved && auto.length > 0 && (
-            <button type="button" disabled={saving} onClick={() => save(null)} className="text-xs text-gray-500 hover:text-gray-700 ml-auto">
-              Match my resume again
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    </SectionCard>
   );
 }

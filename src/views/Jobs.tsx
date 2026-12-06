@@ -19,6 +19,7 @@ import { companyExcluder } from "../lib/companyExclude";
 import type { AuthUser, Preferences, UserMeta } from "../types";
 import type { CompanyOption, CompanyStat, JobRow, JobScore, LocationToken, StoredJob } from "../types/jobs";
 import type { TailoredResumeData, TailoredResumeState } from "../types/profile";
+import { SearchInput, labelCls } from "../components/kit";
 
 interface JobsProps {
   user: AuthUser;
@@ -611,24 +612,24 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
       <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
           <div className="flex-1 w-full">
-            <label className="caps-label mb-2 block px-1 text-gray-400 uppercase tracking-widest text-[10px] font-black">
-              Job Title
+            <label htmlFor="jobs-title-search" className={`${labelCls} mb-2`}>
+              Job title
             </label>
-            <input
+            <SearchInput
+              id="jobs-title-search"
               placeholder="e.g. Software Engineer"
-              className="input-standard !bg-gray-50 border-transparent focus:!bg-white h-11 w-full"
               value={titleSearch}
               onChange={(e) => setTitleSearch(e.target.value)}
             />
           </div>
 
           <div className="flex-1 w-full">
-            <label className="caps-label mb-2 block px-1 text-gray-400 uppercase tracking-widest text-[10px] font-black">
+            <label htmlFor="jobs-company-search" className={`${labelCls} mb-2`}>
               Company
             </label>
-            <input
+            <SearchInput
+              id="jobs-company-search"
               placeholder="e.g. NVIDIA (Tab to complete)"
-              className="input-standard !bg-gray-50 border-transparent focus:!bg-white h-11 w-full"
               value={companySearch}
               onChange={(e) => setCompanySearch(e.target.value)}
               onKeyDown={(e) => {
@@ -647,7 +648,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
           <div className="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto">
             <button
               onClick={() => setIsFilterExpanded(!isFilterExpanded)}
-              className={`h-11 w-11 flex-shrink-0 flex items-center justify-center rounded-xl border transition-all ${isFilterExpanded
+              className={`size-[38px] flex-shrink-0 flex items-center justify-center rounded-xl border transition-all ${isFilterExpanded
                 ? "bg-indigo-50 border-indigo-200 text-indigo-600 shadow-inner"
                 : "bg-white border-gray-200 text-gray-400 hover:bg-gray-50"
                 }`}

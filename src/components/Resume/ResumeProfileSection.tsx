@@ -11,9 +11,11 @@
 // Persistence lives in the parent: onReadFile (PDF/Word → fields),
 // onSave (fields → Firestore), onDownload(saved, "pdf" | "tex"). LaTeX is
 // parsed right here, so pasting it needs no server round-trip.
-import { useEffect, useRef, useState, type ChangeEventHandler, type KeyboardEventHandler, type ReactNode } from "react";
+import { useRef, useState, type ChangeEventHandler, type KeyboardEventHandler, type ReactNode } from "react";
 import { looksLikeLatexResume, parseLatexResume } from "../../lib/latexResume";
 import DownloadMenu from "./DownloadMenu";
+import { Loader2, Plus, TriangleAlert, Upload, X } from "lucide-react";
+import { ActionButton, TextInput, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls, labelCls } from "../kit";
 import type { ResumeContact, ResumeEducation, ResumeProject, ResumeRole } from "../../types";
 import { hasToDate, type EditableSkillGroup, type Notify, type ResumeFileFormat, type SavedResume } from "../../types/profile";
 
@@ -98,22 +100,17 @@ interface AutoTextareaProps {
 }
 
 function AutoTextarea({ value, onChange, onKeyDown, placeholder, className = "", rows = 1, inputRef }: AutoTextareaProps) {
-  const ref = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
   return (
-    <textarea
-      ref={(el) => { ref.current = el; if (inputRef) inputRef(el); }}
+    <Textarea
+      ref={inputRef}
+      autoGrow
+      minHeight="min-h-0"
       value={value}
       onChange={onChange}
       onKeyDown={onKeyDown}
       placeholder={placeholder}
       rows={rows}
-      className={`input-standard overflow-hidden resize-none ${className}`}
+      className={className}
     />
   );
 }
@@ -159,17 +156,17 @@ function BulletList({ value, onChange, addLabel = "Add a bullet", placeholder = 
           <button
             type="button"
             onClick={() => emit(list.length > 1 ? list.filter((_, j) => j !== i) : [""])}
-            className="mt-1.5 h-7 w-7 flex-shrink-0 rounded-md text-gray-300 hover:text-red-500 hover:bg-red-50"
+            className="mt-1.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500"
             aria-label="Remove bullet"
             title="Remove bullet"
           >
-            ✕
+            <X className="size-4" aria-hidden />
           </button>
         </div>
       ))}
-      <button type="button" onClick={() => { emit([...list, ""]); focusAt(list.length); }} className="ml-3.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800">
-        + {addLabel}
-      </button>
+      <ActionButton variant="link" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={() => { emit([...list, ""]); focusAt(list.length); }} className="ml-3.5">
+        {addLabel}
+      </ActionButton>
     </div>
   );
 }
@@ -184,61 +181,56 @@ interface FieldProps {
 
 function Field({ label, value, onChange, placeholder, className = "" }: FieldProps) {
   return (
-    <label className={`block ${className}`}>
-      <span className="block text-xs font-semibold text-gray-600 mb-1.5">{label}</span>
-      <input type="text" value={value || ""} onChange={onChange} placeholder={placeholder} className="input-standard" />
+    <label className={cn("block", className)}>
+      <span className={labelCls}>{label}</span>
+      <TextInput type="text" value={value || ""} onChange={onChange} placeholder={placeholder} className="mt-2" />
     </label>
   );
 }
 
 function Section({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="pt-6 first:pt-0">
-      <div className="flex items-end justify-between gap-4 mb-3">
+    <section className={cn("border-t pt-8", cardDividerCls)}>
+      <div className="mb-4 flex items-end justify-between gap-4">
         <div>
-          <h3 className="text-sm font-bold text-gray-900">{title}</h3>
-          {hint && <p className="text-xs text-gray-500 mt-0.5">{hint}</p>}
+          <h3 className={groupTitleCls}>{title}</h3>
+          {hint && <p className={groupDescriptionCls}>{hint}</p>}
         </div>
         {action}
       </div>
-      <div className="space-y-3">{children}</div>
+      <div className="space-y-6">{children}</div>
     </section>
   );
 }
 
 function AddButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="text-xs font-bold text-indigo-600 hover:text-indigo-800 whitespace-nowrap">
-      + {children}
-    </button>
+    <ActionButton variant="link" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={onClick} className="whitespace-nowrap">
+      {children}
+    </ActionButton>
   );
 }
 
 function Item({ onRemove, children }: { onRemove: () => void; children: ReactNode }) {
   return (
-    <div className="relative rounded-xl border border-gray-200 bg-gray-50/60 p-4 pr-10">
-      <button
-        type="button"
-        onClick={onRemove}
-        className="absolute top-3 right-3 h-6 w-6 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50"
-        aria-label="Remove"
-        title="Remove"
-      >
-        ✕
-      </button>
-      {children}
+    // No box: rows in a list are split by a hairline.
+    <div className="border-t border-gray-100 pt-6 first:border-t-0 first:pt-0">
+      <div className="relative pr-10">
+        <button
+          type="button"
+          onClick={onRemove}
+          className="absolute right-0 top-0 flex size-7 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500"
+          aria-label="Remove"
+          title="Remove"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+        {children}
+      </div>
     </div>
   );
 }
 
-function Spinner({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg className={`${className} animate-spin text-indigo-500`} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
-      <path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" fill="currentColor" className="opacity-75" />
-    </svg>
-  );
-}
 
 // ─── Main component ──────────────────────────────────────────────────────────
 export default function ResumeProfileSection({ saved, contact = {}, onReadFile, onSave, onDownload, notify = () => {} }: ResumeProfileSectionProps) {
@@ -324,9 +316,11 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   );
 
   const pasteBox = pasteOpen && (
-    <div className="mt-4 space-y-3 text-left">
-      <textarea
-        className="input-standard font-mono text-xs min-h-[180px]"
+    <div className="mt-6 space-y-3 text-left">
+      <Textarea
+        aria-label="LaTeX resume"
+        className="font-mono"
+        minHeight="min-h-[180px]"
         value={paste}
         onChange={(e) => setPaste(e.target.value)}
         placeholder="Paste your full .tex resume here"
@@ -334,8 +328,8 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
         autoFocus
       />
       <div className="flex justify-end gap-3">
-        <button type="button" onClick={() => { setPasteOpen(false); setPaste(""); }} className="btn-secondary">Cancel</button>
-        <button type="button" onClick={() => importLatex(paste)} disabled={!paste.trim()} className="btn-primary disabled:opacity-50">Continue</button>
+        <ActionButton variant="secondary" onClick={() => { setPasteOpen(false); setPaste(""); }}>Cancel</ActionButton>
+        <ActionButton onClick={() => importLatex(paste)} disabled={!paste.trim()}>Continue</ActionButton>
       </div>
     </div>
   );
@@ -343,9 +337,9 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   // ── Reading a PDF/Word file ──
   if (view === "reading") {
     return (
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm py-14 flex flex-col items-center gap-3 text-center">
-        <Spinner className="h-7 w-7" />
-        <p className="text-sm font-semibold text-gray-900">Reading your resume…</p>
+      <div className="flex flex-col items-center gap-3 py-10 text-center">
+        <Loader2 className="size-7 animate-spin text-indigo-500" aria-hidden />
+        <p className={groupTitleCls}>Reading your resume…</p>
         <p className="text-xs text-gray-500">{readingName} · this takes about 15 seconds</p>
       </div>
     );
@@ -354,17 +348,17 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   // ── Editing ──
   if (view === "editing") {
     return (
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="px-5 sm:px-6 py-4 border-b border-gray-100">
-          <p className="text-sm font-bold text-gray-900">{origin === "import" ? "Check your resume" : "Edit your resume"}</p>
-          <p className="text-xs text-gray-500 mt-0.5">
+      <div>
+        <div>
+          <p className={groupTitleCls}>{origin === "import" ? "Check your resume" : "Edit your resume"}</p>
+          <p className={groupDescriptionCls}>
             {origin === "import"
               ? "Here's what we read from your file. Fix anything that looks off, then save."
               : "Changes are used for job matching and every tailored resume from now on."}
           </p>
         </div>
 
-        <div className="px-5 sm:px-6 py-6 divide-y divide-gray-100 [&>section]:pb-6">
+        <div className="mt-8 space-y-8">
           <Section title="Summary">
             <AutoTextarea value={draft.summary} onChange={(e) => set({ summary: e.target.value })} placeholder="Two or three sentences about you" rows={3} />
           </Section>
@@ -375,20 +369,20 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           >
             {(draft.roles || []).map((r, i) => (
               <Item key={i} onRemove={() => removeAt("roles", i)}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
                   <Field label="Company" value={r.company} onChange={(e) => setIn("roles", i, { company: e.target.value })} />
                   <Field label="Job title" value={r.title} onChange={(e) => setIn("roles", i, { title: e.target.value })} />
                   <Field label="Start" value={r.startDate} onChange={(e) => setIn("roles", i, { startDate: e.target.value })} placeholder="Jan 2022" />
                   <Field label="End" value={r.endDate} onChange={(e) => setIn("roles", i, { endDate: e.target.value })} placeholder="Present" />
                   <Field label="Location" value={r.location} onChange={(e) => setIn("roles", i, { location: e.target.value })} placeholder="City, State" className="sm:col-span-2" />
                 </div>
-                <div className="mt-3">
-                  <span className="block text-xs font-semibold text-gray-600 mb-1.5">What you did</span>
+                <div className="mt-6">
+                  <span className={cn(labelCls, "mb-2")}>What you did</span>
                   <BulletList value={r.description} onChange={(v) => setIn("roles", i, { description: v })} />
                 </div>
               </Item>
             ))}
-            {!draft.roles?.length && <p className="text-xs text-gray-400">No jobs yet.</p>}
+            {!draft.roles?.length && <p className="text-xs text-gray-500">No jobs yet.</p>}
           </Section>
 
           <Section
@@ -397,25 +391,27 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
             action={<AddButton onClick={() => setGroups([...groups, { label: "", skills: [] }])}>Add group</AddButton>}
           >
             {groups.map((g, gi) => (
-              <div key={gi} className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                <input
+              <div key={gi} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <TextInput
                   type="text"
-                  className="input-standard sm:w-44"
+                  aria-label="Group name"
+                  className="sm:w-44"
                   placeholder="Group name"
                   value={g.label}
                   onChange={(e) => setGroups(groups.map((x, i) => (i === gi ? { ...x, label: e.target.value } : x)))}
                 />
-                <input
+                <TextInput
                   type="text"
-                  className="input-standard flex-1"
+                  aria-label="Skills in this group"
+                  className="flex-1"
                   placeholder="Python, TypeScript, SQL"
                   value={g.text ?? g.skills.join(", ")}
                   onChange={(e) => setGroups(groups.map((x, i) => (i === gi ? { ...x, text: e.target.value, skills: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) } : x)))}
                 />
-                <button type="button" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} className="self-end sm:self-auto h-8 w-8 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50" aria-label="Remove group" title="Remove group">✕</button>
+                <button type="button" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} className="flex size-8 shrink-0 items-center justify-center self-end rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500 sm:self-auto" aria-label="Remove group" title="Remove group"><X className="size-4" aria-hidden /></button>
               </div>
             ))}
-            {!groups.length && <p className="text-xs text-gray-400">No skills yet.</p>}
+            {!groups.length && <p className="text-xs text-gray-500">No skills yet.</p>}
           </Section>
 
           <Section
@@ -424,17 +420,17 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           >
             {(draft.projects || []).map((p, i) => (
               <Item key={i} onRemove={() => removeAt("projects", i)}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
                   <Field label="Name" value={p.name} onChange={(e) => setIn("projects", i, { name: e.target.value })} />
                   <Field label="Link (optional)" value={p.link} onChange={(e) => setIn("projects", i, { link: e.target.value })} placeholder="github.com/you/project" />
                 </div>
-                <div className="mt-3">
-                  <span className="block text-xs font-semibold text-gray-600 mb-1.5">What it does</span>
+                <div className="mt-6">
+                  <span className={cn(labelCls, "mb-2")}>What it does</span>
                   <BulletList value={p.description} onChange={(v) => setIn("projects", i, { description: v })} placeholder="What it does and what you built" />
                 </div>
               </Item>
             ))}
-            {!draft.projects?.length && <p className="text-xs text-gray-400">No projects yet.</p>}
+            {!draft.projects?.length && <p className="text-xs text-gray-500">No projects yet.</p>}
           </Section>
 
           <Section
@@ -443,7 +439,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           >
             {(draft.education || []).map((ed, i) => (
               <Item key={i} onRemove={() => removeAt("education", i)}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
                   <Field label="School" value={ed.institution} onChange={(e) => setIn("education", i, { institution: e.target.value })} />
                   <Field label="Degree" value={ed.degree} onChange={(e) => setIn("education", i, { degree: e.target.value })} />
                   <Field label="Location (optional)" value={ed.location} onChange={(e) => setIn("education", i, { location: e.target.value })} />
@@ -451,7 +447,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
                 </div>
               </Item>
             ))}
-            {!draft.education?.length && <p className="text-xs text-gray-400">No schools yet.</p>}
+            {!draft.education?.length && <p className="text-xs text-gray-500">No schools yet.</p>}
           </Section>
 
           <Section title="Anything else you've done" hint="Optional. Things that didn't fit on your resume. Tailored resumes can use them; nothing is ever made up.">
@@ -460,11 +456,11 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
 
         </div>
 
-        <div className="sticky bottom-0 flex items-center justify-end gap-3 px-5 sm:px-6 py-4 border-t border-gray-100 bg-white/95 backdrop-blur rounded-b-2xl">
-          <button type="button" onClick={() => setView("idle")} className="btn-secondary">Cancel</button>
-          <button type="button" onClick={save} disabled={saving} className="btn-primary disabled:opacity-60">
-            {saving ? "Saving…" : "Save resume"}
-          </button>
+        {/* Sticks to the bottom of the viewport while the editor scrolls; it
+            bleeds to the card's edges so it reads as the card's own strip. */}
+        <div className={cn("sticky bottom-0 z-10 -mx-4 mt-8 flex items-center justify-end gap-3 border-t bg-white px-4 py-4 sm:-mx-8 sm:px-8", cardDividerCls)}>
+          <ActionButton variant="secondary" onClick={() => setView("idle")}>Cancel</ActionButton>
+          <ActionButton onClick={save} loading={saving} loadingLabel="Saving…">Save resume</ActionButton>
         </div>
       </div>
     );
@@ -478,21 +474,19 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); importFile(e.dataTransfer.files?.[0]); }}
           onClick={() => fileRef.current?.click()}
-          className="cursor-pointer rounded-2xl border-2 border-dashed border-gray-200 bg-white px-6 py-12 text-center hover:border-indigo-300 hover:bg-indigo-50/30 transition-colors"
+          className="cursor-pointer rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/30"
         >
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-            </svg>
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500">
+            <Upload className="size-6" aria-hidden />
           </div>
-          <p className="text-sm font-semibold text-gray-900">Add your resume</p>
+          <p className={groupTitleCls}>Add your resume</p>
           <p className="mt-1 text-xs text-gray-500">Drop a PDF or Word file here, or click to choose one</p>
           {fileInput}
         </div>
         {!pasteOpen && (
-          <p className="mt-3 text-center text-xs text-gray-500">
+          <p className="mt-3 text-center text-sm/6 text-gray-500">
             Have it in LaTeX?{" "}
-            <button type="button" onClick={() => setPasteOpen(true)} className="font-semibold text-indigo-600 hover:text-indigo-800">Paste it instead</button>
+            <ActionButton variant="link" onClick={() => setPasteOpen(true)}>Paste it instead</ActionButton>
           </p>
         )}
         {pasteBox}
@@ -509,59 +503,58 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
 
   return (
     <div>
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="px-5 sm:px-6 py-5">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
-            <div className="min-w-0">
-              <p className="text-base font-bold text-gray-900 sm:truncate">{name || "Your resume"}</p>
-              <p className="text-xs text-gray-500 mt-0.5">
-                {roles.length} {roles.length === 1 ? "job" : "jobs"} · {skillCount} skills · {(saved.projects || []).length} projects
-                {updated ? ` · updated ${updated.toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <DownloadMenu onPdf={() => onDownload(saved, "pdf")} onTex={() => onDownload(saved, "tex")} />
-              <button type="button" onClick={() => openEditor(saved, "edit")} className="btn-primary">Edit</button>
-            </div>
-          </div>
-
-          {saved.summary && <p className="mt-4 text-sm text-gray-600 leading-relaxed line-clamp-2">{plain(saved.summary)}</p>}
-
-          {roles.length > 0 && (
-            <ul className="mt-4 space-y-1.5">
-              {roles.slice(0, 4).map((r, i) => (
-                <li key={i} className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-4 text-sm">
-                  <span className="min-w-0 sm:truncate">
-                    <span className="font-semibold text-gray-900">{r.title}</span>
-                    <span className="text-gray-500"> · {r.company}</span>
-                  </span>
-                  <span className="text-xs text-gray-400 whitespace-nowrap">{[r.startDate, r.endDate].filter(Boolean).join(" – ")}</span>
-                </li>
-              ))}
-              {roles.length > 4 && <li className="text-xs text-gray-400">and {roles.length - 4} more</li>}
-            </ul>
-          )}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0">
+          <p className={cn(groupTitleCls, "sm:truncate")}>{name || "Your resume"}</p>
+          <p className="mt-0.5 text-xs text-gray-500">
+            {roles.length} {roles.length === 1 ? "job" : "jobs"} · {skillCount} skills · {(saved.projects || []).length} projects
+            {updated ? ` · updated ${updated.toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
+          </p>
         </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <DownloadMenu onPdf={() => onDownload(saved, "pdf")} onTex={() => onDownload(saved, "tex")} />
+          <ActionButton onClick={() => openEditor(saved, "edit")}>Edit</ActionButton>
+        </div>
+      </div>
 
-        {thinRoles.length > 0 && (
-          <div className="px-5 sm:px-6 py-3 border-t border-amber-100 bg-amber-50/60 rounded-b-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-            <p className="text-xs text-amber-900">
+      {saved.summary && <p className="mt-4 line-clamp-2 text-sm/6 text-gray-600">{plain(saved.summary)}</p>}
+
+      {roles.length > 0 && (
+        <ul className="mt-4 space-y-1.5">
+          {roles.slice(0, 4).map((r, i) => (
+            <li key={i} className="flex flex-col gap-0.5 text-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+              <span className="min-w-0 sm:truncate">
+                <span className="font-semibold text-gray-900">{r.title}</span>
+                <span className="text-gray-500"> · {r.company}</span>
+              </span>
+              <span className="whitespace-nowrap text-xs text-gray-500">{[r.startDate, r.endDate].filter(Boolean).join(" – ")}</span>
+            </li>
+          ))}
+          {roles.length > 4 && <li className="text-xs text-gray-500">and {roles.length - 4} more</li>}
+        </ul>
+      )}
+
+      {thinRoles.length > 0 && (
+        <div className={cn("mt-6 flex flex-col gap-2 border-t pt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4", cardDividerCls)}>
+          <p className="flex items-start gap-2 text-sm/6 text-amber-800">
+            <TriangleAlert className="mt-1 size-4 shrink-0 text-amber-500" aria-hidden />
+            <span>
               {thinRoles.length === 1
                 ? <><span className="font-semibold">{thinRoles[0].company}</span> has only a line or two.</>
                 : <><span className="font-semibold">{thinRoles.length} jobs</span> have only a line or two.</>}{" "}
               More detail means better matches.
-            </p>
-            <button type="button" onClick={() => openEditor(saved, "edit")} className="self-start sm:self-auto text-xs font-bold text-amber-900 hover:underline whitespace-nowrap">Add detail →</button>
-          </div>
-        )}
-      </div>
+            </span>
+          </p>
+          <ActionButton variant="link" className="self-start whitespace-nowrap sm:self-auto" onClick={() => openEditor(saved, "edit")}>Add detail</ActionButton>
+        </div>
+      )}
 
       {!pasteOpen && (
-        <p className="mt-3 text-xs text-gray-500">
+        <p className={cn("mt-6 border-t pt-6 text-sm/6 text-gray-500", cardDividerCls)}>
           Replace with a new version:{" "}
-          <button type="button" onClick={() => fileRef.current?.click()} className="font-semibold text-indigo-600 hover:text-indigo-800">upload a file</button>
+          <ActionButton variant="link" onClick={() => fileRef.current?.click()}>upload a file</ActionButton>
           {" or "}
-          <button type="button" onClick={() => setPasteOpen(true)} className="font-semibold text-indigo-600 hover:text-indigo-800">paste LaTeX</button>
+          <ActionButton variant="link" onClick={() => setPasteOpen(true)}>paste LaTeX</ActionButton>
           {fileInput}
         </p>
       )}

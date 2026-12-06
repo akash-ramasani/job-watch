@@ -17,6 +17,7 @@ import { useToast } from "../components/Toast/ToastProvider";
 import { BOARD_SOURCES, BOARD_RULES, parseBoardCareerUrl } from "../lib/jobBoards";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
+import { RadioCardGroup, TextInput, labelCls } from "../components/kit";
 import type { AuthUser, Feed, FirestoreDate } from "../types";
 import {
   errorMessage,
@@ -723,13 +724,14 @@ export default function Feeds({ user }: { user: AuthUser }) {
           <form onSubmit={addFeed} className="space-y-4 bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
             <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-6">
               <div className="sm:col-span-4">
-                <label className="block text-xs font-black uppercase tracking-widest text-gray-400">
-                  Company Name
+                <label htmlFor="feed-company" className={labelCls}>
+                  Company name
                 </label>
-                <input
+                <TextInput
+                  id="feed-company"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  className="input-standard mt-2"
+                  className="mt-2"
                   placeholder={
                     source === "workday"
                       ? "e.g. NVIDIA, Salesforce, Intel"
@@ -744,13 +746,14 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
               {URL_SOURCES.has(source) && (
                 <div className="col-span-full">
-                  <label className="block text-xs font-black uppercase tracking-widest text-gray-400">
+                  <label htmlFor="feed-career-url" className={labelCls}>
                     {URL_RULES[source].label}
                   </label>
-                  <input
+                  <TextInput
+                    id="feed-career-url"
                     value={careerSiteUrl}
                     onChange={(e) => setCareerSiteUrl(e.target.value)}
-                    className="input-standard mt-2"
+                    className="mt-2"
                     placeholder={URL_RULES[source].placeholder}
                     spellCheck={false}
                   />
@@ -758,28 +761,15 @@ export default function Feeds({ user }: { user: AuthUser }) {
               )}
 
               <div className="col-span-full">
-                <fieldset>
-                  <legend className="text-xs font-black uppercase tracking-widest text-gray-400">
-                    Job Board
-                  </legend>
-                  <div className="mt-3 space-y-6 sm:flex sm:flex-wrap sm:items-center sm:space-y-0 sm:gap-x-10 sm:gap-y-3">
-                    {JOB_SOURCES.map((jobSource) => (
-                      <div key={jobSource.id} className="flex items-center">
-                        <input
-                          checked={source === jobSource.id}
-                          onChange={() => setSource(jobSource.id)}
-                          id={jobSource.id}
-                          name="job-source"
-                          type="radio"
-                          className="relative size-4 appearance-none rounded-full border border-gray-300 bg-white before:absolute before:inset-1 before:rounded-full before:bg-white not-checked:before:hidden checked:border-indigo-600 checked:bg-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:border-gray-300 disabled:bg-gray-100 disabled:before:bg-gray-400 forced-colors:appearance-auto forced-colors:before:hidden"
-                        />
-                        <label htmlFor={jobSource.id} className="ml-3 block text-sm/6 font-medium text-gray-900">
-                          {jobSource.title}
-                        </label>
-                      </div>
-                    ))}
-                  </div>
-                </fieldset>
+                <RadioCardGroup
+                  legend="Job board"
+                  legendVisible
+                  name="job-source"
+                  variant="pill"
+                  value={source}
+                  onChange={setSource}
+                  options={JOB_SOURCES}
+                />
                 <p
                   className={`mt-3 text-[11px] leading-relaxed break-all ${
                     endpointCheck.status === "valid"

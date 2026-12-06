@@ -10,6 +10,8 @@ import { db } from "../firebase";
 import { useToast } from "./Toast/ToastProvider";
 import { track } from "../lib/analytics";
 import type { AuthUser } from "../types";
+import { X } from "lucide-react";
+import { ActionButton, RemovableChip, SectionCard, TextInput } from "./kit";
 
 export default function SkipCompaniesCard({ user }: { user: Pick<AuthUser, "uid"> }) {
   const { showToast } = useToast();
@@ -50,38 +52,34 @@ export default function SkipCompaniesCard({ user }: { user: Pick<AuthUser, "uid"
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-      <p className="text-sm font-semibold text-gray-900">Companies to skip</p>
-      <p className="text-xs text-gray-400 mt-0.5">
-        Auto-apply never applies to these, and their jobs are hidden on the Jobs page. A name covers its variants: &quot;CVS&quot; also skips CVS Health.
-      </p>
-      <form onSubmit={add} className="mt-3 flex gap-2">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          className="input-standard flex-1"
-          placeholder="Company names, separated by commas"
-          aria-label="Companies to skip"
-        />
-        <button type="submit" disabled={saving || !text.trim()} className="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50">
-          {saving ? "Adding…" : "Add"}
-        </button>
-      </form>
-      {list.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {list.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => remove(c)}
-              title={`Apply to ${c} again`}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ring-1 bg-gray-50 text-gray-700 ring-gray-200 hover:bg-red-50 hover:text-red-700 hover:ring-red-200"
-            >
-              {c} <span aria-hidden="true">×</span>
-            </button>
-          ))}
+    <SectionCard
+      title="Companies to skip"
+      description={<>Auto-apply never applies to these, and their jobs are hidden on the Jobs page. A name covers its variants: &quot;CVS&quot; also skips CVS Health.</>}
+      onSubmit={add}
+    >
+      <div className="max-w-2xl">
+        <div className="flex gap-2">
+          <TextInput
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="min-w-0 flex-1"
+            placeholder="Company names, separated by commas"
+            aria-label="Companies to skip"
+          />
+          <ActionButton type="submit" className="h-[38px] shrink-0" disabled={!text.trim()} loading={saving} loadingLabel="Adding…">
+            Add
+          </ActionButton>
         </div>
-      )}
-    </div>
+        {list.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {list.map((c) => (
+              <RemovableChip key={c} onRemove={() => remove(c)} removeLabel={`Stop skipping ${c}`}>
+                {c}
+              </RemovableChip>
+            ))}
+          </div>
+        )}
+      </div>
+    </SectionCard>
   );
 }

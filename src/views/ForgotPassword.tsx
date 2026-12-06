@@ -5,6 +5,7 @@ import Link from "next/link";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider"; 
+import { TextInput, labelCls } from "../components/kit";
 
 /** The message of a thrown value, or "" when it has none. */
 function errorMessage(err: unknown): string {
@@ -48,15 +49,16 @@ export default function ForgotPassword() {
 
           <form onSubmit={onSubmit} className="mt-10 space-y-6">
             <div>
-              <label className="block text-sm font-medium text-gray-900 mb-2">Email address</label>
-              <input 
-                type="email" 
-                required 
+              <label htmlFor="reset-email" className={labelCls}>Email address</label>
+              <TextInput
+                id="reset-email"
+                type="email"
+                required
                 autoComplete="email"
-                placeholder="email@example.com" 
-                value={email} 
-                onChange={(e) => setEmail(e.target.value)} 
-                className="input-standard" 
+                placeholder="email@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-2"
               />
             </div>
 

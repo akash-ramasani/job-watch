@@ -9,6 +9,7 @@ import { getIdToken } from 'firebase/auth';
 import { collection, query, orderBy, limit, addDoc, serverTimestamp, getDocs, writeBatch } from 'firebase/firestore';
 import { track } from '../../lib/analytics';
 import type { AuthUser } from '../../types';
+import { TextInput } from '../kit';
 
 /** One turn of the conversation, as shown and as saved in `users/{uid}/chatHistory`. */
 interface ChatMessage {
@@ -289,13 +290,14 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
 
             {/* Input */}
             <form onSubmit={handleSend} className="p-4 bg-white border-t border-gray-100 flex gap-2">
-              <input
+              <TextInput
                 ref={inputRef}
                 type="text"
+                aria-label="Message the assistant"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder="Ask me anything..."
-                className="flex-1 bg-gray-50 border-none rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-500 transition-all outline-none"
+                className="flex-1"
               />
               <button
                 type="submit"

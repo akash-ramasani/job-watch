@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { doc, onSnapshot, updateDoc, deleteField, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import type { ApplicantAnswersDoc, Notify } from "../types/profile";
+import { ActionButton, FormField, SectionCard, SubmitButton, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls } from "./kit";
 
 type ApplicantFacts = Record<string, string>;
 
@@ -91,43 +92,38 @@ export default function SavedAnswersCard({ uid, notify }: SavedAnswersCardProps)
   const answered = APPLICANT_QUESTIONS.filter((q) => String(facts?.[q.key] || "").trim()).length;
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-        <p className="text-sm font-semibold text-gray-900">
-          Questions only you can answer
-          <span className="ml-2 text-xs font-medium text-gray-400">{answered} of {APPLICANT_QUESTIONS.length} answered</span>
-        </p>
-        <p className="text-xs text-gray-400 mt-0.5">Only what the sections above have no box for. The AI reads these, with your details and resume, for written answers and anything a form asks that has no fixed answer.</p>
-        <div className="mt-4 space-y-4">
-          {APPLICANT_QUESTIONS.map((q) => (
-            <div key={q.key}>
-              <label className="text-sm font-semibold text-gray-800" htmlFor={`fact-${q.key}`}>{q.title}</label>
-              <p className="text-xs text-gray-400">{q.hint}</p>
-              <textarea
-                id={`fact-${q.key}`} rows={3} className="input-standard mt-1 w-full"
-                value={facts?.[q.key] ?? ""} onChange={(e) => setFacts((f) => ({ ...(f || {}), [q.key]: e.target.value }))}
-              />
-            </div>
-          ))}
-        </div>
-        <button type="button" className="btn-primary mt-4" disabled={saving || facts === null} onClick={save}>
-          {saving ? "Saving…" : "Save answers"}
-        </button>
+    <SectionCard
+      title="Your answers for applications"
+      description="The one place JobWatch answers application questions from, with your details above and your resume. Only what the sections above have no box for: the AI reads these for written answers and anything a form asks that has no fixed answer."
+      action={<span className="text-sm/6 tabular-nums text-gray-500">{answered} of {APPLICANT_QUESTIONS.length} answered</span>}
+      onSubmit={(e) => { e.preventDefault(); save(); }}
+      footer={<SubmitButton loading={saving} disabled={facts === null} label="Save answers" />}
+      bodyClassName="max-w-2xl"
+    >
+      <div className="space-y-8">
+        {APPLICANT_QUESTIONS.map((q) => (
+          <FormField key={q.key} id={`fact-${q.key}`} label={q.title} hint={q.hint}>
+            <Textarea
+              id={`fact-${q.key}`} rows={3} minHeight="min-h-24"
+              value={facts?.[q.key] ?? ""} onChange={(e) => setFacts((f) => ({ ...(f || {}), [q.key]: e.target.value }))}
+            />
+          </FormField>
+        ))}
       </div>
 
       {old.saved + old.missing > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-gray-900">Old saved and waiting questions</p>
-            <p className="text-xs text-gray-400 mt-0.5">
+        <div className={cn("mt-8 flex flex-col gap-4 border-t pt-8 sm:flex-row sm:items-center sm:justify-between", cardDividerCls)}>
+          <div className="min-w-0">
+            <h3 className={groupTitleCls}>Old saved and waiting questions</h3>
+            <p className={groupDescriptionCls}>
               {old.saved} answers learned from forms and {old.missing} waiting questions, one per wording, with many duplicates. Forms no longer use them; your answers above replace them.
             </p>
           </div>
-          <button type="button" className="btn-secondary flex-shrink-0" disabled={clearing} onClick={clearOld}>
-            {clearing ? "Deleting…" : `Delete all ${old.saved + old.missing}`}
-          </button>
+          <ActionButton variant="dangerOutline" className="shrink-0" loading={clearing} loadingLabel="Deleting…" onClick={clearOld}>
+            Delete all {old.saved + old.missing}
+          </ActionButton>
         </div>
       )}
-    </div>
+    </SectionCard>
   );
 }

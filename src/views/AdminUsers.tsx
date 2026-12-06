@@ -9,6 +9,8 @@ import { db, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "../components/UserAvatar";
+import { RadioCardGroup, Switch, TextInput, hintCls, labelCls } from "../components/kit";
+import { Clock, CreditCard } from "lucide-react";
 import type { AuthUser } from "../types";
 import {
   errorMessage,
@@ -269,58 +271,32 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
                 {/* Body */}
                 <div className="px-6 py-6 sm:px-8 sm:py-8 space-y-6">
                   {/* Account Type */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-3">Account Type</label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => chooseAccountType("trial")}
-                        className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border transition-all text-left ${
-                          accountType === "trial"
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20"
-                            : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                          <span className="text-sm font-semibold">Trial</span>
-                        </div>
-                        <span className="text-xs opacity-70">Auto-expires after X days</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => chooseAccountType("paid")}
-                        className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border transition-all text-left ${
-                          accountType === "paid"
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20"
-                            : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
-                          </svg>
-                          <span className="text-sm font-semibold">Paid</span>
-                        </div>
-                        <span className="text-xs opacity-70">Locked until you activate</span>
-                      </button>
-                    </div>
-                  </div>
+                  <RadioCardGroup<InviteAccountType>
+                    legend="Account type"
+                    legendVisible
+                    name="invite-account-type"
+                    value={accountType}
+                    onChange={chooseAccountType}
+                    columns="grid-cols-2"
+                    options={[
+                      { id: "trial", title: "Trial", description: "Auto-expires after X days", icon: Clock },
+                      { id: "paid", title: "Paid", description: "Locked until you activate", icon: CreditCard },
+                    ]}
+                  />
 
                   {/* Duration */}
                   <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-2">
-                      {accountType === "trial" ? "Trial Duration" : "Access Duration"} (Days)
+                    <label htmlFor="invite-days" className={labelCls}>
+                      {accountType === "trial" ? "Trial duration" : "Access duration"} (days)
                     </label>
-                    <input
+                    <TextInput
+                      id="invite-days"
                       type="number" min={1} max={365} required
                       value={trialDays}
                       onChange={e => setTrialDays(e.target.value)}
-                      className="input-standard"
+                      className="mt-2 tabular-nums"
                     />
-                    <p className="mt-1.5 text-xs text-gray-500">
+                    <p className={hintCls}>
                       Account starts its timer on sign-up and auto-deactivates after these days.
                       {accountType === "trial" && " AI features are disabled during trial."}
                     </p>
@@ -764,17 +740,13 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
 
                       {/* AI Toggle */}
                       <div className="flex flex-col items-end gap-1.5 w-24">
-                        <button
-                          onClick={() => toggleAiAccess(u.id, u.aiAccess)}
+                        <Switch
+                          checked={hasAccess}
+                          onChange={() => toggleAiAccess(u.id, u.aiAccess)}
                           disabled={u.id === ADMIN_UID}
-                          className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${hasAccess ? "bg-indigo-600" : "bg-gray-200"} ${u.id === ADMIN_UID ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
-                          role="switch"
-                          aria-checked={hasAccess}
+                          label={`AI access for ${u.email || u.id}`}
                           title={u.id === ADMIN_UID ? "AI is always enabled for the admin account" : undefined}
-                        >
-                          <span className="sr-only">Toggle AI Access</span>
-                          <span aria-hidden="true" className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${hasAccess ? "translate-x-5" : "translate-x-0"}`} />
-                        </button>
+                        />
                         <span className={`text-[9px] font-black uppercase tracking-widest ${hasAccess ? "text-indigo-600" : "text-gray-400"}`}>
                           {u.id === ADMIN_UID ? "Always On" : hasAccess ? "AI On" : "AI Off"}
                         </span>

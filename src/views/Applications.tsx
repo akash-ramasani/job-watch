@@ -16,6 +16,7 @@ import { db } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
 import type { AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";
+import { SearchInput, labelCls } from "../components/kit";
 import {
   ExclamationTriangleIcon, CheckCircleIcon, PaperAirplaneIcon, XCircleIcon, ArrowTopRightOnSquareIcon, ArrowPathIcon,
 } from "@heroicons/react/24/outline";
@@ -418,12 +419,12 @@ export default function Applications({ user }: { user: AuthUser }) {
       </div>
 
       <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm">
-        <label className="caps-label mb-2 block px-1 text-gray-400 uppercase tracking-widest text-[10px] font-black">
+        <label htmlFor="applications-search" className={`${labelCls} mb-2`}>
           Search
         </label>
-        <input
+        <SearchInput
+          id="applications-search"
           placeholder="e.g. Stripe or Software Engineer"
-          className="input-standard !bg-gray-50 border-transparent focus:!bg-white h-11 w-full"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
