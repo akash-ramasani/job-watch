@@ -7,7 +7,6 @@ import { doc, onSnapshot, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import { ADMIN_UID } from "../lib/constants";
 import { isRelatedJob, useJobTypes, needsSponsorship } from "../lib/jobRelevance";
-import { titleCase } from "../lib/titleCase";
 import type { AuthUser, FirestoreDate, JobScoreEntry, UserMeta } from "../types";
 import type { BubblePosition, BubblePositions, CompanyStatsDoc, MapClustersDoc, RecentJob, RecentJobsDoc } from "../types/landing";
 
@@ -27,46 +26,6 @@ function timeOfDayClass(hour: number): string {
   if (hour >= 11 && hour < 17) return "hero-tint-day";
   if (hour >= 17 && hour < 21) return "hero-tint-sunset";
   return "hero-tint-night";
-}
-
-/**
- * Epoch millis of a stored time: a Firestore Timestamp (what the sync writes),
- * a `{ seconds, nanoseconds }` object, a Date, epoch millis or a date string.
- * 0 when there is none or it cannot be read.
- */
-function timeMillis(value: unknown): number {
-  if (value == null) return 0;
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  if (value instanceof Date) return value.getTime() || 0;
-  if (typeof value === "string") return Date.parse(value) || 0;
-  if (typeof value === "object") {
-    const v = value as { toMillis?: unknown; toDate?: unknown; seconds?: unknown; _seconds?: unknown };
-    if (typeof v.toMillis === "function") return Number(v.toMillis.call(value)) || 0;
-    if (typeof v.toDate === "function") return (v.toDate.call(value) as Date).getTime() || 0;
-    const seconds = Number(v.seconds ?? v._seconds);
-    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
-  }
-  return 0;
-}
-
-function relativeTime(ts: FirestoreDate | null | undefined): string {
-  const ms = timeMillis(ts);
-  if (!ms) return "N/A";
-  const diffMs = Date.now() - ms;
-  const sec = Math.max(1, Math.floor(diffMs / 1000));
-  if (sec < 60) return `${sec}s ago`;
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}h ago`;
-  const day = Math.floor(hr / 24);
-  return `${day}d ago`;
-}
-
-function startOfTodayTs(): number {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
 }
 
 /* ── Animated tickering number ────────────────────────────── */
@@ -110,9 +69,7 @@ export interface HeroOverlaysProps {
 }
 
 // Stable default, so the memo that reads the positions is not reset on every render.
-const NO_POSITIONS: BubblePositions = {};
-
-export default function HeroOverlays({ user, userMeta, bubblePositions = NO_POSITIONS }: HeroOverlaysProps) {
+export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
   const firstName =
     userMeta?.firstName || user?.displayName?.split(" ")[0] || "there";
 
@@ -179,59 +136,6 @@ export default function HeroOverlays({ user, userMeta, bubblePositions = NO_POSI
   // Pulse when a new related job arrives: the newest job's id changes.
   const flashKey = recentJobs[0]?.id || "none";
 
-  /* ── Derived personal stats ─────────────────────────────── */
-  const stats = useMemo(() => {
-    const todayStart = startOfTodayTs();
-    let today = 0;
-    let lastTs: number | null = null;
-    for (const j of recentJobs) {
-      // A Firestore Timestamp in the documents the sync writes; epoch millis also read.
-      const ts = timeMillis(j.sourceUpdatedTs);
-      if (ts >= todayStart) today += 1;
-      if (!lastTs || ts > lastTs) lastTs = ts;
-    }
-    return {
-      today,
-      lastTs: lastTs ? new Date(lastTs) : null,
-      tracked: recentJobs.length,
-    };
-  }, [recentJobs]);
-
-  /* ── Cycling ticker for "live" card ─────────────────────── */
-  const [tickerIdx, setTickerIdx] = useState(0);
-  useEffect(() => {
-    if (recentJobs.length === 0) return;
-    const id = setInterval(
-      () => setTickerIdx((i) => (i + 1) % Math.min(5, recentJobs.length)),
-      3500,
-    );
-    return () => clearInterval(id);
-  }, [recentJobs.length]);
-
-  const tickerJob = recentJobs[tickerIdx];
-
-  /* ── Pin live ticker over the matching bubble on the map ── */
-  // Match the ticker job's location text against known bubble cities (by longest
-  // substring hit). Falls back to a fixed left position if no match is found.
-  const tickerPin = useMemo(() => {
-    if (!tickerJob) return null;
-    const loc = (tickerJob.locationName || "").toLowerCase();
-    if (!loc) return null;
-    const keys = Object.keys(bubblePositions);
-    if (keys.length === 0) return null;
-    let best: BubblePosition | null = null;
-    for (const k of keys) {
-      const pos = bubblePositions[k];
-      const cityLower = pos.city.toLowerCase();
-      if (loc.includes(cityLower)) {
-        if (!best || cityLower.length > best.city.toLowerCase().length) {
-          best = pos;
-        }
-      }
-    }
-    return best;
-  }, [tickerJob, bubblePositions]);
-
   /* ── Alert health ────────────────────────────────────────── */
   // Push notifications are the only alert channel. They are on when a device
   // is registered for them (the Profile page writes `fcmTokens`).
@@ -251,51 +155,6 @@ export default function HeroOverlays({ user, userMeta, bubblePositions = NO_POSI
           transition={{ duration: 1.2 }}
           className="absolute inset-0 bg-emerald-200/30 pointer-events-none"
         />
-      </AnimatePresence>
-
-      {/* ── LIVE TICKER CARD — pinned to the matching bubble on the map ── */}
-      <AnimatePresence mode="wait">
-        {tickerJob && (
-          <motion.div
-            key={tickerJob.id}
-            initial={{ opacity: 0, y: 10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.95 }}
-            transition={{ duration: 0.45, ease: [0.34, 1.56, 0.64, 1] }}
-            className="hidden sm:block hero-live-card pointer-events-auto absolute z-30"
-            style={
-              tickerPin
-                ? {
-                    left: tickerPin.x,
-                    top: tickerPin.y,
-                    transform: `translate(-50%, calc(-100% - ${(tickerPin.r || 8) + 14}px))`,
-                  }
-                : { left: 24, bottom: 110 }
-            }
-          >
-            <div className="rounded-2xl bg-white/85 backdrop-blur-xl border border-white/60 shadow-2xl shadow-indigo-500/15 p-4 w-[260px]">
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
-                <p className="text-[10px] font-black uppercase tracking-[0.25em] text-emerald-700">
-                  Live · Just in
-                </p>
-              </div>
-              <p className="text-sm font-bold text-gray-900 line-clamp-1">
-                {titleCase(tickerJob.title) || "New role"}
-              </p>
-              <p className="mt-0.5 text-xs text-gray-500 line-clamp-1">
-                {tickerJob.companyName || "Company"} ·{" "}
-                {tickerJob.locationName || "Remote"}
-              </p>
-              <p className="mt-1 text-[10px] font-semibold text-gray-400">
-                {relativeTime(tickerJob.sourceUpdatedTs)}
-              </p>
-            </div>
-          </motion.div>
-        )}
       </AnimatePresence>
 
       <div className="relative h-full w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 pb-12 sm:pb-10 flex flex-col gap-4">
@@ -318,17 +177,6 @@ export default function HeroOverlays({ user, userMeta, bubblePositions = NO_POSI
               </span>{" "}
               <span className="inline-block animate-wave origin-[70%_70%]">👋</span>
             </h2>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-semibold">
-              <span className="rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5">
-                <Ticker value={stats.today} /> today
-              </span>
-              <span className="rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">
-                <Ticker value={stats.tracked} /> tracked
-              </span>
-              <span className="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5">
-                Last alert {stats.lastTs ? relativeTime(stats.lastTs) : "N/A"}
-              </span>
-            </div>
           </motion.div>
 
           <motion.div
