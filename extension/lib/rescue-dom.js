@@ -90,7 +90,14 @@
   function requiredOf(block, question) {
     if (block.querySelector("[required], [aria-required=true]")) return true;
     const head = [...block.querySelectorAll("label, legend, span, div, p")].find((e) => nrm(e.textContent).startsWith(nrm(question).slice(0, 20)));
-    return /[*✱]/.test(head ? head.textContent : block.textContent.slice(0, question.length + 40));
+    if (/[*✱]/.test(head ? head.textContent : block.textContent.slice(0, question.length + 40))) return true;
+    // A star drawn by the stylesheet is not in the text (Ashby: a "required"
+    // class on the label and a ::after "*"; EvenUp, 2026-12-05, read as optional).
+    for (const e of [head, ...block.querySelectorAll("label, legend")].filter(Boolean).slice(0, 6)) {
+      if (/(^|[\s_-])required([\s_-]|$)/i.test(String(e.className || ""))) return true;
+      try { if (/[*✱]/.test(`${getComputedStyle(e, "::after").content}${getComputedStyle(e, "::before").content}`)) return true; } catch (_) { /* no styles */ }
+    }
+    return false;
   }
 
   function filledOf(block) {

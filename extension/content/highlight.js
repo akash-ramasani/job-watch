@@ -73,15 +73,10 @@
     #jw-hl.jw-hl-skip #jw-hl-tag { background: #6b7280; }
     /* The check before Submit: a soft breathing glow while a field is read. */
     #jw-hl.jw-hl-check::after { animation: jw-hl-pulse 0.9s ease-in-out infinite; }
-    /* A green tick that stays on each field checked OK (one per field, faded in). */
-    .jw-vf-tick {
-      position: absolute; z-index: 2147483645; pointer-events: none; width: 20px; height: 20px; border-radius: 999px;
-      display: flex; align-items: center; justify-content: center; color: #fff; font: 700 12px/1 system-ui, sans-serif;
-      box-shadow: 0 1px 4px rgba(0,0,0,.18); opacity: 0; transform: scale(.6); transition: opacity .25s ease, transform .25s ease;
-    }
-    .jw-vf-tick.on { opacity: 1; transform: scale(1); }
-    .jw-vf-tick.ok { background: #059669; } .jw-vf-tick.person { background: #d97706; } .jw-vf-tick.bad { background: #dc2626; }
-    @media (prefers-reduced-motion: reduce) { .jw-vf-tick { transition: none; } #jw-hl.jw-hl-check::after { animation: none !important; } }
+    /* A field with a problem: its heading turns amber (needs the person) or red (empty or invalid). One that passed is left alone. */
+    .jw-vf-head { transition: color .25s ease; }
+    .jw-vf-head.jw-vf-ok { color: #059669 !important; } .jw-vf-head.jw-vf-person { color: #d97706 !important; } .jw-vf-head.jw-vf-bad { color: #dc2626 !important; }
+    @media (prefers-reduced-motion: reduce) { .jw-vf-head { transition: none; } #jw-hl.jw-hl-check::after { animation: none !important; } }
     @keyframes jw-hl-pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) {
       #jw-hl::after { animation: none !important; }
@@ -351,24 +346,30 @@
     return words.length > 0 && hit / words.length >= 0.6;
   }
 
+  // The field's own heading takes the colour of its result (2026-12-05: a
+  // round tick sat on top of the first letter of the label).
   let ticks = [];
+  function headingOf(block) {
+    if (!block?.isConnected) return null;
+    const own = (e) => (e.textContent || "").trim() && !e.querySelector("input, select, textarea")
+      && !(e.htmlFor && document.getElementById(e.htmlFor)?.matches?.("input[type=radio], input[type=checkbox]"));
+    if (block.matches?.("label, legend") && own(block)) return block;
+    return [...block.querySelectorAll("legend, label, [class*='question-title'], [data-automation-id*=label i], h3, h4")].find(own) || null;
+  }
   function tickOn(el, state) {
-    if (!el?.isConnected || !document.documentElement) return;
-    const r = el.getBoundingClientRect();
-    if (!r.width && !r.height) return;
-    const t = document.createElement("div");
-    t.className = `jw-vf-tick ${state}`;
-    t.textContent = state === "ok" ? "\u2713" : state === "bad" ? "!" : "?";
-    t.style.left = `${r.left + window.scrollX - 10}px`;
-    t.style.top = `${r.top + window.scrollY - 10}px`;
-    document.documentElement.appendChild(t);
-    requestAnimationFrame(() => t.classList.add("on"));
-    if (document.hidden || REDUCED) t.classList.add("on");
-    ticks.push(t);
+    // A field that passed is left as the board drew it: the card's "Checking
+    // 3 of 7" and the moving frame already show progress. Only one that needs
+    // the person (amber) or is empty or invalid (red) keeps a mark.
+    if (state === "ok") return;
+    const h = headingOf(el);
+    if (!h) return;
+    h.classList.remove("jw-vf-ok", "jw-vf-person", "jw-vf-bad");
+    h.classList.add("jw-vf-head", `jw-vf-${state}`);
+    if (!ticks.includes(h)) ticks.push(h);
   }
   function clearTicks(delay = 2500) {
     const old = ticks; ticks = [];
-    setTimeout(() => old.forEach((t) => { t.classList.remove("on"); setTimeout(() => t.remove(), 300); }), delay);
+    setTimeout(() => old.forEach((h) => { h.classList.remove("jw-vf-ok", "jw-vf-person", "jw-vf-bad"); setTimeout(() => h.classList.remove("jw-vf-head"), 300); }), delay);
   }
   /** A fix typed into a field: give the focus back so nothing is left open. */
   function letGo(block) {

@@ -1584,10 +1584,12 @@
     const rescued = new Set();
     const rescueNotes = new Map();
     const errOf = (path) => boardErrors.find((e) => e.path === path)?.text || "";
-    const rescueOne = async (label, error = "") => {
+    const rescueOne = async (label, error = "", required = false) => {
       if (!window.__jwRescue) return { ok: false, why: "no AI rescue" };
       // A field the board flags is fixed even when optional: it blocks Submit all the same.
-      const r = await window.__jwRescue(label, { jobTitle: pkg.jobTitle || "", companyName: pkg.companyName || "", error, force: !!error });
+      // One Ashby's own form data calls required is never skipped as "optional":
+      // its star is drawn by the stylesheet, so the page text does not show it.
+      const r = await window.__jwRescue(label, { jobTitle: pkg.jobTitle || "", companyName: pkg.companyName || "", error, force: !!error || required });
       console.log("[JobWatch] rescue:", label, r);
       if (r?.ok) { rescued.add(label); answersLog[`rescue:${label}`] = { label, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai" }; }
       else if (r?.why) rescueNotes.set(label, r.why);
@@ -1625,7 +1627,7 @@
           boardErrors = await errorsNow();
           return r;
         } : null,
-        rescue: (error) => rescueOne(label, error || errOf(d.id)),
+        rescue: (error) => rescueOne(label, error || errOf(d.id), d.required && !d.survey),
       };
     }).filter(Boolean) : [];
     // A parked question with no field on the page to walk to (rare): the AI first.

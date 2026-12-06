@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
 import dynamic from "next/dynamic";
@@ -311,6 +311,20 @@ function MagneticButton(props: ComponentProps<typeof SharedMagneticButton>) {
 /* ── Component ─────────────────────────────────────────────── */
 
 export default function LandingPage() {
+  // The company logos (about 57 images from logo.dev) are requested only when
+  // the strip comes near the screen, not on every page load.
+  const logoStripRef = useRef<HTMLDivElement>(null);
+  const [showLogos, setShowLogos] = useState(false);
+  useEffect(() => {
+    const el = logoStripRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") { setShowLogos(true); return; } // eslint-disable-line react-hooks/set-state-in-effect -- old browsers: load at once
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { setShowLogos(true); io.disconnect(); }
+    }, { rootMargin: "300px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   return (
     <div>
 
@@ -820,7 +834,7 @@ export default function LandingPage() {
         </div>
 
         {/* Marquee Track 1 (Left) */}
-        <div className="relative mt-10 w-full overflow-hidden flex group">
+        <div ref={logoStripRef} className="relative mt-10 w-full overflow-hidden flex group">
           <div aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-16 sm:w-32 bg-gradient-to-r from-gray-50/50 to-transparent z-10 pointer-events-none" />
           <div aria-hidden="true" className="absolute right-0 top-0 bottom-0 w-16 sm:w-32 bg-gradient-to-l from-gray-50/50 to-transparent z-10 pointer-events-none" />
 
@@ -834,7 +848,7 @@ export default function LandingPage() {
               >
                 {/* Decorative: the company name is next to the logo. */}
                 <img
-                  src={`https://img.logo.dev/${company.domain}?token=${LOGO_DEV_KEY}&size=128`}
+                  src={showLogos ? `https://img.logo.dev/${company.domain}?token=${LOGO_DEV_KEY}&size=128` : undefined}
                   alt=""
                   className="max-h-8 w-8 object-contain grayscale opacity-50 group-hover/card:grayscale-0 group-hover/card:opacity-100 transition-all duration-500"
                   loading="lazy"
@@ -862,7 +876,7 @@ export default function LandingPage() {
               >
                 {/* Decorative: the company name is next to the logo. */}
                 <img
-                  src={`https://img.logo.dev/${company.domain}?token=${LOGO_DEV_KEY}&size=128`}
+                  src={showLogos ? `https://img.logo.dev/${company.domain}?token=${LOGO_DEV_KEY}&size=128` : undefined}
                   alt=""
                   className="max-h-8 w-8 object-contain grayscale opacity-50 group-hover/card:grayscale-0 group-hover/card:opacity-100 transition-all duration-500"
                   loading="lazy"

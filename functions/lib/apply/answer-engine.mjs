@@ -137,6 +137,27 @@ function sponsorshipOption(field, req, auth, visa) {
   return null;
 }
 
+/** A plain Yes/No against options that repeat it per place ("Yes, I require
+ *  visa sponsorship to work in the United States" / "... in Canada"; "Yes, in
+ *  the San Francisco office" / "Yes, in the Toronto office"): the one option
+ *  that names the applicant's own country, else their own city. Two or more
+ *  still fitting is a guess, and is left alone (EvenUp, 2026-12-05). */
+function leadByPlace(field, lead, profile) {
+  const values = field.values || field.options || [];
+  const hits = values.filter((v) => new RegExp(`^${lead}\\b`).test(norm(v.label)));
+  if (hits.length < 2) return null;
+  const own = countryVariants(profile.country || "united states");
+  const inUS = own.includes("united states");
+  const ownRe = inUS ? new RegExp(US_RE_SRC) : new RegExp(`(^|[^a-z])(${own.map(escapeRe).join("|")})([^a-z]|$)`);
+  const names = (l) => ownRe.test(l) && !(inUS && NON_US_COUNTRY_RE.test(l)) && !US_AND_OTHER_RE.test(l);
+  const byCountry = hits.filter((v) => names(norm(v.label)));
+  if (byCountry.length === 1) return { value: byCountry[0].value, label: byCountry[0].label };
+  const cities = cityTerms(profile);
+  const byCity = hits.filter((v) => cities.some((t) => placeHit(norm(v.label), t)));
+  if (byCity.length === 1) return { value: byCity[0].value, label: byCity[0].label };
+  return null;
+}
+
 /** Find the select option whose label matches `desired` (case-insensitive).
  *  Returns the option's stored value, or null if there is no exact match.
  *  We never fuzzy-pick a "close" option — a wrong compliance pick is the exact
@@ -2366,6 +2387,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       // Plain Yes/No answers against phrased options ("Yes, I can be on-site
       // 5 days", "I acknowledge", "No - I am not"): the one option that leads
       // with the same word or says the same thing.
+      if (!m && /^(yes|no)$/.test(norm(desired))) m = leadByPlace(primary, norm(desired), profile);
       if (!m && norm(desired) === "yes") m = findOnly(primary, [/^yes\b/, /^i (?!do not|don't|cannot|can't|am not|will not|won't)(can|am able|confirm|agree|acknowledge|understand|do|will)\b/, /^(?!.*\b(not|cannot|can't|don't|won't)\b).*\b(acknowledge|understand|confirm)\b/]);
       if (!m && norm(desired) === "no") m = findOnly(primary, [/^no\b/, /^i (cannot|can't|am not|do not|don't|will not|won't)\b/]);
       if (!m && key === "pronouns") {

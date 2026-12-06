@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { doc, onSnapshot, getDoc } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
+import { useDataCache } from "../contexts/DataCacheContext";
 import { db } from "../firebase";
 import { ADMIN_UID } from "../lib/constants";
 import { isRelatedJob, useJobTypes, needsSponsorship } from "../lib/jobRelevance";
@@ -101,21 +102,21 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
 
   // Live totals for the counter strip: companies with open roles and open
   // postings, from the shared rollups every signed-in user can read.
+  const { getCompanyStats, getMapClusters } = useDataCache();
   const [live, setLive] = useState({ companies: 0, jobs: 0 });
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      getDoc(doc(db, "users", ADMIN_UID, "aggregations", "companyStats")),
-      getDoc(doc(db, "users", ADMIN_UID, "aggregations", "mapClusters")),
-    ]).then(([companies, clusters]) => {
+    // Through the shared cache: the Jobs page and the map ask for the same two
+    // documents, so one read serves them all.
+    Promise.all([getCompanyStats(), getMapClusters()]).then(([companies, clusters]) => {
       if (cancelled) return;
       setLive({
-        companies: Number((companies.data() as CompanyStatsDoc | undefined)?.totalCompanies) || 0,
-        jobs: Number((clusters.data() as MapClustersDoc | undefined)?.totalJobs) || 0,
+        companies: Number(companies?.totalCompanies) || 0,
+        jobs: Number(clusters?.totalJobs) || 0,
       });
     }).catch((err) => console.warn("HeroOverlays: live totals failed", err));
     return () => { cancelled = true; };
-  }, []);
+  }, [getCompanyStats, getMapClusters]);
 
   const recentJobs = useMemo(
     () => (jobTypes === null ? [] : allRecent.filter((j) => isRelatedJob(j, myScores[j.id], jobTypes, { needsSponsorship: needsSponsorship(userMeta) })).slice(0, 20)),

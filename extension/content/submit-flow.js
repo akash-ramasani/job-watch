@@ -156,6 +156,34 @@
     let codeTries = 0;
     let extraPress = false;
     const rescueWhy = new Map(); // label -> why the AI rescue could not fill it
+
+    // Never a press with a required field known to be empty (EvenUp,
+    // 2026-12-05: Submit was pressed, the form refused, and only then was the
+    // field filled). Each one goes to the AI in place first; one it confirms
+    // is still empty stops here for the person.
+    {
+      const emptyNow = (await safe(() => b.empty(), [])).filter((l) => l && !isFile(l));
+      const stuck = [];
+      for (const label of emptyNow.slice(0, 10)) {
+        if (!window.__jwRescue) { stuck.push(label); continue; }
+        say(`filling before Submit: ${String(label).slice(0, 90)}`);
+        const r = await safe(() => window.__jwRescue(label, { ...meta, error: "This field is required.", force: true }), null);
+        log("before the first press:", label, r);
+        if (r?.ok) answersLog[`rescue:${label}`] = { label, answer: r.answer || "(AI rescue)", type: "ai-rescue", source: "ai" };
+        else if (r && r.filled) { /* reads as answered after all */ }
+        else { stuck.push(label); if (r?.why || r?.error) rescueWhy.set(label, String(r.why || r.error).slice(0, 160)); }
+      }
+      const still = stuck.length ? (await safe(() => b.empty(), [])).filter((l) => stuck.includes(l)) : [];
+      if (still.length) {
+        const needsAttention = still.map((l) => ({ label: l, path: "", note: `required and empty before Submit${rescueWhy.has(l) ? `. AI: ${rescueWhy.get(l)}` : ""}` }));
+        b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []) }).catch?.(() => {});
+        if (window.__jwLearnManual) window.__jwLearnManual(still, meta);
+        say("these required fields are still empty. Fill them in, then press Submit:", still);
+        watchForHand();
+        return { status: "needs_attention", note: `required and empty: ${still.slice(0, 4).join("; ")}` };
+      }
+      if (emptyNow.length) { const btn1 = b.button(); if (btn1) { glide(btn1); await sleep(400); } }
+    }
     let last = { errs: [], formSaid: "" };
     const press = async (btn) => { glide(btn); await sleep(250); await safe(() => b.beforeClick?.(), null); btn.click(); };
 
