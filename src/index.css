@@ -1,262 +1,51 @@
-@import "tailwindcss";
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
 
-/* ── Design System Font ── */
-/* Registers Plus Jakarta Sans as the Tailwind v4 default sans font.     */
-/* This overrides Preflight's reset and applies the font to every element */
-/* that inherits from body — all pages, components, inputs, buttons.      */
-/* --font-plus-jakarta is set on <html> by next/font (src/app/layout.tsx).   */
-@theme inline {
-  --font-sans: var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-}
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "./themes/jobwatch/jobwatch.css";
+/* Tailwind names (bg-surface, text-secondary, border-border, rounded-lg,
+   shadow-md, p-4 …) resolve to the theme's tokens, so utilities follow the
+   theme and dark mode. */
+@import "@astryxdesign/core/tailwind-theme.css";
+@import "tailwindcss/utilities.css" layer(utilities);
 
-:root {
-  color-scheme: light;
-}
 
-/* Hide scrollbars globally while preserving scroll behaviour.            */
-/* Chrome / Safari / Edge (WebKit / Blink):                              */
-*::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-  background: transparent;
-}
-/* Firefox: */
-* {
-  scrollbar-width: none;
-}
-/* Legacy IE / Edge: */
-html, body {
-  -ms-overflow-style: none;
-}
-
-/* ── Global app background ──
-   Same shade, intensity, and animation as .hero-gradient at opacity 0.03
-   so every page shares one consistent backdrop. Fixed so it doesn't scroll. */
-body {
-  background-color: #ffffff;
-}
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: linear-gradient(-45deg, #4f46e5, #7c3aed, #6366f1, #818cf8);
-  background-size: 300% 300%;
-  animation: gradient-shift 8s ease infinite;
-  opacity: 0.03;
-  pointer-events: none;
-  z-index: 0;
-}
+html,
+body,
 #root {
-  position: relative;
-  z-index: 1;
-}
-
-/* 1. Root & Layout Fixes: Essential for the split-screen login/signup */
-html, 
-body, 
-#root { 
-  height: 100%; 
+  height: 100%;
   margin: 0;
 }
 
 body {
-  font-family: var(--font-sans);
-  @apply bg-white text-gray-900 antialiased;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: var(--color-background-body);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Global springy button animation — gives every button + link-styled-as-button
-   the same lift / scale / smoothing feel as the hero CTAs.  Honors
-   prefers-reduced-motion and skips disabled controls.                       */
-button,
-a[role="button"],
-[type="button"],
-[type="submit"],
-[type="reset"] {
-  transition:
-    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 0.25s ease-out,
-    background-color 0.2s ease-out,
-    color 0.2s ease-out,
-    border-color 0.2s ease-out,
-    opacity 0.2s ease-out;
-  will-change: transform;
-}
-button:hover:not(:disabled):not([aria-disabled="true"]),
-a[role="button"]:hover,
-[type="button"]:hover:not(:disabled),
-[type="submit"]:hover:not(:disabled),
-[type="reset"]:hover:not(:disabled) {
-  transform: translateY(-1px) scale(1.02);
-}
-button:active:not(:disabled):not([aria-disabled="true"]),
-a[role="button"]:active,
-[type="button"]:active:not(:disabled),
-[type="submit"]:active:not(:disabled),
-[type="reset"]:active:not(:disabled) {
-  transform: translateY(0) scale(0.97);
-  transition-duration: 0.08s;
-}
-@media (prefers-reduced-motion: reduce) {
-  button,
-  a[role="button"],
-  [type="button"],
-  [type="submit"],
-  [type="reset"] {
-    transition: none;
-  }
-  button:hover,
-  a[role="button"]:hover,
-  [type="button"]:hover,
-  [type="submit"]:hover,
-  [type="reset"]:hover,
-  button:active,
-  a[role="button"]:active,
-  [type="button"]:active,
-  [type="submit"]:active,
-  [type="reset"]:active {
-    transform: none;
-  }
+/* Numbers that update or line up (counts, scores, times) keep their width. */
+.tabular-nums,
+table {
+  font-variant-numeric: tabular-nums;
 }
 
-/* 2. Descriptive Grid: Used for Profile and Dashboard sections */
-.section-grid {
-  @apply grid grid-cols-1 gap-x-8 gap-y-10 border-b border-gray-900/10 pb-12 md:grid-cols-3;
+/* Logo marquee on the landing page (pauses on hover and for reduced motion). */
+@keyframes jw-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-50% - 1rem)); }
 }
-
-/* 3. Form Elements: Professional SaaS styling with Indigo focus rings */
-.input-standard {
-  @apply block w-full rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm shadow-sm transition-all focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:bg-gray-50 disabled:text-gray-500;
-}
-
-/* 4. Interactive Buttons: Optimized for the United States tech market look */
-.btn-primary {
-  @apply flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition-all duration-200 ease-out hover:bg-indigo-700 hover:shadow-lg hover:shadow-indigo-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-md;
-}
-
-.btn-secondary {
-  @apply rounded-lg bg-white px-4 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20;
-}
-
-/* 4b. Micro-interaction helpers — apply to any custom button/link */
-.btn-lift {
-  @apply transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98];
-}
-
-.btn-pop {
-  @apply transition-transform duration-200 ease-out hover:scale-105 active:scale-95;
-}
-
-.icon-pop {
-  @apply transition-transform duration-200 ease-out group-hover:scale-110;
-}
-
-.icon-slide {
-  @apply transition-transform duration-200 ease-out group-hover:translate-x-0.5;
-}
-
-/* 5. Custom Utilities: For horizontal scrollable company filters */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-.no-scrollbar {
-  -ms-overflow-style: none; /* IE and Edge */
-  scrollbar-width: none;    /* Firefox */
-}
-
-/* 6. Typography Helpers: Consistent with professional dashboard standards */
-.muted {
-  @apply text-gray-500;
-}
-
-.caps-label {
-  @apply text-[11px] font-bold uppercase tracking-widest text-gray-400;
-}
-
-/* 7. Page Layout: Consistent structure across all authenticated pages */
-.page-wrapper {
-  @apply space-y-12 py-6;
-  font-family: var(--font-plus-jakarta), 'Plus Jakarta Sans', sans-serif;
-}
-
-.page-header {
-  @apply mb-10;
-}
-
-.page-header h1 {
-  @apply text-2xl font-bold text-gray-900 tracking-tight;
-}
-
-.page-header p {
-  @apply text-sm text-gray-500 mt-1;
-}
-
-/* 7. Hero Section: Animated gradient background */
-@keyframes gradient-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-
-.hero-gradient {
-  background: linear-gradient(-45deg, #4f46e5, #7c3aed, #6366f1, #818cf8);
-  background-size: 300% 300%;
-  animation: gradient-shift 8s ease infinite;
-}
-
-/* 8. Feature Cards: Hover elevation */
-.feature-card {
-  @apply rounded-2xl border border-gray-100 bg-white p-6 shadow-sm transition-all duration-300;
-}
-
-.feature-card:hover {
-  @apply shadow-lg border-indigo-100 -translate-y-1;
-}
-
-/* 9. Testimonials */
-.testimonial-card {
-  @apply rounded-2xl bg-gray-50 p-6 transition-all duration-300;
-}
-
-.testimonial-card:hover {
-  @apply bg-indigo-50/50;
-}
-
-/* 10. Marquee Animations */
-@keyframes scroll-left {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(calc(-50% - 1rem)); } 
-}
-
 .animate-marquee {
-  animation: scroll-left 70s linear infinite;
+  animation: jw-marquee 70s linear infinite;
 }
-
-@keyframes scroll-right {
-  0% { transform: translateX(calc(-50% - 1rem)); }
-  100% { transform: translateX(0); }
-}
-
-.animate-marquee-reverse {
-  animation: scroll-right 70s linear infinite;
-}
-
-/* Smooth pausing handled by group-hover scaling in React */
-.group:hover .animate-marquee,
-.group:hover .animate-marquee-reverse {
+.group:hover .animate-marquee {
   animation-play-state: paused;
 }
-.custom-scrollbar::-webkit-scrollbar {
-  width: 4px;
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
 }
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #e5e7eb;
-  border-radius: 10px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: #d1d5db;
-}
-

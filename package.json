@@ -14,14 +14,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@headlessui/react": "^2.2.10",
-    "@heroicons/react": "^2.2.0",
+    "@astryxdesign/core": "0.7.19",
+    "@astryxdesign/theme-neutral": "0.7.19",
     "@sentry/react": "^10.53.1",
+    "@stylexjs/stylex": "0.19.2",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
-    "clsx": "^2.1.1",
     "firebase": "^12.8.0",
-    "framer-motion": "^12.31.1",
     "jspdf": "^4.2.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.563.0",
@@ -30,12 +29,11 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-leaflet": "^5.0.0",
-    "react-markdown": "^10.1.0",
     "recharts": "^3.8.1",
-    "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.1.18"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.19",
     "@eslint/js": "^9.39.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/leaflet": "^1.9.23",

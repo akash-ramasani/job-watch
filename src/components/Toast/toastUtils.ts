@@ -6,12 +6,5 @@ export const toastTypes = {
 
 export type ToastType = (typeof toastTypes)[keyof typeof toastTypes];
 
-export interface ToastItem {
-  id: string;
-  message: string;
-  type: ToastType;
-}
-
+/** How long a toast stays up, in milliseconds. */
 export const defaultToastDuration = 3000;
-
-export const generateToastId = (): string => Math.random().toString(36).substr(2, 9);

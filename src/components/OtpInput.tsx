@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { TextInput } from "@astryxdesign/core/TextInput";
 
 interface OtpInputProps {
   value: string;
@@ -8,53 +8,36 @@ interface OtpInputProps {
   onChange: (value: string) => void;
   length?: number;
   disabled?: boolean;
+  /** Field label. Hidden unless `isLabelVisible`, for callers that render their own. */
+  label?: string;
+  isLabelVisible?: boolean;
 }
 
-export default function OtpInput({ value, onChange, length = 6, disabled }: OtpInputProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const handleFocus = () => {
-    if (inputRef.current) inputRef.current.focus();
-  };
-
+/**
+ * The one-time code field: digits only, capped at `length`. One input, so
+ * paste, SMS autofill (autocomplete="one-time-code") and screen readers work.
+ */
+export default function OtpInput({
+  value,
+  onChange,
+  length = 6,
+  disabled,
+  label = "Verification code",
+  isLabelVisible = false,
+}: OtpInputProps) {
   return (
-    <div className="relative flex gap-2 justify-center" onClick={handleFocus}>
-      {/* Hidden input to handle all native keyboard, paste, and autofill behaviors */}
-      <input
-        ref={inputRef}
-        type="text"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        maxLength={length}
-        value={value}
-        onChange={(e) => {
-          const val = e.target.value.replace(/\D/g, '').slice(0, length);
-          onChange(val);
-        }}
-        disabled={disabled}
-        className="absolute inset-0 w-full h-full opacity-0 cursor-text"
-      />
-
-      {/* Visual boxes */}
-      {Array.from({ length }).map((_, i) => {
-        const char = value[i] || "";
-        const isFocused = value.length === i || (value.length === length && i === length - 1);
-        
-        return (
-          <div
-            key={i}
-            className={`flex h-12 w-10 sm:w-12 items-center justify-center rounded-xl border text-xl font-semibold sm:text-2xl transition-all ${
-              char
-                ? "border-indigo-600 bg-indigo-50 text-indigo-700 shadow-sm"
-                : isFocused && !disabled
-                ? "border-indigo-400 ring-2 ring-indigo-600/20 bg-white"
-                : "border-gray-200 bg-white text-gray-400"
-            } ${disabled ? "opacity-50 bg-gray-50" : ""}`}
-          >
-            {char}
-          </div>
-        );
-      })}
-    </div>
+    <TextInput
+      label={label}
+      isLabelHidden={!isLabelVisible}
+      value={value}
+      onChange={(next) => onChange(next.replace(/\D/g, "").slice(0, length))}
+      isDisabled={disabled}
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      placeholder={`${length}-digit code`}
+      size="lg"
+      width="100%"
+      controlClassName="tabular-nums"
+    />
   );
 }

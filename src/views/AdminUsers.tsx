@@ -1,10 +1,34 @@
 "use client";
 
-import { useState, useEffect, useCallback, type FormEvent } from "react";
-import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
-import { CheckIcon, ClipboardDocumentIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { useState, useEffect, useCallback } from "react";
+import { Check, Clock, Copy, CreditCard, Plus, Trash2 } from "lucide-react";
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Section } from "@astryxdesign/core/Section";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { db, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
@@ -80,106 +104,41 @@ Welcome aboard,
 The JobWatch Team`.trim();
 }
 
-// ── Account status badge helper ────────────────────────────────────────────────
-function AccountStatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    active: "bg-emerald-50 text-emerald-600 ring-emerald-700/10",
-    trial: "bg-indigo-50 text-indigo-600 ring-indigo-700/10",
-    pending: "bg-amber-50 text-amber-600 ring-amber-700/10",
-    deactivated: "bg-red-50 text-red-600 ring-red-700/10",
-  };
-  const labels: Record<string, string> = {
-    active: "Active",
-    trial: "Trial",
-    pending: "Pending",
-    deactivated: "Deactivated",
-  };
-  const s = styles[status] || styles.active;
+// ── Account status ─────────────────────────────────────────────────────────────
+const ACCOUNT_STATUS: Record<string, { label: string; variant: "success" | "accent" | "warning" | "error" }> = {
+  active: { label: "Active", variant: "success" },
+  trial: { label: "Trial", variant: "accent" },
+  pending: { label: "Pending", variant: "warning" },
+  deactivated: { label: "Deactivated", variant: "error" },
+};
+
+function AccountStatus({ status }: { status: string }) {
+  const s = ACCOUNT_STATUS[status] || ACCOUNT_STATUS.active;
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${s}`}>
-      {labels[status] || "Active"}
-    </span>
+    <HStack gap={1.5} vAlign="center">
+      <StatusDot variant={s.variant} label={s.label} />
+      <Text type="supporting">{s.label}</Text>
+    </HStack>
   );
 }
 
-// ── Create Invite Modal ────────────────────────────────────────────────────────
-// ── Delete invite confirmation modal ──────────────────────────────────────────
-interface DeleteInviteModalProps {
-  invite: Invite | null;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}
+const INVITE_STATUS = {
+  active: { label: "Active", variant: "success" },
+  used: { label: "Used", variant: "neutral" },
+  expired: { label: "Expired", variant: "warning" },
+} as const;
 
-function DeleteInviteModal({ invite, busy, onCancel, onConfirm }: DeleteInviteModalProps) {
-  const used = invite?.used;
-  return (
-    <Dialog open={true} onClose={onCancel} className="relative z-50">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in"
-      />
-      <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-        <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-          <DialogPanel
-            transition
-            className="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl shadow-red-500/10 ring-1 ring-gray-200 transition-all data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in sm:my-8 sm:w-full sm:max-w-md data-closed:sm:translate-y-0 data-closed:sm:scale-95"
-          >
-            <div className="px-6 py-5 sm:px-8">
-              <div className="flex items-start gap-4">
-                <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 ring-1 ring-red-100">
-                  <TrashIcon className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <DialogTitle as="h2" className="text-base font-semibold text-gray-900">
-                    Delete invite code?
-                  </DialogTitle>
-                  <p className="text-sm text-gray-600 mt-1">
-                    <span className="font-mono font-bold tracking-wider text-gray-900">{invite?.id}</span>
-                  </p>
-                  <p className="text-sm text-gray-500 mt-3">
-                    {used
-                      ? "This invite was already used, so deleting it is just record cleanup. The user account stays active."
-                      : "Anyone holding this code will no longer be able to sign up. This cannot be undone."}
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="px-6 py-4 sm:px-8 border-t border-gray-100 bg-gray-50/50 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={onCancel}
-                disabled={busy}
-                className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={onConfirm}
-                disabled={busy}
-                className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {busy ? "Deleting…" : "Delete invite"}
-              </button>
-            </div>
-          </DialogPanel>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
-
-interface CreateInviteModalProps {
+// ── Create invite dialog ───────────────────────────────────────────────────────
+interface CreateInviteDialogProps {
+  isOpen: boolean;
   onClose: () => void;
   onCreated?: (code: string) => void;
   adminUid: string;
 }
 
-function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalProps) {
+function CreateInviteDialog({ isOpen, onClose, onCreated, adminUid }: CreateInviteDialogProps) {
   const [accountType, setAccountType] = useState<InviteAccountType>("trial");
-  // A number until the field is typed in, then the field's text.
-  const [trialDays, setTrialDays] = useState<number | string>(7);
+  const [trialDays, setTrialDays] = useState<number>(7);
   const [busy, setBusy] = useState(false);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -192,8 +151,18 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
     setTrialDays(next === "trial" ? 7 : 30);
   }
 
-  async function handleCreate(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  // Closing starts the next invite from a clean form.
+  function handleOpenChange(next: boolean) {
+    if (next) return;
+    onClose();
+    setAccountType("trial");
+    setTrialDays(7);
+    setCreatedCode(null);
+    setCopied(false);
+  }
+
+  async function handleCreate() {
+    if (!Number.isFinite(trialDays) || trialDays < 1 || trialDays > 365) return;
     setBusy(true);
     try {
       const code = generateInviteCode();
@@ -209,7 +178,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
       });
 
       setCreatedCode(code);
-      showToast("Invite link created!", "success");
+      showToast("Invite link created", "success");
       onCreated?.(code);
     } catch {
       showToast("Failed to generate invite", "error");
@@ -232,190 +201,104 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
   const link = createdCode ? inviteSignupLink(createdCode) : "";
 
   return (
-    <Dialog open={true} onClose={onClose} className="relative z-50">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in"
-      />
-
-      <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-        <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-          <DialogPanel
-            transition
-            className="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200 transition-all data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in sm:my-8 sm:w-full sm:max-w-lg data-closed:sm:translate-y-0 data-closed:sm:scale-95"
-          >
+    <Dialog isOpen={isOpen} onOpenChange={handleOpenChange} width={520} purpose="form">
+      <Layout
+        padding={4}
+        defaultHasDividers
+        header={
+          <DialogHeader
+            title={createdCode ? "Invite link ready" : "Create invite link"}
+            subtitle={createdCode ? "Single use · expires in 24 hours" : "Single-use signup link, expires in 24 hours."}
+            onOpenChange={handleOpenChange}
+          />
+        }
+        content={
+          <LayoutContent>
             {!createdCode ? (
-              <form onSubmit={handleCreate}>
-                {/* Header strip — matches AdminUsers section cards */}
-                <div className="px-6 py-5 sm:px-8 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <DialogTitle as="h2" className="text-base font-semibold text-gray-900">
-                      Create Invite Link
-                    </DialogTitle>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      Single-use signup link, expires in 24 hours.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="flex-shrink-0 text-gray-400 hover:text-gray-600 transition-colors"
-                    aria-label="Close"
-                  >
-                    <XMarkIcon className="h-5 w-5" />
-                  </button>
-                </div>
-
-                {/* Body */}
-                <div className="px-6 py-6 sm:px-8 sm:py-8 space-y-6">
-                  {/* Account Type */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-3">Account Type</label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => chooseAccountType("trial")}
-                        className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border transition-all text-left ${
-                          accountType === "trial"
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20"
-                            : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                          <span className="text-sm font-semibold">Trial</span>
-                        </div>
-                        <span className="text-xs opacity-70">Auto-expires after X days</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => chooseAccountType("paid")}
-                        className={`flex flex-col items-start gap-1.5 p-4 rounded-xl border transition-all text-left ${
-                          accountType === "paid"
-                            ? "border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20"
-                            : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
-                          </svg>
-                          <span className="text-sm font-semibold">Paid</span>
-                        </div>
-                        <span className="text-xs opacity-70">Locked until you activate</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Duration */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-2">
-                      {accountType === "trial" ? "Trial Duration" : "Access Duration"} (Days)
-                    </label>
-                    <input
-                      type="number" min={1} max={365} required
-                      value={trialDays}
-                      onChange={e => setTrialDays(e.target.value)}
-                      className="input-standard"
-                    />
-                    <p className="mt-1.5 text-xs text-gray-500">
-                      Account starts its timer on sign-up and auto-deactivates after these days.
-                      {accountType === "trial" && " AI features are disabled during trial."}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-x-3 border-t border-gray-900/10 bg-gray-50 px-6 py-4 sm:px-8 sm:rounded-b-2xl">
-                  <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-                  <button type="submit" disabled={busy} className="btn-primary">
-                    {busy ? "Creating…" : "Generate Link"}
-                  </button>
-                </div>
-              </form>
+              <FormLayout>
+                <RadioList
+                  label="Account type"
+                  value={accountType}
+                  onChange={(v) => chooseAccountType(v as InviteAccountType)}
+                >
+                  <RadioListItem
+                    value="trial"
+                    label="Trial"
+                    description="Auto-expires after the set number of days"
+                    startContent={<Icon icon={Clock} color="secondary" />}
+                  />
+                  <RadioListItem
+                    value="paid"
+                    label="Paid"
+                    description="Locked until you activate"
+                    startContent={<Icon icon={CreditCard} color="secondary" />}
+                  />
+                </RadioList>
+                <NumberInput
+                  label={accountType === "trial" ? "Trial duration" : "Access duration"}
+                  units="days"
+                  value={trialDays}
+                  onChange={setTrialDays}
+                  min={1}
+                  max={365}
+                  isIntegerOnly
+                  isRequired
+                  description={`Account starts its timer on sign-up and auto-deactivates after these days.${accountType === "trial" ? " AI features are disabled during trial." : ""}`}
+                />
+              </FormLayout>
             ) : (
-              <div>
-                {/* Header strip */}
-                <div className="px-6 py-5 sm:px-8 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-emerald-100 ring-1 ring-emerald-200">
-                      <CheckIcon aria-hidden="true" className="h-5 w-5 text-emerald-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <DialogTitle as="h2" className="text-base font-semibold text-gray-900">
-                        Invite Link Ready
-                      </DialogTitle>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        Single-use · expires in 24 hours
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="flex-shrink-0 text-gray-400 hover:text-gray-600 transition-colors"
-                    aria-label="Close"
-                  >
-                    <XMarkIcon className="h-5 w-5" />
-                  </button>
-                </div>
-
-                {/* Body */}
-                <div className="px-6 py-6 sm:px-8 sm:py-8 space-y-4">
-                  <div>
-                    <label className="caps-label block mb-2">Signup Link</label>
-                    <div className="flex items-stretch gap-2">
-                      <div className="flex-1 rounded-lg bg-gray-50 ring-1 ring-gray-200 px-3 py-2 text-xs font-mono text-gray-700 truncate flex items-center">
-                        {link}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={copyLink}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                          copied
-                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                            : "bg-indigo-600 text-white hover:bg-indigo-500"
-                        }`}
-                      >
-                        {copied ? (
-                          <>
-                            <CheckIcon className="h-4 w-4" />
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <ClipboardDocumentIcon className="h-4 w-4" />
-                            Copy
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 ring-1 ring-gray-100">
-                    <span className="caps-label">Invite Code</span>
-                    <span className="text-xs font-mono font-bold tracking-wider text-gray-900">{createdCode}</span>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-x-3 border-t border-gray-900/10 bg-gray-50 px-6 py-4 sm:px-8 sm:rounded-b-2xl">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="btn-primary"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
+              <VStack gap={4}>
+                <HStack gap={2} vAlign="end">
+                  <StackItem size="fill">
+                    <TextInput label="Signup link" value={link} isReadOnly />
+                  </StackItem>
+                  <Button
+                    label={copied ? "Copied" : "Copy"}
+                    icon={<Icon icon={copied ? Check : Copy} />}
+                    onClick={copyLink}
+                  />
+                </HStack>
+                <MetadataList>
+                  <MetadataListItem label="Invite code">
+                    <Code>{createdCode}</Code>
+                  </MetadataListItem>
+                </MetadataList>
+              </VStack>
             )}
-          </DialogPanel>
-        </div>
-      </div>
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter>
+            <HStack gap={2} hAlign="end">
+              {!createdCode ? (
+                <>
+                  <Button label="Cancel" variant="secondary" onClick={() => handleOpenChange(false)} />
+                  <Button label="Generate link" variant="primary" isLoading={busy} onClick={handleCreate} />
+                </>
+              ) : (
+                <Button label="Done" variant="primary" onClick={() => handleOpenChange(false)} />
+              )}
+            </HStack>
+          </LayoutFooter>
+        }
+      />
     </Dialog>
+  );
+}
+
+function ListSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <VStack gap={4} paddingBlock={2}>
+      {Array.from({ length: rows }, (_, i) => (
+        <HStack key={i} gap={3} vAlign="center">
+          <Skeleton width={40} height={40} radius="rounded" index={i} />
+          <VStack gap={1.5} width="100%">
+            <Skeleton width="35%" height={14} index={i} />
+            <Skeleton width="50%" height={12} index={i} />
+          </VStack>
+        </HStack>
+      ))}
+    </VStack>
   );
 }
 
@@ -424,10 +307,12 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
   const [usersList, setUsersList] = useState<AdminUserListRow[]>([]);
   const [invitesList, setInvitesList] = useState<Invite[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [inviteToDelete, setInviteToDelete] = useState<Invite | null>(null);
   const [deletingInvite, setDeletingInvite] = useState(false);
+  const [userToDeactivate, setUserToDeactivate] = useState<AdminUserListRow | null>(null);
   const { showToast } = useToast();
 
   // Render from Firestore right away (users + invites in parallel, ~100 ms),
@@ -436,6 +321,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
   // no longer blocks the page.
   const fetchData = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [usersSnap, invitesSnap] = await Promise.all([
         getDocs(collection(db, "users")),
@@ -466,6 +352,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
       setInvitesList(invitesData.sort((a, b) => (ms(b.createdAt) || 0) - (ms(a.createdAt) || 0)));
     } catch (err) {
       console.error(err);
+      setLoadError(true);
       showToast("Failed to load admin data", "error");
     } finally {
       setLoading(false);
@@ -495,7 +382,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
     try {
       await navigator.clipboard.writeText(message);
       setCopiedId(invite.id);
-      showToast("Invite message copied!", "success");
+      showToast("Invite message copied", "success");
       setTimeout(() => setCopiedId(null), 2500);
     } catch {
       showToast("Copy failed", "error");
@@ -535,7 +422,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
         accountStatus: "active",
         activatedAt: new Date(),
       });
-      showToast("Account activated!", "success");
+      showToast("Account activated", "success");
       setUsersList(prev => prev.map(u => u.id === targetUserId ? { ...u, accountStatus: "active" } : u));
     } catch {
       showToast("Failed to activate account", "error");
@@ -556,238 +443,234 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
   }
 
   if (user.uid !== ADMIN_UID) {
-    return <div className="p-10 text-center text-red-500 font-bold">Unauthorized</div>;
+    return (
+      <VStack paddingBlock={6}>
+        <Banner status="error" title="Unauthorized" description="This page is only available to the admin account." />
+      </VStack>
+    );
   }
 
   return (
-    <div className="page-wrapper">
+    <VStack gap={8} paddingBlock={6}>
+      <CreateInviteDialog
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onCreated={() => fetchData()}
+        adminUid={user.uid}
+      />
 
-      {showCreateModal && (
-        <CreateInviteModal
-          onClose={() => setShowCreateModal(false)}
-          onCreated={() => fetchData()}
-          adminUid={user.uid}
-        />
-      )}
+      <AlertDialog
+        isOpen={inviteToDelete !== null}
+        onOpenChange={(open) => { if (!open && !deletingInvite) setInviteToDelete(null); }}
+        title="Delete invite code?"
+        description={
+          `${inviteToDelete?.id ?? ""}: ` +
+          (inviteToDelete?.used
+            ? "This invite was already used, so deleting it is just record cleanup. The user account stays active."
+            : "Anyone holding this code will no longer be able to sign up. This cannot be undone.")
+        }
+        actionLabel="Delete invite"
+        isActionLoading={deletingInvite}
+        onAction={() => deleteInvite(inviteToDelete)}
+      />
 
-      {inviteToDelete && (
-        <DeleteInviteModal
-          invite={inviteToDelete}
-          busy={deletingInvite}
-          onCancel={() => !deletingInvite && setInviteToDelete(null)}
-          onConfirm={() => deleteInvite(inviteToDelete)}
-        />
-      )}
+      <AlertDialog
+        isOpen={userToDeactivate !== null}
+        onOpenChange={(open) => { if (!open) setUserToDeactivate(null); }}
+        title="Deactivate account?"
+        description={`${userToDeactivate?.fullName || userToDeactivate?.email || "This user"} loses access and AI features are turned off. You can activate the account again later.`}
+        actionLabel="Deactivate"
+        onAction={() => {
+          const target = userToDeactivate;
+          setUserToDeactivate(null);
+          if (target) deactivateUser(target.id);
+        }}
+      />
 
       {/* Header */}
-      <div className="page-header flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1>User Management</h1>
-          <p>Manage users, invite codes, and account access.</p>
-        </div>
-        <div>
-          <button type="button" onClick={() => setShowCreateModal(true)} className="btn-primary">
-            <svg className="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-            </svg>
-            New Invite
-          </button>
-        </div>
-      </div>
+      <HStack gap={4} vAlign="end" hAlign="between" wrap="wrap">
+        <VStack gap={1}>
+          <Heading level={1}>User management</Heading>
+          <Text color="secondary">Manage users, invite codes and account access.</Text>
+        </VStack>
+        <Button
+          label="New invite"
+          variant="primary"
+          icon={<Icon icon={Plus} />}
+          onClick={() => setShowCreateModal(true)}
+        />
+      </HStack>
 
-      {loading ? (
-        <div className="text-center py-20 text-gray-500">Loading…</div>
-      ) : (
-        <div className="space-y-8">
+      {loadError && !loading && (
+        <Banner
+          status="error"
+          title="Could not load admin data"
+          description="Users and invites failed to load."
+          endContent={<Button label="Retry" size="sm" onClick={() => fetchData()} />}
+        />
+      )}
 
-          {/* ── Invite Codes ── */}
-          <section className="bg-white shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900">Invite Codes</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Active codes for onboarding new users</p>
-              </div>
-              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
-                {invitesList.length} total
-              </span>
-            </div>
-            <ul className="divide-y divide-gray-100">
-              {invitesList.length === 0 ? (
-                <li className="p-10 text-center text-sm text-gray-400">No invites yet.</li>
-              ) : invitesList.map((invite) => {
+      {/* ── Invite codes ── */}
+      <Section padding={0}>
+        <VStack gap={3}>
+          <VStack gap={1}>
+            <HStack gap={2} vAlign="center">
+              <Heading level={2}>Invite codes</Heading>
+              {!loading && <Badge label={invitesList.length} />}
+            </HStack>
+            <Text type="supporting">Codes for onboarding new users</Text>
+          </VStack>
+          {loading ? (
+            <ListSkeleton />
+          ) : invitesList.length === 0 ? (
+            <EmptyState
+              title="No invites yet"
+              description="Create an invite link to onboard a new user."
+              isCompact
+              actions={<Button label="New invite" onClick={() => setShowCreateModal(true)} />}
+            />
+          ) : (
+            <List hasDividers>
+              {invitesList.map((invite) => {
                 const expiresAt = hasToDate(invite.expiresAt) ? invite.expiresAt.toDate() : null;
                 const isExpired = expiresAt && new Date() > expiresAt && !invite.used;
                 const invStatus = invite.used ? "used" : isExpired ? "expired" : "active";
                 const isPaid = invite.accountType === "paid";
-                const statusBadge = {
-                  used: "bg-gray-50 text-gray-500 ring-gray-500/10",
-                  expired: "bg-amber-50 text-amber-600 ring-amber-700/10",
-                  active: "bg-emerald-50 text-emerald-600 ring-emerald-700/10",
-                };
+                const statusInfo = INVITE_STATUS[invStatus];
 
                 return (
-                  <li key={invite.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/60 transition-colors">
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ${invStatus === "active" ? "bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100" : "bg-gray-50 text-gray-400 ring-1 ring-gray-100"}`}>
-                        {isPaid ? (
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
-                          </svg>
+                  <ListItem
+                    key={invite.id}
+                    startContent={<Icon icon={isPaid ? CreditCard : Clock} color={invStatus === "active" ? "accent" : "secondary"} />}
+                    label={<Code>{invite.id}</Code>}
+                    description={
+                      <HStack gap={2} vAlign="center" wrap="wrap">
+                        <Text type="supporting">{isPaid ? "Paid" : `Trial · ${invite.trialDays} days`}</Text>
+                        {expiresAt ? (
+                          <Text type="supporting">
+                            Expires <Timestamp value={expiresAt.toISOString()} format="date_time" />
+                          </Text>
                         ) : (
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
+                          <Text type="supporting">N/A</Text>
                         )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="text-sm font-bold font-mono tracking-wider text-gray-900">{invite.id}</p>
-                          <span className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${isPaid ? "bg-indigo-50 text-indigo-600" : "bg-gray-100 text-gray-500"}`}>
-                            {isPaid ? "Paid" : `Trial · ${invite.trialDays}d`}
-                          </span>
-                        </div>
-                        <p className="text-xs text-gray-400 mt-0.5 truncate">
-                          {expiresAt ? `Expires ${expiresAt.toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : "N/A"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${statusBadge[invStatus]}`}>
-                        {invStatus}
-                      </span>
-                      {invStatus === "active" && (
-                        <button
-                          onClick={() => copyInvite(invite)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                            copiedId === invite.id
-                              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                              : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
-                          }`}
-                        >
-                          {copiedId === invite.id ? (
-                            <>
-                              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                              </svg>
-                              Copied!
-                            </>
-                          ) : (
-                            <>
-                              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
-                              </svg>
-                              Copy Invite
-                            </>
-                          )}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setInviteToDelete(invite)}
-                        title="Delete invite"
-                        aria-label={`Delete invite ${invite.id}`}
-                        className="flex items-center justify-center h-8 w-8 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 transition-all"
-                      >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </li>
+                      </HStack>
+                    }
+                    endContent={
+                      <HStack gap={2} vAlign="center">
+                        <HStack gap={1.5} vAlign="center">
+                          <StatusDot variant={statusInfo.variant} label={statusInfo.label} />
+                          <Text type="supporting">{statusInfo.label}</Text>
+                        </HStack>
+                        {invStatus === "active" && (
+                          <Button
+                            size="sm"
+                            label={copiedId === invite.id ? "Copied" : "Copy invite"}
+                            icon={<Icon icon={copiedId === invite.id ? Check : Copy} />}
+                            onClick={() => copyInvite(invite)}
+                          />
+                        )}
+                        <IconButton
+                          size="sm"
+                          variant="ghost"
+                          label={`Delete invite ${invite.id}`}
+                          tooltip="Delete invite"
+                          icon={<Icon icon={Trash2} />}
+                          onClick={() => setInviteToDelete(invite)}
+                        />
+                      </HStack>
+                    }
+                  />
                 );
               })}
-            </ul>
-          </section>
+            </List>
+          )}
+        </VStack>
+      </Section>
 
-          {/* ── Registered Users ── */}
-          <section className="bg-white shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900">Registered Users</h2>
-                <p className="text-xs text-gray-500 mt-0.5">All accounts with access to the platform</p>
-              </div>
-              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
-                {usersList.length} users
-              </span>
-            </div>
-            <ul className="divide-y divide-gray-100">
-              {usersList.length === 0 ? (
-                <li className="p-10 text-center text-sm text-gray-400">No users found</li>
-              ) : usersList.map((u) => {
-                const hasAccess = u.id === ADMIN_UID || u.aiAccess === true;
+      {/* ── Registered users ── */}
+      <Section padding={0}>
+        <VStack gap={3}>
+          <VStack gap={1}>
+            <HStack gap={2} vAlign="center">
+              <Heading level={2}>Registered users</Heading>
+              {!loading && <Badge label={usersList.length} />}
+            </HStack>
+            <Text type="supporting">All accounts with access to the platform</Text>
+          </VStack>
+          {loading ? (
+            <ListSkeleton rows={5} />
+          ) : usersList.length === 0 ? (
+            <EmptyState
+              title="No users found"
+              description="Invite someone to create the first account."
+              isCompact
+              actions={<Button label="New invite" onClick={() => setShowCreateModal(true)} />}
+            />
+          ) : (
+            <List hasDividers>
+              {usersList.map((u) => {
+                const isAdmin = u.id === ADMIN_UID;
+                const hasAccess = isAdmin || u.aiAccess === true;
                 const status = u.accountStatus || "active";
+                const canActivate = status === "pending" || status === "deactivated";
+                const canDeactivate = status === "active" && !isAdmin;
 
                 return (
-                  <li key={u.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/60 transition-colors">
-                    <div className="flex items-center gap-4 min-w-0">
-                      <UserAvatar
-                        uid={u.id}
-                        avatarUrl={u.avatarUrl}
-                        name={u.fullName}
-                        email={u.email}
-                        size="md"
-                        className="rounded-xl ring-1 ring-gray-100"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-gray-900 truncate">{u.fullName || "Unnamed User"}</p>
-                          <AccountStatusBadge status={status} />
-                        </div>
-                        <p className="text-xs text-gray-500 mt-0.5 truncate">{u.email || "No email"}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-5 flex-shrink-0">
-                      <div className="hidden sm:block text-right">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Last Active</p>
-                        <p className="text-xs text-gray-900 font-medium mt-0.5">
-                          {u.lastSignInTime
-                            ? new Date(u.lastSignInTime).toLocaleString([], { dateStyle: "short", timeStyle: "short" })
-                            : "Never"}
-                        </p>
-                      </div>
-
-                      {/* Activate / Deactivate */}
-                      {(status === "pending" || status === "deactivated") && (
-                        <button
-                          onClick={() => activateUser(u.id)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-colors"
-                        >
-                          Activate
-                        </button>
-                      )}
-                      {status === "active" && u.id !== ADMIN_UID && (
-                        <button
-                          onClick={() => deactivateUser(u.id)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 border border-red-200 text-red-600 hover:bg-red-100 transition-colors"
-                        >
-                          Deactivate
-                        </button>
-                      )}
-
-                      {/* AI Toggle */}
-                      <div className="flex flex-col items-end gap-1.5 w-24">
-                        <button
-                          onClick={() => toggleAiAccess(u.id, u.aiAccess)}
-                          disabled={u.id === ADMIN_UID}
-                          className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${hasAccess ? "bg-indigo-600" : "bg-gray-200"} ${u.id === ADMIN_UID ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
-                          role="switch"
-                          aria-checked={hasAccess}
-                          title={u.id === ADMIN_UID ? "AI is always enabled for the admin account" : undefined}
-                        >
-                          <span className="sr-only">Toggle AI Access</span>
-                          <span aria-hidden="true" className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${hasAccess ? "translate-x-5" : "translate-x-0"}`} />
-                        </button>
-                        <span className={`text-[9px] font-black uppercase tracking-widest ${hasAccess ? "text-indigo-600" : "text-gray-400"}`}>
-                          {u.id === ADMIN_UID ? "Always On" : hasAccess ? "AI On" : "AI Off"}
-                        </span>
-                      </div>
-                    </div>
-                  </li>
+                  <ListItem
+                    key={u.id}
+                    startContent={
+                      <UserAvatar uid={u.id} avatarUrl={u.avatarUrl} name={u.fullName} email={u.email} size="md" />
+                    }
+                    label={<Text weight="semibold" maxLines={1}>{u.fullName || "Unnamed user"}</Text>}
+                    description={
+                      <VStack gap={0.5}>
+                        <Text type="supporting" maxLines={1}>{u.email || "No email"}</Text>
+                        <HStack gap={3} vAlign="center" wrap="wrap">
+                          <AccountStatus status={status} />
+                          <Text type="supporting">
+                            Last active{" "}
+                            {u.lastSignInTime ? <Timestamp value={new Date(u.lastSignInTime).toISOString()} format="date_time" /> : "never"}
+                          </Text>
+                        </HStack>
+                      </VStack>
+                    }
+                    endContent={
+                      <HStack gap={2} vAlign="center">
+                        {canActivate && (
+                          <Button size="sm" label="Activate" onClick={() => activateUser(u.id)} />
+                        )}
+                        <Switch
+                          size="sm"
+                          label={isAdmin ? "AI always on" : "AI"}
+                          labelPosition="start"
+                          value={hasAccess}
+                          isDisabled={isAdmin}
+                          disabledMessage={isAdmin ? "AI is always enabled for the admin account" : undefined}
+                          onChange={() => toggleAiAccess(u.id, u.aiAccess)}
+                        />
+                        {canDeactivate && (
+                          <MoreMenu
+                            size="sm"
+                            label={`More actions for ${u.fullName || u.email || "user"}`}
+                            alignment="end"
+                            items={[
+                              {
+                                label: "Deactivate account",
+                                variant: "destructive",
+                                onClick: () => setUserToDeactivate(u),
+                              },
+                            ]}
+                          />
+                        )}
+                      </HStack>
+                    }
+                  />
                 );
               })}
-            </ul>
-          </section>
-
-        </div>
-      )}
-    </div>
+            </List>
+          )}
+        </VStack>
+      </Section>
+    </VStack>
   );
 }

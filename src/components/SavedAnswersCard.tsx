@@ -14,6 +14,12 @@
 // below deletes what is left of them.
 import { useEffect, useState } from "react";
 import { doc, onSnapshot, updateDoc, deleteField, serverTimestamp } from "firebase/firestore";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { VStack } from "@astryxdesign/core/VStack";
 import { db } from "../firebase";
 import type { ApplicantAnswersDoc, Notify } from "../types/profile";
 
@@ -91,43 +97,40 @@ export default function SavedAnswersCard({ uid, notify }: SavedAnswersCardProps)
   const answered = APPLICANT_QUESTIONS.filter((q) => String(facts?.[q.key] || "").trim()).length;
 
   return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-        <p className="text-sm font-semibold text-gray-900">
-          Questions only you can answer
-          <span className="ml-2 text-xs font-medium text-gray-400">{answered} of {APPLICANT_QUESTIONS.length} answered</span>
-        </p>
-        <p className="text-xs text-gray-400 mt-0.5">Only what the sections above have no box for. The AI reads these, with your details and resume, for written answers and anything a form asks that has no fixed answer.</p>
-        <div className="mt-4 space-y-4">
-          {APPLICANT_QUESTIONS.map((q) => (
-            <div key={q.key}>
-              <label className="text-sm font-semibold text-gray-800" htmlFor={`fact-${q.key}`}>{q.title}</label>
-              <p className="text-xs text-gray-400">{q.hint}</p>
-              <textarea
-                id={`fact-${q.key}`} rows={3} className="input-standard mt-1 w-full"
-                value={facts?.[q.key] ?? ""} onChange={(e) => setFacts((f) => ({ ...(f || {}), [q.key]: e.target.value }))}
-              />
-            </div>
-          ))}
-        </div>
-        <button type="button" className="btn-primary mt-4" disabled={saving || facts === null} onClick={save}>
-          {saving ? "Saving…" : "Save answers"}
-        </button>
-      </div>
+    <VStack gap={6}>
+      <VStack gap={4}>
+        <VStack gap={0.5}>
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Text weight="semibold">Questions only you can answer</Text>
+            <Text type="supporting" color="secondary" hasTabularNumbers>{answered} of {APPLICANT_QUESTIONS.length} answered</Text>
+          </HStack>
+          <Text type="supporting" color="secondary">Only what the sections above have no box for. The AI reads these, with your details and resume, for written answers and anything a form asks that has no fixed answer.</Text>
+        </VStack>
+        {APPLICANT_QUESTIONS.map((q) => (
+          <TextArea
+            key={q.key}
+            label={q.title}
+            description={q.hint}
+            rows={3}
+            isDisabled={facts === null}
+            value={facts?.[q.key] ?? ""}
+            onChange={(value) => setFacts((f) => ({ ...(f || {}), [q.key]: value }))}
+          />
+        ))}
+        <HStack>
+          <Button variant="primary" label="Save answers" isLoading={saving} isDisabled={facts === null} onClick={save} />
+        </HStack>
+      </VStack>
 
       {old.saved + old.missing > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-gray-900">Old saved and waiting questions</p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              {old.saved} answers learned from forms and {old.missing} waiting questions, one per wording, with many duplicates. Forms no longer use them; your answers above replace them.
-            </p>
-          </div>
-          <button type="button" className="btn-secondary flex-shrink-0" disabled={clearing} onClick={clearOld}>
-            {clearing ? "Deleting…" : `Delete all ${old.saved + old.missing}`}
-          </button>
-        </div>
+        <Banner
+          status="info"
+          title="Old saved and waiting questions"
+          description={`${old.saved} answers learned from forms and ${old.missing} waiting questions, one per wording, with many duplicates. Forms no longer use them; your answers above replace them.`}
+          collapsible={false}
+          endContent={<Button size="sm" variant="secondary" label={`Delete all ${old.saved + old.missing}`} isLoading={clearing} onClick={clearOld} />}
+        />
       )}
-    </div>
+    </VStack>
   );
 }

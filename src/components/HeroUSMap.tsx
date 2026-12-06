@@ -9,14 +9,15 @@ import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { ADMIN_UID } from "../lib/constants";
 import "leaflet/dist/leaflet.css";
+import { Text } from "@astryxdesign/core/Text";
 import type { BubblePositions, MapCluster, MapClustersDoc, MergedBubble } from "../types/landing";
 
 /**
- * HeroUSMap — Live, animated US-mainland map for the landing-page hero.
- * - No tile layer (so no country/state borders shown)
- * - Pulsing SVG bubbles for each city cluster (real-time data from Firestore,
- *   with a graceful fallback to sample cities if the fetch fails).
- * - Locked to mainland USA, fully non-interactive, full-bleed width.
+ * HeroUSMap — live US-mainland map for the landing page and dashboard hero.
+ * - No tile layer: only the state shapes, filled with theme tokens.
+ * - One SVG bubble per city cluster (real-time data from Firestore, with a
+ *   fallback to sample cities if the fetch fails), in the theme's accent.
+ * - Locked to mainland USA, no panning or zooming; fills its container.
  */
 
 const EXCLUDED_STATES = new Set(["02", "15", "72"]); // Alaska, Hawaii, Puerto Rico
@@ -59,7 +60,7 @@ function inMainland(lat: number, lng: number): boolean {
   return lat >= 24.0 && lat <= 49.5 && lng >= -125.0 && lng <= -66.0;
 }
 
-/** Renders animated SVG bubbles as a Leaflet overlay using project()/unproject().
+/** Renders SVG bubbles as a Leaflet overlay using project()/unproject().
  *  Greedily merges cities that project within ~38px of each other so dense
  *  metros (e.g. NYC + Newark + Jersey City) collapse into one larger bubble.
  */
@@ -173,15 +174,8 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
         zIndex: 400,
       }}
     >
-      <defs>
-        <radialGradient id="bubbleGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.95" />
-        </radialGradient>
-      </defs>
-      {merged.map((c, idx) => {
+      {merged.map((c) => {
         const r = radiusFor(c.count, bubbleScale);
-        const delay = (idx % 7) * 0.35;
         const isHovered = hovered?.key === c.key;
         return (
           <g
@@ -196,35 +190,19 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
             {interactive && (
               <circle r={Math.max(r + 6, 14)} fill="transparent" />
             )}
-            {/* outer expanding ring */}
+            {/* quiet halo, then the solid core */}
+            <circle className="hero-bubble-halo" r={r * 1.8} />
             <circle
-              className="hero-bubble-ring"
-              r={r}
-              style={{ animationDelay: `${delay}s` }}
-            />
-            {/* secondary ring */}
-            <circle
-              className="hero-bubble-ring hero-bubble-ring-2"
-              r={r}
-              style={{ animationDelay: `${delay + 0.8}s` }}
-            />
-            {/* solid core */}
-            <circle
-              r={isHovered ? r * 1.25 : r}
-              fill="url(#bubbleGrad)"
-              stroke="#ffffff"
-              strokeWidth={isHovered ? 2 : 1.5}
-              opacity="0.95"
-              style={{ transition: "r 0.2s ease-out, stroke-width 0.2s ease-out" }}
+              className={isHovered ? "hero-bubble-core hero-bubble-core-hover" : "hero-bubble-core"}
+              r={isHovered ? r * 1.2 : r}
             />
           </g>
         );
       })}
     </svg>
-    {/* HTML tooltip overlay (positioned over the SVG, follows hovered bubble) */}
+    {/* Tooltip for the hovered bubble, positioned over the SVG */}
     {interactive && hovered && (
       <div
-        className="hero-bubble-tooltip"
         style={{
           position: "absolute",
           left: hovered.x,
@@ -234,14 +212,13 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
           pointerEvents: "none",
         }}
       >
-        <div className="rounded-lg bg-gray-900/90 backdrop-blur-md text-white px-2.5 py-1.5 text-[11px] font-semibold shadow-xl whitespace-nowrap">
-          <span className="text-white">{hovered.city}, {hovered.state}</span>
-          <span className="ml-1.5 text-indigo-300">· {hovered.count.toLocaleString()} jobs</span>
+        <div className="whitespace-nowrap rounded-md border border-border bg-surface px-2 py-1 shadow-md">
+          <Text type="supporting" color="primary" weight="semibold">{hovered.city}, {hovered.state}</Text>
+          <Text type="supporting" color="secondary" hasTabularNumbers>{" · "}{hovered.count.toLocaleString()} jobs</Text>
           {hovered.mergedCount > 1 && (
-            <span className="ml-1 text-gray-400 text-[10px]">+{hovered.mergedCount - 1} nearby</span>
+            <Text type="supporting" color="secondary" hasTabularNumbers>{" · "}+{hovered.mergedCount - 1} nearby</Text>
           )}
         </div>
-        <div className="absolute left-1/2 -translate-x-1/2 -bottom-1 w-2 h-2 rotate-45 bg-gray-900/90" />
       </div>
     )}
     </>
@@ -356,13 +333,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           {geo && (
             <GeoJSON
               data={geo}
-              style={() => ({
-                color: "#a5b4fc",
-                weight: 0.75,
-                opacity: 0.55,
-                fillColor: "#c7d2fe",
-                fillOpacity: 0.55,
-              })}
+              style={() => ({ className: "hero-us-state", weight: 0.75 })}
               interactive={false}
             />
           )}
@@ -384,50 +355,38 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
       <style>{`
         .hero-us-map-wrap {
           position: relative;
-          width: 100vw;
-          left: 50%;
-          right: 50%;
-          margin-left: -50vw;
-          margin-right: -50vw;
+          width: 100%;
           height: 100%;
           overflow: hidden;
-          perspective: 1400px;
         }
         .hero-us-map-inner {
           position: absolute;
           inset: 0;
-          transform: rotateX(10deg) scale(1.04);
-          transform-origin: center 65%;
-          border-radius: 32px;
-        }
-        @media (max-width: 640px) {
-          .hero-us-map-wrap { perspective: 900px; }
-          .hero-us-map-inner {
-            transform: rotateX(6deg) scale(1.08);
-            border-radius: 20px;
-          }
-          .hero-us-map-fade-l,
-          .hero-us-map-fade-r { width: 8%; }
         }
         .hero-us-map-inner .leaflet-container {
           background: transparent !important;
           outline: none;
         }
-        .hero-bubble-ring {
-          fill: #6366f1;
-          fill-opacity: 0.35;
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: hero-bubble-pulse 2.4s ease-out infinite;
+        /* States: a quiet fill that follows the theme (light and dark). */
+        .hero-us-map-inner path.hero-us-state {
+          fill: var(--color-background-muted);
+          fill-opacity: 1;
+          stroke: var(--color-border-emphasized);
+          stroke-opacity: 1;
         }
-        .hero-bubble-ring-2 {
-          fill-opacity: 0.18;
-          animation-duration: 3s;
+        .hero-bubble-halo {
+          fill: var(--color-accent);
+          fill-opacity: 0.16;
         }
-        @keyframes hero-bubble-pulse {
-          0%   { transform: scale(1);   opacity: 0.55; }
-          70%  { transform: scale(3.8); opacity: 0;    }
-          100% { transform: scale(4);   opacity: 0;    }
+        .hero-bubble-core {
+          fill: var(--color-accent);
+          stroke: var(--color-background-surface);
+          stroke-width: 1.5;
+          transition: r 0.15s ease-out;
+        }
+        .hero-bubble-core-hover { stroke-width: 2; }
+        @media (prefers-reduced-motion: reduce) {
+          .hero-bubble-core { transition: none; }
         }
         .hero-us-map-fade-l,
         .hero-us-map-fade-r {
@@ -438,13 +397,18 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           pointer-events: none;
           z-index: 2;
         }
+        @media (max-width: 640px) {
+          .hero-us-map-fade-l,
+          .hero-us-map-fade-r { width: 8%; }
+        }
+        /* Edge fades so the map meets the page background. */
         .hero-us-map-fade-l {
           left: 0;
-          background: linear-gradient(to right, #ffffff 0%, rgba(255,255,255,0) 100%);
+          background: linear-gradient(to right, var(--color-background-body), transparent);
         }
         .hero-us-map-fade-r {
           right: 0;
-          background: linear-gradient(to left, #ffffff 0%, rgba(255,255,255,0) 100%);
+          background: linear-gradient(to left, var(--color-background-body), transparent);
         }
         .hero-us-map-fade-b {
           position: absolute;
@@ -454,7 +418,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           height: 30%;
           pointer-events: none;
           z-index: 2;
-          background: linear-gradient(to top, #ffffff 0%, rgba(255,255,255,0) 100%);
+          background: linear-gradient(to top, var(--color-background-body), transparent);
         }
       `}</style>
     </div>

@@ -4,10 +4,40 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JobWatch Auto Apply</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../fonts/fonts.css">
   <style>
+    /* JobWatch theme: teal accent, cool neutrals, IBM Plex Sans. Light and dark follow the system. */
+    :root {
+      color-scheme: light dark;
+      --bg: #eef1f5; --surface: #ffffff; --surface-2: #f5f7fa;
+      --text: #0b1220; --text-2: #3a485b; --text-3: #5b6778;
+      --border: rgba(0,0,0,.08); --border-strong: rgba(0,0,0,.16);
+      --accent: #0f766e; --accent-hover: #0c6962; --on-accent: #ffffff; --accent-muted: #a8e2da; --text-accent: #0c6962;
+      --accent-tint: #e3f3f1;
+      --success: #198100; --success-muted: #e4f3de;
+      --warning: #ffce2f; --on-warning: #2b2100; --warning-text: #8a5a00; --warning-muted: #fff4cc;
+      --error: #c9303a; --error-muted: #fbe7e8;
+      --info: #0074e2; --info-muted: #e5f0fc;
+      --shadow-low: 0 1px 2px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.08);
+      --skeleton: #e3e8ee;
+      --r-control: 6px; --r-container: 10px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #151c26; --surface: #1e2632; --surface-2: #262f3c;
+        --text: #ffffff; --text-2: #8f9eb3; --text-3: #8f9eb3;
+        --border: rgba(255,255,255,.10); --border-strong: rgba(255,255,255,.18);
+        --accent: #65bdb4; --accent-hover: #7ccac2; --on-accent: #0c1119; --accent-muted: #00534d; --text-accent: #98d4cd;
+        --accent-tint: rgba(101,189,180,.14);
+        --success: #64af4c; --success-muted: rgba(100,175,76,.16);
+        --warning-text: #ffce2f; --warning-muted: rgba(255,206,47,.14);
+        --error: #ff705d; --error-muted: rgba(255,112,93,.14);
+        --info: #6d9cfe; --info-muted: rgba(109,156,254,.14);
+        --shadow-low: 0 1px 2px rgba(0,0,0,.3), 0 1px 3px rgba(0,0,0,.4);
+        --skeleton: #2c3542;
+      }
+    }
+
     /* No scrollbars anywhere in the popup; it still scrolls. */
     * { scrollbar-width: none; -ms-overflow-style: none; }
     *::-webkit-scrollbar { display: none; width: 0; height: 0; }
@@ -15,20 +45,24 @@
 
     body {
       width: 340px;
-      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-      background: #ffffff;
-      color: #111827;
+      font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+      font-size: 13px; line-height: 1.45;
+      background: var(--bg);
+      color: var(--text);
       -webkit-font-smoothing: antialiased;
       opacity: 0;
       transition: opacity 0.12s ease-out;
     }
     body.loaded { opacity: 1; }
+    code, .auto-code { font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+
     /* Before the first status ever arrives: placeholders, not a wrong "Off". */
-    @keyframes jw-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+    @keyframes jw-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
     #screen-profile.auto-loading #auto-pill, #screen-profile.auto-loading #auto-line, #screen-profile.auto-loading #auto-stats {
       color: transparent !important; border-color: transparent !important; box-shadow: none !important;
-      background: linear-gradient(90deg, #f3f4f6 0%, #e5e7eb 50%, #f3f4f6 100%) !important; background-size: 200% 100% !important;
-      animation: jw-shimmer 1.2s ease-in-out infinite; border-radius: 8px; }
+      background: var(--skeleton) !important;
+      animation: jw-skeleton 1.4s ease-in-out infinite; border-radius: var(--r-control); }
+    #screen-profile.auto-loading #auto-stats > * { visibility: hidden; }
     #screen-profile.auto-loading #auto-pill { min-width: 52px; }
     #screen-profile.auto-loading #auto-line { min-height: 36px; }
     #screen-profile.auto-loading #auto-stats { min-height: 58px; display: block; }
@@ -36,273 +70,163 @@
 
     /* ── Header ── */
     .header {
-      padding: 14px 18px;
-      border-bottom: 1px solid #f3f4f6;
-      background: #fff;
-      display: flex; align-items: center; gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex; align-items: center; gap: 10px;
     }
-    .logo-wrap {
-      width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 4px 12px rgba(79,70,229,0.3);
-    }
-    .logo-wrap svg { width: 20px; height: 20px; }
-    .header-text { flex: 1; }
-    .header-title { font-size: 13px; font-weight: 700; color: #111827; letter-spacing: 0.01em; }
-    .header-sub   { font-size: 10px; color: #9ca3af; margin-top: 1px; }
-    .status-pill {
-      display: flex; align-items: center; gap: 5px;
-      font-size: 10px; font-weight: 600; padding: 3px 9px;
-      border-radius: 999px; background: #f3f4f6; color: #6b7280;
-      border: 1px solid #e5e7eb; transition: all 0.3s;
-    }
-    .status-pill .dot {
-      width: 6px; height: 6px; border-radius: 50%; background: #d1d5db;
-      transition: background 0.3s, box-shadow 0.3s;
-    }
-    .status-pill.active { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
-    .status-pill.active .dot { background: #10b981; box-shadow: 0 0 5px #10b981; }
+    .header-logo { width: 32px; height: 32px; flex-shrink: 0; display: block; }
+    .header-text { flex: 1; min-width: 0; }
+    .header-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.3; }
+    .header-sub   { font-size: 12px; color: var(--text-2); line-height: 1.3; }
 
-    /* ── Auto-apply / Gmail ── */
-    .auto-box { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
-    .auto-head { display: flex; align-items: center; justify-content: space-between; }
-    .auto-pill { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #6b7280; }
-    .auto-pill.on { background: #ecfdf5; color: #065f46; }
-    .auto-pause { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; color: #6b7280; }
+    /* ── Auto-apply / Gmail / Workday groups ── */
+    .auto-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-container);
+      box-shadow: var(--shadow-low); padding: 12px; margin-bottom: 12px;
+    }
+    .auto-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .auto-pill {
+      font-size: 11px; font-weight: 500; line-height: 16px; padding: 2px 8px; border-radius: var(--r-control);
+      background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border); white-space: nowrap;
+    }
+    .auto-pill.on { background: var(--success-muted); color: var(--success); box-shadow: none; }
+    .auto-pill.warn { background: var(--warning); color: var(--on-warning); box-shadow: none; }
+    .auto-pause { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--text-2); }
     .auto-pause span { margin-right: 2px; }
-    .auto-pause button { flex: 1; padding: 6px 0; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; color: #374151; font: 600 11px inherit; font-family: inherit; cursor: pointer; }
-    .auto-pause button:hover { border-color: #c7d2fe; color: #4338ca; background: #eef2ff; }
-    .auto-pill.warn { background: #fffbeb; color: #b45309; }
+    .auto-pause button {
+      flex: 1; padding: 5px 0; border: 1px solid var(--border-strong); border-radius: var(--r-control);
+      background: var(--surface); color: var(--text); font: 500 12px/1.3 inherit; font-family: inherit; cursor: pointer;
+      transition: background-color .15s, border-color .15s;
+    }
+    .auto-pause button:hover { background: var(--surface-2); }
+    .auto-pause button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .auto-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
-    .auto-stats div { text-align: center; border-radius: 8px; background: #f9fafb; padding: 6px 2px; }
-    .auto-stats b { display: block; font-size: 14px; color: #111827; }
-    .auto-stats span { font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9ca3af; }
-    .auto-input { width: 100%; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 8px; font: 11px inherit; font-family: inherit; }
-    .auto-code { font-size: 9.5px; word-break: break-all; background: #f3f4f6; padding: 1px 4px; border-radius: 4px; user-select: all; }
-    .btn-stop { background: #dc2626 !important; box-shadow: none !important; }
+    .auto-stats div { text-align: center; border-radius: var(--r-control); background: var(--surface-2); padding: 6px 2px; }
+    .auto-stats b { display: block; font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+    .auto-stats span { display: block; font-size: 10.5px; line-height: 1.3; color: var(--text-2); }
+    .auto-input {
+      width: 100%; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-control);
+      background: var(--surface); color: var(--text); font: 12px/1.4 inherit; font-family: inherit; outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .auto-input::placeholder { color: var(--text-3); }
+    .auto-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
+    .auto-code { font-size: 10.5px; word-break: break-all; background: var(--surface-2); color: var(--text); padding: 1px 4px; border-radius: 4px; user-select: all; }
 
     /* ── Section labels ── */
-    .section-label { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #9ca3af; margin-bottom: 4px; }
-    .section-hint { font-size: 11px; color: #6b7280; line-height: 1.5; margin-bottom: 8px; }
+    .section-label { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    .section-hint { font-size: 12px; color: var(--text-2); line-height: 1.5; margin-bottom: 8px; }
     #gmail-status:empty { display: none; }
 
     /* ── Body ── */
-    .body { padding: 16px 18px; }
-
-    /* ── Login ── */
-    .hint-box {
-      background: #eef2ff; border: 1px solid #c7d2fe;
-      border-radius: 10px; padding: 11px 13px; margin-bottom: 14px;
-      display: flex; gap: 9px; align-items: flex-start;
-    }
-    .hint-box .hint-icon { font-size: 15px; flex-shrink: 0; margin-top: 1px; }
-    .hint-box p { font-size: 11px; color: #4338ca; line-height: 1.5; }
+    .body { padding: 12px 16px 16px; }
 
     .error-box {
-      background: #fef2f2; border: 1px solid #fecaca;
-      border-radius: 10px; padding: 10px 13px; margin-bottom: 12px;
-      font-size: 11px; color: #dc2626; display: none;
+      background: var(--error-muted); border-radius: var(--r-control); padding: 10px 12px; margin-bottom: 12px;
+      font-size: 12px; color: var(--error); display: none;
     }
-
-    .field { margin-bottom: 12px; }
-    .field label {
-      display: block; font-size: 10px; font-weight: 800;
-      letter-spacing: 0.1em; text-transform: uppercase;
-      color: #9ca3af; margin-bottom: 6px;
-    }
-    .field input {
-      width: 100%; padding: 9px 12px;
-      background: #fff; border: 1px solid #e5e7eb;
-      border-radius: 8px; font-size: 13px; color: #111827;
-      outline: none; transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif;
-    }
-    .field input::placeholder { color: #d1d5db; }
-    .field input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.1); }
 
     /* ── Buttons ── */
     .btn {
-      width: 100%; padding: 10px 16px; border-radius: 9px;
-      font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
-      cursor: pointer; border: none; display: flex;
-      align-items: center; justify-content: center; gap: 7px;
-      transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif;
+      width: 100%; padding: 8px 14px; border-radius: var(--r-control);
+      font-size: 13px; font-weight: 500; line-height: 1.3;
+      cursor: pointer; border: 1px solid transparent; display: flex;
+      align-items: center; justify-content: center; gap: 8px;
+      transition: background-color .15s, border-color .15s, color .15s, opacity .15s;
+      font-family: inherit;
     }
-    .btn-primary {
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
-      color: white; box-shadow: 0 4px 14px rgba(79,70,229,0.25);
-    }
-    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(79,70,229,0.35); }
-    .btn-primary:active:not(:disabled) { transform: translateY(0); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .btn-primary { background: var(--accent); color: var(--on-accent); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
     .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-2); }
+    .btn-stop { background: var(--error) !important; color: #fff !important; }
+    /* Resume and Retry: secondary buttons with a status-coloured label. */
+    #btn-auto-resume { color: var(--success); }
+    #btn-auto-retry { color: var(--text-accent); }
 
-    .btn-ghost {
-      background: #f9fafb; color: #6b7280; font-size: 11px;
-      border: 1px solid #e5e7eb; margin-top: 8px;
-    }
-    .btn-ghost:hover { background: #f3f4f6; color: #374151; }
-
-    /* ── Profile card ── */
-    .profile-card {
-      background: #f9fafb; border: 1px solid #e5e7eb;
-      border-radius: 12px; padding: 13px 14px; margin-bottom: 12px;
-      display: flex; align-items: center; gap: 11px;
-    }
+    /* ── Avatar ── */
     .avatar {
-      width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      background: var(--accent-muted); color: var(--text-accent);
       display: flex; align-items: center; justify-content: center;
-      font-size: 15px; font-weight: 700; color: white;
+      font-size: 12px; font-weight: 600; overflow: hidden;
     }
-    .profile-info { flex: 1; min-width: 0; }
-    .profile-name  { font-size: 13px; font-weight: 700; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .profile-email { font-size: 11px; color: #9ca3af; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .profile-badges { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
-    .badge {
-      font-size: 9px; font-weight: 700; padding: 2px 8px;
-      border-radius: 999px; letter-spacing: 0.04em; text-transform: uppercase;
-    }
-    .badge-indigo { background: #ede9fe; color: #5b21b6; }
-    .badge-green  { background: #d1fae5; color: #065f46; }
-    .badge-gray   { background: #f3f4f6; color: #6b7280; }
-
-    /* ── Add feed radios (matches web app radio design) ──
-       .field label / .field input are scoped away from the radio group so the
-       text-input padding and uppercase label styles don't distort it. */
-    /* Four options don't fit the 304px inner width on one row, so lay them out
-       as a tidy 2×2 grid instead of letting flex wrap unevenly. */
-    .radio-row {
-      display: grid; grid-template-columns: 1fr 1fr; align-items: center;
-      gap: 10px 12px; margin-top: 8px;
-    }
-    .field label.radio-opt {
-      display: flex; align-items: center; gap: 8px; white-space: nowrap;
-      font-size: 13px; font-weight: 500; color: #111827;
-      text-transform: none; letter-spacing: normal; margin-bottom: 0; cursor: pointer;
-    }
-    .field .radio-opt input[type="radio"] {
-      appearance: none; -webkit-appearance: none;
-      width: 16px; height: 16px; min-width: 16px; padding: 0;
-      border-radius: 50%; border: 1px solid #d1d5db; background: #fff;
-      position: relative; cursor: pointer; margin: 0; flex-shrink: 0;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .field .radio-opt input[type="radio"]:checked { border-color: #4f46e5; background: #4f46e5; }
-    .field .radio-opt input[type="radio"]:checked::before {
-      content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #fff;
-    }
-    .field .radio-opt input[type="radio"]:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; box-shadow: none; }
-    .url-preview { font-size: 10px; color: #9ca3af; word-break: break-all; margin: -2px 0 14px; line-height: 1.6; }
-
-    /* ── Status notice ── */
-    .status-notice {
-      background: #f9fafb; border: 1px solid #e5e7eb;
-      border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;
-      font-size: 11px; color: #6b7280; line-height: 1.5;
-      display: flex; align-items: flex-start; gap: 8px;
-    }
-    .status-notice.detected { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-
-    /* ── Divider ── */
-    .divider { border: none; border-top: 1px solid #f3f4f6; margin: 12px 0; }
-
-    /* ── Screen transitions ── */
-    #screen-login, #screen-profile {
-      display: none;
-      opacity: 0;
-      transform: translateY(8px);
-    }
-    #screen-login.active, #screen-profile.active {
-      display: block;
-      animation: screenIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    #screen-login.exit, #screen-profile.exit {
-      animation: screenOut 0.18s ease-in forwards;
-    }
-
-    /* ── Keyframes ── */
-    @keyframes spin       { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
-    @keyframes screenIn   { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes screenOut  { from { opacity: 1; transform: translateY(0); }   to { opacity: 0; transform: translateY(-8px); } }
-    @keyframes avatarPop  { 0% { transform: scale(0) rotate(-15deg); opacity: 0; } 70% { transform: scale(1.12) rotate(3deg); } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
-    @keyframes slideUp    { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes pulse      { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-    @keyframes logoFloat  { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-2px); } }
-    @keyframes shimmer    {
-      0%   { background-position: -200% center; }
-      100% { background-position:  200% center; }
-    }
-
-    /* ── Logo float ── */
-    .header svg { animation: logoFloat 3s ease-in-out infinite; }
-
-    /* ── Avatar pop ── */
-    .avatar-pop { animation: avatarPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important; }
-
-    /* ── Staggered card entrance ── */
-    /* Quick and light: everything is in place within about a quarter second. */
-    .anim-slide { opacity: 0; animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .anim-slide:nth-child(1) { animation-delay: 0s; }
-    .anim-slide:nth-child(2) { animation-delay: 0.03s; }
-    .anim-slide:nth-child(3) { animation-delay: 0.06s; }
-    .anim-slide:nth-child(4) { animation-delay: 0.09s; }
-    @media (prefers-reduced-motion: reduce) { .anim-slide, #screen-login.active, #screen-profile.active { animation: none; opacity: 1; transform: none; } }
-
-    /* ── Button press feedback ── */
-    .btn { transition: all 0.2s, transform 0.1s; }
-    .btn:active:not(:disabled) { transform: scale(0.97) !important; }
-
-    /* ── Sync pulse on login button when polling ── */
-    .btn-syncing {
-      background: linear-gradient(135deg, #6366f1, #7c3aed, #6366f1) !important;
-      background-size: 200% auto !important;
-      animation: shimmer 1.8s linear infinite !important;
-    }
-
-    /* ── Avatar hover (no inline handlers — CSP safe) ── */
     #avatar-initials { transition: opacity 0.15s; }
-    #avatar-initials:hover { opacity: 0.75; }
+    #avatar-initials:hover { opacity: 0.8; }
+    /* Added by popup.js on the first draw: a plain fade. */
+    .avatar-pop { animation: fadeIn 0.2s ease-out both; }
 
+    /* ── Update bar (background.js selfUpdate) ── */
+    .update-bar {
+      margin: 12px 16px 0; padding: 10px 12px; border-radius: var(--r-control);
+      background: var(--info-muted); color: var(--text); font-size: 12px; line-height: 1.45;
+    }
+    .update-bar b { font-weight: 600; }
+    .update-bar .btn { margin-top: 8px; }
+
+    /* ── Login ── */
+    .login-intro { text-align: center; padding: 8px 0 20px; }
+    .login-title { font-size: 14px; color: var(--text); font-weight: 600; margin-bottom: 6px; }
+    .login-text { font-size: 12px; color: var(--text-2); line-height: 1.6; }
+    .login-text strong { color: var(--text-accent); font-weight: 600; }
+    .login-note { font-size: 11px; color: var(--text-3); text-align: center; margin-top: 10px; }
+
+    /* ── Fill this page ── */
+    .fill-status { font-size: 11px; color: var(--text-2); text-align: center; line-height: 1.5; margin-bottom: 14px; }
+    .member-note { font-size: 12px; line-height: 1.6; color: var(--text-2); margin: 4px 0 8px; }
+
+    /* ── Screen transitions (a short fade; popup.js times the swap to it) ── */
+    #screen-login, #screen-profile { display: none; opacity: 0; }
+    #screen-login.active, #screen-profile.active { display: block; animation: fadeIn 0.18s ease-out forwards; }
+    #screen-login.exit, #screen-profile.exit { animation: fadeOut 0.15s ease-in forwards; }
+    @keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+    /* ── Sign-in button while waiting for the web app to sync ── */
+    @keyframes syncing { 0%, 100% { opacity: 1; } 50% { opacity: .7; } }
+    .btn-syncing { animation: syncing 1.6s ease-in-out infinite; }
+
+    @media (prefers-reduced-motion: reduce) {
+      #screen-login.active, #screen-profile.active, .avatar-pop, .btn-syncing { animation: none; opacity: 1; }
+    }
   </style>
 </head>
 <body>
   <!-- Header -->
   <div class="header">
-    <svg width="36" height="36" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(79,70,229,0.25);">
-      <rect width="32" height="32" rx="7" fill="#4f46e5"/>
-      <text x="16" y="23" font-family="Ubuntu,Arial,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">J</text>
-    </svg>
+    <svg class="header-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f766e"/><path d="M18 8v10a5.5 5.5 0 0 1-11 0" fill="none" stroke="#fff" stroke-width="3.25" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="9" r="2.75" fill="#5eead4"/></svg>
     <div class="header-text">
       <div class="header-title">JobWatch</div>
       <div class="header-sub" id="header-sub">Loading…</div>
     </div>
-    <div class="avatar" id="avatar-initials" style="width: 30px; height: 30px; font-size: 12px; display: none; cursor: pointer;" title="Open profile">?</div>
+    <div class="avatar" id="avatar-initials" style="display: none; cursor: pointer;" title="Open profile">?</div>
   </div>
 
   <!-- A newer version is on disk (background.js selfUpdate) -->
-  <div id="update-bar" style="display:none; margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: #eef2ff; box-shadow: inset 0 0 0 1px rgba(79,70,229,.25); font-size: 12px; color: #3730a3; line-height: 1.45;">
+  <div id="update-bar" class="update-bar" style="display:none;">
     <b id="update-text">An update is ready.</b> Press Reload on JobWatch to use it.
-    <button id="update-btn" type="button" style="display:block; margin-top: 8px; width: 100%; border: 0; border-radius: 8px; padding: 7px 10px; background: #4f46e5; color: #fff; font-weight: 600; font-size: 12px; cursor: pointer;">Open extensions page</button>
+    <button id="update-btn" type="button" class="btn btn-primary">Open extensions page</button>
   </div>
 
   <!-- Login screen -->
   <div class="body" id="screen-login">
-    <div style="text-align:center; padding: 8px 0 20px;">
-      <p style="font-size: 13px; color: #374151; font-weight: 600; margin-bottom: 6px;">Not synced</p>
-      <p style="font-size: 11px; color: #9ca3af; line-height: 1.6;">
-        Log in to <strong style="color:#4f46e5;">jobwatch.akashramasani.com</strong><br>
+    <div class="login-intro">
+      <p class="login-title">Not synced</p>
+      <p class="login-text">
+        Log in to <strong>jobwatch.akashramasani.com</strong><br>
         and the extension will sync automatically.
       </p>
     </div>
     <div class="error-box" id="login-error"></div>
     <button class="btn btn-primary" id="btn-login">
-      <svg width="14" height="14" viewBox="0 0 32 32" fill="none">
-        <rect width="32" height="32" rx="7" fill="white" fill-opacity="0.25"/>
-        <text x="16" y="23" font-family="Ubuntu,Arial" font-size="18" font-weight="700" fill="white" text-anchor="middle">J</text>
-      </svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f766e"/><path d="M18 8v10a5.5 5.5 0 0 1-11 0" fill="none" stroke="#fff" stroke-width="3.25" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="9" r="2.75" fill="#5eead4"/></svg>
       Open JobWatch
     </button>
-    <p style="font-size: 10px; color: #d1d5db; text-align: center; margin-top: 10px;">
+    <p class="login-note">
       Will sync as soon as you log in
     </p>
   </div>
@@ -310,7 +234,7 @@
   <!-- Profile screen -->
   <div class="body auto-loading" id="screen-profile">
 
-    <div class="auto-box anim-slide">
+    <div class="auto-box">
       <div class="auto-head"><span class="section-label" style="margin:0;">Auto-apply</span><span id="auto-pill" class="auto-pill">&nbsp;</span></div>
       <p id="auto-line" class="section-hint" style="margin:6px 0 8px;"></p>
       <div id="auto-stats" class="auto-stats"></div>
@@ -318,36 +242,36 @@
         <span>Stop for</span>
         <button data-hours="1">1H</button><button data-hours="2">2H</button><button data-hours="4">4H</button><button data-hours="8">8H</button>
       </div>
-      <button class="btn" id="btn-auto-resume" style="display:none; margin-top:8px; background:#fff; color:#065f46; border:1px solid #a7f3d0; box-shadow:none;">Resume now</button>
+      <button class="btn btn-secondary" id="btn-auto-resume" style="display:none; margin-top:8px;">Resume now</button>
       <p id="auto-reasons" class="section-hint" style="display:none; margin:8px 0 0;"></p>
-      <button class="btn" id="btn-auto-retry" style="display:none; margin-top:8px; background:#fff; color:#4338ca; border:1px solid #c7d2fe; box-shadow:none;">Retry failed jobs</button>
+      <button class="btn btn-secondary" id="btn-auto-retry" style="display:none; margin-top:8px;">Retry failed jobs</button>
     </div>
 
-    <div class="auto-box anim-slide">
+    <div class="auto-box">
       <div class="auto-head"><span class="section-label" style="margin:0;">Gmail</span><span id="gmail-pill" class="auto-pill">Not connected</span></div>
       <div id="gmail-setup" style="margin-top:8px;">
         <input id="gmail-client" class="auto-input" placeholder="OAuth client ID (….apps.googleusercontent.com)" autocomplete="off" spellcheck="false" />
         <p class="section-hint" style="margin:6px 0;">Redirect URI for the client: <code id="gmail-redirect" class="auto-code"></code></p>
       </div>
-      <button class="btn btn-primary" id="btn-gmail" style="margin-top:12px;">Connect Gmail</button>
+      <button class="btn btn-secondary" id="btn-gmail" style="margin-top:12px;">Connect Gmail</button>
       <p id="gmail-status" class="section-hint" style="margin-top:6px;"></p>
     </div>
 
-    <div class="auto-box anim-slide">
+    <div class="auto-box">
       <div class="auto-head"><span class="section-label" style="margin:0;">Workday</span><span id="wd-pill" class="auto-pill">Off</span></div>
       <p class="section-hint" style="margin:6px 0 8px;">One email and one password for every company's Workday account. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from Gmail. Saved only in this browser. Each answer is checked before Save and Continue and again on the Review page, then auto-apply presses Submit.</p>
       <input id="wd-email" class="auto-input" type="email" placeholder="Workday email" autocomplete="off" spellcheck="false" style="margin-bottom:6px;" />
       <input id="wd-password" class="auto-input" type="password" placeholder="Workday password (16+ characters)" autocomplete="new-password" spellcheck="false" />
-      <button class="btn btn-primary" id="btn-wd-save" style="margin-top:8px;">Save Workday account</button>
+      <button class="btn btn-secondary" id="btn-wd-save" style="margin-top:8px;">Save Workday account</button>
       <p id="wd-status" class="section-hint" style="margin-top:6px;"></p>
     </div>
 
     <button class="btn btn-primary" id="btn-fill-page" style="margin-bottom: 6px;">Fill this page</button>
-    <p id="fill-status" style="font-size: 10px; color: #9ca3af; text-align: center; line-height: 1.5; margin-bottom: 14px;">
+    <p id="fill-status" class="fill-status">
       On Ashby, Greenhouse, Lever, Workday, Rippling and other boards, press Autofill on the page. Use this on a company's own careers site.
     </p>
 
-    <p id="member-note" style="display:none; font-size: 12px; line-height: 1.6; color: #4b5563; margin: 4px 0 8px;">
+    <p id="member-note" class="member-note" style="display:none;">
       You're signed in to JobWatch. Job feeds are managed by the admin.
     </p>
   </div>

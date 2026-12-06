@@ -4,7 +4,8 @@ import { Suspense, useEffect, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { motion } from "framer-motion";
+import { AppShell as AstryxAppShell } from "@astryxdesign/core/AppShell";
+import { VStack } from "@astryxdesign/core/VStack";
 import { auth } from "../../firebase";
 import { ADMIN_UID } from "../../lib/constants";
 import { trackPageView } from "../../lib/analytics";
@@ -35,34 +36,9 @@ function PageViewTracker() {
   return null;
 }
 
-// False on the server and until the first page of a visit has hydrated. That
-// page is server-rendered and must be visible before JavaScript runs, so it
-// skips the entrance animation; every page after it animates.
-let firstPageShown = false;
-
-/** The page transition: each route fades and slides in. */
-function PageTransition({ className, children }: { className?: string; children: ReactNode }) {
-  const pathname = usePathname();
-  return (
-    <motion.div
-      key={pathname}
-      initial={firstPageShown ? { opacity: 0, y: 10 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className={className}
-    >
-      <Suspense fallback={<PageFallback />}>{children}</Suspense>
-    </motion.div>
-  );
-}
-
 export default function AppShell({ children }: { children: ReactNode }) {
   const { user, loading, userMeta, preferences, extInstalled } = useAuth();
   const router = useRouter();
-
-  useEffect(() => {
-    firstPageShown = true;
-  }, []);
 
   // The session is known: whatever renders now is the right page, so the
   // pre-hydration cover (see signedInHint.ts) must not outlive this point.
@@ -77,48 +53,51 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const gate = user && user.uid !== ADMIN_UID && userMeta ? accountGate(user, userMeta) : null;
   const content = gate ?? children;
 
+  const tracker = (
+    <Suspense fallback={null}>
+      <PageViewTracker />
+    </Suspense>
+  );
+
+  // Single-session enforcement modal — shown when ejected by another login.
+  const ejectedModal = (
+    <SessionEjectedModal
+      open={ejected}
+      deviceInfo={ejectedDeviceInfo}
+      onSignInAgain={() => {
+        // Sign out first: /login sends a signed-in user back to `/`.
+        handleEjectedSignOut().finally(() => router.push("/login"));
+      }}
+    />
+  );
+
   return (
-    <div className="flex flex-col min-h-screen">
-      <Suspense fallback={null}>
-        <PageViewTracker />
-      </Suspense>
-
-      {user && (
-        <TopBar
-          user={user}
-          userMeta={userMeta}
-          onLogout={() => signOut(auth)}
-          extInstalled={extInstalled}
-        />
-      )}
-
+    <>
+      {tracker}
       {!user ? (
-        <div className="flex-1">
-          <PageTransition className="h-full">{content}</PageTransition>
-        </div>
+        // Signed out: the page owns the whole viewport (landing, login, signup).
+        <VStack minHeight="100dvh">
+          <VStack className="flex-1">
+            <Suspense fallback={<PageFallback />}>{content}</Suspense>
+          </VStack>
+        </VStack>
       ) : (
-        <>
-          <main className="flex-1">
-            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-              <PageTransition>{content}</PageTransition>
-            </div>
-          </main>
-          <Footer />
+        <AstryxAppShell
+          height="auto"
+          topNav={<TopBar user={user} userMeta={userMeta} onLogout={() => signOut(auth)} extInstalled={extInstalled} />}
+        >
+          <VStack className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+            <VStack paddingBlock={6} className="flex-1">
+              <Suspense fallback={<PageFallback />}>{content}</Suspense>
+            </VStack>
+            <Footer />
+          </VStack>
           {preferences.aiScoringEnabled && userMeta?.aiAccess !== false && (
             <ChatAssistant user={user} firstName={userMeta?.preferredName || userMeta?.firstName || ""} />
           )}
-        </>
+        </AstryxAppShell>
       )}
-
-      {/* Single-session enforcement modal — shown when ejected by another login */}
-      <SessionEjectedModal
-        open={ejected}
-        deviceInfo={ejectedDeviceInfo}
-        onSignInAgain={() => {
-          // Sign out first: /login sends a signed-in user back to `/`.
-          handleEjectedSignOut().finally(() => router.push("/login"));
-        }}
-      />
-    </div>
+      {ejectedModal}
+    </>
   );
 }

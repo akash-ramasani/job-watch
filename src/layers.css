@@ -1,0 +1,6 @@
+/* Imported first in src/app/layout.tsx: names the cascade layers before any
+   stylesheet does (Next hoists @import content above inline rules, so this
+   cannot live at the top of index.css). Reset lowest, Tailwind preflight,
+   Astryx components and theme, then Tailwind utilities last so a className
+   can deliberately override a component default. */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;

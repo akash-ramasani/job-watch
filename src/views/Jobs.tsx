@@ -1,10 +1,28 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { arrayRemove, arrayUnion, collection, doc, onSnapshot, query, setDoc, where, type Unsubscribe } from "firebase/firestore";
-import { AnimatePresence, motion } from "framer-motion";
+import { EyeOff, FileText, RotateCcw, Search } from "lucide-react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { Token } from "@astryxdesign/core/Token";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { VStack } from "@astryxdesign/core/VStack";
 import { httpsCallable, type HttpsCallableOptions } from "firebase/functions";
 import { db, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
@@ -73,17 +91,33 @@ const US_STATES = [
   { code: "WI", name: "Wisconsin" }, { code: "WY", name: "Wyoming" }, { code: "DC", name: "DC" },
 ];
 
-function timeAgoFromFirestore(ts: unknown): string {
-  if (!hasToDate(ts)) return "N/A";
-  const d = ts.toDate();
-  const diffMs = Date.now() - d.getTime();
-  const mins = Math.floor(diffMs / (1000 * 60));
-  const hours = Math.floor(mins / 60);
-  const days = Math.floor(hours / 24);
-  if (days > 0) return `${days}d ago`;
-  if (hours > 0) return `${hours}h ago`;
-  if (mins > 0) return `${mins}m ago`;
-  return "just now";
+/** A Firestore Timestamp as epoch milliseconds, for Timestamp; null when it has none. */
+function millisFromFirestore(ts: unknown): number | null {
+  if (!hasToDate(ts)) return null;
+  const t = ts.toDate().getTime();
+  return Number.isNaN(t) ? null : t;
+}
+
+const TIMEFRAMES = [
+  { value: "all", label: "All jobs" },
+  { value: "24h", label: "24h" },
+  { value: "12h", label: "12h" },
+  { value: "6h", label: "6h" },
+  { value: "1h", label: "1h" },
+];
+
+const STATE_OPTIONS = [
+  { value: "", label: "All states" },
+  ...US_STATES.map((s) => ({ value: s.code, label: `${s.code} - ${s.name}` })),
+];
+
+/** Score tier: the token's color and the words that say the same thing. */
+type TokenColor = "green" | "teal" | "gray" | "default";
+function scoreTier(score: number): { label: string; color: TokenColor } {
+  if (score >= 80) return { label: "Strong match", color: "green" };
+  if (score >= 60) return { label: "Good match", color: "teal" };
+  if (score >= 40) return { label: "Partial match", color: "default" };
+  return { label: "Weak match", color: "gray" };
 }
 
 function shortAgoFromDate(date: unknown): string {
@@ -129,12 +163,11 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   const jobTypes = useJobTypes(user?.uid);
   const relevance = useMemo(() => ({ needsSponsorship: needsSponsorship(userMeta) }), [userMeta]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const [titleSearch, setTitleSearch] = useState(() => searchParams.get("title") || "");
-  const [companySearch, setCompanySearch] = useState("");
   const [stateFilter, setStateFilter] = useState(() => searchParams.get("state") || "");
   const [timeframe, setTimeframe] = useState(() => searchParams.get("t") || "1h");
-  const [isFilterExpanded, setIsFilterExpanded] = useState(false);
 
   // Keep the URL in sync with shareable filter state.
   useEffect(() => {
@@ -209,6 +242,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag for the subscription this effect starts
     setLoading(true);
+    setLoadError("");
     const primaryDocId = timeframe === "all" ? "allJobs" : "recentJobs";
     const fallbackDocId = timeframe === "all" ? "recentJobs" : null;
 
@@ -253,6 +287,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
       (err) => {
         console.error(`${primaryDocId} snapshot error:`, err);
         showToast("Error loading jobs.", "error");
+        setLoadError("Jobs could not be loaded. Check your connection and reload the page.");
         setLoading(false);
       }
     );
@@ -368,15 +403,19 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
     track("tailored_resume_downloaded", { company: trState.job?.companyName, format, renderer });
   };
 
-  const toggleCompany = (key: string) => {
-    setSelectedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  // Company filter options; a key from the URL that is not in the list yet still shows.
+  const companyOptions = useMemo(() => {
+    const opts = companies.map((c) => ({ value: c.id, label: c.companyName || "Unknown" }));
+    const known = new Set(opts.map((o) => o.value));
+    for (const key of selectedKeys) if (!known.has(key)) opts.push({ value: key, label: key });
+    return opts;
+  }, [companies, selectedKeys]);
+  const resetFilters = () => {
+    setTitleSearch("");
+    setStateFilter("");
+    setTimeframe("1h");
+    setSelectedKeys([]);
   };
-
-  const filteredCompanies = useMemo(() => {
-    const term = companySearch.trim().toLowerCase();
-    if (!term) return companies;
-    return companies.filter((c) => (c.companyName || "").toLowerCase().includes(term));
-  }, [companies, companySearch]);
   // Companies the person hid (settings/preferences.excludedCompanies): gone
   // from this page and from the extension's auto-apply queue.
   const hiddenCompanies = useMemo(() => (Array.isArray(preferences.excludedCompanies) ? preferences.excludedCompanies : []), [preferences.excludedCompanies]);
@@ -447,417 +486,245 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   // Wait for the user's job types too, so unrelated jobs never flash in.
   const listLoading = loading || jobTypes === null;
 
-  const renderJobItem = (job: JobRow) => {
-    const updatedShort = job._updatedShort || "N/A";
+  const showScores = Boolean(preferences?.aiScoringEnabled) && userMeta?.aiAccess !== false;
+  const scoredCount = filteredJobs.filter((j) => typeof j.relevanceScore === "number").length;
+
+  /** The match score: number and tier in words (color is never the only signal), reason on hover. */
+  const renderScore = (job: JobRow) => {
     const score = job.relevanceScore;
-    const hasScore = typeof score === "number";
-    // No score compares false against every tier below, like the -1 here.
-    const tierScore = hasScore ? score : -1;
-
-    // Tier determines the score chip color only — no background floods
-    const tier =
-      tierScore >= 80 ? { dot: "bg-indigo-500", label: "Strong Match", textCls: "text-indigo-600" }
-        : tierScore >= 60 ? { dot: "bg-indigo-400", label: "Good Match", textCls: "text-indigo-500" }
-          : tierScore >= 40 ? { dot: "bg-gray-400", label: "Partial Match", textCls: "text-gray-500" }
-            : { dot: "bg-gray-300", label: "Weak Match", textCls: "text-gray-400" };
-
-    const scoreBadge = (hasScore && preferences?.aiScoringEnabled && userMeta?.aiAccess !== false) ? (
-      <span className="relative group/score inline-flex items-center gap-1.5 cursor-help">
-        {/* Score chip */}
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[10px] font-bold font-mono text-gray-700 transition-colors group-hover/score:bg-indigo-50 group-hover/score:ring-indigo-200 group-hover/score:text-indigo-700">
-          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${tier.dot}`} />
-          {score}
-        </span>
-        {/* Label */}
-        <span className={`text-[10px] font-bold uppercase tracking-widest ${tier.textCls}`}>
-          {tier.label}
-        </span>
-        {/* Asks a few more years than the resume shows (2-4): shown, labelled. */}
-        {job.stretch && (
-          <span className="text-[10px] font-bold uppercase tracking-widest text-amber-600">Stretch</span>
-        )}
-
-        {/* AI reason tooltip — shows on hover */}
-        {job.scoreReason && (
-          <span className="pointer-events-none absolute bottom-full left-0 mb-2 z-50 w-56 opacity-0 group-hover/score:opacity-100 transition-opacity duration-150">
-            <span className="block rounded-lg bg-gray-900 px-3 py-2 text-[11px] leading-relaxed text-white shadow-xl ring-1 ring-white/10">
-              <span className="block text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">{job.scoreMethod === "rule" ? "Quick estimate" : "AI Analysis"}</span>
-              {job.scoreReason}
-            </span>
-            {/* Arrow */}
-            <span className="block w-2 h-2 bg-gray-900 rotate-45 ml-3 -mt-1" />
-          </span>
-        )}
-      </span>
-    ) : null;
-
+    if (typeof score !== "number" || !showScores) return null;
+    const tier = scoreTier(score);
+    const method = job.scoreMethod === "rule" ? "Quick estimate" : "AI analysis";
+    const token = (
+      <Token
+        size="sm"
+        color={tier.color}
+        label={`${score} · ${tier.label}`}
+        description={job.scoreReason ? `${method}: ${job.scoreReason}` : undefined}
+        className="tabular-nums"
+      />
+    );
     return (
-      <li
-        key={job.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-indigo-500"
-      >
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-
-        <div className="flex items-center justify-between gap-4">
-          <a
-            href={job.absolute_url || "#"}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => track("job_opened", { source: job.source, company: job.companyName, has_score: job.relevanceScore != null })}
-            className="min-w-0 flex-1"
+      <HStack gap={1} vAlign="center" wrap="wrap">
+        {job.scoreReason ? (
+          <Tooltip
+            content={
+              <VStack gap={0.5}>
+                <Text type="label">{method}</Text>
+                <Text type="supporting" color="inherit">{job.scoreReason}</Text>
+              </VStack>
+            }
           >
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-xs font-bold text-indigo-600 uppercase tracking-tight">
-                {job.companyName || "Unknown"}
-              </span>
-              <span className="text-gray-300">|</span>
-              <span className="text-xs text-gray-500 font-medium truncate">
-                {job.locationName || "Location not listed"}
-                {job.isRemote && !/remote/i.test(job.locationName || "") && <span className="ml-1 text-indigo-400 font-bold">(Remote)</span>}
-              </span>
-            </div>
-
-            <h3 className="text-base font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors truncate">
-              {titleCase(job.title)}
-            </h3>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 overflow-visible">
-              <span className="text-xs text-gray-400">Discovered {timeAgoFromFirestore(job.firstSeenAt)}</span>
-              {scoreBadge}
-            </div>
-          </a>
-
-          <div className="flex items-center gap-4 flex-shrink-0 z-10">
-            <button
-              onClick={(e) => hideCompany(e, job.companyName)}
-              className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-500 bg-white ring-1 ring-gray-200 hover:text-red-600 hover:ring-red-200 hover:bg-red-50 transition-colors"
-              title={`Hide all ${job.companyName || "this company's"} jobs, here and in auto-apply`}
-            >
-              Hide
-            </button>
-            {preferences?.aiScoringEnabled && userMeta?.aiAccess !== false && (
-              <>
-                <button
-                  onClick={(e) => handleGenerateResume(e, job)}
-                  className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors"
-                  title="Make a version of your resume for this job"
-                >
-                  Resume
-                </button>
-              </>
-            )}
-            <div className="hidden sm:flex flex-col items-end min-w-[70px]">
-              <span className="text-[10px] font-black text-gray-300 group-hover:text-indigo-200 uppercase tracking-tighter transition-colors">
-                Updated
-              </span>
-              <span className="text-sm font-bold text-gray-900">{updatedShort}</span>
-            </div>
-          </div>
-        </div>
-      </li>
+            {token}
+          </Tooltip>
+        ) : token}
+        {/* Asks a few more years than the resume shows (2-4): shown, labelled. */}
+        {job.stretch && <Token size="sm" color="orange" label="Stretch" />}
+      </HStack>
     );
   };
 
-  const renderSkeleton = () => (
-    <div className="px-6 py-8 border-b border-gray-100 animate-pulse">
-      <div className="h-3 w-24 bg-gray-200 rounded mb-3" />
-      <div className="h-6 w-3/4 bg-gray-200 rounded mb-3" />
-      <div className="h-3 w-40 bg-gray-100 rounded" />
-    </div>
-  );
+  const renderTime = (ms: number | null, format: "relative" | "relative_short", fallback = "N/A") =>
+    ms === null ? <Text type="supporting" className="tabular-nums">{fallback}</Text> : <Timestamp value={ms} format={format} className="tabular-nums" />;
+
+  const renderJobRow = (job: JobRow) => {
+    const updatedMs = millisFromFirestore(job.sourceUpdatedTs);
+    const discoveredMs = millisFromFirestore(job.firstSeenAt);
+    const score = renderScore(job);
+    return (
+      <TableRow key={job.id}>
+        <TableCell>
+          <VStack gap={1}>
+            <Text type="supporting">
+              <Text type="supporting" weight="medium" color="primary">{job.companyName || "Unknown"}</Text>
+              {" · "}
+              {job.locationName || "Location not listed"}
+              {job.isRemote && !/remote/i.test(job.locationName || "") && " (Remote)"}
+            </Text>
+            <Link
+              href={job.absolute_url || "#"}
+              isExternalLink
+              color="primary"
+              weight="semibold"
+              onClick={() => track("job_opened", { source: job.source, company: job.companyName, has_score: job.relevanceScore != null })}
+            >
+              {titleCase(job.title)}
+            </Link>
+            {/* Below md the score and times sit under the title instead of in their own columns. */}
+            <HStack gap={2} vAlign="center" wrap="wrap" className="md:hidden">
+              {score}
+              <Text type="supporting">
+                Updated {updatedMs === null ? job._updatedShort || "N/A" : <Timestamp value={updatedMs} format="relative_short" className="tabular-nums" />}
+              </Text>
+            </HStack>
+          </VStack>
+        </TableCell>
+        <TableCell className="hidden md:table-cell">{score ?? <Text type="supporting">Not scored</Text>}</TableCell>
+        <TableCell className="hidden lg:table-cell">{renderTime(discoveredMs, "relative")}</TableCell>
+        <TableCell className="hidden md:table-cell">{renderTime(updatedMs, "relative_short", job._updatedShort || "N/A")}</TableCell>
+        <TableCell>
+          <HStack gap={1} hAlign="end" wrap="wrap">
+            <Button
+              size="sm"
+              variant="ghost"
+              label="Hide"
+              icon={<EyeOff size={16} aria-hidden />}
+              tooltip={`Hide all ${job.companyName || "this company's"} jobs, here and in auto-apply`}
+              onClick={(e) => hideCompany(e, job.companyName)}
+            />
+            {showScores && (
+              <Button
+                size="sm"
+                variant="secondary"
+                label="Resume"
+                icon={<FileText size={16} aria-hidden />}
+                tooltip="Make a version of your resume for this job"
+                onClick={(e) => handleGenerateResume(e, job)}
+              />
+            )}
+          </HStack>
+        </TableCell>
+      </TableRow>
+    );
+  };
+
+  const skeletonRows = Array.from({ length: 6 }).map((_, i) => (
+    <TableRow key={`skeleton-${i}`}>
+      <TableCell>
+        <VStack gap={2}>
+          <Skeleton width={120} height={12} index={i} />
+          <Skeleton width="70%" height={16} index={i} />
+        </VStack>
+      </TableCell>
+      <TableCell className="hidden md:table-cell"><Skeleton width={110} height={20} index={i} /></TableCell>
+      <TableCell className="hidden lg:table-cell"><Skeleton width={60} height={12} index={i} /></TableCell>
+      <TableCell className="hidden md:table-cell"><Skeleton width={32} height={12} index={i} /></TableCell>
+      <TableCell><Skeleton width={120} height={28} index={i} /></TableCell>
+    </TableRow>
+  ));
 
   return (
-    <div className="page-wrapper">
-
-      <div className="page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1>Opportunities</h1>
-          <p>
-            {selectedKeys.length === 0 ? "Viewing all companies" : `Filtering ${selectedKeys.length} company(ies)`}
-          </p>
-          {hiddenCompanies.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Hidden</span>
-              {hiddenCompanies.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => unhideCompany(c)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[11px] font-semibold text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 hover:ring-indigo-200"
-                  title={`Show ${c} jobs again`}
-                >
-                  {c} <span aria-hidden="true">×</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="flex justify-center w-full md:w-auto overflow-hidden">
-          <div className="inline-flex p-1 bg-gray-100 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-0.5">
-            {["all", "24h", "12h", "6h", "1h"].map((id) => (
-              <button
-                key={id}
-                onClick={() => setTimeframe(id)}
-                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${timeframe === id ? "bg-white text-indigo-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
-                  }`}
-              >
-                {id === "all" ? "All Jobs" : `Last ${id}`}
-              </button>
+    <VStack gap={6} paddingBlock={6}>
+      <VStack gap={1}>
+        <Heading level={1}>Opportunities</Heading>
+        <Text type="supporting">
+          {selectedKeys.length === 0 ? "Viewing all companies" : `Filtering ${selectedKeys.length} company(ies)`}
+        </Text>
+        {hiddenCompanies.length > 0 && (
+          <HStack gap={1.5} vAlign="center" wrap="wrap" className="pt-1">
+            <Text type="supporting">Hidden:</Text>
+            {hiddenCompanies.map((c) => (
+              <Token
+                key={c}
+                size="sm"
+                label={c}
+                description={`Show ${c} jobs again`}
+                onRemove={() => unhideCompany(c)}
+              />
             ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm flex flex-col gap-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
-          <div className="flex-1 w-full">
-            <label className="caps-label mb-2 block px-1 text-gray-400 uppercase tracking-widest text-[10px] font-black">
-              Job Title
-            </label>
-            <input
-              placeholder="e.g. Software Engineer"
-              className="input-standard !bg-gray-50 border-transparent focus:!bg-white h-11 w-full"
-              value={titleSearch}
-              onChange={(e) => setTitleSearch(e.target.value)}
-            />
-          </div>
-
-          <div className="flex-1 w-full">
-            <label className="caps-label mb-2 block px-1 text-gray-400 uppercase tracking-widest text-[10px] font-black">
-              Company
-            </label>
-            <input
-              placeholder="e.g. NVIDIA (Tab to complete)"
-              className="input-standard !bg-gray-50 border-transparent focus:!bg-white h-11 w-full"
-              value={companySearch}
-              onChange={(e) => setCompanySearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Tab" && companySearch.trim() && filteredCompanies.length > 0) {
-                  e.preventDefault();
-                  setCompanySearch(filteredCompanies[0].companyName || "");
-                } else if (e.key === "Enter" && companySearch.trim() && filteredCompanies.length > 0) {
-                  e.preventDefault();
-                  toggleCompany(filteredCompanies[0].id);
-                  setCompanySearch("");
-                }
-              }}
-            />
-          </div>
-
-          <div className="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto">
-            <button
-              onClick={() => setIsFilterExpanded(!isFilterExpanded)}
-              className={`h-11 w-11 flex-shrink-0 flex items-center justify-center rounded-xl border transition-all ${isFilterExpanded
-                ? "bg-indigo-50 border-indigo-200 text-indigo-600 shadow-inner"
-                : "bg-white border-gray-200 text-gray-400 hover:bg-gray-50"
-                }`}
-              aria-label={isFilterExpanded ? "Hide filters" : "Show filters"}
-            >
-              <svg viewBox="0 0 20 20" fill="currentColor" className="size-5 transition-transform duration-300">
-                <path d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 0 1 .628.74v2.288a2.25 2.25 0 0 1-.659 1.59l-4.682 4.683a2.25 2.25 0 0 0-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 0 1 8 18.25v-5.757a2.25 2.25 0 0 0-.659-1.591L2.659 6.22A2.25 2.25 0 0 1 2 4.629V2.34a.75.75 0 0 1 .628-.74Z" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex justify-start sm:justify-end border-t border-gray-100 sm:border-0 pt-3 sm:pt-0">
-          <button
-            onClick={() => {
-              setTitleSearch("");
-              setCompanySearch("");
-              setStateFilter("");
-              setTimeframe("1h");
-              setSelectedKeys([]);
-            }}
-            className="text-xs font-bold text-gray-400 hover:text-indigo-600 py-1"
-          >
-            Reset All Filters
-          </button>
-        </div>
-      </div>
-
-      <AnimatePresence>
-        {isFilterExpanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="overflow-hidden mb-8"
-          >
-            <div className="space-y-8 py-4 px-1">
-
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 px-1">
-                  <label className="caps-label text-gray-400 uppercase tracking-widest text-[10px] font-black">
-                    Filter by State
-                  </label>
-                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                    {US_STATES.length}
-                  </span>
-                </div>
-
-                <div className="flex w-full overflow-hidden">
-                  <div className="inline-flex p-1 bg-gray-50 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-1">
-                    <button
-                      onClick={() => setStateFilter("")}
-                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${stateFilter === ""
-                        ? "bg-white text-indigo-600 shadow-sm ring-1 ring-gray-200"
-                        : "text-gray-500 hover:text-gray-700"
-                        }`}
-                    >
-                      All States
-                    </button>
-
-                    {US_STATES.map((s) => (
-                      <button
-                        key={s.code}
-                        onClick={() => setStateFilter(s.code)}
-                        className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${stateFilter === s.code
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-100"
-                          : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
-                          }`}
-                      >
-                        {s.code} - {s.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 px-1">
-                  <label className="caps-label text-gray-400 uppercase tracking-widest text-[10px] font-black">
-                    Companies with open jobs (A-Z)
-                  </label>
-                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                    {companies.length}
-                  </span>
-                  {companySearch && (
-                    <span className="bg-indigo-100 text-indigo-600 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                      {filteredCompanies.length} matches
-                    </span>
-                  )}
-                </div>
-
-                {selectedKeys.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 px-1">
-                    {selectedKeys.map((key) => {
-                      const comp = companies.find((c) => c.id === key);
-                      const label = comp?.companyName || key;
-                      return (
-                        <button
-                          key={key}
-                          onClick={() => toggleCompany(key)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
-                        >
-                          {label}
-                          <svg className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
-                            <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
-                          </svg>
-                        </button>
-                      );
-                    })}
-                    <button
-                      onClick={() => setSelectedKeys([])}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-bold text-gray-400 hover:text-red-500 transition-colors"
-                    >
-                      Clear all
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex w-full overflow-hidden">
-                  <div className="inline-flex p-1 bg-gray-50 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-1">
-                    <button
-                      onClick={() => { setSelectedKeys([]); setCompanySearch(""); }}
-                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedKeys.length === 0 && !companySearch
-                        ? "bg-white text-indigo-600 shadow-sm ring-1 ring-gray-200"
-                        : "text-gray-500 hover:text-gray-700"
-                        }`}
-                    >
-                      All Companies
-                    </button>
-
-                    {filteredCompanies.map((c) => {
-                      const label = c.companyName || "Unknown";
-                      return (
-                        <button
-                          key={c.id}
-                          onClick={() => toggleCompany(c.id)}
-                          className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedKeys.includes(c.id)
-                            ? "bg-indigo-600 text-white shadow-md shadow-indigo-100"
-                            : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
-                            }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {selectedKeys.length > 10 && (
-                  <div className="px-2 text-xs text-amber-600 font-semibold">
-                    Firestore &quot;in&quot; filter supports max 10 companies at a time. Only first 10 are applied.
-                  </div>
-                )}
-              </div>
-            </div>
-          </motion.div>
+          </HStack>
         )}
-      </AnimatePresence>
+      </VStack>
 
-      <div className="bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl overflow-hidden flex flex-col min-h-[500px] transition-all">
-        <div className="px-6 py-4 border-b bg-gray-50/50 border-gray-100 flex items-center justify-between">
-          <div>
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-600">
-              Matched Roles{" "}
-              {listLoading ? (
-                ""
-              ) : (
-                <span className="ml-1 text-gray-400">
-                  ({filteredJobs.filter((j) => typeof j.relevanceScore === "number").length} scored / {filteredJobs.length} total)
-                </span>
-              )}
-            </h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Live Feed</span>
-          </div>
-        </div>
+      {/* Filters */}
+      <VStack gap={3}>
+        <HStack gap={3} wrap="wrap" vAlign="end">
+          <TextInput
+            label="Job title"
+            placeholder="e.g. Software Engineer"
+            startIcon={<Search size={16} aria-hidden />}
+            value={titleSearch}
+            onChange={(v) => setTitleSearch(v)}
+            hasClear
+            containerClassName="min-w-0 flex-1 basis-56"
+          />
+          <MultiSelector
+            label="Companies"
+            placeholder="All companies"
+            options={companyOptions}
+            value={selectedKeys}
+            onChange={(v) => setSelectedKeys(v)}
+            hasSearch
+            searchPlaceholder={`Search ${companies.length} companies with open jobs`}
+            hasClear
+            presentation="adaptive"
+            containerClassName="min-w-0 flex-1 basis-56"
+          />
+          <Selector
+            label="State"
+            options={STATE_OPTIONS}
+            value={stateFilter}
+            onChange={(v) => setStateFilter(v ?? "")}
+            hasSearch
+            searchPlaceholder="Search states"
+            presentation="adaptive"
+            containerClassName="min-w-0 flex-1 basis-44"
+          />
+        </HStack>
+        <HStack gap={3} wrap="wrap" vAlign="center" hAlign="between">
+          <SegmentedControl label="Timeframe" value={timeframe} onChange={setTimeframe} size="sm">
+            {TIMEFRAMES.map((t) => (
+              <SegmentedControlItem key={t.value} value={t.value} label={t.label} />
+            ))}
+          </SegmentedControl>
+          <Button size="sm" variant="ghost" label="Reset filters" icon={<RotateCcw size={16} aria-hidden />} onClick={resetFilters} />
+        </HStack>
+        {selectedKeys.length > 10 && (
+          <Text type="supporting" className="text-warning">
+            Firestore &quot;in&quot; filter supports max 10 companies at a time. Only first 10 are applied.
+          </Text>
+        )}
+      </VStack>
+
+      {/* Results */}
+      <VStack gap={3}>
+        <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
+          <HStack gap={2} vAlign="center">
+            <Heading level={2}>Matched roles</Heading>
+            {!listLoading && (
+              <Text type="supporting" className="tabular-nums">
+                {scoredCount} scored / {filteredJobs.length} total
+              </Text>
+            )}
+          </HStack>
+          <HStack gap={1.5} vAlign="center">
+            <StatusDot variant="success" label="Live feed" />
+            <Text type="supporting">Live feed</Text>
+          </HStack>
+        </HStack>
+
+        {loadError && <Banner status="error" title={loadError} />}
+
         {!listLoading && aiOn && hasResume === false && (
-          <div className="px-6 py-3 border-b border-gray-100 bg-indigo-50/60 text-sm text-gray-700">
-            Add your resume to see how well each job fits you.{" "}
-            <Link href="/profile" className="font-semibold text-indigo-600 hover:text-indigo-700">Go to Profile</Link>
-          </div>
-        )}
-        {listLoading ? (
-          <div className="flex-grow divide-y divide-gray-100">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <React.Fragment key={i}>{renderSkeleton()}</React.Fragment>
-            ))}
-          </div>
-        ) : filteredJobs.length === 0 ? (
-          <div className="flex-grow flex flex-col items-center justify-center py-32 text-center bg-gray-50/10">
-            <p className="text-sm font-semibold text-gray-900 tracking-tight">No positions found</p>
-            <p className="text-xs text-gray-400 mt-1 max-w-[200px] leading-relaxed">Adjust filters to see more roles.</p>
-          </div>
-        ) : (
-          <div className="flex-grow">
-            <ul className="divide-y divide-gray-100">{filteredJobs.map((job) => renderJobItem(job))}</ul>
-          </div>
+          <Banner
+            status="info"
+            title="Add your resume to see how well each job fits you."
+            endContent={<Button size="sm" label="Go to profile" href="/profile" />}
+          />
         )}
 
-        <div className="h-12 flex items-center justify-center border-t border-gray-50">
-          {!loading && jobs.length > 0 && (
-            <span className="text-[10px] font-black text-gray-200 uppercase tracking-widest">End of Feed</span>
-          )}
-        </div>
-      </div>
+        {listLoading || filteredJobs.length > 0 ? (
+          <Table hasHover verticalAlign="top" aria-busy={listLoading || undefined}>
+            <TableHeader>
+              <TableRow>
+                <TableHeaderCell>Role</TableHeaderCell>
+                <TableHeaderCell className="hidden md:table-cell">Match</TableHeaderCell>
+                <TableHeaderCell className="hidden lg:table-cell">Discovered</TableHeaderCell>
+                <TableHeaderCell className="hidden md:table-cell">Updated</TableHeaderCell>
+                <TableHeaderCell><VisuallyHidden>Actions</VisuallyHidden></TableHeaderCell>
+              </TableRow>
+            </TableHeader>
+            <TableBody>{listLoading ? skeletonRows : filteredJobs.map(renderJobRow)}</TableBody>
+          </Table>
+        ) : loadError ? null : (
+          <EmptyState
+            title="No positions found"
+            description="Adjust filters to see more roles."
+            actions={<Button label="Reset filters" onClick={resetFilters} />}
+          />
+        )}
+      </VStack>
 
-      {/* Tailored Resume Modal */}
       <TailoredResumeModal
         state={trState}
         contact={resumeContact()}
@@ -866,6 +733,6 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
         onDownloadPdf={() => handleDownloadResume("pdf")}
         onDownloadTex={() => handleDownloadResume("tex")}
       />
-    </div>
+    </VStack>
   );
 }

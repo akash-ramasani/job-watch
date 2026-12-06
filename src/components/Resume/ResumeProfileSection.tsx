@@ -11,7 +11,24 @@
 // Persistence lives in the parent: onReadFile (PDF/Word → fields),
 // onSave (fields → Firestore), onDownload(saved, "pdf" | "tex"). LaTeX is
 // parsed right here, so pasting it needs no server round-trip.
-import { useEffect, useRef, useState, type ChangeEventHandler, type KeyboardEventHandler, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEventHandler, type ReactNode } from "react";
+import { Plus, Trash2, X } from "lucide-react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Grid } from "@astryxdesign/core/Grid";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { StackItem } from "@astryxdesign/core/Stack";
+import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { VStack } from "@astryxdesign/core/VStack";
 import { looksLikeLatexResume, parseLatexResume } from "../../lib/latexResume";
 import DownloadMenu from "./DownloadMenu";
 import type { ResumeContact, ResumeEducation, ResumeProject, ResumeRole } from "../../types";
@@ -88,16 +105,18 @@ function restoreBold(data: SavedResume, index: Map<string, string>): SavedResume
 
 // ─── Small building blocks ───────────────────────────────────────────────────
 interface AutoTextareaProps {
+  label: string;
+  isLabelHidden?: boolean;
   value?: string;
-  onChange: ChangeEventHandler<HTMLTextAreaElement>;
-  onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement>;
+  onChange: (value: string) => void;
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
   placeholder?: string;
-  className?: string;
   rows?: number;
   inputRef?: (el: HTMLTextAreaElement | null) => void;
 }
 
-function AutoTextarea({ value, onChange, onKeyDown, placeholder, className = "", rows = 1, inputRef }: AutoTextareaProps) {
+// TextArea that grows with its text, so a long bullet is never hidden.
+function AutoTextarea({ label, isLabelHidden = false, value, onChange, onKeyDown, placeholder, rows = 1, inputRef }: AutoTextareaProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     const el = ref.current;
@@ -105,22 +124,28 @@ function AutoTextarea({ value, onChange, onKeyDown, placeholder, className = "",
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [value]);
-  return (
-    <textarea
+  const area = (
+    <TextArea
       ref={(el) => { ref.current = el; if (inputRef) inputRef(el); }}
-      value={value}
+      label={label}
+      isLabelHidden={isLabelHidden}
+      value={value || ""}
       onChange={onChange}
-      onKeyDown={onKeyDown}
       placeholder={placeholder}
       rows={rows}
-      className={`input-standard overflow-hidden resize-none ${className}`}
+      controlClassName="overflow-hidden"
     />
   );
+  if (!onKeyDown) return area;
+  // TextArea takes no key handler; keydown bubbles up from its <textarea> to this wrapper.
+  return <div className="min-w-0 flex-1" onKeyDown={onKeyDown}>{area}</div>;
 }
 
 // One row per bullet, so there's no "one line per bullet" rule to learn.
 // Stored as newline-separated text (the profile's `description`).
 interface BulletListProps {
+  /** Label of the whole list, for screen readers. */
+  label: string;
   /** Newline-separated bullets. */
   value?: string;
   onChange: (value: string) => void;
@@ -128,22 +153,24 @@ interface BulletListProps {
   placeholder?: string;
 }
 
-function BulletList({ value, onChange, addLabel = "Add a bullet", placeholder = "What you did and the result" }: BulletListProps) {
+function BulletList({ label, value, onChange, addLabel = "Add a bullet", placeholder = "What you did and the result" }: BulletListProps) {
   const items = String(value || "").split("\n");
   const list = items.length ? items : [""];
   const emit = (next: string[]) => onChange(next.join("\n"));
   const refs = useRef<(HTMLTextAreaElement | null)[]>([]);
   const focusAt = (i: number) => setTimeout(() => refs.current[i]?.focus(), 0);
   return (
-    <div className="space-y-2">
+    <VStack gap={2}>
+      <Text type="label">{label}</Text>
       {list.map((b, i) => (
-        <div key={i} className="flex items-start gap-2">
-          <span className="mt-2.5 h-1.5 w-1.5 rounded-full bg-gray-400 flex-shrink-0" aria-hidden="true" />
+        <HStack key={i} gap={2} vAlign="start">
           <AutoTextarea
+            label={`${label}, bullet ${i + 1}`}
+            isLabelHidden
             inputRef={(el) => { refs.current[i] = el; }}
             value={b}
             placeholder={placeholder}
-            onChange={(e) => emit(list.map((x, j) => (j === i ? e.target.value.replace(/\n/g, " ") : x)))}
+            onChange={(v) => emit(list.map((x, j) => (j === i ? v.replace(/\n/g, " ") : x)))}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -156,87 +183,54 @@ function BulletList({ value, onChange, addLabel = "Add a bullet", placeholder = 
               }
             }}
           />
-          <button
-            type="button"
+          <IconButton
+            variant="ghost"
+            size="sm"
+            label="Remove bullet"
+            tooltip="Remove bullet"
+            icon={<Icon icon={X} />}
             onClick={() => emit(list.length > 1 ? list.filter((_, j) => j !== i) : [""])}
-            className="mt-1.5 h-7 w-7 flex-shrink-0 rounded-md text-gray-300 hover:text-red-500 hover:bg-red-50"
-            aria-label="Remove bullet"
-            title="Remove bullet"
-          >
-            ✕
-          </button>
-        </div>
+          />
+        </HStack>
       ))}
-      <button type="button" onClick={() => { emit([...list, ""]); focusAt(list.length); }} className="ml-3.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800">
-        + {addLabel}
-      </button>
-    </div>
+      <HStack>
+        <Button variant="ghost" size="sm" icon={<Icon icon={Plus} />} label={addLabel} onClick={() => { emit([...list, ""]); focusAt(list.length); }} />
+      </HStack>
+    </VStack>
   );
 }
 
-interface FieldProps {
-  label: string;
-  value?: string;
-  onChange: ChangeEventHandler<HTMLInputElement>;
-  placeholder?: string;
-  className?: string;
-}
-
-function Field({ label, value, onChange, placeholder, className = "" }: FieldProps) {
+function EditorSection({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <label className={`block ${className}`}>
-      <span className="block text-xs font-semibold text-gray-600 mb-1.5">{label}</span>
-      <input type="text" value={value || ""} onChange={onChange} placeholder={placeholder} className="input-standard" />
-    </label>
-  );
-}
-
-function Section({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="pt-6 first:pt-0">
-      <div className="flex items-end justify-between gap-4 mb-3">
-        <div>
-          <h3 className="text-sm font-bold text-gray-900">{title}</h3>
-          {hint && <p className="text-xs text-gray-500 mt-0.5">{hint}</p>}
-        </div>
+    <VStack gap={3} className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+      <HStack gap={4} vAlign="end" hAlign="between">
+        <StackItem size="fill" className="min-w-0">
+          <VStack gap={0.5}>
+            <Heading level={5} accessibilityLevel={4}>{title}</Heading>
+            {hint && <Text type="supporting" color="secondary">{hint}</Text>}
+          </VStack>
+        </StackItem>
         {action}
-      </div>
-      <div className="space-y-3">{children}</div>
-    </section>
-  );
-}
-
-function AddButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className="text-xs font-bold text-indigo-600 hover:text-indigo-800 whitespace-nowrap">
-      + {children}
-    </button>
-  );
-}
-
-function Item({ onRemove, children }: { onRemove: () => void; children: ReactNode }) {
-  return (
-    <div className="relative rounded-xl border border-gray-200 bg-gray-50/60 p-4 pr-10">
-      <button
-        type="button"
-        onClick={onRemove}
-        className="absolute top-3 right-3 h-6 w-6 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50"
-        aria-label="Remove"
-        title="Remove"
-      >
-        ✕
-      </button>
+      </HStack>
       {children}
-    </div>
+    </VStack>
   );
 }
 
-function Spinner({ className = "h-5 w-5" }: { className?: string }) {
+function AddButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return <Button variant="ghost" size="sm" icon={<Icon icon={Plus} />} label={label} onClick={onClick} />;
+}
+
+// One entry (a job, project or school) in the editor: its fields, with Remove.
+function Item({ title, removeLabel, onRemove, children }: { title: string; removeLabel: string; onRemove: () => void; children: ReactNode }) {
   return (
-    <svg className={`${className} animate-spin text-indigo-500`} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
-      <path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" fill="currentColor" className="opacity-75" />
-    </svg>
+    <VStack gap={3} className="rounded-lg border border-border p-4">
+      <HStack gap={2} vAlign="center" hAlign="between">
+        <Text weight="semibold" maxLines={1}>{title}</Text>
+        <IconButton variant="ghost" size="sm" label={removeLabel} tooltip={removeLabel} icon={<Icon icon={Trash2} />} onClick={onRemove} />
+      </HStack>
+      {children}
+    </VStack>
   );
 }
 
@@ -249,7 +243,6 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   const [pasteOpen, setPasteOpen] = useState(false);
   const [paste, setPaste] = useState("");
   const [saving, setSaving] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const boldRef = useRef(new Map<string, string>());
   const openEditor = (data: Partial<SavedResume>, from: Origin) => {
@@ -319,184 +312,170 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   const groups = skillGroupsOf(draft);
   const setGroups = (next: EditableSkillGroup[]) => set({ skillGroups: next });
 
-  const fileInput = (
-    <input ref={fileRef} type="file" className="sr-only" accept={ACCEPT} onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ""; }} />
-  );
-
   const pasteBox = pasteOpen && (
-    <div className="mt-4 space-y-3 text-left">
-      <textarea
-        className="input-standard font-mono text-xs min-h-[180px]"
+    <VStack gap={3}>
+      <TextArea
+        label="Your LaTeX resume"
         value={paste}
-        onChange={(e) => setPaste(e.target.value)}
+        onChange={setPaste}
         placeholder="Paste your full .tex resume here"
-        spellCheck={false}
-        autoFocus
+        rows={8}
+        hasSpellCheck={false}
+        hasAutoFocus
+        controlClassName="font-mono"
       />
-      <div className="flex justify-end gap-3">
-        <button type="button" onClick={() => { setPasteOpen(false); setPaste(""); }} className="btn-secondary">Cancel</button>
-        <button type="button" onClick={() => importLatex(paste)} disabled={!paste.trim()} className="btn-primary disabled:opacity-50">Continue</button>
-      </div>
-    </div>
+      <HStack gap={2} hAlign="end">
+        <Button label="Cancel" onClick={() => { setPasteOpen(false); setPaste(""); }} />
+        <Button variant="primary" label="Continue" onClick={() => importLatex(paste)} isDisabled={!paste.trim()} />
+      </HStack>
+    </VStack>
   );
 
   // ── Reading a PDF/Word file ──
   if (view === "reading") {
     return (
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm py-14 flex flex-col items-center gap-3 text-center">
-        <Spinner className="h-7 w-7" />
-        <p className="text-sm font-semibold text-gray-900">Reading your resume…</p>
-        <p className="text-xs text-gray-500">{readingName} · this takes about 15 seconds</p>
-      </div>
+      <VStack gap={3} hAlign="center" className="rounded-lg border border-border py-14 text-center">
+        <Spinner size="xl" aria-label="Reading your resume" />
+        <Text weight="semibold">Reading your resume…</Text>
+        <Text type="supporting" color="secondary">{readingName} · this takes about 15 seconds</Text>
+      </VStack>
     );
   }
 
   // ── Editing ──
   if (view === "editing") {
     return (
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="px-5 sm:px-6 py-4 border-b border-gray-100">
-          <p className="text-sm font-bold text-gray-900">{origin === "import" ? "Check your resume" : "Edit your resume"}</p>
-          <p className="text-xs text-gray-500 mt-0.5">
+      <VStack gap={0} className="rounded-lg border border-border">
+        <VStack gap={0.5} className="border-b border-border px-4 py-4 sm:px-6">
+          <Heading level={4} accessibilityLevel={3}>{origin === "import" ? "Check your resume" : "Edit your resume"}</Heading>
+          <Text type="supporting" color="secondary">
             {origin === "import"
               ? "Here's what we read from your file. Fix anything that looks off, then save."
               : "Changes are used for job matching and every tailored resume from now on."}
-          </p>
-        </div>
+          </Text>
+        </VStack>
 
-        <div className="px-5 sm:px-6 py-6 divide-y divide-gray-100 [&>section]:pb-6">
-          <Section title="Summary">
-            <AutoTextarea value={draft.summary} onChange={(e) => set({ summary: e.target.value })} placeholder="Two or three sentences about you" rows={3} />
-          </Section>
+        <VStack gap={6} className="px-4 py-6 sm:px-6">
+          <EditorSection title="Summary">
+            <AutoTextarea label="Summary" isLabelHidden value={draft.summary} onChange={(v) => set({ summary: v })} placeholder="Two or three sentences about you" rows={3} />
+          </EditorSection>
 
-          <Section
+          <EditorSection
             title="Experience"
-            action={<AddButton onClick={() => append("roles", { company: "", title: "", startDate: "", endDate: "", location: "", description: "" })}>Add job</AddButton>}
+            action={<AddButton label="Add job" onClick={() => append("roles", { company: "", title: "", startDate: "", endDate: "", location: "", description: "" })} />}
           >
             {(draft.roles || []).map((r, i) => (
-              <Item key={i} onRemove={() => removeAt("roles", i)}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Field label="Company" value={r.company} onChange={(e) => setIn("roles", i, { company: e.target.value })} />
-                  <Field label="Job title" value={r.title} onChange={(e) => setIn("roles", i, { title: e.target.value })} />
-                  <Field label="Start" value={r.startDate} onChange={(e) => setIn("roles", i, { startDate: e.target.value })} placeholder="Jan 2022" />
-                  <Field label="End" value={r.endDate} onChange={(e) => setIn("roles", i, { endDate: e.target.value })} placeholder="Present" />
-                  <Field label="Location" value={r.location} onChange={(e) => setIn("roles", i, { location: e.target.value })} placeholder="City, State" className="sm:col-span-2" />
-                </div>
-                <div className="mt-3">
-                  <span className="block text-xs font-semibold text-gray-600 mb-1.5">What you did</span>
-                  <BulletList value={r.description} onChange={(v) => setIn("roles", i, { description: v })} />
-                </div>
+              <Item key={i} title={[r.title, r.company].filter(Boolean).join(" · ") || `Job ${i + 1}`} removeLabel="Remove job" onRemove={() => removeAt("roles", i)}>
+                <Grid columns={{ minWidth: 200, max: 2 }} gap={3}>
+                  <TextInput label="Company" value={r.company || ""} onChange={(v) => setIn("roles", i, { company: v })} />
+                  <TextInput label="Job title" value={r.title || ""} onChange={(v) => setIn("roles", i, { title: v })} />
+                  <TextInput label="Start" value={r.startDate || ""} onChange={(v) => setIn("roles", i, { startDate: v })} placeholder="Jan 2022" />
+                  <TextInput label="End" value={r.endDate || ""} onChange={(v) => setIn("roles", i, { endDate: v })} placeholder="Present" />
+                </Grid>
+                <TextInput label="Location" value={r.location || ""} onChange={(v) => setIn("roles", i, { location: v })} placeholder="City, State" />
+                <BulletList label="What you did" value={r.description} onChange={(v) => setIn("roles", i, { description: v })} />
               </Item>
             ))}
-            {!draft.roles?.length && <p className="text-xs text-gray-400">No jobs yet.</p>}
-          </Section>
+            {!draft.roles?.length && <Text type="supporting" color="secondary">No jobs yet.</Text>}
+          </EditorSection>
 
-          <Section
+          <EditorSection
             title="Skills"
             hint="Group them the way you'd like them shown, e.g. Languages, Cloud."
-            action={<AddButton onClick={() => setGroups([...groups, { label: "", skills: [] }])}>Add group</AddButton>}
+            action={<AddButton label="Add group" onClick={() => setGroups([...groups, { label: "", skills: [] }])} />}
           >
             {groups.map((g, gi) => (
-              <div key={gi} className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                <input
-                  type="text"
-                  className="input-standard sm:w-44"
-                  placeholder="Group name"
-                  value={g.label}
-                  onChange={(e) => setGroups(groups.map((x, i) => (i === gi ? { ...x, label: e.target.value } : x)))}
-                />
-                <input
-                  type="text"
-                  className="input-standard flex-1"
-                  placeholder="Python, TypeScript, SQL"
-                  value={g.text ?? g.skills.join(", ")}
-                  onChange={(e) => setGroups(groups.map((x, i) => (i === gi ? { ...x, text: e.target.value, skills: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) } : x)))}
-                />
-                <button type="button" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} className="self-end sm:self-auto h-8 w-8 rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50" aria-label="Remove group" title="Remove group">✕</button>
-              </div>
+              <HStack key={gi} gap={2} vAlign="end" wrap="wrap">
+                <StackItem className="w-full sm:w-44">
+                  <TextInput
+                    label="Group name"
+                    isLabelHidden={gi > 0}
+                    placeholder="Group name"
+                    value={g.label}
+                    onChange={(v) => setGroups(groups.map((x, i) => (i === gi ? { ...x, label: v } : x)))}
+                  />
+                </StackItem>
+                <StackItem size="fill" className="min-w-0 basis-48">
+                  <TextInput
+                    label="Skills, separated by commas"
+                    isLabelHidden={gi > 0}
+                    placeholder="Python, TypeScript, SQL"
+                    value={g.text ?? g.skills.join(", ")}
+                    onChange={(v) => setGroups(groups.map((x, i) => (i === gi ? { ...x, text: v, skills: v.split(",").map((t) => t.trim()).filter(Boolean) } : x)))}
+                  />
+                </StackItem>
+                <IconButton variant="ghost" label="Remove group" tooltip="Remove group" icon={<Icon icon={Trash2} />} onClick={() => setGroups(groups.filter((_, i) => i !== gi))} />
+              </HStack>
             ))}
-            {!groups.length && <p className="text-xs text-gray-400">No skills yet.</p>}
-          </Section>
+            {!groups.length && <Text type="supporting" color="secondary">No skills yet.</Text>}
+          </EditorSection>
 
-          <Section
+          <EditorSection
             title="Projects"
-            action={<AddButton onClick={() => append("projects", { name: "", link: "", techStack: "", description: "" })}>Add project</AddButton>}
+            action={<AddButton label="Add project" onClick={() => append("projects", { name: "", link: "", techStack: "", description: "" })} />}
           >
             {(draft.projects || []).map((p, i) => (
-              <Item key={i} onRemove={() => removeAt("projects", i)}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Field label="Name" value={p.name} onChange={(e) => setIn("projects", i, { name: e.target.value })} />
-                  <Field label="Link (optional)" value={p.link} onChange={(e) => setIn("projects", i, { link: e.target.value })} placeholder="github.com/you/project" />
-                </div>
-                <div className="mt-3">
-                  <span className="block text-xs font-semibold text-gray-600 mb-1.5">What it does</span>
-                  <BulletList value={p.description} onChange={(v) => setIn("projects", i, { description: v })} placeholder="What it does and what you built" />
-                </div>
+              <Item key={i} title={p.name || `Project ${i + 1}`} removeLabel="Remove project" onRemove={() => removeAt("projects", i)}>
+                <Grid columns={{ minWidth: 200, max: 2 }} gap={3}>
+                  <TextInput label="Name" value={p.name || ""} onChange={(v) => setIn("projects", i, { name: v })} />
+                  <TextInput label="Link" isOptional value={p.link || ""} onChange={(v) => setIn("projects", i, { link: v })} placeholder="github.com/you/project" />
+                </Grid>
+                <BulletList label="What it does" value={p.description} onChange={(v) => setIn("projects", i, { description: v })} placeholder="What it does and what you built" />
               </Item>
             ))}
-            {!draft.projects?.length && <p className="text-xs text-gray-400">No projects yet.</p>}
-          </Section>
+            {!draft.projects?.length && <Text type="supporting" color="secondary">No projects yet.</Text>}
+          </EditorSection>
 
-          <Section
+          <EditorSection
             title="Education"
-            action={<AddButton onClick={() => append("education", { institution: "", degree: "", startDate: "", endDate: "", location: "" })}>Add school</AddButton>}
+            action={<AddButton label="Add school" onClick={() => append("education", { institution: "", degree: "", startDate: "", endDate: "", location: "" })} />}
           >
             {(draft.education || []).map((ed, i) => (
-              <Item key={i} onRemove={() => removeAt("education", i)}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Field label="School" value={ed.institution} onChange={(e) => setIn("education", i, { institution: e.target.value })} />
-                  <Field label="Degree" value={ed.degree} onChange={(e) => setIn("education", i, { degree: e.target.value })} />
-                  <Field label="Location (optional)" value={ed.location} onChange={(e) => setIn("education", i, { location: e.target.value })} />
-                  <Field label="Years (optional)" value={[ed.startDate, ed.endDate].filter(Boolean).join(" - ")} onChange={(e) => { const [a, b] = e.target.value.split(/\s*-\s*/); setIn("education", i, { startDate: a || "", endDate: b || "" }); }} placeholder="2018 - 2022" />
-                </div>
+              <Item key={i} title={ed.institution || `School ${i + 1}`} removeLabel="Remove school" onRemove={() => removeAt("education", i)}>
+                <Grid columns={{ minWidth: 200, max: 2 }} gap={3}>
+                  <TextInput label="School" value={ed.institution || ""} onChange={(v) => setIn("education", i, { institution: v })} />
+                  <TextInput label="Degree" value={ed.degree || ""} onChange={(v) => setIn("education", i, { degree: v })} />
+                  <TextInput label="Location" isOptional value={ed.location || ""} onChange={(v) => setIn("education", i, { location: v })} />
+                  <TextInput label="Years" isOptional value={[ed.startDate, ed.endDate].filter(Boolean).join(" - ")} onChange={(v) => { const [a, b] = v.split(/\s*-\s*/); setIn("education", i, { startDate: a || "", endDate: b || "" }); }} placeholder="2018 - 2022" />
+                </Grid>
               </Item>
             ))}
-            {!draft.education?.length && <p className="text-xs text-gray-400">No schools yet.</p>}
-          </Section>
+            {!draft.education?.length && <Text type="supporting" color="secondary">No schools yet.</Text>}
+          </EditorSection>
 
-          <Section title="Anything else you've done" hint="Optional. Things that didn't fit on your resume. Tailored resumes can use them; nothing is ever made up.">
-            <AutoTextarea value={draft.extraExperience} onChange={(e) => set({ extraExperience: e.target.value })} placeholder="Tools, projects, results you left out for space" rows={3} />
-          </Section>
+          <EditorSection title="Anything else you've done" hint="Optional. Things that didn't fit on your resume. Tailored resumes can use them; nothing is ever made up.">
+            <AutoTextarea label="Anything else you've done" isLabelHidden value={draft.extraExperience} onChange={(v) => set({ extraExperience: v })} placeholder="Tools, projects, results you left out for space" rows={3} />
+          </EditorSection>
+        </VStack>
 
-        </div>
-
-        <div className="sticky bottom-0 flex items-center justify-end gap-3 px-5 sm:px-6 py-4 border-t border-gray-100 bg-white/95 backdrop-blur rounded-b-2xl">
-          <button type="button" onClick={() => setView("idle")} className="btn-secondary">Cancel</button>
-          <button type="button" onClick={save} disabled={saving} className="btn-primary disabled:opacity-60">
-            {saving ? "Saving…" : "Save resume"}
-          </button>
-        </div>
-      </div>
+        <HStack gap={2} hAlign="end" className="sticky bottom-0 z-10 rounded-b-lg border-t border-border bg-body px-4 py-4 sm:px-6">
+          <Button label="Cancel" onClick={() => setView("idle")} />
+          <Button variant="primary" label="Save resume" onClick={save} isLoading={saving} />
+        </HStack>
+      </VStack>
     );
   }
 
   // ── No resume yet ──
   if (!saved) {
     return (
-      <div>
-        <div
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); importFile(e.dataTransfer.files?.[0]); }}
-          onClick={() => fileRef.current?.click()}
-          className="cursor-pointer rounded-2xl border-2 border-dashed border-gray-200 bg-white px-6 py-12 text-center hover:border-indigo-300 hover:bg-indigo-50/30 transition-colors"
-        >
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-            </svg>
-          </div>
-          <p className="text-sm font-semibold text-gray-900">Add your resume</p>
-          <p className="mt-1 text-xs text-gray-500">Drop a PDF or Word file here, or click to choose one</p>
-          {fileInput}
-        </div>
+      <VStack gap={3}>
+        <FileInput
+          mode="dropzone"
+          label="Add your resume"
+          description="Drop a PDF or Word file here, or click to choose one"
+          accept={ACCEPT}
+          value={null}
+          onChange={(files) => importFile(Array.isArray(files) ? files[0] : files)}
+        />
         {!pasteOpen && (
-          <p className="mt-3 text-center text-xs text-gray-500">
-            Have it in LaTeX?{" "}
-            <button type="button" onClick={() => setPasteOpen(true)} className="font-semibold text-indigo-600 hover:text-indigo-800">Paste it instead</button>
-          </p>
+          <HStack gap={1} vAlign="center" hAlign="center" wrap="wrap">
+            <Text type="supporting" color="secondary">Have it in LaTeX?</Text>
+            <Button variant="ghost" size="sm" label="Paste it instead" onClick={() => setPasteOpen(true)} />
+          </HStack>
         )}
         {pasteBox}
-      </div>
+      </VStack>
     );
   }
 
@@ -508,64 +487,69 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   const updated = hasToDate(saved.updatedAt) ? saved.updatedAt.toDate() : (saved.savedAt instanceof Date ? saved.savedAt : null);
 
   return (
-    <div>
-      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
-        <div className="px-5 sm:px-6 py-5">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
-            <div className="min-w-0">
-              <p className="text-base font-bold text-gray-900 sm:truncate">{name || "Your resume"}</p>
-              <p className="text-xs text-gray-500 mt-0.5">
+    <VStack gap={5}>
+      <VStack gap={4}>
+        <HStack gap={3} vAlign="start" hAlign="between" wrap="wrap">
+          <StackItem size="fill" className="min-w-0 basis-56">
+            <VStack gap={0.5}>
+              <Heading level={4} accessibilityLevel={3} maxLines={1}>{name || "Your resume"}</Heading>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
                 {roles.length} {roles.length === 1 ? "job" : "jobs"} · {skillCount} skills · {(saved.projects || []).length} projects
-                {updated ? ` · updated ${updated.toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <DownloadMenu onPdf={() => onDownload(saved, "pdf")} onTex={() => onDownload(saved, "tex")} />
-              <button type="button" onClick={() => openEditor(saved, "edit")} className="btn-primary">Edit</button>
-            </div>
-          </div>
+                {updated ? <> · updated <Timestamp value={updated.getTime()} format="date" /></> : null}
+              </Text>
+            </VStack>
+          </StackItem>
+          <HStack gap={2} vAlign="center">
+            <DownloadMenu onPdf={() => onDownload(saved, "pdf")} onTex={() => onDownload(saved, "tex")} />
+            <Button variant="primary" label="Edit" onClick={() => openEditor(saved, "edit")} />
+          </HStack>
+        </HStack>
 
-          {saved.summary && <p className="mt-4 text-sm text-gray-600 leading-relaxed line-clamp-2">{plain(saved.summary)}</p>}
+        {saved.summary && <Text color="secondary" maxLines={2}>{plain(saved.summary)}</Text>}
 
-          {roles.length > 0 && (
-            <ul className="mt-4 space-y-1.5">
-              {roles.slice(0, 4).map((r, i) => (
-                <li key={i} className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-4 text-sm">
-                  <span className="min-w-0 sm:truncate">
-                    <span className="font-semibold text-gray-900">{r.title}</span>
-                    <span className="text-gray-500"> · {r.company}</span>
-                  </span>
-                  <span className="text-xs text-gray-400 whitespace-nowrap">{[r.startDate, r.endDate].filter(Boolean).join(" – ")}</span>
-                </li>
-              ))}
-              {roles.length > 4 && <li className="text-xs text-gray-400">and {roles.length - 4} more</li>}
-            </ul>
-          )}
-        </div>
+        {roles.length > 0 && (
+          <List density="compact" hasDividers edge="flush">
+            {roles.slice(0, 4).map((r, i) => (
+              <ListItem
+                key={i}
+                label={<><Text weight="semibold">{r.title}</Text><Text color="secondary"> · {r.company}</Text></>}
+                endContent={<Text type="supporting" color="secondary" hasTabularNumbers textWrap="nowrap">{[r.startDate, r.endDate].filter(Boolean).join(" – ")}</Text>}
+              />
+            ))}
+            {roles.length > 4 && <ListItem label={<Text type="supporting" color="secondary">and {roles.length - 4} more</Text>} />}
+          </List>
+        )}
 
         {thinRoles.length > 0 && (
-          <div className="px-5 sm:px-6 py-3 border-t border-amber-100 bg-amber-50/60 rounded-b-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-            <p className="text-xs text-amber-900">
-              {thinRoles.length === 1
-                ? <><span className="font-semibold">{thinRoles[0].company}</span> has only a line or two.</>
-                : <><span className="font-semibold">{thinRoles.length} jobs</span> have only a line or two.</>}{" "}
-              More detail means better matches.
-            </p>
-            <button type="button" onClick={() => openEditor(saved, "edit")} className="self-start sm:self-auto text-xs font-bold text-amber-900 hover:underline whitespace-nowrap">Add detail →</button>
-          </div>
+          <Banner
+            status="warning"
+            collapsible={false}
+            title={thinRoles.length === 1
+              ? `${thinRoles[0].company} has only a line or two.`
+              : `${thinRoles.length} jobs have only a line or two.`}
+            description="More detail means better matches."
+            endContent={<Button size="sm" label="Add detail" onClick={() => openEditor(saved, "edit")} />}
+          />
         )}
-      </div>
+      </VStack>
 
       {!pasteOpen && (
-        <p className="mt-3 text-xs text-gray-500">
-          Replace with a new version:{" "}
-          <button type="button" onClick={() => fileRef.current?.click()} className="font-semibold text-indigo-600 hover:text-indigo-800">upload a file</button>
-          {" or "}
-          <button type="button" onClick={() => setPasteOpen(true)} className="font-semibold text-indigo-600 hover:text-indigo-800">paste LaTeX</button>
-          {fileInput}
-        </p>
+        <VStack gap={2}>
+          <FileInput
+            label="Replace with a new version"
+            description="Upload a PDF, Word, text or .tex file."
+            placeholder="Upload a file"
+            accept={ACCEPT}
+            value={null}
+            onChange={(files) => importFile(Array.isArray(files) ? files[0] : files)}
+          />
+          <HStack gap={1} vAlign="center" wrap="wrap">
+            <Text type="supporting" color="secondary">Or</Text>
+            <Button variant="ghost" size="sm" label="Paste LaTeX" onClick={() => setPasteOpen(true)} />
+          </HStack>
+        </VStack>
       )}
       {pasteBox}
-    </div>
+    </VStack>
   );
 }

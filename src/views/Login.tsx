@@ -1,14 +1,24 @@
 "use client";
 
 import { useState, useEffect, type FormEvent } from "react";
-import Link from "next/link";
 import { signInWithEmailAndPassword, signInWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { auth, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
-import OtpInput from "../components/OtpInput";
-import PhoneInput from "../components/PhoneInput";
+import { formatUSPhone } from "../components/PhoneInput";
 import { track } from "../lib/analytics";
+import { LogoMark } from "@/components/brand/Logo";
+import { Center } from "@astryxdesign/core/Center";
+import { VStack } from "@astryxdesign/core/VStack";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Card } from "@astryxdesign/core/Card";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { Link } from "@astryxdesign/core/Link";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Button } from "@astryxdesign/core/Button";
+import { Banner } from "@astryxdesign/core/Banner";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 
 /** The `code` and `message` of a thrown value (Firebase errors carry both). */
 function errorInfo(err: unknown): { code: string; message: string } {
@@ -33,6 +43,14 @@ interface CheckPhoneResponse {
 }
 
 const PHONE_NOT_LINKED = "This phone number is not linked to any account.";
+const OTP_LENGTH = 6;
+
+/** The typed phone number in E.164 form (+1XXXXXXXXXX), or "" when empty: US numbers only. */
+function toE164(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  const local = (digits.startsWith("1") ? digits.slice(1) : digits).slice(0, 10);
+  return local.length > 0 ? `+1${local}` : "";
+}
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -49,8 +67,13 @@ export default function Login() {
   const [otp, setOtp] = useState("");
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLElement>) {
     e.preventDefault();
+    if (busy) return;
+    if (!email.trim() || !password) {
+      setErr("Enter your email address and password.");
+      return;
+    }
     setErr("");
     setBusy(true);
     try {
@@ -59,7 +82,7 @@ export default function Login() {
       // a duplicate call would race and eject the device we just logged in on.
       await signInWithEmailAndPassword(auth, email.trim(), password);
       track("login_completed", { method: "email" });
-      showToast("Logged in successfully!", "success");
+      showToast("Logged in successfully.", "success");
     } catch (e2) {
       const { code, message } = errorInfo(e2);
       track("login_failed", { method: "email", reason: code || "unknown" });
@@ -86,8 +109,9 @@ export default function Login() {
     return () => destroyRecaptcha();
   }, []);
 
-  async function onSendOTP(e: FormEvent<HTMLFormElement>) {
+  async function onSendOTP(e: FormEvent<HTMLElement>) {
     e.preventDefault();
+    if (busy) return;
     setErr("");
     setBusy(true);
 
@@ -112,7 +136,7 @@ export default function Login() {
 
       const confirmation = await signInWithPhoneNumber(auth, phone, verifier);
       setConfirmationResult(confirmation);
-      showToast("OTP sent via SMS!", "success");
+      showToast("Code sent by SMS.", "success");
     } catch (error) {
       destroyRecaptcha();
       const msg = errorInfo(error).message || "Failed to send OTP";
@@ -123,8 +147,9 @@ export default function Login() {
     }
   }
 
-  async function onVerifyOTP(e: FormEvent<HTMLFormElement>) {
+  async function onVerifyOTP(e: FormEvent<HTMLElement>) {
     e.preventDefault();
+    if (busy) return;
     setErr("");
     setBusy(true);
     try {
@@ -138,7 +163,7 @@ export default function Login() {
       }
       
       destroyRecaptcha();
-      showToast("Logged in successfully!", "success");
+      showToast("Logged in successfully.", "success");
     } catch (error) {
       const notLinked = errorInfo(error).message === PHONE_NOT_LINKED;
       setErr(notLinked ? PHONE_NOT_LINKED : "Invalid or expired OTP");
@@ -148,82 +173,102 @@ export default function Login() {
     }
   }
 
+  function chooseMethod(value: string) {
+    setLoginMethod(value === "phone" ? "phone" : "email");
+    setErr("");
+  }
+
   return (
-    <div className="flex h-screen w-full">
-      <div className="flex w-full flex-col justify-center px-4 py-12 sm:px-6 lg:w-[45%] lg:flex-none lg:px-20 xl:px-24">
-        <div className="mx-auto w-full max-w-sm">
-          <div className="flex items-center gap-2 mb-8">
-            <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center">
-              <span className="text-white font-bold text-lg">J</span>
-            </div>
-            <span className="text-xl font-bold tracking-tight text-gray-900">JobWatch</span>
-          </div>
-          <h2 className="text-3xl font-bold tracking-tight text-gray-900">Sign in</h2>
-          <p className="mt-2 text-sm text-gray-500">
-            New here? <Link href="/signup" className="font-semibold text-indigo-600 hover:text-indigo-500">Create account</Link>
-          </p>
+    <Center role="main" axis="both" padding={6} minHeight="100dvh" className="bg-body">
+      <VStack gap={6} width="100%" maxWidth={400}>
+        <HStack gap={2} align="center" justify="center">
+          <LogoMark size={32} />
+          <Text weight="semibold" size="lg">JobWatch</Text>
+        </HStack>
 
-          <div className="mt-8 flex rounded-lg p-1 bg-gray-100/80">
-            <button type="button" onClick={() => { setLoginMethod("email"); setErr(""); }} className={`flex-1 rounded-md py-2 text-sm font-semibold transition-all ${loginMethod === "email" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>Email</button>
-            <button type="button" onClick={() => { setLoginMethod("phone"); setErr(""); }} className={`flex-1 rounded-md py-2 text-sm font-semibold transition-all ${loginMethod === "phone" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>Phone Number</button>
-          </div>
+        <Card padding={6} width="100%">
+          <VStack gap={5}>
+            <VStack gap={1}>
+              <Heading level={1}>Sign in</Heading>
+              <Text type="supporting" color="secondary">
+                New here? <Link href="/signup">Create account</Link>
+              </Text>
+            </VStack>
 
-          {loginMethod === "email" && (
-            <form onSubmit={onSubmit} className="mt-8 space-y-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-900">Email address</label>
-                <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="input-standard mt-2" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-900">Password</label>
-                <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="input-standard mt-2" />
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="flex gap-2">
-                  <input id="remember" type="checkbox" className="size-4 rounded border-gray-300 text-indigo-600" />
-                  <label htmlFor="remember" className="text-sm text-gray-900">Remember me</label>
-                </div>
-                <Link href="/forgot-password" className="text-sm font-semibold text-indigo-600">Forgot password?</Link>
-              </div>
-              {err && <div className="text-red-500 text-sm">{err}</div>}
-              <button type="submit" disabled={busy} className="btn-primary py-2.5">{busy ? "Signing in..." : "Sign in"}</button>
-            </form>
-          )}
+            <SegmentedControl label="Sign-in method" value={loginMethod} onChange={chooseMethod} layout="fill">
+              <SegmentedControlItem value="email" label="Email" />
+              <SegmentedControlItem value="phone" label="Phone number" />
+            </SegmentedControl>
 
-          {loginMethod === "phone" && (
-            <div className="mt-8 space-y-6">
-              {!confirmationResult ? (
-                <form onSubmit={onSendOTP} className="space-y-6">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-2">Phone number</label>
-                    <PhoneInput value={phone} onChange={setPhone} disabled={busy} />
-                    <p className="mt-2 text-xs text-gray-500">Must include country code. We&apos;ll send you an SMS with a verification code.</p>
-                  </div>
-                  {err && <div className="text-red-500 text-sm">{err}</div>}
-                  <button type="submit" disabled={busy} className="btn-primary py-2.5">{busy ? "Sending Code..." : "Send Verification Code"}</button>
+            {err && <Banner status="error" title={err} />}
 
-                </form>
-              ) : (
-                <form onSubmit={onVerifyOTP} className="space-y-6">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-900 mb-4 text-center">Verification Code</label>
-                    <OtpInput value={otp} onChange={setOtp} disabled={busy} />
-                    <p className="mt-4 text-xs text-gray-500 text-center">Enter the code sent to {phone}.</p>
-                  </div>
-                  {err && <div className="text-red-500 text-sm">{err}</div>}
-                  <button type="submit" disabled={busy} className="btn-primary py-2.5">{busy ? "Verifying..." : "Verify & Sign In"}</button>
-                  <button type="button" disabled={busy} onClick={() => setConfirmationResult(null)} className="w-full text-sm font-semibold text-gray-500 hover:text-gray-700 py-2">Use a different number</button>
-                </form>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="relative hidden w-0 flex-1 lg:block">
-        <img className="absolute inset-0 size-full object-cover" src="https://images.unsplash.com/photo-1496917756835-20cb06e75b4e?auto=format&fit=crop&w=1908&q=80" alt="Workspace" />
-        <div className="absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-white to-transparent" />
-      </div>
-      <div id="login-recaptcha-container"></div>
-    </div>
+            {loginMethod === "email" && (
+              <VStack as="form" gap={4} onSubmit={onSubmit}>
+                <TextInput
+                  label="Email address"
+                  type="email"
+                  autoComplete="username"
+                  inputMode="email"
+                  value={email}
+                  onChange={setEmail}
+                />
+                <VStack gap={1}>
+                  <TextInput
+                    label="Password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={setPassword}
+                  />
+                  <HStack justify="end">
+                    <Link href="/forgot-password" type="supporting">Forgot password?</Link>
+                  </HStack>
+                </VStack>
+                <Button type="submit" variant="primary" label="Sign in" width="100%" isLoading={busy} />
+              </VStack>
+            )}
+
+            {loginMethod === "phone" && !confirmationResult && (
+              <VStack as="form" gap={4} onSubmit={onSendOTP}>
+                <TextInput
+                  label="Phone number"
+                  type="tel"
+                  autoComplete="tel"
+                  inputMode="tel"
+                  htmlName="tel"
+                  placeholder="(555) 555-5555"
+                  description="US numbers (+1). We'll send you an SMS with a verification code."
+                  value={formatUSPhone(phone)}
+                  onChange={(v) => setPhone(toE164(v))}
+                  isDisabled={busy}
+                />
+                <Button type="submit" variant="primary" label="Send verification code" width="100%" isLoading={busy} />
+              </VStack>
+            )}
+
+            {loginMethod === "phone" && confirmationResult && (
+              <VStack as="form" gap={4} onSubmit={onVerifyOTP}>
+                <TextInput
+                  label="Verification code"
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  description={`Enter the code sent to ${phone}.`}
+                  value={otp}
+                  onChange={(v) => setOtp(v.replace(/\D/g, "").slice(0, OTP_LENGTH))}
+                  isDisabled={busy}
+                  controlClassName="tabular-nums"
+                />
+                <VStack gap={2}>
+                  <Button type="submit" variant="primary" label="Verify and sign in" width="100%" isLoading={busy} />
+                  <Button variant="ghost" label="Use a different number" width="100%" isDisabled={busy} onClick={() => setConfirmationResult(null)} />
+                </VStack>
+              </VStack>
+            )}
+          </VStack>
+        </Card>
+      </VStack>
+      {/* Firebase mounts the invisible reCAPTCHA here (see onSendOTP). */}
+      <div id="login-recaptcha-container" />
+    </Center>
   );
 }

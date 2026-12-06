@@ -1,9 +1,22 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { useState, useEffect, useRef } from 'react';
+import { MessageCircle, SquarePen, X } from 'lucide-react';
+import {
+  ChatComposer,
+  ChatLayout,
+  ChatMessage as ChatMessageRow,
+  ChatMessageBubble,
+  ChatMessageList,
+} from '@astryxdesign/core/Chat';
+import { Markdown } from '@astryxdesign/core/Markdown';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { HStack } from '@astryxdesign/core/HStack';
+import { IconButton } from '@astryxdesign/core/IconButton';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import { db, auth } from '../../firebase';
 import { getIdToken } from 'firebase/auth';
 import { collection, query, orderBy, limit, addDoc, serverTimestamp, getDocs, writeBatch } from 'firebase/firestore';
@@ -43,11 +56,9 @@ const greetingFor = (name: string): string =>
 export default function ChatAssistant({ user, firstName = '' }: ChatAssistantProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: greetingFor(firstName) }]);
-  const [inputValue, setInputValue] = useState('');
   const [loading, setLoading] = useState(false);
   const [hasHistory, setHasHistory] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
 
   // Load the most recent saved turns (newest first, then put back in order).
   useEffect(() => {
@@ -83,22 +94,15 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
     if (!hasHistory) setMessages([{ role: 'assistant', content: greetingFor(firstName) }]);
   }, [firstName, hasHistory]);
 
-  const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
-    messagesEndRef.current?.scrollIntoView({ behavior });
-  };
-
+  // Put the cursor in the composer when the panel opens. ChatLayout keeps the
+  // newest message in view on its own.
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-        scrollToBottom("auto");
-      }, 100);
-    }
+    if (!isOpen) return;
+    const t = setTimeout(() => {
+      panelRef.current?.querySelector<HTMLElement>('[contenteditable="true"], textarea, input')?.focus();
+    }, 100);
+    return () => clearTimeout(t);
   }, [isOpen]);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
 
   const saveMessage = async (role: ChatMessage['role'], content: string) => {
     if (!user?.uid) return;
@@ -129,9 +133,8 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
     }
   };
 
-  const handleSend = async (e: React.FormEvent | null, presetText?: string) => {
-    if (e) e.preventDefault();
-    const userContent = (presetText ?? inputValue).trim();
+  const handleSend = async (text: string) => {
+    const userContent = text.trim();
     if (!userContent || loading) return;
 
     const userMessage: ChatMessage = { role: 'user', content: userContent };
@@ -139,13 +142,11 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
     
     setMessages(newMessages);
     setHasHistory(true);
-    setInputValue('');
     setLoading(true);
 
     // Save user message to Firestore
     saveMessage('user', userContent);
 
-    // eslint-disable-next-line react-hooks/purity -- runs in the submit handler, not during render
     const startedAt = Date.now();
     track('assistant_message_sent', { message_count: newMessages.length, char_count: userContent.length });
 
@@ -169,7 +170,6 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
         setMessages([...newMessages, assistantMsg]);
         // Save assistant response to Firestore
         saveMessage('assistant', assistantMsg.content);
-        // eslint-disable-next-line react-hooks/purity -- runs in the submit handler, not during render
         track('assistant_message_received', { duration_ms: Date.now() - startedAt });
       } else {
         const errorMsg: ChatMessage = { role: 'assistant', content: `Error: ${data.error || 'Something went wrong.'}` };
@@ -185,148 +185,92 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
     }
   };
 
+  const showSuggestions = !loading && !hasHistory && messages.length === 1;
+
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="mb-4 w-80 sm:w-96 h-[600px] bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-gray-100 flex flex-col overflow-hidden"
-          >
-            {/* Header */}
-            <div className="p-4 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white flex justify-between items-center">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-                <span className="font-bold text-sm uppercase tracking-widest">JobWatch AI</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
+    <VStack gap={4} hAlign="end" className="fixed bottom-6 right-6 z-50">
+      {isOpen && (
+        <Card
+          padding={0}
+          elevation="high"
+          width="min(24rem, calc(100vw - 3rem))"
+          height="min(37.5rem, calc(100dvh - 8rem))"
+        >
+          <VStack ref={panelRef} height="100%">
+            <HStack gap={2} align="center" justify="between" paddingInline={4} paddingBlock={2} className="border-b border-border">
+              <Text weight="semibold">JobWatch AI</Text>
+              <HStack gap={1}>
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  label="Start a new conversation"
+                  tooltip="New conversation"
+                  icon={<SquarePen size={16} aria-hidden />}
                   onClick={startNewChat}
-                  disabled={loading}
-                  title="Start a new conversation"
-                  aria-label="Start a new conversation"
-                  className="hover:bg-white/10 p-1 rounded-full transition-colors disabled:opacity-50"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                  </svg>
-                </button>
-                <button 
-                  type="button"
+                  isDisabled={loading}
+                />
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  label="Close"
+                  icon={<X size={16} aria-hidden />}
                   onClick={() => setIsOpen(false)}
-                  aria-label="Close"
-                  className="hover:bg-white/10 p-1 rounded-full transition-colors"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+                />
+              </HStack>
+            </HStack>
 
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50/50">
-              {messages.map((msg, idx) => (
-                <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[85%] p-3 rounded-2xl text-sm shadow-sm ${
-                    msg.role === 'user' 
-                      ? 'bg-indigo-600 text-white rounded-tr-none' 
-                      : 'bg-white text-gray-800 border border-gray-100 rounded-tl-none'
-                  }`}>
-                    <ReactMarkdown 
-                      remarkPlugins={[remarkGfm]}
-                      components={{
-                        p: ({node, ...props}) => <p className="mb-2 last:mb-0" {...props} />,
-                        ul: ({node, ...props}) => <ul className="list-disc ml-4 mb-2" {...props} />,
-                        ol: ({node, ...props}) => <ol className="list-decimal ml-4 mb-2" {...props} />,
-                        li: ({node, ...props}) => <li className="mb-1" {...props} />,
-                        table: ({node, ...props}) => (
-                          <div className="overflow-x-auto my-3 rounded-lg border border-gray-100">
-                            <table className="min-w-full divide-y divide-gray-100 text-[11px]" {...props} />
-                          </div>
-                        ),
-                        thead: ({node, ...props}) => <thead className="bg-gray-50" {...props} />,
-                        th: ({node, ...props}) => <th className="px-2 py-1.5 text-left font-black uppercase tracking-widest text-gray-400" {...props} />,
-                        td: ({node, ...props}) => <td className="px-2 py-1.5 border-t border-gray-50" {...props} />,
-                        blockquote: ({node, ...props}) => <blockquote className="border-l-2 border-indigo-200 pl-3 italic text-gray-500 my-2" {...props} />,
-                        strong: ({node, ...props}) => <strong className={msg.role === 'user' ? 'font-bold' : 'font-bold text-indigo-700'} {...props} />,
-                        a: ({node, ...props}) => <a className={msg.role === 'user' ? 'underline' : 'text-indigo-600 underline hover:text-indigo-800'} target="_blank" rel="noopener noreferrer" {...props} />,
-                      }}
-                    >
-                      {msg.content}
-                    </ReactMarkdown>
-                  </div>
-                </div>
-              ))}
-              {!loading && !hasHistory && messages.length === 1 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {SUGGESTIONS.map(text => (
-                    <button
-                      key={text}
-                      type="button"
-                      onClick={() => handleSend(null, text)}
-                      className="text-xs px-3 py-1.5 rounded-full bg-white border border-indigo-100 text-indigo-700 hover:bg-indigo-50 transition-colors text-left"
-                    >
-                      {text}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {loading && (
-                <div className="flex justify-start">
-                  <div className="bg-white p-4 rounded-2xl rounded-tl-none border border-gray-100 flex gap-1 items-center shadow-sm">
-                    <div className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                    <div className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
-                    <div className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce" />
-                  </div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Input */}
-            <form onSubmit={handleSend} className="p-4 bg-white border-t border-gray-100 flex gap-2">
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Ask me anything..."
-                className="flex-1 bg-gray-50 border-none rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-500 transition-all outline-none"
-              />
-              <button
-                type="submit"
-                disabled={loading || !inputValue.trim()}
-                className="bg-indigo-600 text-white p-2 rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            <VStack className="min-h-0 flex-1">
+              <ChatLayout
+                density="compact"
+                composer={
+                  <ChatComposer
+                    density="compact"
+                    placeholder="Ask me anything"
+                    onSubmit={(value) => handleSend(value)}
+                  />
+                }
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                </svg>
-              </button>
-            </form>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                <ChatMessageList density="compact" isStreaming={loading}>
+                  {messages.map((msg, idx) => (
+                    <ChatMessageRow key={idx} sender={msg.role}>
+                      {msg.role === 'user' ? (
+                        <ChatMessageBubble>{msg.content}</ChatMessageBubble>
+                      ) : (
+                        <Markdown density="compact">
+                          {msg.content}
+                        </Markdown>
+                      )}
+                    </ChatMessageRow>
+                  ))}
+                  {showSuggestions && (
+                    <HStack gap={2} wrap="wrap">
+                      {SUGGESTIONS.map((text) => (
+                        <Button key={text} size="sm" label={text} onClick={() => handleSend(text)} />
+                      ))}
+                    </HStack>
+                  )}
+                  {loading && (
+                    <ChatMessageRow sender="assistant">
+                      <Spinner size="sm" aria-label="The assistant is replying" />
+                    </ChatMessageRow>
+                  )}
+                </ChatMessageList>
+              </ChatLayout>
+            </VStack>
+          </VStack>
+        </Card>
+      )}
 
-      <motion.button
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
+      <IconButton
+        variant="primary"
+        size="lg"
+        elevation="med"
+        label={isOpen ? 'Close JobWatch AI' : 'Open JobWatch AI'}
+        tooltip={isOpen ? undefined : 'Ask JobWatch AI'}
+        icon={isOpen ? <X size={20} aria-hidden /> : <MessageCircle size={20} aria-hidden />}
         onClick={() => setIsOpen(!isOpen)}
-        className="w-14 h-14 bg-indigo-600 rounded-full shadow-lg flex items-center justify-center text-white hover:bg-indigo-700 transition-colors"
-      >
-        {isOpen ? (
-          <svg className="w-6 h-6 rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        ) : (
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-          </svg>
-        )}
-      </motion.button>
-    </div>
+      />
+    </VStack>
   );
 }
+

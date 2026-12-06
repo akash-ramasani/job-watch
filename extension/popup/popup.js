@@ -137,7 +137,7 @@ function startAuthPolling() {
   }, 1500);
 }
 
-const BTN_LABEL = '<svg width="14" height="14" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="white" fill-opacity="0.25"/><text x="16" y="23" font-family="Ubuntu,Arial" font-size="18" font-weight="700" fill="white" text-anchor="middle">J</text></svg> Sign in with JobWatch';
+const BTN_LABEL = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f766e"/><path d="M18 8v10a5.5 5.5 0 0 1-11 0" fill="none" stroke="#fff" stroke-width="3.25" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="9" r="2.75" fill="#5eead4"/></svg> Sign in with JobWatch';
 
 $("btn-login").addEventListener("click", () => {
   // Just open the site — if already logged in, JW_AUTH fires and polling picks it up.
@@ -179,7 +179,7 @@ function renderProfile(userDoc, uid) {
     const img = document.createElement("img");
     img.alt = name;
     img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;";
-    img.onload = () => { av.textContent = ""; av.appendChild(img); av.style.background = "#eef2ff"; };
+    img.onload = () => { av.textContent = ""; av.appendChild(img); av.style.background = "var(--surface-2)"; };
     img.onerror = () => { av.textContent = initials; };
     img.src = userDoc.avatarUrl;
   }
@@ -222,15 +222,15 @@ function startAuthValidityCheck() {
 // ── Fill this page: run the universal filler in the active tab ───────────────
 $("btn-fill-page").addEventListener("click", () => {
   const status = $("fill-status");
-  status.style.color = "#6b7280";
+  status.style.color = "var(--text-2)";
   status.textContent = "Starting…";
   chrome.runtime.sendMessage({ type: "FILL_THIS_PAGE" }, (res) => {
     if (chrome.runtime.lastError || !res?.ok) {
-      status.style.color = "#dc2626";
+      status.style.color = "var(--error)";
       status.textContent = chrome.runtime.lastError?.message || res?.error || "Could not start on this page.";
       return;
     }
-    status.style.color = "#065f46";
+    status.style.color = "var(--success)";
     status.textContent = "JobWatch is filling the form. Watch the banner at the top of the page.";
   });
 });
@@ -287,7 +287,7 @@ function renderGmail(res) {
     const mismatch = res.connected && res.profileEmail && res.profileEmail.toLowerCase() !== res.email.toLowerCase();
     // Connected: just the pill and Reconnect (the saved client ID stays in the hidden input).
     $("gmail-setup").style.display = res.connected ? "none" : "";
-    $("gmail-status").style.color = mismatch ? "#b45309" : "";
+    $("gmail-status").style.color = mismatch ? "var(--warning-text)" : "";
     $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
     $("btn-gmail").textContent = res.connected ? "Reconnect Gmail" : "Connect Gmail";
 }
@@ -302,7 +302,7 @@ function refreshGmail() {
 $("btn-gmail").addEventListener("click", () => {
   $("gmail-status").textContent = "Opening Google sign-in…";
   chrome.runtime.sendMessage({ type: "GMAIL_CONNECT", clientId: $("gmail-client").value }, (res) => {
-    if (chrome.runtime.lastError || !res?.ok) { $("gmail-status").style.color = "#dc2626"; $("gmail-status").textContent = chrome.runtime.lastError?.message || res?.error || "Could not connect Gmail."; return; }
+    if (chrome.runtime.lastError || !res?.ok) { $("gmail-status").style.color = "var(--error)"; $("gmail-status").textContent = chrome.runtime.lastError?.message || res?.error || "Could not connect Gmail."; return; }
     $("gmail-status").style.color = "";
     refreshGmail();
   });
@@ -319,7 +319,7 @@ function renderWorkday(res) {
     if ($("wd-status").dataset.msg) return;
     // Workday's verification and reset emails are read from the connected Gmail.
     const other = res.gmailEmail && email && res.gmailEmail.toLowerCase() !== email.toLowerCase();
-    $("wd-status").style.color = other ? "#b45309" : "";
+    $("wd-status").style.color = other ? "var(--warning-text)" : "";
     $("wd-status").textContent = other ? `Gmail is connected to ${res.gmailEmail}, but Workday uses ${email}: its verification and reset emails would not be found. Use the same address for both.`
       : res.set ? `Accounts made or signed in: ${res.accounts}.` : "Off: Workday jobs are skipped until a password is saved.";
 }
@@ -338,7 +338,7 @@ $("btn-wd-save").addEventListener("click", () => {
   chrome.runtime.sendMessage({ type: "WORKDAY_SET", password, email }, (res) => {
     const st = $("wd-status");
     st.dataset.msg = "1";
-    st.style.color = res?.ok ? "#065f46" : "#dc2626";
+    st.style.color = res?.ok ? "var(--success)" : "var(--error)";
     st.textContent = res?.ok ? "Saved. Every Workday account uses this email and password." : (res?.error || chrome.runtime.lastError?.message || "Could not save.");
     if (res?.ok) $("wd-password").value = "";
     setTimeout(() => { delete st.dataset.msg; st.style.color = ""; refreshWorkday(); }, 4000);

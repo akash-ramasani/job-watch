@@ -25,12 +25,12 @@ No credit card required. Alerts are push notifications on desktop and mobile.
 
 Everything you need to land your dream role. From automatic job syncing to instant notifications, JobWatch handles the tedious parts so you can focus on what matters.
 
-- **Auto-Sync Feeds**: Connect Greenhouse, AshbyHQ, Lever, Workable, SmartRecruiters, BambooHR, Workday, Oracle Cloud and Eightfold.ai job boards once. JobWatch checks for new postings automatically every minute.
-- **Push Notifications**: Get desktop and mobile alerts the moment a company posts a new role. Be the first to apply.
-- **Smart Filters**: Filter by company, role title, location, and state. Find exactly the opportunity you're looking for.
-- **Sync History**: Full transparency. See exactly when each sync ran, how many jobs were found, and if anything failed.
-- **Secure by Design**: Built on Firebase with per-user data isolation. Your feeds, your jobs, your data, always private.
-- **Mobile Ready**: Responsive design works on any device. Track jobs from your phone, tablet, or desktop.
+- **Feeds that sync every minute**: Connect Greenhouse, AshbyHQ, Lever, Workable, SmartRecruiters, BambooHR, Workday, Oracle Cloud and Eightfold.ai job boards once. JobWatch checks for new postings automatically every minute.
+- **Push notifications**: Get desktop and mobile alerts the moment a company posts a new role. Be the first to apply.
+- **Smart filters**: Filter by company, role title, location, and state. Find exactly the opportunity you're looking for.
+- **Sync history**: Full transparency. See exactly when each sync ran, how many jobs were found, and if anything failed.
+- **Secure by design**: Built on Firebase with per-user data isolation. Your feeds, your jobs, your data, always private.
+- **Works on your phone**: Responsive design works on any device. Track jobs from your phone, tablet, or desktop.
 
 ## Under the hood
 
