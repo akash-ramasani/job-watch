@@ -1,45 +1,35 @@
 import js from '@eslint/js'
 import globals from 'globals'
-import react from 'eslint-plugin-react'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
+import nextVitals from 'eslint-config-next/core-web-vitals'
+import nextTs from 'eslint-config-next/typescript'
 import { defineConfig, globalIgnores } from 'eslint/config'
+
+// eslint-config-next (Next.js, React, React Hooks and typescript-eslint rules)
+// applies to the web app only; the other packages keep their own blocks below.
+const WEB_FILES = ['src/**/*.{js,jsx,ts,tsx}', 'next.config.ts']
 
 export default defineConfig([
   // Build output, dependencies, and packages that carry their own ESLint
   // config (functions/ has functions/eslint.config.js and runs its own lint).
   globalIgnores([
+    '.next/**',
+    'out/**',
+    'build/**',
+    'next-env.d.ts',
     'dist',
     '**/node_modules',
     'functions',
   ]),
 
-  // ── Vite React app (browser) ───────────────────────────────────────────────
+  // ── Next.js web app (src/) ─────────────────────────────────────────────────
   {
-    files: ['src/**/*.{js,jsx}'],
-    extends: [
-      js.configs.recommended,
-      reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
-    ],
-    plugins: { react },
-    languageOptions: {
-      ecmaVersion: 2020,
-      globals: globals.browser,
-      parserOptions: {
-        ecmaVersion: 'latest',
-        ecmaFeatures: { jsx: true },
-        sourceType: 'module',
-      },
-    },
+    files: WEB_FILES,
+    extends: [nextVitals, nextTs],
     rules: {
-      // Teach no-unused-vars that JSX (<motion.div>) counts as using the
-      // referenced identifier; without this, JSX-only imports read as unused.
-      'react/jsx-uses-vars': 'error',
-      'react/jsx-uses-react': 'error',
       // ignoreRestSiblings lets `({ node, ...props })` strip a prop via rest
       // spread without `node` reading as unused (common react-markdown idiom).
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', ignoreRestSiblings: true }],
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', ignoreRestSiblings: true, caughtErrors: 'none' }],
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },

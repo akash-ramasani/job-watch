@@ -64,3 +64,9 @@ research/
 
 # Tectonic (LaTeX) download cache: fetched by functions/scripts/setup-tectonic.cjs
 functions/.tectonic/
+
+# Next.js build output and generated types
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo

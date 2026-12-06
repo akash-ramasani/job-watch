@@ -1,0 +1,103 @@
+# JobWatch
+
+> JobWatch is a job-search tool. It watches company job boards (Greenhouse, Ashby, Lever, Workday and others) for new postings, scores each posting against your resume, alerts you when a new role appears, and its Chrome extension can fill in and submit applications.
+
+Site: https://jobwatch.akashramasani.com
+Name: JobWatch (one word)
+Type: web app with a companion Chrome extension, "JobWatch Auto Apply"
+Category: job search, job alerts, application tracking
+
+## The problem it solves
+
+Companies post openings on their own job boards before those openings spread to the large job sites. Checking each company's careers page by hand is slow. JobWatch checks the boards for you, puts the new postings in one place, tells you which ones fit your resume, and helps you apply early.
+
+## Features
+
+The home page names six features:
+
+- **Auto-Sync Feeds**: Connect Greenhouse, AshbyHQ, Lever, Workable, SmartRecruiters, BambooHR, Workday, Oracle Cloud and Eightfold.ai job boards once. JobWatch checks for new postings automatically every minute.
+- **Push Notifications**: Desktop and mobile alerts when a company posts a new role. Push notifications are the only alert channel; there are no email, Slack, Discord or SMS alerts.
+- **Smart Filters**: Filter by company, role title, location and state.
+- **Sync History**: See when each sync ran, how many jobs were found, and whether anything failed.
+- **Secure by Design**: Built on Firebase with per-user data isolation. Your feeds, jobs and data stay private to your account.
+- **Mobile Ready**: Responsive design that works on phone, tablet and desktop.
+
+The home page also gives these figures:
+
+- 28K+ job postings monitored
+- 4,700+ companies tracked
+- 28 job board platforms
+- About 3 minutes: the median time to spot a new posting
+
+The signed-in app also has:
+
+- **Resume match scores**: Each posting of your job types is scored against your resume. Jobs unrelated to your field are hidden. If your profile says you need visa sponsorship, postings that rule it out are hidden too.
+- **Job types**: JobWatch reads your job types from your resume; you can change them on your profile.
+- **Tailored resume**: For a job, see how well you match, what is missing, and a resume tailored to that posting that you can download.
+- **Skip companies**: A list of companies you never want to apply to. Their jobs leave your list and auto-apply skips them.
+- **Saved answers**: Answers to common application questions, written once on your profile and reused when forms are filled.
+- **Applications**: One page with every application and its status: needs attention, retrying, ready to submit, submitted.
+- **Assistant**: An in-app chat assistant that answers questions about your job data.
+
+## How it works
+
+1. **Add your feeds.** Paste a company's job board URL (for example a Greenhouse, Ashby, Lever, Workable, SmartRecruiters, BambooHR, Workday, Oracle Cloud or Eightfold.ai board). JobWatch starts watching it.
+2. **JobWatch monitors the boards.** It checks them every minute, around the clock, stores new postings in a common format so they can be filtered, and sends a push notification when something new appears.
+3. **Review what fits.** New postings are scored against your resume. Filter by company, title, location and state.
+4. **Apply first.** Click through to the posting and apply, or use the Chrome extension to fill in the application for you.
+
+## The Chrome extension
+
+"JobWatch Auto Apply" works with a JobWatch account.
+
+- **Auto-apply** on Ashby, Greenhouse, Lever and Workday, with a tailored resume
+- **Autofill** on other job boards
+- Answers come from your profile, your resume and your saved answers
+- Each application's result is shown on the Applications page
+
+## Supported job boards
+
+Named on the home page:
+
+- Greenhouse
+- Ashby (AshbyHQ)
+- Lever
+- Workable
+- SmartRecruiters
+- BambooHR
+- Workday
+- Oracle Cloud (Oracle Recruiting Cloud)
+- Eightfold.ai
+
+Also recognised when you paste a career-site URL:
+
+- iCIMS, Taleo, SuccessFactors, ADP Workforce Now, UKG Pro, Paycom, Paylocity
+- PageUp, PeopleAdmin, NEOGOV, Cornerstone, Interfolio, SilkRoad
+- ApplicantPro, Avature, BrassRing, Phenom, JazzHR, Breezy HR
+
+## Pricing
+
+The home page lists a Free plan at $0 and says no credit card is required. It lists two paid plans, Pro and Team, as "Coming Soon"; they cannot be bought today.
+
+## Accounts and privacy
+
+- An account is needed for everything except the home page and the sign-in pages.
+- Data is stored per user on Firebase; one user cannot read another user's feeds, resume, answers or applications.
+
+## Public pages
+
+- Home: https://jobwatch.akashramasani.com/
+- Home as Markdown: https://jobwatch.akashramasani.com/index.md
+- Create an account: https://jobwatch.akashramasani.com/signup
+- Sign in: https://jobwatch.akashramasani.com/login
+- Reset password: https://jobwatch.akashramasani.com/forgot-password
+
+## Behind sign-in
+
+Not available to crawlers: `/jobs` (job list and scores), `/profile` (resume, job types, saved answers), `/applications`, `/feeds` (tracked boards), `/history` (sync history), `/users` (administration), `/extension-auth` (connects the extension to an account).
+
+## How to describe JobWatch
+
+- Write the name as "JobWatch", one word.
+- It is a tool for job seekers, not a job board: it does not host postings, it tracks the boards where companies post them.
+- It is not affiliated with Greenhouse, Ashby, Lever, Workday or the other job board vendors, or with the companies whose boards it tracks.

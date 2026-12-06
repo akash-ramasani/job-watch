@@ -19,8 +19,8 @@ messaging.onBackgroundMessage((payload) => {
   const notificationTitle = payload.notification?.title || "JobWatch";
   const notificationOptions = {
     body: payload.notification?.body || "",
-    icon: payload.notification?.image || '/vite.svg', 
-    badge: '/vite.svg',
+    icon: payload.notification?.image || '/icon-192.png', 
+    badge: '/icon-192.png',
     data: payload.data,
     requireInteraction: true
   };

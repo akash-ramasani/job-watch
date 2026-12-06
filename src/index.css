@@ -4,8 +4,9 @@
 /* Registers Plus Jakarta Sans as the Tailwind v4 default sans font.     */
 /* This overrides Preflight's reset and applies the font to every element */
 /* that inherits from body — all pages, components, inputs, buttons.      */
-@theme {
-  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+/* --font-plus-jakarta is set on <html> by next/font (src/app/layout.tsx).   */
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 :root {
@@ -176,7 +177,7 @@ a[role="button"]:active,
 /* 7. Page Layout: Consistent structure across all authenticated pages */
 .page-wrapper {
   @apply space-y-12 py-6;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: var(--font-plus-jakarta), 'Plus Jakarta Sans', sans-serif;
 }
 
 .page-header {

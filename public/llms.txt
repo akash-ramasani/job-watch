@@ -1,0 +1,44 @@
+# JobWatch
+
+> JobWatch is a job-search tool. It watches company job boards (Greenhouse, Ashby, Lever, Workday and others) for new postings, scores each posting against your resume, alerts you when a new role appears, and its Chrome extension can fill in and submit applications.
+
+JobWatch is a web app at https://jobwatch.akashramasani.com with a companion Chrome extension ("JobWatch Auto Apply"). The landing page and the sign-in pages are public; everything else needs an account. The brand name is written as one word: JobWatch.
+
+## Public pages
+
+- [JobWatch home](https://jobwatch.akashramasani.com/): What JobWatch does, how it works, features and pricing
+- [Home page as Markdown](https://jobwatch.akashramasani.com/index.md): The same content as the home page, in plain Markdown
+- [Create an account](https://jobwatch.akashramasani.com/signup): Sign up for a free account
+- [Sign in](https://jobwatch.akashramasani.com/login): Sign in to an existing account
+- [Reset password](https://jobwatch.akashramasani.com/forgot-password): Get a password-reset link by email
+
+## What it does
+
+- Watches 4,700+ company job boards across 28 job board platforms, checks them every minute, and adds new postings to one list as they appear (28K+ postings monitored; median time to spot a new posting is about 3 minutes)
+- Sends push notifications (desktop and mobile) when a tracked company posts a new role. Push is the only alert channel: there are no email, Slack, Discord or SMS alerts
+- Scores postings against your resume and hides jobs that are unrelated to your job types
+- Filters jobs by company, role title, location and state
+- Keeps a sync history: when each check ran, how many jobs it found, and whether anything failed
+- Chrome extension: auto-apply on Ashby, Greenhouse, Lever and Workday with a tailored resume, and autofill on other job boards
+- Tracks each application's status (needs attention, ready to submit, submitted)
+
+## Supported job boards
+
+- Named on the home page: Greenhouse, Ashby (AshbyHQ), Lever, Workable, SmartRecruiters, BambooHR, Workday, Oracle Cloud, Eightfold.ai
+- Also recognised by career-site URL: iCIMS, Taleo, SuccessFactors, ADP Workforce Now, UKG Pro, Paycom, Paylocity, PageUp, PeopleAdmin, NEOGOV, Cornerstone, Interfolio, SilkRoad, ApplicantPro, Avature, BrassRing, Phenom, JazzHR, Breezy HR
+- Extension auto-apply: Ashby, Greenhouse, Lever, Workday. Autofill: other job boards
+
+## How it works
+
+1. Add your feeds: paste a company's job board URL and JobWatch starts watching it
+2. JobWatch checks the boards every minute, around the clock, and sends a push notification for new postings
+3. Filter and sort the new jobs, then click through to apply, or let the Chrome extension fill in the application
+
+## Behind sign-in
+
+These pages need an account and are not available to crawlers: the jobs list (`/jobs`), profile and resume (`/profile`), applications (`/applications`), feeds (`/feeds`), sync history (`/history`), and account administration (`/users`).
+
+## Optional
+
+- [Full description](https://jobwatch.akashramasani.com/llms-full.txt): A longer plain-Markdown description of the product
+- [Sitemap](https://jobwatch.akashramasani.com/sitemap.xml): The public pages

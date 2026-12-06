@@ -1,6 +1,6 @@
 # 🕵️‍♂️ JobWatch
 
-JobWatch is a modern, high-performance job tracking and scraping platform built with **React 19**, **Vite**, and **Firebase**. It empowers job seekers by automating the monitoring of company job boards, filtering for specific locations/roles, and providing real-time push notifications.
+JobWatch is a modern, high-performance job tracking and scraping platform built with **Next.js 16** (App Router, React 19, TypeScript) and **Firebase**. It empowers job seekers by automating the monitoring of company job boards, filtering for specific locations/roles, and providing real-time push notifications.
 
 ---
 
@@ -38,7 +38,7 @@ For developers, a standalone MCP server is included in `mcp-server/`. Connect it
 
 | Layer | Technology |
 |---|---|
-| **Frontend** | React 19, Vite, Tailwind CSS, Framer Motion |
+| **Frontend** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Framer Motion |
 | **Backend** | Firebase Cloud Functions (Gen 2), Node.js |
 | **Database** | Firebase Firestore |
 | **AI Brain** | OpenAI GPT-4o mini |
@@ -47,22 +47,36 @@ For developers, a standalone MCP server is included in `mcp-server/`. Connect it
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
-- `src/`: React frontend with modular routing and state management.
-- `functions/`: Firebase Cloud Functions for scheduled scraping and AI backend.
-- `mcp-server/`: Standalone MCP server for third-party AI integration.
-- `public/`: Assets and Service Worker configuration.
+- `src/app/`: Next.js routes (one folder per page), the root layout, `robots.ts`, `sitemap.ts` and `manifest.ts`.
+- `src/views/`, `src/components/`: the pages and the components they use. `src/components/shell/` is the frame around every page (top bar, footer, account gate).
+- `src/contexts/`, `src/hooks/`, `src/lib/`, `src/utils/`: sign-in state, data cache, session guard, analytics and helpers.
+- `functions/`: Firebase Cloud Functions for scheduled scraping and the AI backend.
+- `extension/`: the JobWatch Chrome extension.
+- `mcp-server/`: standalone MCP server for third-party AI integration.
+- `public/`: static files served from the site root, including `firebase-messaging-sw.js`.
 
 ---
 
-## 🛠️ Getting Started
+## Getting Started
 
-1.  **Clone the repo**: `git clone ...`
-2.  **Install dependencies**: `npm install`
-3.  **Setup Firebase**: Add your `.env` file with Firebase credentials.
-4.  **Backend Keys**: Set `OPENAI_API_KEY` in `functions/.env` or via Firebase Secrets.
-5.  **Run Dev Server**: `npm run dev`
+Requires Node.js 20.9 or newer.
+
+1. Clone the repo and run `npm install`.
+2. Copy `.env.example` to `.env.local` and fill in the Firebase values. Variables may be named `VITE_<NAME>` or `NEXT_PUBLIC_<NAME>`; `next.config.ts` maps both.
+3. Set `OPENAI_API_KEY` in `functions/.env` or via Firebase Secrets.
+4. Run the app:
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server at http://localhost:3000 |
+| `npm run build` | Production build into `.next/` |
+| `npm run start` | Serve the production build locally |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript check (`tsc --noEmit`) |
+
+The site deploys to Vercel as a Next.js project (`vercel.json`); the Vercel project must hold the same environment variables.
 
 ---
 
