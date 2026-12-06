@@ -385,6 +385,9 @@
     const quiet = document.hidden;
     const pause = (ms) => (quiet ? Promise.resolve() : wait(ms));
     let rescues = 0;
+    const reqTotal = list.filter((i) => i.required).length;
+    let reqOk = 0;
+    if (reqTotal) { try { window.__jwNotify?.progress?.({ checked: 0, checkTotal: reqTotal }); } catch (_) { /* no card */ } }
     window.__jwVerifying = true;
     document.documentElement.setAttribute("data-jw-verifying", "1");
     try {
@@ -455,6 +458,8 @@
         else { mark("red", j.st === "error" ? "Invalid" : "Required, empty"); tickOn(it.block, "bad"); }
         if (!note && j.err) note = j.err;
         results.push({ item: it, state, note, text: j.v?.text || "" });
+        // The card's bar turns green as each required field is confirmed.
+        if (it.required) { if (state === "ok") reqOk++; try { window.__jwNotify?.progress?.({ checked: reqOk, checkTotal: reqTotal }); } catch (_) { /* card gone */ } }
         try { it.onResult?.(state, note); } catch (_) { /* the board's bookkeeping */ }
         // Calm, even pace: a quick look at a field that was right, longer where something happened.
         await pause(state === "ok" && !touched ? 70 : 220);

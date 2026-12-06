@@ -139,6 +139,16 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "" } = {}) 
   const l = nrm(q.label);
   const base = { path: q.path, label: q.label, source: "rule" };
   const hasOpts = (dom.options || []).length > 0;
+  // Rippling's Pronouns list has "He/him/his" next to "He/him/his, they/them/
+  // theirs": the engine's lead-word match finds two and leaves the box empty
+  // (2026-12-05). The one single set that is the profile's ("He/Him").
+  if (source === "rippling" && /^(my )?pronouns?$/.test(l) && hasOpts && profile.pronouns) {
+    const k = (x) => nrm(x).replace(/\s*\/\s*/g, "/");
+    const want = k(profile.pronouns);
+    const single = (dom.options || []).map((o) => o.label).filter((o) => !/,| and /i.test(o));
+    const hits = single.filter((o) => k(o) === want || k(o).startsWith(`${want}/`) || want.startsWith(`${k(o)}/`));
+    if (hits.length === 1) return { ...base, kind: "select", value: hits[0] };
+  }
   // Workday: "Phone Device Type" (Mobile / Home / Work).
   if (/phone (device )?type|type of phone/.test(l) && hasOpts) {
     const v = pickOption(q, [/^mobile$/i, /^cell/i, /mobile/i, /cell/i, /personal/i]);

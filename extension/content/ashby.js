@@ -1533,6 +1533,12 @@
     if (skipped.length) console.log("[JobWatch] not on page (skipped):", skipped);
     const answersLog = {};
     const failures = [];
+    // The card's bar: required fields on the form (Ashby's own form data),
+    // counted before the fill, then how many are in.
+    const reqPaths = new Set(domFields.filter((d) => d.required && !d.survey).map((d) => d.id));
+    const reqFilled = new Set(domFields.filter((d) => reqPaths.has(d.id) && d.filled).map((d) => d.id));
+    const meterNow = () => { try { window.__jwNotify?.progress?.({ total: reqPaths.size, filled: reqFilled.size, checked: 0, checkTotal: 0 }); } catch (_) { /* no card */ } };
+    meterNow();
     showOverlay(`✍️ JobWatch: Filling ${pending.length} fields, top to bottom…`);
     for (let pass = 1; pass <= 3 && pending.length; pass++) {
       if (pass > 1) await sleep(900);
@@ -1552,6 +1558,7 @@
           }
           await sleep(260);
           hl.mark(!!r?.ok);
+          if (r?.ok && reqPaths.has(f.path)) { reqFilled.add(f.path); meterNow(); }
           if (r?.ok) {
             answersLog[f.path] = { label: f.label, answer: f.kind === "file" ? (f.file === "cover" ? pkg.coverName : pkg.resumeName) : (f.values ? f.values.join("; ") : (r.picked || f.value)), type: f.kind, source: f.source };
           } else {

@@ -14,7 +14,7 @@
 
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
-const { aiContext, answerFreeText, pickOption, pool, leadInFor } = require("./ai-text.cjs");
+const { aiContext, answerFreeText, pickOption, formSoFar, knownFrom, pool, leadInFor } = require("./ai-text.cjs");
 
 const DEFAULT_FETCH = (...a) => fetch(...a);
 
@@ -164,7 +164,7 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
       try {
         const opts = q.fields[0].values;
         const kind = fieldKind(q.fields[0]);
-        const p = await pickOption({ ...q, fields: [{ ...q.fields[0], type: kind === "multiselect" ? "multi" : "single" }] }, ctx, profile, aiDeps);
+        const p = await pickOption({ ...q, formSoFar: formSoFar(questions, mapped.answers, q.label), known: knownFrom(r.note), fields: [{ ...q.fields[0], type: kind === "multiselect" ? "multi" : "single" }] }, ctx, profile, aiDeps);
         if (!p.values.length) { aiNotes.set(r.label, p.reason); return; }
         const value = p.values[0];
         fills.push({ path: q.path, label: q.label, source: "ai", note: `AI pick: ${p.why || ""}`.trim(), kind, ...(kind === "multiselect" ? { values: p.values } : { value: kind === "boolean" ? (/^y/i.test(value) ? "Yes" : /^n/i.test(value) ? "No" : value) : (opts.find((o) => o.label === value)?.label ?? value) }) });

@@ -455,6 +455,14 @@
     const MAX_PASSES = 3;
     let ok = 0;
     const filledLabels = new Set();
+    // The card's bar: required questions on the form, counted before the
+    // fill (the board's own count, else the required answers plus the ones
+    // parked for the person), then how many are in.
+    const reqFills = new Set(data.fills.filter((f) => f.required !== false).map((f) => f.label));
+    const reqTotal = Math.max(Number(data.requiredTotal) || 0, reqFills.size + (data.review || []).filter((r) => r.label && !reqFills.has(r.label)).length);
+    const reqDone = new Set();
+    const meterNow = () => { try { window.__jwNotify?.progress?.({ total: reqTotal, filled: reqDone.size, checked: 0, checkTotal: 0 }); } catch (_) { /* no card */ } };
+    meterNow();
     // Top to bottom, no rush: the order a person would go in.
     // The phone's Country picker, set BEFORE the number is typed, as a person
     // does: Greenhouse's phone box runs intl-tel-input in strict mode, and a
@@ -567,6 +575,7 @@
             await sleep(300);
           }
           hl.mark(!!res.ok);
+          if (res.ok && reqFills.has(f.label)) { reqDone.add(f.label); meterNow(); }
           if (res.ok) {
             ok++;
             filledLabels.add(f.label);

@@ -997,6 +997,28 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     }
   }
 
+  // "If yes, which one?" right after "Are you able to work 5 days a week at
+  // our San Francisco or Chicago office?" answered Yes (FleetWorks,
+  // 2026-12-05: left to the AI, which sometimes skipped it). The options are
+  // the places the question before named: the one this job is in, else the
+  // applicant's own city. Two that fit, or none, stay with the AI.
+  if (["select", "boolean"].includes(kinds[0]) && ctx.prev?.answers?.length && /^if (yes|so)\b.{0,40}\b(which|where|what)\b/.test(ll)) {
+    const pv = String(ctx.prev.answers[0].value ?? "");
+    const pOpt = (ctx.prevQ?.fields?.[0]?.values || []).find((v) => String(v.value) === pv);
+    const prevText = norm(pOpt ? pOpt.label : pv);
+    const opts = primary.values || primary.options || [];
+    const prevLabel = norm(ctx.prev.label || "");
+    const named = opts.length >= 2 && opts.every((o) => norm(o.label).length >= 3 && prevLabel.includes(norm(o.label)));
+    if (/^yes\b/.test(prevText) && named) {
+      const jobLoc = norm(profile.jobLocationName || "");
+      const byJob = opts.filter((o) => jobLoc && placeHit(jobLoc, norm(o.label)));
+      if (byJob.length === 1) return out([{ name, value: byJob[0].value }], SOURCE.RULE, 0.95, "the office this job is in");
+      const cities = cityTerms(profile);
+      const byCity = opts.filter((o) => cities.some((t) => placeHit(norm(o.label), t)));
+      if (byCity.length === 1) return out([{ name, value: byCity[0].value }], SOURCE.PROFILE, 0.95, "the office in the applicant's city");
+    }
+  }
+
   // "Please provide details, including the name of the organization…" right
   // after a Yes/No we answered No: nothing to detail, so "N/A".
   if (["text", "longtext"].includes(kinds[0]) && ctx.prev?.answers?.length

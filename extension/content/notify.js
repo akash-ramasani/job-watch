@@ -30,10 +30,11 @@
       position: fixed; right: 24px; bottom: 24px; z-index: 2147483647; width: 352px; max-width: calc(100vw - 48px);
       box-sizing: border-box; font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased; background: #fff; color: #111827; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
-      box-shadow: 0 0 0 1px #e5e7eb, 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1);
+      box-shadow: 0 0 0 1px #e5e7eb, 0 20px 40px -8px rgba(17,24,39,.22), 0 8px 16px -6px rgba(17,24,39,.12);
       transform: translateY(20px); opacity: 0; transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
     }
     .card.on { transform: translateY(0); opacity: 1; }
+    .card.lift { bottom: 96px; }
     .card * { box-sizing: border-box; }
     .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
     .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
@@ -49,6 +50,8 @@
     .x svg { width: 16px; height: 16px; }
     .body { padding: 10px 16px 16px; }
     .row { display: flex; gap: 10px; align-items: flex-start; }
+    .body.bare { padding: 0 16px 14px; }
+    .body.bare .row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #4f46e5; }
     .card.success .ico { color: #16a34a; } .card.warning .ico { color: #d97706; } .card.error .ico { color: #dc2626; }
     .spin { animation: spin .8s linear infinite; }
@@ -71,9 +74,17 @@
     .btn.green { background: #16a34a; } .btn.green:hover:not(:disabled) { background: #22c55e; }
     .btn svg { width: 16px; height: 16px; }
     .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #eef2ff; display: none; }
-    .card.working .progress { display: block; }
+    /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
     .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #4f46e5; animation: prog 1.1s ease-in-out infinite; }
     @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+    /* Required fields as a soft wash behind the card. Two passes in one colour:
+       it fills as fields go in, drains when the check before Submit starts, and
+       fills again as each is confirmed. No line, no numbers; the pill names the stage. */
+    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #eef0ff; }
+    .head, .body { position: relative; z-index: 1; }
+    .card.metered .row .ico { display: none; }
+    .card.metered .progress { display: none; }
+    @media (prefers-reduced-motion: reduce) { .wash { transition: none; } }
     /* The emailed security code (otp). */
     .otp { display: flex; gap: 6px; margin: 14px 0 2px; justify-content: center; }
     .cell { width: 34px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
@@ -147,18 +158,43 @@
     if (/^(⚠️|🛑)|complete manually|needs you|already applied|did not accept|sign in/i.test(t)) return "warning";
     if (/^✅|filled all|recorded|review, then|submitted/i.test(t)) return "success";
     if (/^(⏳|🤖|✍️|🔍|🔄)|…$|\.\.\.$|is (reading|working|filling|checking|adding)|computing|reading|fetching|filling \d|checking/i.test(t)) return "working";
+    // Steps on the way to Submit that end in a field's name, not in "…".
+    if (/\b(fixing|filling|asking ai|trying submit|submitting|did not confirm; trying)\b/i.test(t) && !/press submit|need you|needs you/i.test(t)) return "working";
     return "info";
   }
 
+  /** The stage a working message is in, for the pill: Reading… → Computing… → Filling… → Checking… → Submitting… */
+  function stageOf(text) {
+    const t = String(text || "");
+    if (/submitt|trying submit|accepted the application|still sending/i.test(t)) return "Submitting…";
+    if (/asking ai|ai (is|to)|fixing|fixed \d|repair/i.test(t)) return "Fixing…";
+    if (/check|verif|before submit/i.test(t)) return "Checking…";
+    if (/fill|attach|upload/i.test(t)) return "Filling…";
+    if (/comput|your answers|fetching|profile/i.test(t)) return "Computing…";
+    if (/read/i.test(t)) return "Reading…";
+    return PILL.working;
+  }
+
+  // Rippling keeps its Apply button fixed in the bottom right corner, where
+  // the card sits: the card moves up so the button can be pressed (2026-12-05).
+  const LIFT = /(^|\.)ats\.rippling\.com$/.test(location.hostname) ? " lift" : "";
   function render(text, type, { action = null, items = null, label = null } = {}) {
     ensure();
     if (typeof otpTimer !== "undefined") clearInterval(otpTimer);
     clearTimeout(hideTimer);
-    card.className = `card on ${type}`;
-    root.querySelector(".pill").textContent = label || PILL[type] || "JobWatch";
+    card.className = `card on ${type}${LIFT}`;
+    root.querySelector(".pill").textContent = label || (type === "working" ? stageOf(text) : PILL[type]) || "JobWatch";
     const body = root.querySelector(".body");
+    // While working the card shows no sentence at all ("Auto-apply:
+    // submitting…", "asking AI to fix: …", "Checking 4 of 8: …"): the pill
+    // names the stage and the line along the bottom shows how far it is. The text stays for
+    // screen readers. A message that needs the person, an error, or a result
+    // is shown in full as before.
+    // The same for the plain "submitted and recorded" result: the pill says Done.
+    const bare = !items?.length && !action && (type === "working" || (type === "success" && /submitted( and recorded)?\.?$|accepted the application\.?$/i.test(String(text || "").trim())));
     body.innerHTML = `<div class="row"><span class="ico">${ICON[type] || ICON.info}</span><p class="msg"></p></div>`;
     body.querySelector(".msg").textContent = tidy(text);
+    body.classList.toggle("bare", bare);
     if (items?.length) {
       const ul = document.createElement("ul");
       ul.className = "items";
@@ -178,6 +214,30 @@
     const bar = document.createElement("div");
     bar.className = "progress";
     body.appendChild(bar);
+    drawMeter();
+  }
+
+  // Required fields, counted before the fill: how many are in, then how many
+  // the check before Submit has confirmed. Shown in place of the spinner while
+  // the card is working, as a wash behind it. progress({ total, filled?, checked?, checkTotal? }); null clears it.
+  let meter = null;
+  function drawMeter() {
+    if (!card || !root) return;
+    const on = !!meter && meter.total > 0 && card.classList.contains("working");
+    card.classList.toggle("metered", on);
+    let fill = card.querySelector(".wash");
+    if (!on) { fill?.remove(); return; }
+    if (!fill) { fill = document.createElement("div"); fill.className = "wash"; card.insertBefore(fill, card.firstChild); }
+    const pct = (n, d) => `${Math.max(0, Math.min(100, d ? (n / d) * 100 : 0))}%`;
+    const checking = meter.checkTotal > 0;
+    // Filling: a sliver from the start, so the wash is seen before the first
+    // field is in. Checking: the same wash, from empty again.
+    fill.style.width = checking ? pct(meter.checked, meter.checkTotal) : `max(4%, ${pct(meter.filled, meter.total)})`;
+  }
+  function progress(p) {
+    if (!p) { meter = null; drawMeter(); return; }
+    meter = { total: 0, filled: 0, checked: 0, checkTotal: 0, ...(meter || {}), ...p };
+    drawMeter();
   }
 
   function show(text, type, opts = {}) {
@@ -209,7 +269,7 @@
       body.insertBefore(panel, body.querySelector(".progress"));
       body.insertBefore(timer, body.querySelector(".progress"));
     } else {
-      card.className = `card on ${type}`;
+      card.className = `card on ${type}${LIFT}`;
       root.querySelector(".pill").textContent = "Security code";
       root.querySelector(".ico").innerHTML = ICON[type];
       root.querySelector(".msg").textContent = tidy(msg);
@@ -253,7 +313,8 @@
     const h = host;
     setTimeout(() => h?.remove(), 300);
     card = null; host = null; root = null;
+    meter = null;
   }
 
-  window.__jwNotify = { show, launcher, hide, otp };
+  window.__jwNotify = { show, launcher, hide, otp, progress };
 })();

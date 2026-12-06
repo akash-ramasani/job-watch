@@ -7,7 +7,7 @@
 const { buildProfileForJob, parsePlace, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
 const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = require("../eligibility.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
-const { aiContext, answerFreeText, pickOption, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
+const { aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
 
 const GH_BASE = "https://boards-api.greenhouse.io/v1/boards";
 const DEFAULT_FETCH = (...a) => fetch(...a);
@@ -133,7 +133,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
       const opts = q.fields[0].values || [];
       try {
         if (["select", "multiselect", "boolean"].includes(kind) && opts.length) {
-          const p = await pickOption({ label: q.label, description: stripHtml(q.description || ""), fields: [{ ...q.fields[0], type: kind === "multiselect" ? "multi" : "single", values: opts.map((o) => ({ label: o.label, value: o.label })) }] }, ctx, profileForJob, aiDeps);
+          const p = await pickOption({ label: q.label, formSoFar: formSoFar(questions, mapped.answers, q.label), known: knownFrom(r.note), description: stripHtml(q.description || ""), fields: [{ ...q.fields[0], type: kind === "multiselect" ? "multi" : "single", values: opts.map((o) => ({ label: o.label, value: o.label })) }] }, ctx, profileForJob, aiDeps);
           if (!p.values.length) { aiNotes.set(r.label, p.reason); return; }
           fills.push({ label: q.label, name: q.fields[0].name, kind, value: p.values[0], ...(kind === "multiselect" ? { values: p.values } : {}), required: !!q.required, source: "ai", note: `AI pick: ${p.why || ""}`.trim() });
           aiPicked.add(r.label);

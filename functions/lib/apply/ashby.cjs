@@ -17,7 +17,7 @@ const { applicationResume } = require("./applicationResume.cjs");
 const { METROS } = require("../resumeLocation.cjs");
 const { candidateYearsOf, buildProfileText } = require("../jobFit.cjs");
 const { renderCoverLetterPdf, contactLine } = require("./coverPdf.cjs");
-const { aiContext, answerFreeText, pickOption, coverLetter, coverLetterWords, pool, leadInFor } = require("./ai-text.cjs");
+const { aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, leadInFor } = require("./ai-text.cjs");
 
 const GQL = "https://jobs.ashbyhq.com/api/non-user-graphql";
 const DEFAULT_FETCH = (...a) => fetch(...a);
@@ -644,7 +644,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
       try {
         const opts = q.fields[0].values;
         const kind = fieldKind(q.fields[0]);
-        const p = await pickOption({ ...q, fields: [{ ...q.fields[0], type: kind === "multiselect" ? "multi" : "single" }] }, ctx, profile, aiDeps);
+        const p = await pickOption({ ...q, formSoFar: formSoFar(questions, mapped.answers, q.label), known: knownFrom(r.note), fields: [{ ...q.fields[0], type: kind === "multiselect" ? "multi" : "single" }] }, ctx, profile, aiDeps);
         if (!p.values.length) { aiNotes.set(r.label, p.reason); return; }
         const value = kind === "multiselect" ? undefined : p.values[0];
         // Boolean Yes/No boxes take "Yes"/"No"; selects take the option's label.

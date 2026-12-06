@@ -15,6 +15,12 @@
 // is filled); My Experience gets the resume upload plus work history,
 // education and links from the resume when Workday did not already add them.
 //
+// Rippling ATS (2026-12-05): the same flow over lib/rippling-dom.js
+// (EXEC_RIPPLING). The field list comes from the form definition the page
+// embeds, so no dropdown is opened before the fill; the résumé goes in first
+// and the rest waits for Rippling's résumé parse, which writes over the name,
+// email, company, phone and location boxes on every upload.
+//
 // Workday auto-apply (a tab the runner opened, 2026-11-10): signs in with the
 // password saved in the popup, or makes the company's account (verification
 // link from Gmail), fills each step, presses Save and Continue, fixes what
@@ -43,7 +49,7 @@
     // Long work has room (a scan opening every list, ten skills, an upload, the account forms).
     const ms = /^(scan|apply|workdayAdd)$/.test(action) ? 120000 : /^workday(Auth|Forgot|SetPassword|EmailForm)$/.test(action) ? 60000 : 20000;
     const r = await Promise.race([
-      sendMsg({ type: "EXEC_GENERIC", action, args }),
+      sendMsg({ type: EXEC, action, args }),
       new Promise((res) => setTimeout(() => res({ ok: false, error: `no answer from the page in ${ms / 1000} s (${action})`, hung: ms === 20000 }), ms)),
     ]);
     if (r?.hung) {
@@ -70,6 +76,11 @@
   ];
   const source = (SOURCES.find(([re]) => re.test(host)) || [null, "web"])[1];
   const isWorkday = source === "workday";
+  // Rippling ATS (2026-12-05): the same flow over lib/rippling-dom.js, which
+  // builds the field list from the page's own data (no dropdown is opened to
+  // read it) and waits for Rippling's résumé parse before the other fields.
+  const isRippling = source === "rippling";
+  const EXEC = isRippling ? "EXEC_RIPPLING" : "EXEC_GENERIC";
   // The popup's "Fill this page": counts as pressing Autofill on this page.
   const manual = () => !!window.__jwManualStart;
   let forced = false; // the popup was used here: skip the "is this an application?" checks
@@ -117,7 +128,8 @@
   const hl = window.__jwHL || { focus() {}, mark() {}, hide() {} };
   const elOf = (id) => {
     const el = document.querySelector(`[data-jw-id="${CSS.escape(id)}"]`);
-    return el ? (el.closest("[data-automation-id^=formField-], fieldset, .form-group, .field") || el.parentElement || el) : null;
+    // data-jw-block: the whole question as lib/rippling-dom.js marks it (no other helper sets it).
+    return el ? (el.closest("[data-jw-block], [data-automation-id^=formField-], fieldset, .form-group, .field") || el.parentElement || el) : null;
   };
 
   // ── Fill one batch of fields ──────────────────────────────────────────────
@@ -161,6 +173,9 @@
     sendMsg({ type: "WORKDAY_TRACE", kind, data: { ...data, page: location.href.slice(0, 300) } }).catch?.(() => {});
   }
 
+  // Rippling: the card's count of required fields that are in (content/notify.js), as on Ashby.
+  let meter = null; // { req: Set, done: Set }
+  const meterNow = () => { if (!meter) return; try { window.__jwNotify?.progress?.({ total: meter.req.size, filled: meter.done.size, checked: 0, checkTotal: 0 }); } catch (_) { /* no card */ } };
   async function fillFields(fills, pkg, order) {
     let pending = fills.filter((f) => order.has(f.path)).sort((a, b) => order.get(a.path) - order.get(b.path));
     const failures = [];
@@ -177,6 +192,7 @@
         if (r.ok) {
           answersLog[f.path] = { label: f.label, answer: String(answerOf(f, r, pkg) ?? ""), type: f.kind, source: f.source || "", step: lastStep };
           attention.delete(f.label);
+          if (meter?.req.has(f.path)) { meter.done.add(f.path); meterNow(); }
         } else {
           still.push(f);
           if (pass === 3) failures.push({ ...f, error: r.error, seen: r.seen });
@@ -199,7 +215,8 @@
     // A field the tick chose (onlyIds) goes even when filled: Workday's answer
     // from an earlier attempt is replaced with today's (State Street's notice
     // period stayed "1 Week" because filled fields were never sent, 2026-11-13).
-    const sendable = domFields.filter((d) => (!d.filled || refill.has(d.id) || (AUTO && isWorkday && onlyIds && onlyIds.has(d.id))) && (!onlyIds || onlyIds.has(d.id)) && !(isWorkday && EXPERIENCE_SECTION.test(d.section || ""))
+    // parsed (Rippling only): written by the board's résumé parser, replaced by the profile's answer.
+    const sendable = domFields.filter((d) => (!d.filled || d.parsed || refill.has(d.id) || (AUTO && isWorkday && onlyIds && onlyIds.has(d.id))) && (!onlyIds || onlyIds.has(d.id)) && !(isWorkday && EXPERIENCE_SECTION.test(d.section || ""))
       && (!questionStep || d.required || refill.has(d.id)));
     if (!sendable.length && pkgCache) return [];
     // Choices already made on this page go along, in page order, for context
@@ -208,7 +225,7 @@
     // The server never fills them again.
     const sendIds = new Set(sendable.map((d) => d.id));
     const payload = domFields.filter((d) => sendIds.has(d.id) || (d.filled && d.current && ["select", "radio"].includes(d.type) && !(isWorkday && EXPERIENCE_SECTION.test(d.section || ""))))
-      .map(({ section: _s, parts: _p, filled: _f, wd: _w, domId: _d, fkit: _k, current, ...d }) => (sendIds.has(d.id) ? d : { ...d, options: [], given: current }));
+      .map(({ section: _s, parts: _p, filled: _f, wd: _w, domId: _d, fkit: _k, parsed: _r, current, ...d }) => (sendIds.has(d.id) ? d : { ...d, options: [], given: current }));
     banner("JobWatch is working out your answers.");
     const res = await sendMsg({
       type: "GET_GENERIC_FILL_DATA", source, applyUrl: location.href, formKey: formKeyNow()?.formKey || "",
@@ -229,6 +246,11 @@
 
     const order = new Map(domFields.map((d, i) => [d.id, i]));
     if (pkg.fills.length) banner(`JobWatch is filling ${pkg.fills.length} field${pkg.fills.length === 1 ? "" : "s"}, top to bottom.`);
+    if (isRippling) {
+      const req = new Set(domFields.filter((d) => d.required).map((d) => d.id));
+      meter = { req, done: new Set(domFields.filter((d) => req.has(d.id) && d.filled && !sendIds.has(d.id)).map((d) => d.id)) };
+      meterNow();
+    }
     const failures = await fillFields(pkg.fills, pkgCache, order);
     for (const f of failures) attention.set(f.label, { path: f.path, note: f.error || "could not fill" });
     return pkg.fills;
@@ -1212,7 +1234,8 @@
       // question steps those are filled again from today's answers (NCR's
       // salary still read "75", the hourly rate, from a Nov 11 run, and the
       // check held it, 2026-11-13). Each field once per step (done).
-      const stale = (f) => AUTO && isWorkday && f.filled && /questionnaire/i.test(`${f.domId || ""} ${f.fkit || ""}`) && f.type !== "file";
+      // Rippling: a box its résumé parser wrote (scan marks it parsed) takes the profile's answer.
+      const stale = (f) => (AUTO && isWorkday && f.filled && /questionnaire/i.test(`${f.domId || ""} ${f.fkit || ""}`) && f.type !== "file") || !!f.parsed;
       const fresh = fields.filter((f) => !done.has(f.id) && (!f.filled || refill.has(f.id) || stale(f)));
       // (Auto-apply's first step goes on even when Workday filled all of it: the
       // application is computed and recorded once, then Save and Continue.)

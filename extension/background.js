@@ -1789,7 +1789,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 // (applicationRecords/{uid}/...), linked from the application. Passwords,
 // tokens, files and the emailed code never go in.
 const REC_TYPES = new Set(["GET_FILL_DATA", "GET_GH_FILL_DATA", "GET_ASHBY_FILL_DATA", "GET_ASHBY_SCHEMA", "GET_LEVER_FILL_DATA", "GET_GENERIC_FILL_DATA",
-  "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RESCUE", "FILL_THIS_PAGE", "APPLICATION_EVENT", "APPLICATION_DONE",
+  "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RIPPLING", "EXEC_RESCUE", "FILL_THIS_PAGE", "APPLICATION_EVENT", "APPLICATION_DONE",
   "AUTO_JOB", "AUTO_RESULT", "AUTO_SUBMITTING", "REVIEW_FORM", "RESCUE_FIELD", "LEARN_ANSWERS", "GET_GH_CODE",
   "WORKDAY_TRACE", "WORKDAY_ACCOUNT", "WORKDAY_VERIFY_LINK", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
 // Only these start a record in a tab auto-apply does not run: the person asked
@@ -2583,6 +2583,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           .then(() => chrome.scripting.executeScript({
             target, world: "MAIN",
             func: (action, args) => window.__jwGeneric[action](...(args || [])),
+            args: [message.action, message.args || []],
+          }))
+          .then((results) => sendResponse({ ok: true, result: results?.[0]?.result }))
+          .catch((err) => sendResponse({ ok: false, error: err.message }));
+        return true;
+      }
+
+      // ── Rippling ATS: lib/rippling-dom.js over the generic helper (2026-12-05).
+      // Same actions as EXEC_GENERIC; what the Rippling helper does not have,
+      // and any Rippling page without an application form, is the generic one's.
+      if (message.type === "EXEC_RIPPLING") {
+        const target = { tabId: sender.tab.id, frameIds: [sender.frameId ?? 0] };
+        within(chrome.scripting.executeScript({ target, world: "MAIN", files: ["lib/wait-main.js", "lib/generic-dom.js", "lib/rippling-dom.js"] }), 15000)
+          .then(() => chrome.scripting.executeScript({
+            target, world: "MAIN",
+            func: (action, args) => window.__jwRippling[action](...(args || [])),
             args: [message.action, message.args || []],
           }))
           .then((results) => sendResponse({ ok: true, result: results?.[0]?.result }))
