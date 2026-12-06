@@ -20,6 +20,11 @@
 // embeds, so no dropdown is opened before the fill; the résumé goes in first
 // and the rest waits for Rippling's résumé parse, which writes over the name,
 // email, company, phone and location boxes on every upload.
+// Rippling auto-apply (a tab the runner opened, 2026-12-05): after the fill
+// and the check, Apply is pressed through the shared Submit flow
+// (content/submit-flow.js, ripplingSubmit below) and the result goes to the
+// runner. A form the person filled with Autofill is theirs to send: on every
+// board this script serves, Submit stays with the person outside auto-apply.
 //
 // Workday auto-apply (a tab the runner opened, 2026-11-10): signs in with the
 // password saved in the popup, or makes the company's account (verification
@@ -136,6 +141,7 @@
   let pkgCache = null; // the last computed package (resume bytes, history)
   const answersLog = {};
   const attention = new Map(); // label -> { path, note }
+  const ripFills = new Map();  // Rippling: path -> every fill computed for this form (put back when the form drops one)
   let started = false;
 
   const answerOf = (f, r, pkg) => f.kind === "file" ? (f.file === "cover" ? pkg.coverName : pkg.resumeName) : (f.values ? f.values.join("; ") : (r?.picked || f.value));
@@ -247,6 +253,7 @@
     const order = new Map(domFields.map((d, i) => [d.id, i]));
     if (pkg.fills.length) banner(`JobWatch is filling ${pkg.fills.length} field${pkg.fills.length === 1 ? "" : "s"}, top to bottom.`);
     if (isRippling) {
+      for (const f of pkg.fills) ripFills.set(f.path, f);
       const req = new Set(domFields.filter((d) => d.required).map((d) => d.id));
       meter = { req, done: new Set(domFields.filter((d) => req.has(d.id) && d.filled && !sendIds.has(d.id)).map((d) => d.id)) };
       meterNow();
@@ -1034,6 +1041,8 @@
   }
 
   async function autoAdvance(step) {
+    // Rippling is one page: filled and checked, it is sent (ripplingSubmit).
+    if (isRippling) return await ripplingSubmit();
     // A page still loading has no step name: wait for it, never press Save and
     // Continue there (Micron used up its three presses on a blank page).
     if (!step && !(await gen("onReviewStep").catch(() => false))) return;
@@ -1096,6 +1105,183 @@
       attention.set(e.label || e.path || e.text, { path: e.path || "", note: `The form says: ${e.text}` });
     }
     await rescueStuck();
+  }
+
+
+  // ── Rippling auto-apply: Apply through the shared Submit flow ─────────────
+  // Only in a tab the runner opened (AUTO). What Rippling shows after Apply
+  // was read from its own page code and strings (2026-12-05; no application
+  // was sent to see it): the form posts to …/jobs/<id>/apply, a 2xx shows
+  // "You have successfully applied to <job>" and moves to ?step=confirmation
+  // (no form there); a refusal shows "Unable to apply for <job>…" and stays.
+  // Apply is switched off (aria-disabled) while a required field is empty or
+  // a field is refused; a Cloudflare Turnstile check runs unseen and draws a
+  // widget only when it wants a person.
+  /** This page is the posting the runner gave this tab (the id in its apply link). */
+  function ripOwnJob(job) {
+    const id = (String(job?.applyUrl || "").match(/\/jobs\/([0-9a-f]{8}-[0-9a-f-]{27})/i) || [])[1] || "";
+    return !!id && /(^|\.)rippling\.com$/.test(host) && location.pathname.toLowerCase().includes(`/jobs/${id.toLowerCase()}`);
+  }
+  /** Rippling's own Apply button: a submit button whose words are the page's
+   *  word for Apply, the lowest (then rightmost) when there are two. Never
+   *  another submit-typed button ("Continue" before a video interview). */
+  let ripWord = "";
+  function ripApplyButton() {
+    if (!ripWord) {
+      try {
+        const n = JSON.parse(document.getElementById("__NEXT_DATA__")?.textContent || "null")?.props?.pageProps?._nextI18Next;
+        const store = n?.initialI18nStore || {};
+        ripWord = nrm((store[n?.initialLocale] || store[Object.keys(store)[0]] || {})?.atsFe?.atsFe?.common?.apply);
+      } catch (_) { ripWord = ""; }
+      ripWord = ripWord || "apply";
+    }
+    const all = [...document.querySelectorAll("button[type=submit]")].filter((b) => b.getClientRects().length > 0 && nrm(b.innerText || b.textContent) === ripWord);
+    const at = (b) => b.getBoundingClientRect();
+    return all.sort((a, b) => at(b).bottom - at(a).bottom || at(b).right - at(a).right)[0] || null;
+  }
+  /** A minute in an auto-apply tab and no application started: say why
+   *  instead of waiting out the runner's 15 minutes. */
+  async function ripplingNoForm() {
+    if (!AUTO || started || busy || stopped) return;
+    const text = (document.body?.innerText || "").replace(/\s+/g, " ").slice(0, 3000);
+    stopped = true;
+    if (/just a moment|verify(ing)? you are (a )?human|attention required|checking your browser/i.test(`${document.title} ${text}`)) return autoReport("needs_attention", "CAPTCHA challenge: Cloudflare is checking the browser before Rippling's page; open the job and finish it yourself");
+    if (/page you('re| are) looking for doesn.t exist|page not found/i.test(`${document.title} ${text}`)) return autoReport("error", "job closed: page not found (404)");
+    return autoReport("error", `no application form on Rippling's page (${location.pathname.slice(0, 100)}); the posting may be closed`);
+  }
+  let ripSent = false; // one Apply flow per page
+  async function ripplingSubmit() {
+    if (!AUTO || ripSent) return;
+    ripSent = true;
+    const say = (t) => banner(`Auto-apply: ${t}`);
+    const scanNow = () => gen("scan", { readOptions: false }).then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
+    const stateNow = () => gen("applyState").catch(() => null);
+    const meta = { jobTitle: header.jobTitle || "", companyName: header.companyName || "" };
+    // Never Apply on a page that is not this job.
+    if (!ripOwnJob(AUTO)) return autoReport("needs_attention", `not submitted: this tab is on another posting (${location.href.slice(0, 120)}), not the job it was given`);
+    // A test run fills and stops.
+    if (AUTO.test) return autoReport("review", "test run: filled, not submitted");
+    if (!window.__jwSubmit) return autoReport("needs_attention", "filled; not submitted: the Submit flow did not load on this page");
+    let st = await stateNow();
+    if (!st) return autoReport("needs_attention", "filled; not submitted: could not read Rippling's page");
+    // Rippling's confirmation is already up (sent by hand while this ran): recorded, nothing pressed.
+    if (st.submitted) {
+      if (!submittedSeen) { submittedSeen = true; await ledger("submitted", { ...meta, answersLog }); }
+      stopped = true;
+      return autoReport("submitted", "submitted by hand");
+    }
+    // A one-way video interview follows the form ("Continue", not "Apply"): the person records it.
+    if (st.video) return autoReport("needs_attention", "this job asks for a recorded video assessment after the form: record it yourself, then finish");
+    // A human check on the page before any press: never solved, handed over.
+    if (st.captcha) { say("Rippling is showing a CAPTCHA. Solve it and press Apply."); return autoReport("needs_attention", `CAPTCHA challenge before Apply: ${st.captcha}`); }
+
+    let fileLabels = new Set();
+    const stale = new Map(); // label -> path: a box Rippling's résumé parser wrote over and that would not take the answer back
+    /** Put back what the form dropped: a field this fill answered that reads
+     *  empty now. A résumé uploaded again is parsed again; the answers its
+     *  parser writes over go back in (lib/rippling-dom.js fillFile; any it
+     *  could not restore, once more here). */
+    async function refill() {
+      let n = 0;
+      for (const d of await scanNow()) {
+        const f = ripFills.get(d.id);
+        if (!f || d.filled) continue;
+        const r = await applyWithRetry(f, pkgCache);
+        log("put back:", d.label, r?.ok ? "ok" : r?.error);
+        if (!r?.ok) continue;
+        n++;
+        for (const id of r.unrestored || []) {
+          const g = ripFills.get(id);
+          if (!g) continue;
+          const again = await applyWithRetry(g, pkgCache);
+          if (again?.ok) stale.delete(g.label); else stale.set(g.label, id);
+        }
+      }
+      return n;
+    }
+    // Apply switched off with nothing empty and nothing refused: one refill, then the person's.
+    if (st.button === "disabled") {
+      await refill();
+      st = (await stateNow()) || st;
+      const open = (await scanNow()).filter((d) => d.required && !d.filled);
+      const errs = await gen("errors").catch(() => []);
+      if (st.button === "disabled" && !open.length && !errs.length) {
+        say("Rippling's Apply button is switched off. Check the form and press Apply.");
+        return autoReport("needs_attention", "filled; not submitted: Rippling's Apply button is switched off and the form names no field");
+      }
+    }
+
+    // One AI look at every answer that went in (the shared flow's own check
+    // reads <label>s, which Rippling's form does not use): an answer it calls
+    // wrong goes to the AI rescue with the problem as the field's error; a
+    // required one still wrong stops here for the person.
+    const required = new Map((await scanNow()).map((d) => [nrm(d.label), !!d.required]));
+    const items = Object.values(answersLog).filter((x) => x && x.label && x.type !== "file").slice(0, 120).map((x) => ({ question: String(x.label), answer: String(x.answer ?? ""), required: !!required.get(nrm(x.label)) }));
+    if (items.length) {
+      say("checking every answer before Submit…");
+      const chk = await sendMsg({ type: "REVIEW_FORM", items, ...meta });
+      log("review before Apply:", chk?.ok ? chk.issues : chk?.error);
+      const left = [];
+      for (const i of (chk?.ok ? chk.issues || [] : []).slice(0, 8)) {
+        if (!AUTO) return;
+        say(`fixing before Submit: ${String(i.question).slice(0, 90)}`);
+        const r = window.__jwRescue ? await window.__jwRescue(i.question, { ...meta, force: true, error: `${i.problem}${i.fix ? ` The right answer: ${i.fix}` : ""}` }).catch(() => null) : null;
+        if (r?.ok) answersLog[`review:${i.question}`] = { label: i.question, answer: r.answer || i.fix || "(fixed by review)", type: "ai-review", source: "ai", step: lastStep };
+        else left.push(i);
+      }
+      const wrong = left.filter((i) => i.severity === "wrong" && required.get(nrm(i.question)));
+      if (wrong.length) {
+        const needsAttention = wrong.map((i) => ({ label: String(i.question).slice(0, 200), path: "", note: `review before Submit: ${i.problem}${i.fix ? ` (should be: ${i.fix})` : ""}` }));
+        ledger("filled", { ...meta, answersLog, needsAttention, flow: "engine", schemaSource: `${source}-dom`, reasons: pkgCache?.reasons || [] });
+        say("these answers look wrong and could not be fixed. Check them, then press Apply.");
+        return autoReport("needs_attention", `review: ${wrong.map((i) => `${String(i.question).slice(0, 50)}: ${i.problem}`).slice(0, 3).join("; ")}`.slice(0, 300));
+      }
+    }
+    if (!AUTO) return; // the person took over meanwhile
+
+    let readyAtPress = false, pressedAt = 0;
+    const r = await window.__jwSubmit({
+      name: "Rippling",
+      prefix: "Auto-apply",
+      noReview: true, // done above, from the answers that went in
+      say: (t, list) => banner(t, list ? { items: list } : {}),
+      button: ripApplyButton,
+      // Rippling's own confirmation, nothing less (lib/rippling-dom.js submitted); a failed read is not a submission.
+      submitted: async () => (await gen("submitted").catch(() => false)) === true,
+      errors: async () => {
+        const [fields, form, state] = await Promise.all([gen("errors").catch(() => []), gen("formErrors").catch(() => []), stateNow()]);
+        const out = (Array.isArray(fields) ? fields : []).map((e) => ({ label: e.label || e.path || "", text: e.text || "", path: e.path || "" })).filter((e) => e.label);
+        for (const e of Array.isArray(form) ? form : []) if (e?.text) out.push({ label: "", text: String(e.text).slice(0, 300), path: "", form: true });
+        // Switched off and no field named: say so, so the result is not "no message shown".
+        if (state?.button === "disabled" && !state.sending && !out.length) out.push({ label: "", text: "Rippling's Apply button is switched off", path: "", form: true });
+        return out;
+      },
+      empty: async () => {
+        const now = await scanNow();
+        fileLabels = new Set(now.filter((d) => d.type === "file").map((d) => d.label));
+        return [...new Set([...now.filter((d) => d.required && !d.filled && d.type !== "file").map((d) => d.label), ...stale.keys()])];
+      },
+      resumeMissing: async () => { const d = (await scanNow()).find((x) => x.id === "rip:resume"); return d && !d.filled ? d.label || "Résumé" : null; },
+      isFile: (label) => fileLabels.has(label) || /^r[eé]sum[eé]\b/i.test(String(label || "")),
+      refill,
+      // Still on its way: the apply request is out, or Apply went grey right
+      // after a press on a complete form (Rippling waits up to 30 s for the
+      // unseen Turnstile check before it posts).
+      sending: async () => { const s = await stateNow(); return !!s && (s.sending || (readyAtPress && s.button === "disabled" && Date.now() - pressedAt < 45000)); },
+      captcha: async () => !!(await stateNow())?.captcha,
+      beforeClick: async () => { readyAtPress = (await stateNow())?.button === "ready"; pressedAt = Date.now(); },
+      afterWatch: async (round) => log(`after Apply ${round + 1}:`, await stateNow()),
+      ledger: (event, extra) => ledger(event, { ...meta, flow: "engine", schemaSource: `${source}-dom`, ...extra }),
+      answersLog,
+      meta,
+      needs: [...attention.keys()],
+      quietMs: 35000,
+    }).catch((e) => ({ status: "needs_attention", note: `the Submit flow failed: ${String(e?.message || e).slice(0, 160)}` }));
+    log("apply result:", r);
+    if (r?.status === "submitted") { submittedSeen = true; stopped = true; return autoReport("submitted", ""); }
+    // Rippling says an application from this person is already there.
+    if (/already (applied|submitted)|duplicate application/i.test(r?.note || "")) return autoReport("skipped", "already applied");
+    return autoReport(r?.status || "needs_attention", r?.note || "not submitted");
   }
 
   // ── The step loop ─────────────────────────────────────────────────────────
@@ -1167,6 +1353,8 @@
           submittedSeen = true;
           ledger("submitted", { jobTitle: header.jobTitle, companyName: header.companyName, answersLog }).then(() => banner("JobWatch: application recorded as submitted."));
         }
+        // A Rippling auto-apply tab the person sent by hand before auto-apply did.
+        if (AUTO && isRippling) autoReport("submitted", "submitted by hand");
         return;
       }
       if (isWorkday && await gen("workdayStartModal").catch(() => false)) {
@@ -1386,7 +1574,7 @@
   // Start once the page settles, then follow steps and new questions.
   (async () => {
     await sleep(manual() ? 200 : 1500);
-    if (isWorkday && window.top === window) {
+    if ((isWorkday || isRippling) && window.top === window) {
       const r = await sendMsg({ type: "AUTO_JOB" });
       if (r?.job) {
         AUTO = r.job;
@@ -1394,8 +1582,18 @@
         if (AUTO.title) header.jobTitle = AUTO.title;
         if (AUTO.companyName) header.companyName = AUTO.companyName;
         log("auto-apply job:", AUTO.companyName, "|", AUTO.title);
+        if (isRippling) {
+          // Only the posting the runner opened this tab for. A posting that is
+          // gone is sent to the board's job list (<board>/jobs).
+          if (!ripOwnJob(AUTO)) {
+            stopped = true;
+            return autoReport(/\/jobs\/?$/.test(location.pathname) ? "error" : "needs_attention",
+              /\/jobs\/?$/.test(location.pathname) ? `job closed: Rippling sent the tab to the board's job list (${location.pathname.slice(0, 80)})` : `this tab is on another page (${location.href.slice(0, 120)}), not the job it was given; nothing was filled`);
+          }
+          setTimeout(ripplingNoForm, 60000);
+        }
         // Each page an auto-apply tab loads (some went silent right after signing in).
-        setTimeout(async () => {
+        if (isWorkday) setTimeout(async () => {
           trace("load", { url: location.href.slice(0, 300), title: document.title.slice(0, 120), step: await gen("stepName").catch(() => ""), password: await gen("hasPassword").catch(() => null),
             inApp: await gen("workdayInApp").catch(() => null), text: (document.body?.innerText || "").replace(/\s+/g, " ").slice(0, 400) });
         }, 4000);

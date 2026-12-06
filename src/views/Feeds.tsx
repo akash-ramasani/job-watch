@@ -224,6 +224,7 @@ function detectSourceFromUrl(raw: string | undefined): string {
   if (u.includes(".myworkdayjobs.com/")) return "workday";
   if (u.includes(".oraclecloud.com/hcmui/candidateexperience")) return "oracle";
   if (u.includes("lever.co/")) return "lever";
+  if (u.includes("ats.rippling.com/") || u.includes("api.rippling.com/platform/api/ats/")) return "rippling";
   if (u.includes("workable.com")) return "workable";
   if (u.includes("smartrecruiters.com/")) return "smartrecruiters";
   if (u.includes(".bamboohr.com")) return "bamboohr";
@@ -266,6 +267,7 @@ const SOURCE_TONE: Record<string, string> = {
   ashby: "bg-violet-50 text-violet-700 ring-violet-600/15",
   ashbyhq: "bg-violet-50 text-violet-700 ring-violet-600/15",
   lever: "bg-sky-50 text-sky-700 ring-sky-600/15",
+  rippling: "bg-amber-50 text-amber-800 ring-amber-600/15",
   workday: "bg-blue-50 text-blue-700 ring-blue-600/15",
   oracle: "bg-red-50 text-red-700 ring-red-600/15",
   smartrecruiters: "bg-lime-50 text-lime-700 ring-lime-600/15",
@@ -296,7 +298,7 @@ function relTime(value: FirestoreDate | null | undefined): string | null {
 }
 
 /** The employer's own site for the logo and the caption, from the feed's website field or its careers host. */
-const VENDOR_HOST = /(greenhouse\.io|ashbyhq\.com|lever\.co|myworkdayjobs\.com|oraclecloud\.com|smartrecruiters\.com|workable\.com|bamboohr\.com|peopleadmin\.com|governmentjobs\.com|schooljobs\.com|paycomonline\.net|adp\.com|pageuppeople\.com|icims\.com|csod\.com|paylocity\.com|taleo\.net|ultipro\.com|ukg\.net|interfolio\.com|silkroad\.com|applicantpro\.com|avature\.net|brassring\.com|applytojob\.com|breezy\.hr|eightfold\.ai|netflix\.net)$/i;
+const VENDOR_HOST = /(greenhouse\.io|ashbyhq\.com|lever\.co|rippling\.com|myworkdayjobs\.com|oraclecloud\.com|smartrecruiters\.com|workable\.com|bamboohr\.com|peopleadmin\.com|governmentjobs\.com|schooljobs\.com|paycomonline\.net|adp\.com|pageuppeople\.com|icims\.com|csod\.com|paylocity\.com|taleo\.net|ultipro\.com|ukg\.net|interfolio\.com|silkroad\.com|applicantpro\.com|avature\.net|brassring\.com|applytojob\.com|breezy\.hr|eightfold\.ai|netflix\.net)$/i;
 function orgDomainFromCareerUrl(url: string): string | null {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -549,7 +551,8 @@ export default function Feeds({ user }: { user: AuthUser }) {
       return;
     }
 
-    const builtUrl = isUrlSource ? careerSiteUrl : buildFeedUrl(source, slug);
+    // The canonical URL, so a board's bare name ("bedrock-data" for Rippling) or a link without https:// is accepted too.
+    const builtUrl = isUrlSource ? parseCareerUrlFor(source, careerSiteUrl)?.careerUrl || careerSiteUrl : buildFeedUrl(source, slug);
     const v = validateUrlForSource(source, builtUrl);
     if (!v.ok) {
       showToast(v.error, "error");
@@ -681,7 +684,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
     <div className="page-wrapper">
       <div className="page-header">
         <h1>Feed Management</h1>
-        <p>Connect Greenhouse, AshbyHQ, Workday, Oracle Cloud, Lever, Workable, SmartRecruiters and BambooHR job boards, manage your sources, and trigger syncs.</p>
+        <p>Connect Greenhouse, AshbyHQ, Workday, Oracle Cloud, Lever, Rippling, Workable, SmartRecruiters and BambooHR job boards, manage your sources, and trigger syncs.</p>
       </div>
 
       <div className="section-grid">
@@ -694,7 +697,8 @@ export default function Feeds({ user }: { user: AuthUser }) {
             <span className="font-semibold">AshbyHQ</span>,{" "}
             <span className="font-semibold">Workday</span> (NVIDIA, Salesforce, Intel, etc.),{" "}
             <span className="font-semibold">Oracle Cloud</span> (Oracle, JPMorgan Chase, Dell, etc.),{" "}
-            <span className="font-semibold">Lever</span>, <span className="font-semibold">Workable</span>,{" "}
+            <span className="font-semibold">Lever</span>, <span className="font-semibold">Rippling</span>,{" "}
+            <span className="font-semibold">Workable</span>,{" "}
             <span className="font-semibold">SmartRecruiters</span> (ServiceNow, Western Digital, etc.),{" "}
             <span className="font-semibold">BambooHR</span> and{" "}
             <span className="font-semibold">Eightfold.ai</span> (Microsoft, etc.) job boards.

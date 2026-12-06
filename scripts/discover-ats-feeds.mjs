@@ -20,6 +20,12 @@
 //          [--skip slug,slug] [--rename slug=Name] [--write]
 //   default --csv: private/discovered-feeds-<today>.csv (private/ is git-ignored)
 //
+// Rippling ATS boards too (2026-12-05), when asked for: --sources rippling
+// reads ats.rippling.com board, job and apply links. Its list has no
+// descriptions, so a posting counts as matching by its title alone.
+//   node scripts/discover-ats-feeds.mjs links.txt --sources rippling            (dry run)
+//   node scripts/discover-ats-feeds.mjs links.txt --sources rippling --write
+//
 // New feeds are written like the extension's auto-added ones (addedBy
 // "discover"); their first sync is a seed run, so scoring isn't flooded.
 
@@ -36,6 +42,7 @@ const require = createRequire(path.join(__dirname, "..", "functions", "package.j
 const { jobTypesFor, normalizeJobMinimal, jobMatchesLocationFilter, ADMIN_UID } = require("./index.js").__internals;
 const admin = require("firebase-admin");
 const { shouldAssess } = require("./lib/jobFamilies.cjs");
+const boards = require("./lib/boards.cjs");
 const pLimitPkg = require("p-limit");
 const pLimit = pLimitPkg.default ?? pLimitPkg;
 
@@ -55,11 +62,12 @@ if (!files.length && !arg("--guess") && !arg("--apply")) { console.error("Usage:
 const API = {
   ashby: (s) => `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(s)}`,
   greenhouse: (s) => `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(s)}/jobs?content=true`,
+  rippling: (s) => `https://ats.rippling.com/api/v2/board/${encodeURIComponent(s)}/jobs`,
 };
 // Path words on these hosts that aren't boards.
 const NOT_SLUG = new Set(["embed", "api", "v1", "boards", "job-board", "posting-api", "favicon.ico", "robots.txt", "sitemap.xml", "jobs", "job_app", "static", "assets", "images", "_next"]);
 
-/** "source:slug" keys for every Ashby/Greenhouse board link in a text. */
+/** "source:slug" keys for every Ashby/Greenhouse/Rippling board link in a text. */
 function slugsIn(text) {
   const out = new Map();
   const add = (source, raw) => {
@@ -76,6 +84,8 @@ function slugsIn(text) {
     ["greenhouse", /(?:job-)?boards(?:\.eu)?\.greenhouse\.io\/(?:embed\/job_board(?:\/js)?\?for=)?([^/?#&"'\s<>)\]\\,]+)/gi],
     ["greenhouse", /boards-api(?:\.eu)?\.greenhouse\.io\/v1\/boards\/([^/?#"'\s<>)\]\\,]+)/gi],
     ["greenhouse", /greenhouse\.io\/[^"'\s<>]*?[?&]for=([A-Za-z0-9_-]+)/gi],
+    ["rippling", /ats\.rippling\.com\/api\/v2\/board\/([^/?#"'\s<>)\]\\,]+)/gi],
+    ["rippling", /ats\.rippling\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#"'\s<>)\]\\,]+)/g],
   ];
   for (const [source, re] of patterns) for (const m of text.matchAll(re)) add(source, m[1]);
   return out;
@@ -83,6 +93,8 @@ function slugsIn(text) {
 
 /** "source:slug" for a feed URL, or null. */
 function feedKey(source, url) {
+  const rip = String(source || "").toLowerCase() === "rippling" ? boards.parse("rippling", url) : null;
+  if (rip) return `rippling:${rip.slug.toLowerCase()}`;
   const m = String(url || "").match(/ashbyhq\.com\/posting-api\/job-board\/([^/?#]+)/i) || String(url || "").match(/greenhouse\.io\/v1\/boards\/([^/?#]+)/i);
   if (!m) return null;
   let slug = m[1];
@@ -122,6 +134,12 @@ async function companyName(source, slug) {
     if (source === "greenhouse") {
       const r = await getJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}`);
       if (r.ok && r.json?.name) return cleanName(r.json.name);
+    } else if (source === "rippling") {
+      // The company's name is on each posting, not on the list.
+      const parsed = boards.parse("rippling", slug);
+      const first = (await boards.adapter("rippling", parsed, boardHelpers).fetchPage(0)).rows[0];
+      const d = first ? await (await fetch(`${parsed.api}/${first.id}`, { headers: { "User-Agent": "Mozilla/5.0 (compatible; feed discovery)" } })).json() : null;
+      if (d?.companyName) return cleanName(d.companyName);
     } else {
       const r = await fetch(`https://jobs.ashbyhq.com/${encodeURIComponent(slug)}`);
       const t = r.ok ? (await r.text()).match(/<title>([^<]+?)\s+Jobs\s*<\/title>/i) : null;
@@ -209,13 +227,24 @@ console.log(`job types: ${allTypes ? "ALL" : targets.join(", ")} · keep boards 
 
 // ─── Check each board ────────────────────────────────────────────────────────
 const now = admin.firestore.Timestamp.now();
+// What lib/boards.cjs adapters are given by the sync; only the list is read here.
+const boardHelpers = { now, maxAge: 3, ageDaysFromIsoDate: () => null, isUSCountry: (c) => /^(us|usa|united states(?: of america)?)$/i.test(String(c || "").trim()), looksUS: () => true };
+/** A Rippling board's open postings, shaped like getJson's answer: { ok, json: { jobs } } with one sync-shaped job per posting. */
+async function ripplingJobs(slug) {
+  const parsed = boards.parse("rippling", slug);
+  if (!parsed) return { ok: false, status: "not a board name" };
+  try {
+    const { rows } = await boards.adapter("rippling", parsed, boardHelpers).fetchPage(0);
+    return { ok: true, json: { jobs: rows.map((row) => ({ id: row.id, list: row.raw, detail: null, parsed })) } };
+  } catch (e) { return { ok: false, status: (String(e?.message).match(/HTTP (\d+)/) || [])[1] || "network" }; }
+}
 const limit = pLimit(8);
 const results = [];
 let done = 0;
 await Promise.all(todo.map(({ source, slug, expect }) => limit(async () => {
   const url = API[source](slug);
   const row = { source, slug, url, company: "", total: 0, us: 0, matching: 0, newest: "", titles: "", status: "" };
-  const r = await getJson(url);
+  const r = source === "rippling" ? await ripplingJobs(slug) : await getJson(url);
   if (!r.ok) row.status = `HTTP ${r.status}`;
   else {
     const raw = Array.isArray(r.json?.jobs) ? r.json.jobs : [];
@@ -256,7 +285,7 @@ await writeFile(csvPath, [header.join(","), ...rows.map((r) => header.map((h) =>
 
 const tally = results.reduce((t, r) => { const k = r.status.startsWith("HTTP") ? "dead (HTTP error)" : r.status.startsWith("duplicate") ? "duplicate company" : r.status.startsWith("name mismatch") ? "name mismatch" : r.status; t[k] = (t[k] || 0) + 1; return t; }, {});
 console.log(`\nchecked ${results.length}: ${JSON.stringify(tally)}`);
-console.log(`to add: ${add.length} (ashby ${add.filter((r) => r.source === "ashby").length}, greenhouse ${add.filter((r) => r.source === "greenhouse").length}) · ${add.reduce((n, r) => n + r.matching, 0)} matching US postings between them`);
+console.log(`to add: ${add.length} (ashby ${add.filter((r) => r.source === "ashby").length}, greenhouse ${add.filter((r) => r.source === "greenhouse").length}, rippling ${add.filter((r) => r.source === "rippling").length}) · ${add.reduce((n, r) => n + r.matching, 0)} matching US postings between them`);
 console.log("most matching:", add.slice(0, 20).map((r) => `${r.company} ${r.matching}`).join(", "));
 console.log(`csv: ${csvPath}`);
 

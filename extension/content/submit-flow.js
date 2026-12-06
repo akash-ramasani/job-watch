@@ -1,4 +1,5 @@
-// submit-flow.js — one Submit flow for Ashby, Greenhouse and Lever.
+// submit-flow.js — one Submit flow for Ashby, Greenhouse, Lever and Rippling
+// (Rippling: auto-apply tabs only, content/universal.js ripplingSubmit).
 //
 //   await __jwSubmit(board) -> { status: "submitted" | "needs_attention", note }
 //
@@ -32,6 +33,9 @@
 //   code                 { needed(), fetch(since), enter(code) } emailed security code
 //   quietMs              no answer for this long (and not sending): look again (default 30 s)
 //   noReview             skip the AI check of the whole form before the first press
+//   captcha()            -> truthy: the board's own challenge needs a person (a
+//                        widget the frame check below cannot see, e.g. Rippling's
+//                        Cloudflare Turnstile in a closed shadow root)
 (function () {
   "use strict";
   if (window.__jwSubmit) return;
@@ -195,7 +199,7 @@
         await sleep(2000);
         const codeOpen = b.code ? await safe(() => b.code.needed(), false) : false;
         if (!codeOpen && await isDone()) return { done: true };
-        if (captchaVisible()) return { stop: true, note: "CAPTCHA challenge", say: `${b.name} is showing a CAPTCHA. Solve it and press Submit.` };
+        if (captchaVisible() || (b.captcha && await safe(() => b.captcha(), false))) return { stop: true, note: "CAPTCHA challenge", say: `${b.name} is showing a CAPTCHA. Solve it and press Submit.` };
         if (codeOpen) {
           // The card shows the code arriving and being typed (notify.js otp),
           // in step with the page's own boxes (STEP_MS a character).

@@ -81,7 +81,7 @@ function toDate(v: FirestoreDate | null | undefined): Date | null {
 }
 // The daily count starts here (local midnight, the day tracking began).
 const DAILY_FROM = "2026-11-03T00:00:00";
-const BOARD_NAME: Record<string, string> = { ashby: "Ashby", greenhouse: "Greenhouse", lever: "Lever" };
+const BOARD_NAME: Record<string, string> = { ashby: "Ashby", greenhouse: "Greenhouse", lever: "Lever", workday: "Workday", rippling: "Rippling" };
 const when = (a: ApplicationRow): Date => toDate(a.updatedAt) || toDate(a.submittedAt) || toDate(a.appliedAt) || toDate(a.startedAt) || new Date(0);
 function fmt(v: FirestoreDate | null | undefined): string {
   const d = toDate(v);

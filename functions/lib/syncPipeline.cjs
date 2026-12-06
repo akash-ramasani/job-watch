@@ -85,7 +85,7 @@ function tooFreshForBacklog(j, nowMs, minAgeMs = BACKLOG_MIN_AGE_MS) {
 
 // ----------------------------------------------------------------- the signal
 
-const SIGNAL_BOARDS = { greenhouse: "greenhouse", ashby: "ashby", ashbyhq: "ashby", lever: "lever", workday: "workday" };
+const SIGNAL_BOARDS = { greenhouse: "greenhouse", ashby: "ashby", ashbyhq: "ashby", lever: "lever", workday: "workday", rippling: "rippling" };
 const DEFAULT_MIN_SCORE = 40; // lib/apply/autoApply.cjs MIN_SCORE
 
 /** The board auto-apply would use for a job id ("source|feed|id_…"), or "". */
@@ -186,7 +186,7 @@ function workdayPlan(feedIds, state, perRound, nowMs, { roundMs = 5 * MIN } = {}
 /** Feeds in reading order: the boards auto-apply works from first, and inside
  *  each group the ones read longest ago, so when a run's time is up it is not
  *  always the same boards that wait. lastOk(id) -> ms of the last good read. */
-function orderFeeds(feeds, lastOk, first = new Set(["greenhouse", "ashby", "ashbyhq", "lever"])) {
+function orderFeeds(feeds, lastOk, first = new Set(["greenhouse", "ashby", "ashbyhq", "lever", "rippling"])) {
   const rank = (f) => (first.has(String(f.source || "").toLowerCase()) ? 0 : 1);
   return [...feeds].sort((a, b) => rank(a) - rank(b) || (Number(lastOk(a.id)) || 0) - (Number(lastOk(b.id)) || 0));
 }

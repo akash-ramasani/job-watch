@@ -599,6 +599,21 @@ async function autoThanksPage(tabId, url) {
     target: { tabId, allFrames: true },
     func: () => {
       const text = (document.body?.innerText || "").slice(0, 6000);
+      // Rippling (2026-12-05): its apply link carries "step=confirmation" only
+      // on the page that follows an accepted application, and that page says
+      // "You have successfully applied to <job>" (the page's own string) with
+      // no form. Both are asked for here: the link alone is never a thank-you.
+      if (/(^|\.)rippling\.com$/.test(location.hostname)) {
+        let said = "You have successfully applied to";
+        try {
+          const n = JSON.parse(document.getElementById("__NEXT_DATA__")?.textContent || "null")?.props?.pageProps?._nextI18Next;
+          const store = n?.initialI18nStore || {};
+          const tpl = (store[n?.initialLocale] || store[Object.keys(store)[0]] || {})?.atsFe?.atsFe?.page?.jobApplication?.successfullyApplied;
+          if (tpl) said = String(tpl).replace(/\{\{[^}]*\}\}.*$/, "").trim() || said;
+        } catch (_) { /* the English sentence */ }
+        const norm = (t) => String(t).replace(/\s+/g, " ").toLowerCase();
+        return { form: !!document.querySelector("[data-testid=field], button[type=submit]"), thanks: new URLSearchParams(location.search).get("step") === "confirmation" && norm(text).includes(norm(said)) };
+      }
       const form = !!document.querySelector("#application_form, form#application-form, input[id^='question_'], #first_name, .ashby-application-form-container");
       return { form, thanks: /confirmation|thank/i.test(location.href) || /thank you for (applying|your (application|interest))|thanks for applying|application (has been |was )?(successfully )?(submitted|received)|we('ve| have) received your application|successfully submitted/i.test(text) };
     },
@@ -618,7 +633,7 @@ async function autoLeverThanks(tabId, url) {
   await autoFinish({ status: "submitted", note: "" }, tabId);
 }
 
-// ─── Unattended auto-apply (Ashby, Greenhouse, Lever, Workday) ─────────────────────
+// ─── Unattended auto-apply (Ashby, Greenhouse, Lever, Workday, Rippling) ───────────
 // Works through getAutoApplyQueue one job at a time in a background tab: the
 // tailored resume is made first (tailoredResumeFile), the page's content
 // script fills the form, submits when nothing is left for the person, enters
@@ -640,6 +655,14 @@ async function autoLeverThanks(tabId, url) {
 // link from Gmail, fills every step, presses Save and Continue, and stops on
 // the Review page ("review": ready to submit, the tab stays open for the
 // person to check and press Submit). At most WORKDAY_MAX_REVIEW wait at once.
+//
+// Rippling (2026-12-05): queue items carry source "rippling" and the
+// application step's link (ats.rippling.com/<board>/jobs/<uuid>/apply
+// ?step=application). The tab is filled by content/universal.js over
+// lib/rippling-dom.js, which presses Apply through the shared Submit flow
+// and reports back like the other boards (AUTO_RESULT). One Rippling tab at a
+// time (RIPPLING_MAX_PARALLEL): every board there is one site behind one
+// Cloudflare check.
 
 const AUTO_KEY = "jwAuto";
 const AUTO_JOB_TIMEOUT_MS = 15 * 60 * 1000;
@@ -658,6 +681,12 @@ const AUTO_PARALLEL = 3; // jobs applied to at the same time, each in its own ta
 // Workday forms take up to 25 minutes; at most this many of the slots go to
 // them, so a new Greenhouse/Ashby job (about a minute) never waits behind them.
 const WORKDAY_MAX_PARALLEL = 1;
+// Rippling's boards are all ats.rippling.com, behind one Cloudflare Turnstile
+// check: one application there at a time (each takes about a minute).
+const RIPPLING_MAX_PARALLEL = 1;
+/** The board a queued job is on, for the per-board limits: its source, or
+ *  its apply link when the source is missing. */
+const jobBoard = (j) => (j?.source === "rippling" || /^https:\/\/ats\.rippling\.com\//i.test(j?.applyUrl || "") ? "rippling" : String(j?.source || ""));
 const CLOSED_POSTING = /not found|no longer (accepting|available|open)|position (has been )?(filled|closed)|job (is )?closed|posting (was )?(removed|expired|closed)|\b404\b/i;
 let autoBusy = false;
 // The queue as getAutoApplyQueue last gave it, with what told the runner it was
@@ -988,7 +1017,9 @@ async function autoNextJob(st, busy = new Set()) {
   // that showed a maintenance page waits out its pause.
   const wdBusy = new Set(st.running.filter((r) => r.source === "workday").map((r) => workdayTenantOf(r.applyUrl || "")));
   const wdRunning = st.running.filter((r) => r.source === "workday").length;
+  const ripRunning = st.running.filter((r) => jobBoard(r) === "rippling").length;
   for (const j of autoQueue.list) {
+    if (jobBoard(j) === "rippling" && ripRunning >= RIPPLING_MAX_PARALLEL) continue;
     if (j.source === "workday" && (!workdayOk || wdRunning >= WORKDAY_MAX_PARALLEL)) continue;
     if (j.source === "workday") {
       const t = workdayTenantOf(j.applyUrl || "");
@@ -1667,6 +1698,7 @@ function stopReasons(rows) {
     [/security code/i, "security code"], [/salary|compensation|pay expectation/i, "salary number"], [/closed|no longer|not found|404/i, "posting closed"],
     [/timed out|the tab was closed/i, "timed out"],
     [/ flagged: /i, "fields the form marked after Submit"], [/no message shown|no confirmation/i, "no answer after Submit"],
+    [/video assessment/i, "a video interview to record"], [/switched off/i, "Apply switched off by the form"],
     [/did not accept/i, "refused at Submit"], [/Submit button/i, "no Submit button"], [/needs you:|still empty|could not/i, "a question only you can answer"],
   ];
   const count = new Map();
@@ -2290,6 +2322,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         else if (/greenhouse\.io\//i.test(applyUrl)) { /* the posting page carries the form */ }
         else if (/myworkdayjobs\.com\/|myworkdaysite\.com\//i.test(applyUrl)) { if (!/\/apply(\/|$)/.test(applyUrl)) applyUrl += "/apply"; }
         else if (/jobs\.ashbyhq\.com\//i.test(applyUrl) && !applyUrl.includes("/application")) applyUrl += "/application";
+        // Rippling's posting page only has an "Apply now" button: open the application step.
+        else if (/^https:\/\/ats\.rippling\.com\/[^/?#]+\/jobs\/[0-9a-f-]{36}$/i.test(applyUrl)) applyUrl += "/apply?step=application";
         // Every other board: the posting page itself; content/universal.js fills the form when it appears.
         console.log("[JobWatch] AUTO_APPLY → opening:", applyUrl, "| absolute_url was:", job.absolute_url);
         await chrome.tabs.create({ url: applyUrl });
@@ -2516,7 +2550,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const { idToken } = await getFreshToken();
           const { pendingJob } = await new Promise((r) => chrome.storage.session.get("pendingJob", r));
           const job = pendingJob && message.externalId && jobMatchesExternalId(pendingJob, message.externalId) ? pendingJob : null;
-          // An auto-apply tab (Workday) sends the job's tailored resume, like the other boards.
+          // An auto-apply tab (Workday, Rippling) sends the job's tailored resume, like the other boards.
           const autoJob = await autoJobForTab(sender?.tab?.id);
           const tailoredP = autoJob ? tailoredResumeFor(trRef(autoJob)) : null;
           const res = await fetch(`${FUNCTIONS_BASE}/prepareGenericApplication`, {

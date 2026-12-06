@@ -1,6 +1,6 @@
 // autoApply.cjs — the queue behind the extension's unattended auto-apply.
 //
-// Every Ashby, Greenhouse, Lever and Workday job on the person's Jobs page (the same
+// Every Ashby, Greenhouse, Lever, Workday and Rippling job on the person's Jobs page (the same
 // "related" rule the page uses: job types, AI/rule verdicts, visa
 // eligibility), the best match first and then the newest (jobs first seen in
 // the last two hours go ahead of that), minus every job already applied to (by job id,
@@ -17,7 +17,8 @@
 // Ashby or Lever application page, or Greenhouse's own embedded form (a company's
 // careers site may wrap it in an iframe the runner cannot drive), or Workday's
 // "Apply Manually" page (2026-11-10: Workday signs in or makes the account with
-// the password saved in the extension, fills each step and stops at Review).
+// the password saved in the extension, fills each step and stops at Review),
+// or Rippling's application step (2026-12-05: <board>/jobs/<uuid>/apply?step=application).
 
 const { createAssistantContext, isRelatedJob } = require("../assistantTools.cjs");
 const { classifyTitle } = require("../jobFamilies.cjs");
@@ -28,6 +29,7 @@ const GH_SOURCES = new Set(["greenhouse"]);
 const ASHBY_SOURCES = new Set(["ashby", "ashbyhq"]);
 const LEVER_SOURCES = new Set(["lever"]);
 const WORKDAY_SOURCES = new Set(["workday"]);
+const RIPPLING_SOURCES = new Set(["rippling"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Board slug of a feed URL: boards-api.greenhouse.io/v1/boards/<token>/..., posting-api/job-board/<org>. */
@@ -39,6 +41,9 @@ function feedSlug(url) {
   if (ash) return { source: "ashby", slug: ash[1] };
   const lev = u.match(/api\.(eu\.)?lever\.co\/v0\/postings\/([^/?#]+)/i) || u.match(/jobs\.(eu\.)?lever\.co\/([^/?#]+)/i);
   if (lev) return { source: "lever", slug: decodeURIComponent(lev[2]), eu: !!lev[1] };
+  // ats.rippling.com/api/v2/board/<board>/jobs (the feed URL), or the board's own page.
+  const rip = u.match(/rippling\.com\/(?:[^?#]*\/)?board\/([^/?#]+)/i) || u.match(/ats\.rippling\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?(?!api\/)([^/?#]+)/);
+  if (rip) return { source: "rippling", slug: decodeURIComponent(rip[1]) };
   return null;
 }
 
@@ -59,6 +64,13 @@ function applyUrlFor(job, feedSlugs) {
     const f = feedSlugs.get(job.companyKey);
     return f?.source === "lever" && UUID.test(ext) ? `https://jobs.${f.eu ? "eu." : ""}lever.co/${encodeURIComponent(f.slug)}/${ext.toLowerCase()}/apply` : "";
   }
+  if (RIPPLING_SOURCES.has(src)) {
+    // The application step itself; the posting page only has an Apply button.
+    const m = url.match(/ats\.rippling\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/jobs\/([0-9a-f-]{36})/i);
+    if (m && UUID.test(m[2])) return ripplingApplyUrl(m[1], m[2]);
+    const f = feedSlugs.get(job.companyKey);
+    return f?.source === "rippling" && UUID.test(ext) ? ripplingApplyUrl(f.slug, ext) : "";
+  }
   if (WORKDAY_SOURCES.has(src)) {
     // <tenant>.wdN.myworkdayjobs.com/[locale/]<site>/job/<loc>/<Title>_<Req>
     // (or wdN.myworkdaysite.com/recruiting/<tenant>/<site>/job/...): the posting
@@ -78,6 +90,9 @@ function applyUrlFor(job, feedSlugs) {
   return "";
 }
 
+/** A Rippling posting's application step. */
+const ripplingApplyUrl = (board, uuid) => `https://ats.rippling.com/${board}/jobs/${String(uuid).toLowerCase()}/apply?step=application`;
+
 /** "Akash_Ramasani_Resume_Senior_Software_Engineer_Payments.pdf" */
 function resumeFileName(fullName, jobTitle) {
   const part = (s, max) => String(s || "")
@@ -96,7 +111,7 @@ function resumeFileName(fullName, jobTitle) {
 /**
  * The queue: [{ jobId, source, applyUrl, title,
  * companyName, externalId, locationName, postedAt }]; source is "ashby",
- * "greenhouse", "lever" or "workday".
+ * "greenhouse", "lever", "workday" or "rippling".
  */
 // A job JobWatch first saw this recently is applied to before the backlog.
 const FRESH_MS = 2 * 60 * 60 * 1000;
@@ -128,7 +143,7 @@ const backlogCache = new WeakMap(); // db -> Map(key -> { at, rows, scanned, fet
 const msOf = (ts) => (ts?.toMillis ? ts.toMillis() : ts?._seconds ? ts._seconds * 1000 : ts?.seconds ? ts.seconds * 1000 : (Date.parse(ts) || 0));
 const boardOf = (source) => {
   const src = String(source || "").toLowerCase();
-  return ASHBY_SOURCES.has(src) ? "ashby" : LEVER_SOURCES.has(src) ? "lever" : WORKDAY_SOURCES.has(src) ? "workday" : GH_SOURCES.has(src) ? "greenhouse" : "";
+  return ASHBY_SOURCES.has(src) ? "ashby" : LEVER_SOURCES.has(src) ? "lever" : WORKDAY_SOURCES.has(src) ? "workday" : GH_SOURCES.has(src) ? "greenhouse" : RIPPLING_SOURCES.has(src) ? "rippling" : "";
 };
 /** A score doc as the rollup holds it (lib/userJobScores.cjs rollupFlags): what isRelatedJob reads. */
 function rollupEntry(x) {
@@ -293,7 +308,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   const seen = new Set();
   const out = [];
   // For the log: Ashby/Greenhouse jobs on the Jobs page, how many are applied to, how many are left.
-  const stats = { ashby: { total: 0, applied: 0 }, greenhouse: { total: 0, applied: 0 }, lever: { total: 0, applied: 0 }, workday: { total: 0, applied: 0 } };
+  const stats = { ashby: { total: 0, applied: 0 }, greenhouse: { total: 0, applied: 0 }, lever: { total: 0, applied: 0 }, workday: { total: 0, applied: 0 }, rippling: { total: 0, applied: 0 } };
   const lists = [...(allSnap.exists ? allSnap.data()?.jobs || [] : []), ...(recentSnap.exists ? recentSnap.data()?.jobs || [] : [])];
   // The person's scored jobs that left the lists (scoredBacklog). Not in a
   // test run. With "every job" (a minimum of 0) the backlog still asks for a match.
@@ -308,7 +323,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   const consider = (j, isLate) => {
     if (!j?.id || seen.has(j.id)) return;
     seen.add(j.id);
-    // Ashby, Greenhouse, Lever (back on after its 50-form test, 2026-11-02) and Workday.
+    // Ashby, Greenhouse, Lever (back on after its 50-form test, 2026-11-02), Workday and Rippling (2026-12-05).
     const board = boardOf(j.source);
     if (!board || (boardsOn.size && !boardsOn.has(board))) return;
     if (test && board !== testBoard) return;
@@ -337,10 +352,10 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     const applyUrl = applyUrlFor(j, feedSlugs);
     if (!applyUrl) return no("no apply URL");
     const key = ledger.formKeyFromUrl(applyUrl);
-    if (key && applied.forms.has(key.formKey)) { st.applied++; return no("applied: form"); }
+    if (key && (applied.forms.has(key.formKey) || (key.altKey && applied.forms.has(key.altKey)))) { st.applied++; return no("applied: form"); }
     const rk = ledger.roleKeyOf(j.companyName, j.title);
     if (rk && applied.roles.has(rk)) { st.applied++; return no("applied: role"); }
-    if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "")) { st.applied++; return no("role waiting under another posting"); }
+    if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "") && pendingRoles.get(rk) !== (key?.altKey || key?.formKey || "")) { st.applied++; return no("role waiting under another posting"); }
     // When the job came out: the board's date, or when JobWatch first saw it
     // if that is earlier (Greenhouse's date moves on every edit).
     const ms = msOf;
@@ -360,7 +375,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   };
   for (const j of lists) consider(j, false);
   for (const r of late) consider(r.job, true);
-  // Fresh jobs first, the quick boards (Greenhouse, Ashby, Lever: about a
+  // Fresh jobs first, the quick boards (Greenhouse, Ashby, Lever, Rippling: about a
   // minute each) before Workday, newest first. Then the rest: the best match
   // first, then the newest (2026-12-05; it was the newest day first, which put
   // yesterday's 96 behind every 60 of today).
@@ -448,8 +463,9 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   stats.greenhouse.left = out.filter((j) => j.source === "greenhouse").length;
   stats.lever.left = out.filter((j) => j.source === "lever").length;
   stats.workday.left = out.filter((j) => j.source === "workday").length;
+  stats.rippling.left = out.filter((j) => j.source === "rippling").length;
   Object.defineProperty(list, "stats", { value: stats, enumerable: false });
   return list;
 }
 
-module.exports = { buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };
+module.exports = { buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, ripplingApplyUrl, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };

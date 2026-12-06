@@ -70,6 +70,12 @@ function awaitingRetry(a, now = Date.now()) {
 const lastActivity = (a) => Math.max(ms(a.lastStartedAt), ms(a.filledAt), ms(a.erroredAt), ms(a.startedAt));
 const keyOf = (a) => `${String(a.companyName || "").toLowerCase().trim()}|${String(a.jobTitle || "").toLowerCase().replace(/\s+/g, " ").trim()}`;
 
+/** { board, id } of a Rippling record, from the link it was opened with. */
+function ripplingOf(a) {
+  const k = ledger.formKeyFromUrl(a.jobUrl || a.retryApplyUrl || "");
+  return k?.source === "rippling" ? { board: k.org, id: k.postingId } : null;
+}
+
 /** The link auto-apply opens for a ledger record. */
 function applyUrlOf(a, id) {
   const [source, org, post] = String(a.formKey || id || "").split("|");
@@ -79,6 +85,11 @@ function applyUrlOf(a, id) {
   if (source === "workday") {
     const m = String(a.jobUrl || "").match(/^(https:\/\/[^?#]*?_[A-Za-z0-9-]+)(?:\/apply(?:\/[^?#]*)?)?\/?(?:[?#].*)?$/);
     return m ? `${m[1]}/apply/applyManually` : "";
+  }
+  if (source === "rippling") {
+    // The key has the host, not the board (ledger.formKeyFromUrl): the board is in the saved link.
+    const r = ripplingOf(a);
+    return r ? `https://ats.rippling.com/${r.board}/jobs/${r.id}/apply?step=application` : "";
   }
   return "";
 }
@@ -113,6 +124,16 @@ async function postingStatus(a, id, fetchFn = DEFAULT_FETCH, cache = new Map()) 
       if (!jobs) return { open: null };
       const j = jobs.get(String(post));
       return j ? { open: true, title: j.title || "", desc: j.descriptionPlain || unhtml(j.descriptionHtml) } : { open: false };
+    }
+    if (source === "rippling") {
+      const r = ripplingOf(a);
+      if (!r) return { open: null };
+      const res = await fetchFn(`https://api.rippling.com/platform/api/ats/v1/board/${encodeURIComponent(r.board)}/jobs/${r.id}`, { headers: { accept: "application/json" } });
+      if (gone(res)) return { open: false };
+      if (!res.ok) return { open: null };
+      const j = await res.json().catch(() => null);
+      if (!j?.name) return { open: null };
+      return { open: true, title: j.name || "", desc: unhtml([j.description?.role, j.description?.company].filter(Boolean).join("\n")) };
     }
     if (source === "workday") {
       const api = workdayPostingApi(a.jobUrl);

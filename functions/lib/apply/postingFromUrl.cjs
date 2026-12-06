@@ -4,7 +4,7 @@
 // could be made and 145 jobs stopped, 2026-11-13).
 //
 // postingFromUrl(applyUrl) -> { title, companyName, locationName, description } | null
-// Greenhouse, Ashby, Lever and Workday apply links, as auto-apply opens them.
+// Greenhouse, Ashby, Lever, Workday and Rippling apply links, as auto-apply opens them.
 
 const DEFAULT_FETCH = (...a) => fetch(...a);
 const decode = (h) => String(h || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
@@ -40,6 +40,15 @@ async function postingFromUrl(applyUrl, fetchFn = DEFAULT_FETCH) {
       const j = await r.json();
       const lists = (j.lists || []).map((l) => `${l.text}\n${text(l.content)}`).join("\n");
       return { title: j.text || "", companyName: "", locationName: j.categories?.location || "", description: [j.descriptionPlain, lists, j.additionalPlain].filter(Boolean).join("\n") };
+    }
+    if (host === "ats.rippling.com") {
+      // ats.rippling.com/[locale/]<board>/jobs/<uuid>/apply?step=application
+      const m = u.pathname.match(/^\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/]+)\/jobs\/([0-9a-f-]{36})/i);
+      if (!m) return null;
+      const r = await fetchFn(`https://api.rippling.com/platform/api/ats/v1/board/${encodeURIComponent(m[1])}/jobs/${m[2]}`);
+      if (!r.ok) return null;
+      const j = await r.json();
+      return { title: j.name || "", companyName: j.companyName || j.board?.companyName || "", locationName: (j.workLocations || []).join("; "), description: text([j.description?.role, j.description?.company].filter(Boolean).join("\n")) };
     }
     if (/myworkdayjobs\.com$|myworkdaysite\.com$/.test(host)) {
       const { fetchWorkdayPosting } = require("./generic.cjs");

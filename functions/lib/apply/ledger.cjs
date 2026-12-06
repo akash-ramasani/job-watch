@@ -68,6 +68,15 @@ function formKeyFromUrl(url) {
   m = u.match(/\/\/([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?[^/?#]+\/(?:job|details)\/(?:[^?#]*\/)?[^/?#]*_([A-Za-z0-9-]+)(?:[/?#]|$)/i)
     || u.match(/\/\/[^/]*myworkdaysite\.com\/recruiting\/([^/?#]+)\/[^/?#]+\/(?:job|details)\/(?:[^?#]*\/)?[^/?#]*_([A-Za-z0-9-]+)(?:[/?#]|$)/i);
   if (m) return { source: "workday", org: m[1].toLowerCase(), postingId: m[2], formKey: formKeyOf("workday", m[1], m[2]) };
+  // Rippling (2026-12-05): ats.rippling.com/[locale/]<board>/jobs/<uuid>[/apply?step=...].
+  // The extension's generic helper keys a form by its host and posting id
+  // (extension/content/universal.js postingKey), so that is the form key; a
+  // record keyed by the board's name instead (altKey) is the same form.
+  m = u.match(/\/\/ats\.rippling\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([^/?#]+)\/jobs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+  if (m) {
+    const board = decodeURIComponent(m[1]), id = m[2].toLowerCase();
+    return { source: "rippling", org: board, postingId: id, formKey: formKeyOf("rippling", "ats.rippling.com", id), altKey: formKeyOf("rippling", board, id) };
+  }
   return null;
 }
 

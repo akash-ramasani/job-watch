@@ -45,6 +45,10 @@ const HOSTS = {
   // asked at once every 2 minutes, 14 to 27 were refused per run (2026-12-05).
   // Small numbers, so it settles under ADP's limit instead of flapping.
   adp: { ...DEFAULTS, start: 24, min: 6, max: 60, step: 4 },
+  // Rippling ATS (2026-12-05): every board is on one host (ats.rippling.com,
+  // api.rippling.com for a posting) and no limit is published, so it starts
+  // small like ADP: 15 boards a minute, fewer after a first 429.
+  rippling: { ...DEFAULTS, start: 30, min: 6, max: 120, step: 6 },
 };
 
 /** The budgeted host a feed source belongs to, or null (no budget: read every run). */
@@ -54,6 +58,7 @@ function hostOf(source) {
   if (s === "ashby" || s === "ashbyhq") return "ashby";
   if (s === "lever") return "lever";
   if (s === "adp") return "adp";
+  if (s === "rippling") return "rippling";
   return null;
 }
 
@@ -65,6 +70,7 @@ function hostOfUrl(url) {
   if (/(^|\.)ashbyhq\.com$/.test(h)) return "ashby";
   if (/(^|\.)lever\.co$/.test(h)) return "lever";
   if (/(^|\.)adp\.com$/.test(h)) return "adp";
+  if (/(^|\.)rippling\.com$/.test(h)) return "rippling";
   return null;
 }
 

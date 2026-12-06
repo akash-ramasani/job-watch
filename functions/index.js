@@ -1309,7 +1309,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   const prevCache = await loadCache(stateCol);
   // The boards auto-apply works from first, and in each group the ones read
   // longest ago, so a run that runs out of time never leaves the same boards unread.
-  const FIRST = new Set(["greenhouse", "ashby", "ashbyhq", "lever"]);
+  const FIRST = new Set(["greenhouse", "ashby", "ashbyhq", "lever", "rippling"]);
   // When a feed was last read or, failing, last tried (t).
   const lastTried = (id) => Math.max(Number(prevCache[id]?.ok) || 0, Number(prevCache[id]?.t) || 0);
   const ordered = pipeline.orderFeeds(feeds, lastTried, FIRST);
@@ -2617,7 +2617,8 @@ async function fetchOracleNewJobs({ userId, feedId, url, now, runBudget, harvest
  * SmartRecruiters (US postings only) and BambooHR need one detail call per new posting.
  * ----------------------------
  */
-// The four built-in boards plus the platforms in lib/boards.cjs (PeopleAdmin, NEOGOV, Paycom, ADP, …).
+// The four built-in boards plus the platforms in lib/boards.cjs (PeopleAdmin, NEOGOV, Paycom, ADP, …, and
+// Rippling ATS, 2026-12-05: its jobs are also offered to auto-apply, lib/apply/autoApply.cjs).
 const BOARD_SOURCES = new Set(["lever", "workable", "smartrecruiters", "bamboohr", ...extraBoards.SOURCES]);
 const BOARD_CONCURRENCY = 6;
 const SMARTRECRUITERS_PAGE_SIZE = 100;
@@ -2834,7 +2835,7 @@ async function fetchBoardNewJobs(source, { userId, feedId, url, now, runBudget, 
   };
 
   const extra = extraBoards.has(source)
-    ? extraBoards.adapter(source, parsed, { now, maxAge, ageDaysFromIsoDate, isUSCountry, looksUS: workdayLocationLooksUS, recentEnough })
+    ? extraBoards.adapter(source, parsed, { now, maxAge, ageDaysFromIsoDate, isUSCountry, looksUS: workdayLocationLooksUS, recentEnough, harvest: !!harvest })
     : null;
   const results = await fetchNewJobsById({
     userId, feedId, now, runBudget, harvest, deferSeen,
@@ -5720,8 +5721,8 @@ exports.prepareGenericApplication = onCall(
 );
 
 // ── Unattended auto-apply (extension) ───────────────────────────────────────
-// The queue: every Ashby and Greenhouse job on this person's Jobs page not yet
-// applied to, newest first (functions/lib/apply/autoApply.cjs).
+// The queue: every Ashby, Greenhouse, Lever, Workday and Rippling job on this
+// person's Jobs page not yet applied to (functions/lib/apply/autoApply.cjs).
 exports.getAutoApplyQueue = onCall(
   { region: REGION, maxInstances: 5, memory: "512MiB", timeoutSeconds: 60 },
   async (request) => {
@@ -5735,7 +5736,7 @@ exports.getAutoApplyQueue = onCall(
     const answersUpdatedAt = at?.toMillis ? at.toMillis() : (Date.parse(at) || 0);
     const st = queue.stats || {};
     const line = (k) => (st[k] ? `${k} ${st[k].applied}/${st[k].total} applied, ${st[k].left} left` : `${k} ?`);
-    logger.info(`getAutoApplyQueue: uid=${uid} queue=${queue.length} | ${line("ashby")} | ${line("greenhouse")} | ${line("lever")} | ${line("workday")}`);
+    logger.info(`getAutoApplyQueue: uid=${uid} queue=${queue.length} | ${line("ashby")} | ${line("greenhouse")} | ${line("lever")} | ${line("workday")} | ${line("rippling")}`);
     return { queue, count: queue.length, answersUpdatedAt, stats: st };
   }
 );

@@ -9,7 +9,7 @@ import type { FirestoreDate } from "../types";
 // published to the application being submitted, by stage, per board.
 // Reads users/{uid}/syncState/stageClock.
 
-type BoardId = "all" | "greenhouse" | "ashby" | "workday" | "lever";
+type BoardId = "all" | "greenhouse" | "ashby" | "workday" | "lever" | "rippling";
 type StageId = "seen" | "scored" | "started" | "submitted";
 
 /** Minutes spent in one stage: median and 90th percentile. */
@@ -42,6 +42,7 @@ const BOARDS: [BoardId, string][] = [
   ["ashby", "Ashby"],
   ["workday", "Workday"],
   ["lever", "Lever"],
+  ["rippling", "Rippling"],
 ];
 const STAGES: [StageId, string][] = [
   ["seen", "Published to seen"],

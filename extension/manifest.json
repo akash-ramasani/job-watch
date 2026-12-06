@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobWatch Auto Apply",
-  "version": "1.12.54",
+  "version": "1.12.55",
   "description": "Apply to jobs from JobWatch: auto-apply on Ashby, Greenhouse, Lever and Workday with a tailored resume, and Autofill on every other job board.",
   "permissions": [
     "storage",
@@ -117,6 +117,15 @@
         "content/rescue.js",
         "content/submit-flow.js",
         "content/lever.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://ats.rippling.com/*"
+      ],
+      "js": [
+        "content/submit-flow.js"
       ],
       "run_at": "document_idle"
     },

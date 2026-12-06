@@ -19,7 +19,9 @@ const MIN = 60000;
 const DAY = 24 * 60 * MIN;
 const STAGES = ["seen", "scored", "started", "submitted", "total"];
 // Boards whose "updated" time is not a publish time (the sync stamps it itself).
-const NO_PUBLISH_TIME = new Set(["workday"]);
+// Rippling gives when a posting was created, which can be days before it is
+// listed (2026-12-05).
+const NO_PUBLISH_TIME = new Set(["workday", "rippling"]);
 const TOLERANCE_MIN = 5;      // clocks differ: a stage this far below zero counts as zero
 const LATE_MIN = 24 * 60;     // longer than this is a backlog apply, not a speed measure
 

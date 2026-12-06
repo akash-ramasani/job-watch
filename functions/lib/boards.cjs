@@ -23,6 +23,7 @@
  *   jazzhr           https://<slug>.applytojob.com/apply
  *   breezy           https://<slug>.breezy.hr
  *   successfactors   https://careers.<company>.com/search/   (SuccessFactors "Unify" career sites)
+ *   rippling         https://ats.rippling.com/<board>/jobs   (a job or apply link, the list API URL, or the board's name)
  *
  * Contract used by functions/index.js (fetchBoardNewJobs / normalizeBoardJob /
  * fetchBoardDescription):
@@ -890,6 +891,76 @@ const ADAPTERS = {
     },
     async description() { return null; },
   },
+
+  // ---- Rippling ATS (2026-12-05): a public JSON list per board, one item per job and location and no
+  //      dates; the job's own JSON has the description and when it was created. The seed run only
+  //      remembers what is listed; a job id first listed later is new.
+  rippling: {
+    parse(raw) {
+      const u = urlOf(raw);
+      if (!u) return null;
+      const host = u.hostname.toLowerCase();
+      const parts = u.pathname.split("/").filter(Boolean);
+      // ats.rippling.com/api/v2/board/<board>/jobs and api.rippling.com/platform/api/ats/v1/board/<board>/jobs
+      const i = parts.indexOf("board");
+      if (host === "api.rippling.com" || (host === "ats.rippling.com" && parts[0] === "api")) return i >= 0 ? ripplingBoard(parts[i + 1]) : null;
+      if (host !== "ats.rippling.com") return null;
+      // ats.rippling.com/[en-GB/]<board>[/jobs[/<uuid>[/apply]]]
+      if (/^[a-z]{2}-[A-Z]{2}$/.test(parts[0] || "")) parts.shift();
+      return ripplingBoard(parts[0]);
+    },
+    // The board's name alone ("bedrock-data"), as on the Feeds page.
+    bare: (name) => ripplingBoard(name),
+    adapter(parsed, h) {
+      return {
+        pageSize: Number.MAX_SAFE_INTEGER,
+        // The list's order is not by date, so the whole board is read each time (1,000 items a request).
+        fetchPage: async (offset) => {
+          if (offset > 0) return { rows: [], total: 0 };
+          const rows = ripplingRows(await ripplingList(parsed));
+          return { rows, total: rows.length };
+        },
+        fetchDetail: async (row) => {
+          const d = await ripplingDetail(parsed, row.id);
+          // Created long before it was listed (a draft published later): new to
+          // the board today, so normalize dates it by when it was first seen.
+          const age = d && !d.gone ? h.ageDaysFromIsoDate(ripplingDay(d.createdOn), h.now) : null;
+          if (!h.harvest && age != null && age > (h.maxAge ?? 3)) d.listedLate = true;
+          return d;
+        },
+        // Unlisted between the list and the detail call: dropped. A catch-up
+        // (harvest) reaches back by date, so there the creation date decides.
+        keep: (row, detail) => !detail?.gone && (!h.harvest || h.recentEnough(ripplingDay(detail?.createdOn))),
+      };
+    },
+    normalize(parsed, { id, list = {}, detail }) {
+      const d = detail && !detail.gone ? detail : {};
+      const locs = Array.isArray(list.locations) ? list.locations : [];
+      const usLocs = locs.filter(ripplingIsUS);
+      // A job open in the US and elsewhere is shown by its US places.
+      const shown = usLocs.length ? usLocs : locs;
+      const names = shown.map((l) => String(l?.name || [l?.city, l?.stateCode || l?.state, l?.country].filter(Boolean).join(", ")).trim()).filter(Boolean);
+      const locParts = names.length ? [...new Set(names)] : (Array.isArray(d.workLocations) ? d.workLocations : []);
+      const kinds = new Set(shown.map((l) => String(l?.workplaceType || "").toUpperCase()));
+      const remote = kinds.has("REMOTE");
+      const meta = {};
+      const dept = list.department?.name || d.department?.name;
+      if (dept) meta["Department"] = dept;
+      if (d.employmentType?.id) meta["Employment Type"] = String(d.employmentType.id);
+      const pay = (Array.isArray(d.payRangeDetails) ? d.payRangeDetails : []).find((p) => p?.rangeStart && p?.rangeEnd && (!p.location || p.location === "US")) || null;
+      if (pay) meta["Pay"] = `${pay.rangeStart}–${pay.rangeEnd} ${pay.currency || ""}${pay.frequency ? ` per ${String(pay.frequency).toLowerCase()}` : ""}`.replace(/\s+/g, " ").trim();
+      if (d.listedLate) meta["Created"] = ripplingDay(d.createdOn);
+      return {
+        title: String(list.name || d.name || "").trim() || null,
+        jobUrl: `https://ats.rippling.com/${parsed.slug}/jobs/${id}`,
+        locParts, us: usLocs.length > 0, remote,
+        workplaceType: remote ? "remote" : kinds.has("HYBRID") ? "hybrid" : kinds.has("ON_SITE") ? "on-site" : null,
+        postedIso: d.createdOn && !d.listedLate ? d.createdOn : null,
+        meta, html: ripplingHtml(d),
+      };
+    },
+    async description(parsed, id) { const d = await ripplingDetail(parsed, id); return (d && !d.gone && ripplingHtml(d)) || null; },
+  },
 };
 
 // ---------------------------------------------------------------- per-platform helpers
@@ -1011,6 +1082,63 @@ async function sfDetail(url) {
   return { title: null, html: body, location, country: null };
 }
 
+// ---- Rippling
+const RIPPLING_NOT_BOARD = new Set(["api", "_next", "static", "favicon.ico", "robots.txt", "sitemap.xml", "jobs"]);
+function ripplingBoard(name) {
+  let slug = String(name || "").trim();
+  try { slug = decodeURIComponent(slug); } catch { /* as typed */ }
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(slug) || RIPPLING_NOT_BOARD.has(slug.toLowerCase())) return null;
+  // listUrl is the feed URL (what the Feeds page stores); api is the older service, which also answers per job.
+  return { slug, careerUrl: `https://ats.rippling.com/${slug}/jobs`, listUrl: `https://ats.rippling.com/api/v2/board/${slug}/jobs`, api: `https://api.rippling.com/platform/api/ats/v1/board/${slug}/jobs` };
+}
+const ripplingIsUS = (l) => String(l?.countryCode || "").toUpperCase() === "US" || /^(usa?|united states(?: of america)?)$/i.test(String(l?.country || "").trim());
+/** "2026-04-21T11:54:14.185000-07:00" → "2026-04-21" (the UTC day), null when unreadable. */
+const ripplingDay = (v) => { const t = Date.parse(String(v || "")); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
+// The role first: the company's paragraph is the same on all its postings.
+const ripplingHtml = (d) => [d?.description?.role, d?.description?.company].filter(Boolean).join("\n");
+const RIPPLING_PAGE = 1000;
+async function ripplingList(parsed) {
+  const items = [];
+  for (let page = 0; page < 20; page++) {
+    const data = await getJson(`${parsed.listUrl}?page=${page}&pageSize=${RIPPLING_PAGE}`);
+    const got = Array.isArray(data?.items) ? data.items : [];
+    items.push(...got);
+    if (!got.length || page + 1 >= (Number(data?.totalPages) || 1)) break;
+  }
+  return items;
+}
+/** List items → one row per job: the list repeats a job for each of its locations (Rippling's own board: 734 items, 420 jobs). */
+function ripplingRows(items) {
+  const byId = new Map();
+  for (const it of Array.isArray(items) ? items : []) {
+    const id = it?.id ? String(it.id).toLowerCase() : null;
+    if (!id) continue;
+    const locs = Array.isArray(it.locations) ? it.locations.filter(Boolean) : [];
+    if (!byId.has(id)) byId.set(id, { ...it, id, locations: [] });
+    byId.get(id).locations.push(...locs);
+  }
+  // No place given: not ruled out here; the location filter sees no US place and drops it.
+  return [...byId.values()].map((raw) => ({ id: raw.id, ageDays: null, looksUS: raw.locations.length ? raw.locations.some(ripplingIsUS) : true, raw }));
+}
+/** The posting object a Rippling job page embeds (__NEXT_DATA__), or null. */
+function ripplingPageJob(html) {
+  const m = String(html || "").match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  try { return JSON.parse(m[1])?.props?.pageProps?.apiData?.jobPost || null; } catch { return null; }
+}
+/** One posting: the JSON service, else the job page. { gone: true } when the board no longer has it. */
+async function ripplingDetail(parsed, id) {
+  const uuid = encodeURIComponent(id);
+  try {
+    return (await getJson(`${parsed.api}/${uuid}`, { retries: 1 })) || null;
+  } catch (e) {
+    // Rippling is refusing: the posting stays unseen and is fetched on a later run.
+    if (/\bHTTP 429\b/.test(e?.message)) throw Object.assign(e, { code: "JW_DEFER" });
+    if (/\bHTTP 404\b/.test(e?.message)) return { gone: true };
+    return ripplingPageJob(await getText(`https://ats.rippling.com/${parsed.slug}/jobs/${uuid}`, { retries: 1 }));
+  }
+}
+
 // ---------------------------------------------------------------- public API
 
 const SOURCES = Object.keys(ADAPTERS);
@@ -1019,7 +1147,11 @@ const has = (source) => Object.prototype.hasOwnProperty.call(ADAPTERS, String(so
 function parse(source, url) {
   const a = ADAPTERS[String(source || "").toLowerCase()];
   if (!a) return null;
-  try { return a.parse(String(url || "").trim()); } catch { return null; }
+  const raw = String(url || "").trim();
+  try {
+    // A board's bare name where the platform takes one (Rippling); detect() never guesses from a bare word.
+    return a.parse(raw) || (a.bare && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(raw) ? a.bare(raw) : null);
+  } catch { return null; }
 }
 
 /** Build the { fetchPage, fetchDetail, keep, pageSize } trio fetchNewJobsById expects. */
@@ -1045,8 +1177,8 @@ async function description(source, parsed, externalId, h) {
 
 /** Which adapter claims a pasted URL, if any (for the Feeds page and discovery scripts). */
 function detect(url) {
-  for (const s of SOURCES) { const p = parse(s, url); if (p) return { source: s, parsed: p }; }
+  for (const s of SOURCES) { let p = null; try { p = ADAPTERS[s].parse(String(url || "").trim()); } catch { p = null; } if (p) return { source: s, parsed: p }; }
   return null;
 }
 
-module.exports = { SOURCES, has, parse, adapter, normalize, description, detect, __internals: { ldJobPosting, ldLocation, toIsoDay, inlineJson, textOf, decodeEntities, taleoLocations, neogovAge } };
+module.exports = { SOURCES, has, parse, adapter, normalize, description, detect, __internals: { ldJobPosting, ldLocation, toIsoDay, inlineJson, textOf, decodeEntities, taleoLocations, neogovAge, ripplingRows, ripplingPageJob, ripplingDay } };

@@ -23,8 +23,15 @@
 // only then are the other fields filled; a résumé uploaded later (the check
 // before Submit putting it back) is followed by the answers already given.
 //
-// fieldsFromSchema() is pure and also loads in node (functions/test/
-// rippling20261205.test.cjs).
+// Apply (auto-apply, content/universal.js ripplingSubmit): the form posts to
+// /api/v1/board/<board>/jobs/<id>/apply; on a 2xx the page shows "You have
+// successfully applied to <job>" and moves to ?step=confirmation, which has
+// no form (a direct visit to that step is sent back to the form). This helper
+// watches that one request (nothing is changed: it passes through), and says
+// what the page shows after a press: submitted(), applyState(), formErrors().
+//
+// fieldsFromSchema() and confirmationOf() are pure and also load in node
+// (functions/test/rippling20261205.test.cjs).
 
 (function () {
   const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -114,9 +121,41 @@
     return { jobTitle: clean(jp.name), companyName: clean(jp.companyName || jp.board?.companyName), locationName: clean((jp.workLocations || [])[0]), descriptionText: text.slice(0, 20000) };
   }
 
+  /** The words Rippling shows for this posting, from the page's own strings:
+   *  { ok: "You have successfully applied to <job>", fail: "Unable to apply
+   *  for <job>", apply: "Apply", verifyFailed, video } (English when the page
+   *  carries no strings). */
+  function wordsOf(data) {
+    const t = i18nOf(data);
+    const ja = t.page?.jobApplication || {};
+    const name = clean(jobPostOf(data)?.name);
+    const put = (tpl, fallback) => clean(String(tpl || fallback).replace(/\{\{\s*jobPostName\s*\}\}/g, name).replace(/\{\{[^}]*\}\}.*$/, ""));
+    return {
+      ok: put(ja.successfullyApplied, "You have successfully applied to {{jobPostName}}"),
+      // The same sentence without the job's name (a name the page writes another way).
+      okStart: clean(String(ja.successfullyApplied || "You have successfully applied to {{jobPostName}}").replace(/\{\{[^}]*\}\}.*$/, "")),
+      // "Unable to apply for <job>. Please try again later." / "…: <why>": the part both share.
+      fail: put(ja.unableToApplyWithMoreDetail, "Unable to apply for {{jobPostName}}: {{moreDetail}}").replace(/[.:\s]+$/, ""),
+      apply: clean(t.common?.apply) || "Apply",
+      verifyFailed: clean(t.component?.turnstileContainer?.verificationFailed) || "There was an error while verifying you are a human",
+      video: (data?.props?.pageProps?.apiData?.videoScreeningQuestions || []).length > 0,
+    };
+  }
+  /** Whether what the page shows is Rippling's confirmation of this
+   *  application. Pure: seen = { text, step, fields, button, accepted }.
+   *  Rippling's sentence must be on the page, and with it either this page's
+   *  apply request answered 2xx, or the sentence naming this job on the
+   *  confirmation step with the form gone. Never the sentence alone, never
+   *  the step alone, never the reply alone. */
+  function confirmationOf(words, seen) {
+    const text = nrm(seen?.text);
+    if (seen?.accepted) return !!words?.okStart && words.okStart.length >= 12 && text.includes(nrm(words.okStart));
+    return !!words?.ok && words.ok.length > (words.okStart || "").length && text.includes(nrm(words.ok)) && seen?.step === "confirmation" && !seen.fields && !seen.button;
+  }
+
   // Node (the tests): the pure part only.
   /* global module */
-  if (typeof window === "undefined") { module.exports = { fieldsFromSchema, jobFromSchema, EEO, PRONOUNS }; return; }
+  if (typeof window === "undefined") { module.exports = { fieldsFromSchema, jobFromSchema, wordsOf, confirmationOf, EEO, PRONOUNS }; return; }
   if (window.__jwRippling) return;
 
   const G = () => window.__jwGeneric;
@@ -620,13 +659,14 @@
       const parseMs = Date.now() - t0;
       // A late upload: the answers given before it go back in, top to bottom.
       let restored = 0;
+      const unrestored = []; // ids whose answer would not go back (the caller tries once more)
       for (const [id, f] of late) {
         const rr = live(id);
         if (!rr) continue;
         const res = await applyOne(rr, f, {}).catch(() => null);
-        if (res?.ok) restored++;
+        if (res?.ok) restored++; else unrestored.push(id);
       }
-      return { ok: true, actual: file.name, parsed, parseMs, restored: late.length ? restored : undefined };
+      return { ok: true, actual: file.name, parsed, parseMs, restored: late.length ? restored : undefined, unrestored: unrestored.length ? unrestored : undefined };
     } finally {
       try { obs?.disconnect(); } catch (_) { /* gone */ }
     }
@@ -698,8 +738,13 @@
     for (const id of [...reg.keys()]) {
       const r = live(id);
       if (!r) continue;
-      const said = [...r.block.querySelectorAll("[role=alert], [id^=form-field-tip]")].filter(shown).map(textOf).find((x) => x && x.length <= 220);
-      if (r.block.querySelector("[aria-invalid=true]") || (said && r.block.querySelector("[role=alert]"))) out.push({ path: r.id, label: r.label || "", text: said || "flagged as invalid" });
+      const bad = r.block.querySelector("[aria-invalid=true]");
+      // Why: the line under the box the refused control points at ("This is
+      // not a valid email.", aria-describedby="field-16-helptext"). A field's
+      // ordinary help line is not an error: read only for a refused control.
+      const why = bad ? String(bad.getAttribute("aria-describedby") || "").split(/\s+/).map((x) => textOf(document.getElementById(x))).find((x) => x && x.length <= 220) : "";
+      const said = why || [...r.block.querySelectorAll("[role=alert], [id^=form-field-tip]")].filter(shown).map(textOf).find((x) => x && x.length <= 220);
+      if (bad || (said && r.block.querySelector("[role=alert]"))) out.push({ path: r.id, label: r.label || "", text: said || "flagged as invalid" });
     }
     return out;
   }
@@ -715,7 +760,144 @@
   /** One page, no steps: the heading ("Application: <job>") is not a step name. */
   const stepName = () => (active() ? "" : G().stepName());
 
-  const own = { scan, apply, fieldState, fieldValues, errors, pageJob, descriptionText, stepName, active, fieldsFromSchema, jobFromSchema };
-  // Everything else (submitted, hasPassword, onReviewStep, …) is the generic helper's.
+  // ── Apply: what Rippling answered ────────────────────────────────────────
+  const onRippling = /(^|\.)rippling\.com$/.test(location.hostname);
+  const onApplyPage = () => onRippling && /\/jobs\/[^/]+\/apply\/?$/.test(location.pathname);
+  const APPLY_URL = /\/v1\/board\/[^/?#]+\/jobs\/[^/?#]+\/apply\/?(\?|#|$)/;
+  // The apply request as the page sent it: { at, status, ok, message }. The
+  // same shape content/ashby-net.js publishes (data-jw-net), so the shared
+  // Submit flow never presses again after a request Rippling accepted, nor
+  // while one is on its way.
+  const net = { pending: 0, submits: [] };
+  const publish = () => { try { document.documentElement.setAttribute("data-jw-net", JSON.stringify({ pending: net.pending, ok: net.submits.filter((x) => x.ok).map((x) => x.at), failed: net.submits.filter((x) => !x.ok).length })); } catch (_) { /* no document */ } };
+  function record(status, body, via) {
+    let message = "";
+    try { const j = JSON.parse(body || "null"); message = clean(j?.message || j?.detail || j?.error || (Array.isArray(j?.errors) ? j.errors.map((e) => e?.message || e).join("; ") : "")); } catch (_) { message = ""; }
+    net.submits.push({ at: Date.now(), status, ok: status >= 200 && status < 300, message: message.slice(0, 240), via });
+    if (net.submits.length > 10) net.submits.shift();
+    publish();
+  }
+  if (onRippling && !window.__jwRipNet) {
+    window.__jwRipNet = net;
+    try {
+      const open = XMLHttpRequest.prototype.open;
+      const send = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function (method, url) { try { this.__jwApply = /^post$/i.test(String(method || "")) && APPLY_URL.test(String(url || "")); } catch (_) { /* pass through */ } return open.apply(this, arguments); };
+      XMLHttpRequest.prototype.send = function () {
+        if (this.__jwApply) {
+          net.pending++;
+          publish();
+          this.addEventListener("loadend", () => {
+            net.pending = Math.max(0, net.pending - 1);
+            let body = "";
+            try { body = typeof this.response === "string" ? this.response : this.responseType === "json" ? JSON.stringify(this.response) : ""; } catch (_) { body = ""; }
+            try { record(this.status, body, "xhr"); } catch (_) { publish(); }
+          });
+        }
+        return send.apply(this, arguments);
+      };
+    } catch (_) { /* the page's own requests are never in the way */ }
+    // The same request as the browser reports it (should the page ever send it
+    // another way): its status only, and only when the watcher above missed it.
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          if (!APPLY_URL.test(e.name) || !/xmlhttprequest|fetch/.test(e.initiatorType || "") || !e.responseStatus) continue;
+          if (net.submits.some((x) => Date.now() - x.at < 5000)) continue;
+          record(e.responseStatus, "", "timing");
+        }
+      }).observe({ type: "resource", buffered: false });
+    } catch (_) { /* no observer */ }
+  }
+
+  const bodyText = () => clean(document.body?.innerText || "");
+  /** Rippling's own Apply button: a submit button that says "Apply" (the
+   *  page's word for it), the lowest one on the page when there are two. */
+  function applyButton() {
+    const word = nrm(wordsOf(nextData()).apply);
+    const all = [...document.querySelectorAll("button[type=submit]")].filter((b) => shown(b) && nrm(textOf(b)) === word);
+    return all.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom || b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] || null;
+  }
+  const off = (b) => !!b && (b.disabled || b.getAttribute("aria-disabled") === "true" || b.getAttribute("data-disabled") === "true");
+  /** A Cloudflare Turnstile challenge a person has to answer. Rippling draws
+   *  the widget in #turnstile-container only when Cloudflare wants a person
+   *  (appearance "interaction-only"); a pass nobody sees leaves the box empty
+   *  and 0 px high, and the script alone is on every page. A widget that
+   *  already holds its token is passed. Also: Rippling's own "error while
+   *  verifying you are a human", and a Cloudflare challenge frame on screen. */
+  function captcha() {
+    if (!onRippling) return "";
+    const big = (el) => {
+      if (!el || !shown(el)) return false;
+      for (let n = el; n && n !== document.documentElement; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false; }
+      const r = el.getBoundingClientRect();
+      return r.width >= 100 && r.height >= 30;
+    };
+    const box = document.getElementById("turnstile-container");
+    const token = clean(document.querySelector("#turnstile-container [name=cf-turnstile-response], [name=cf-turnstile-response]")?.value);
+    if (box && big(box) && !token) return "Cloudflare is asking to verify you are human";
+    if ([...document.querySelectorAll("iframe[src*='challenges.cloudflare.com'], iframe[src*='/cdn-cgi/challenge-platform/']")].some(big) && !token) return "Cloudflare is asking to verify you are human";
+    const failed = wordsOf(nextData()).verifyFailed;
+    if (failed && nrm(bodyText()).includes(nrm(failed).replace(/[.\s]+$/, ""))) return failed;
+    return "";
+  }
+  /** Rippling confirmed this application (see confirmationOf). */
+  function submitted() {
+    if (!onApplyPage()) return onRippling ? false : G().submitted();
+    const data = nextData();
+    if (!data) return false;
+    return confirmationOf(wordsOf(data), {
+      text: bodyText(),
+      step: new URLSearchParams(location.search).get("step") || "",
+      fields: document.querySelectorAll("[data-testid=field]").length,
+      button: !!applyButton(),
+      accepted: net.submits.some((x) => x.ok),
+    });
+  }
+  /** What the whole form says after a refused Apply (no one field's): the
+   *  reply to the apply request when it was turned away, Rippling's "Unable to
+   *  apply for <job>…" while it shows, and a failed human check. */
+  function formErrors() {
+    if (!onRippling) return [];
+    const out = [];
+    const words = wordsOf(nextData());
+    const last = net.submits[net.submits.length - 1];
+    const text = bodyText();
+    const at = words.fail ? nrm(text).indexOf(nrm(words.fail)) : -1;
+    const shownNow = at >= 0 ? clean(text.slice(at, at + words.fail.length + 200).split(/(?<=[.!?])\s/)[0]) : "";
+    if (last && !last.ok) out.push({ text: `${words.fail || "Unable to apply"}${last.message ? `: ${last.message}` : ` (Rippling answered ${last.status || "with no reply"})`}`, status: last.status });
+    else if (shownNow) out.push({ text: shownNow });
+    const cap = captcha();
+    if (cap) out.push({ text: cap, captcha: true });
+    return out;
+  }
+  /** Where the application stands, in one look (content/universal.js). */
+  function applyState() {
+    if (!onRippling) return null;
+    const data = nextData();
+    const b = applyButton();
+    return {
+      button: !b ? "none" : off(b) ? "disabled" : "ready",
+      sending: net.pending > 0,
+      accepted: net.submits.some((x) => x.ok),
+      submitted: submitted(),
+      captcha: captcha(),
+      video: !!data && wordsOf(data).video,
+      posting: jobPostOf(data)?.uuid || "",
+      step: new URLSearchParams(location.search).get("step") || "",
+      fields: document.querySelectorAll("[data-testid=field]").length,
+      replies: net.submits.map((x) => ({ status: x.status, ok: x.ok, message: x.message, via: x.via })),
+    };
+  }
+  /** Mark Rippling's Apply button for the content script (another world): true when it is there. */
+  function markApply() {
+    for (const old of document.querySelectorAll("[data-jw-apply]")) old.removeAttribute("data-jw-apply");
+    const b = onRippling ? applyButton() : null;
+    if (b) b.setAttribute("data-jw-apply", "1");
+    return !!b;
+  }
+
+  const own = { scan, apply, fieldState, fieldValues, errors, pageJob, descriptionText, stepName, active, fieldsFromSchema, jobFromSchema, submitted, formErrors, applyState, captcha, markApply, wordsOf, confirmationOf };
+  // Everything else (hasPassword, onReviewStep, …) is the generic helper's.
   window.__jwRippling = new Proxy(own, { get: (o, k) => (k in o ? o[k] : G()?.[k]) });
 })();

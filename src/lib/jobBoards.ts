@@ -6,6 +6,7 @@
 //   workable         https://apply.workable.com/<account>
 //   smartrecruiters  https://jobs.smartrecruiters.com/<CompanyId>
 //   bamboohr         https://<company>.bamboohr.com/careers
+//   rippling         https://ats.rippling.com/<board>/jobs      (any board, job or apply link, or the board's name)
 
 // Platforms handled by functions/lib/boards.cjs. The pasted career-site URL is
 // kept as the feed URL; the backend derives the listing endpoint from it.
@@ -65,7 +66,7 @@ export const EXTRA_BOARD_RULES: Record<string, ExtraBoardRule> = {
 };
 export const EXTRA_BOARD_SOURCES: string[] = Object.keys(EXTRA_BOARD_RULES);
 
-export const BOARD_SOURCES: string[] = ["lever", "workable", "smartrecruiters", "bamboohr", ...EXTRA_BOARD_SOURCES];
+export const BOARD_SOURCES: string[] = ["lever", "workable", "smartrecruiters", "bamboohr", "rippling", ...EXTRA_BOARD_SOURCES];
 
 export const BOARD_RULES: Record<string, BoardRule> = {
   ...Object.fromEntries(EXTRA_BOARD_SOURCES.map((id) => [id, { title: EXTRA_BOARD_RULES[id].title, label: `${EXTRA_BOARD_RULES[id].title} Careers Page URL`, placeholder: EXTRA_BOARD_RULES[id].placeholder, example: EXTRA_BOARD_RULES[id].example }])),
@@ -92,6 +93,12 @@ export const BOARD_RULES: Record<string, BoardRule> = {
     label: "BambooHR Careers Page URL",
     placeholder: "https://<company>.bamboohr.com/careers",
     example: "e.g. RF|Binder",
+  },
+  rippling: {
+    title: "Rippling",
+    label: "Rippling board, job or apply link (or the board's name)",
+    placeholder: "https://ats.rippling.com/<board>/jobs",
+    example: "e.g. Bedrock Data, AYR",
   },
 };
 
@@ -181,6 +188,32 @@ export function parseBoardCareerUrl(source: string, raw: unknown): BoardCareerUr
     if (!slug) return null;
     // BambooHR sends no CORS headers: the first sync verifies it.
     return { slug, careerUrl: `https://${slug}.bamboohr.com/careers`, apiUrl: `https://${slug}.bamboohr.com/careers/list` };
+  }
+
+  // Rippling ATS (2026-12-05). Mirrors the rippling adapter in
+  // functions/lib/boards.cjs. The feed URL is the board's public list, which
+  // auto-apply also reads the board's name from (lib/apply/autoApply.cjs).
+  if (source === "rippling") {
+    let slug: string | null | undefined = bare;
+    if (host === "api.rippling.com" || (host === "ats.rippling.com" && parts[0] === "api")) {
+      // ats.rippling.com/api/v2/board/<board>/jobs
+      const i = parts.indexOf("board");
+      slug = i >= 0 ? parts[i + 1] : null;
+    } else if (host === "ats.rippling.com") {
+      // ats.rippling.com/[en-GB/]<board>[/jobs[/<uuid>[/apply]]]
+      slug = /^[a-z]{2}-[A-Z]{2}$/.test(parts[0] || "") ? parts[1] : parts[0];
+    } else if (!bare) {
+      return null;
+    }
+    if (!slug || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(slug) || ["api", "_next", "static", "jobs"].includes(slug.toLowerCase())) return null;
+    const apiUrl = `https://ats.rippling.com/api/v2/board/${slug}/jobs`;
+    return {
+      slug,
+      careerUrl: apiUrl,
+      apiUrl,
+      // One item per job and location: a board that exists and has openings.
+      probe: { url: `${apiUrl}?pageSize=1`, count: (json: unknown) => Number((json as { totalItems?: unknown } | null)?.totalItems) || 0, unit: "openings" },
+    };
   }
   return null;
 }
