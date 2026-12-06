@@ -12,14 +12,6 @@ import type { BubblePosition, BubblePositions, CompanyStatsDoc, MapClustersDoc, 
 
 /* ── Utility helpers ──────────────────────────────────────── */
 
-function greetingFor(hour: number): string {
-  if (hour < 5) return "Working late";
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  if (hour < 21) return "Good evening";
-  return "Working late";
-}
-
 function timeOfDayClass(hour: number): string {
   // Returns a subtle backdrop gradient tint based on hour of day
   if (hour >= 5 && hour < 11) return "hero-tint-morning";
@@ -70,8 +62,6 @@ export interface HeroOverlaysProps {
 
 // Stable default, so the memo that reads the positions is not reset on every render.
 export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
-  const firstName =
-    userMeta?.firstName || user?.displayName?.split(" ")[0] || "there";
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -80,7 +70,6 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
   }, []);
 
   const hour = now.getHours();
-  const greeting = greetingFor(hour);
 
   /* ── Live job feed (most recent 20 related to this user) ── */
   // Reads the shared recentJobs list (one document, newest first) and keeps
@@ -136,12 +125,6 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
   // Pulse when a new related job arrives: the newest job's id changes.
   const flashKey = recentJobs[0]?.id || "none";
 
-  /* ── Alert health ────────────────────────────────────────── */
-  // Push notifications are the only alert channel. They are on when a device
-  // is registered for them (the Profile page writes `fcmTokens`).
-  const pushTokens = (userMeta as { fcmTokens?: unknown } | null | undefined)?.fcmTokens;
-  const pushOn = Array.isArray(pushTokens) && pushTokens.length > 0;
-
   const isEmpty = recentJobs.length === 0;
 
   return (
@@ -158,49 +141,6 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
       </AnimatePresence>
 
       <div className="relative h-full w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 pb-12 sm:pb-10 flex flex-col gap-4">
-
-        {/* ── TOP ROW: greeting (L) + alert health (R) ─────── */}
-        <div className="flex items-start justify-between gap-3 sm:gap-4">
-          <motion.div
-            initial={{ opacity: 0, x: -16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5 }}
-            className="pointer-events-auto rounded-2xl bg-white/70 backdrop-blur-xl border border-white/60 shadow-xl shadow-indigo-500/5 px-4 sm:px-5 py-2.5 sm:py-3 max-w-full sm:max-w-sm flex-1 sm:flex-initial"
-          >
-            <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] sm:tracking-[0.25em] text-indigo-600">
-              Dashboard · {now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-            </p>
-            <h2 className="mt-0.5 text-base sm:text-xl font-bold tracking-tight text-gray-900">
-              {greeting},{" "}
-              <span className="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">
-                {firstName}
-              </span>{" "}
-              <span className="inline-block animate-wave origin-[70%_70%]">👋</span>
-            </h2>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            className="hidden md:block pointer-events-auto rounded-2xl bg-white/70 backdrop-blur-xl border border-white/60 shadow-xl shadow-indigo-500/5 px-4 py-3"
-          >
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-gray-400 mb-1.5">
-              Alert health
-            </p>
-            <div className="flex items-center gap-2 text-xs font-semibold">
-              <HealthChip ok={pushOn} label={pushOn ? "Push notifications on" : "Push notifications off"} />
-            </div>
-            {!pushOn && (
-              <Link
-                href="/profile"
-                className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-700"
-              >
-                Turn on push →
-              </Link>
-            )}
-          </motion.div>
-        </div>
 
         {/* ── MIDDLE FLEX SPACE (kept for vertical layout) ───── */}
         <div className="flex-1" />
@@ -224,7 +164,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
             )}
           </div>
 
-          {/* Right cluster: legend + FAB */}
+          {/* Right cluster: map legend */}
           <div className="flex items-center sm:items-end justify-end gap-3 order-1 sm:order-2">
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -244,23 +184,6 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
               <span className="flex items-center gap-1">
                 <span className="h-3 w-3 rounded-full bg-indigo-500" /> 200+
               </span>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.4, delay: 0.5, type: "spring" }}
-              className="pointer-events-auto"
-            >
-              <Link
-                href="/feeds"
-                className="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 hover:bg-indigo-700 hover:shadow-xl hover:shadow-indigo-500/40"
-              >
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                Add Company
-              </Link>
             </motion.div>
           </div>
         </div>
@@ -320,22 +243,5 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
         }
       `}</style>
     </div>
-  );
-}
-
-function HealthChip({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md ${
-        ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
-      }`}
-    >
-      <span
-        className={`inline-block h-1.5 w-1.5 rounded-full ${
-          ok ? "bg-emerald-500" : "bg-rose-400"
-        }`}
-      />
-      {label}
-    </span>
   );
 }
