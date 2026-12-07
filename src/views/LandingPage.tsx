@@ -9,6 +9,8 @@ import dynamic from "next/dynamic";
 const HeroUSMap = dynamic(() => import("../components/HeroUSMap"), { ssr: false });
 import SharedMagneticButton from "../components/MagneticButton";
 import { LANDING_STATS } from "../lib/seo/site";
+import RampHeader, { HeaderButton } from "../components/header/RampHeader";
+import DotField from "../components/DotField";
 import {
   AreaChart,
   Area,
@@ -328,48 +330,25 @@ export default function LandingPage() {
   return (
     <div>
 
-      {/* ═══ PUBLIC NAVBAR ═══ */}
-      <header className="sticky top-0 z-50 w-full bg-transparent backdrop-blur-md backdrop-saturate-150">
-        <nav aria-label="Main" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            <Link href="/" className="flex items-center gap-2">
-              <div aria-hidden="true" className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center">
-                <span className="text-white font-bold text-lg">J</span>
-              </div>
-              <span className="text-xl font-bold tracking-tight text-gray-900">JobWatch</span>
-            </Link>
-
-            <div className="hidden sm:flex items-center gap-6">
-              <a href="#features" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">Features</a>
-              <a href="#pricing" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">Pricing</a>
-              <a href="#how-it-works" className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">How It Works</a>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Link
-                href="/login"
-                className="text-sm font-semibold text-gray-700 hover:text-indigo-600 transition-colors"
-              >
-                Sign in
-              </Link>
-              <MagneticButton>
-                <Link
-                  href="/signup"
-                  className="block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 transition-colors"
-                >
-                  Get Started
-                </Link>
-              </MagneticButton>
-            </div>
-          </div>
-        </nav>
-      </header>
+      {/* ═══ PUBLIC NAVBAR ═══ (the same header as signed in: header/RampHeader) */}
+      <RampHeader
+        links={[
+          { href: "#features", label: "Features" },
+          { href: "#pricing", label: "Pricing" },
+          { href: "#how-it-works", label: "How it works" },
+        ]}
+        actions={
+          <>
+            <HeaderButton href="/login" always>Sign in</HeaderButton>
+            <HeaderButton href="/signup" variant="dark" always>Get started</HeaderButton>
+          </>
+        }
+      />
 
       <main>
       {/* ═══ HERO ═══ */}
-      <section aria-labelledby="hero-heading" className="relative overflow-hidden -mt-16 pt-16 min-h-[100svh] sm:min-h-screen flex items-center">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-40 top-0 h-[500px] w-[500px] rounded-full bg-indigo-100/50 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -left-40 bottom-0 h-[400px] w-[400px] rounded-full bg-violet-100/50 blur-3xl" />
+      <section aria-labelledby="hero-heading" className="relative overflow-hidden -mt-[62px] pt-[62px] min-h-[100svh] sm:min-h-screen flex items-center">
+        <DotField />
 
         {/* Full-bleed animated US map backdrop */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 opacity-90">

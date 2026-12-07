@@ -15,6 +15,7 @@ import SpeedCard from "../components/SpeedCard";
 import AtWorkTicker from "../components/AtWorkTicker";
 import type { AuthUser, FirestoreDate, UserMeta } from "../types";
 import type { BubblePositions } from "../types/landing";
+import DotField from "../components/DotField";
 
 interface Feature {
   icon: React.ReactNode;
@@ -200,8 +201,7 @@ export default function Home({ user, userMeta }: HomeProps) {
     <>
       {/* ═══ HERO SECTION ═══ (sibling of page-wrapper so it can extend behind the nav cleanly) */}
       <section className="relative overflow-hidden -mt-[62px] pt-[62px] left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen min-h-[100svh] sm:min-h-screen flex items-center">
-        <div className="pointer-events-none absolute -right-40 top-0 h-[500px] w-[500px] rounded-full bg-indigo-100/50 blur-3xl" />
-        <div className="pointer-events-none absolute -left-40 bottom-0 h-[400px] w-[400px] rounded-full bg-violet-100/50 blur-3xl" />
+        <DotField />
 
         {/* Full-bleed real-time animated US map backdrop */}
         <div className="absolute inset-0 z-0 opacity-90">
