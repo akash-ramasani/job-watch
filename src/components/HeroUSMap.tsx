@@ -367,11 +367,13 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
               key="states"
               data={geo}
               style={() => ({
-                color: "#d8cfbe",
-                weight: 0.75,
-                opacity: 0.55,
-                fillColor: "#e7e0d2",
-                fillOpacity: 0.55,
+                // Cream on cream needs a line that carries: a warm brown border and a land a shade
+                // deeper than the page (the states could not be made out, 2026-12-07).
+                color: "#a89a80",
+                weight: 1,
+                opacity: 0.85,
+                fillColor: "#e6dcc8",
+                fillOpacity: 0.75,
               })}
               interactive={false}
             />
