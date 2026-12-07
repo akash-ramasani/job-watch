@@ -568,10 +568,17 @@ async function workdayCompletedPage(tabId, url) {
  *  "the tab was closed" or "needs you", and the duplicate guard did not know
  *  about them. Recorded once per page load; the ledger ignores repeats. */
 async function ghConfirmationPage(tabId, url) {
-  if (!/greenhouse\.io\/embed\/job_app\/confirmation\?/i.test(url || "")) return;
-  const params = new URL(url).searchParams;
-  const board = params.get("for");
-  const token = params.get("token");
+  // The embedded form's confirmation (…/embed/job_app/confirmation?for=&token=) and the hosted board's own
+  // (job-boards.greenhouse.io/<board>/jobs/<id>/confirmation). The hosted one was not watched: a Reddit application
+  // filled from the Jobs page was accepted, never recorded, and auto-apply opened it again (2026-12-07).
+  let board = null, token = null;
+  if (/greenhouse\.io\/embed\/job_app\/confirmation\?/i.test(url || "")) {
+    const params = new URL(url).searchParams;
+    board = params.get("for"); token = params.get("token");
+  } else {
+    const m = String(url || "").match(/^https:\/\/(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io\/([^/?#]+)\/jobs\/(\d+)\/confirmation\b/i);
+    if (m) { board = m[1]; token = m[2]; }
+  }
   if (!board || !token) return;
   const applyUrl = `https://job-boards.greenhouse.io/embed/job_app?for=${board}&token=${token}`;
   const job = await autoJobForTab(tabId);
@@ -592,7 +599,10 @@ async function ghConfirmationPage(tabId, url) {
  *  Ashby boards) leave the form for a confirmation page, which ends the
  *  content script that was waiting for it, so the runner records it here. */
 async function autoThanksPage(tabId, url) {
-  const job = await autoJobForTab(tabId);
+  const auto = await autoJobForTab(tabId);
+  // A tab the person filled from the Jobs page (Autofill) pressed Submit too: its thank-you page is its submission.
+  const byHand = auto ? null : await handSubmitFor(tabId);
+  const job = auto || byHand;
   if (!job?.submittingAt || Date.now() - job.submittingAt > 10 * 60 * 1000) return;
   // Every frame: a Greenhouse form embedded on a careers page confirms inside its iframe.
   const frames = await chrome.scripting.executeScript({
@@ -620,8 +630,20 @@ async function autoThanksPage(tabId, url) {
   }).catch(() => []);
   const seen = frames.map((f) => f?.result).filter(Boolean);
   if (!seen.some((r) => r.thanks) || seen.some((r) => r.form)) return;
+  if (byHand) {
+    await ledgerSubmittedOnce(tabId, { event: "submitted", applyUrl: byHand.applyUrl }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
+    await chrome.storage.session.remove(`jwHandSubmit:${tabId}`).catch(() => {});
+    return;
+  }
   await ledgerSubmittedOnce(tabId, { event: "submitted", applyUrl: job.applyUrl, jobId: job.jobId, jobTitle: job.title, companyName: job.companyName }).catch((e) => console.warn("[JobWatch] ledger(submitted) failed:", e.message));
   await autoFinish({ status: "submitted", note: "" }, tabId);
+}
+/** The form a tab outside auto-apply pressed Submit on, kept for ten minutes: { applyUrl, submittingAt }. */
+async function handSubmitFor(tabId) {
+  if (tabId == null) return null;
+  const key = `jwHandSubmit:${tabId}`;
+  const { [key]: v } = await chrome.storage.session.get(key).catch(() => ({}));
+  return v && v.applyUrl ? v : null;
 }
 
 /** Lever leaves the form for a separate /thanks page after Submit: that is the submission. */
@@ -2234,6 +2256,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const st = await autoState();
           const job = st.running.find((j) => j.tabId === sender?.tab?.id);
           if (job) { job.submittingAt = Date.now(); await saveAuto(st); }
+          // Not the runner's tab (Autofill pressed by the person): remember the form, so its thank-you page counts.
+          else if (sender?.tab?.id != null && /^https:/.test(sender.tab.url || "")) await chrome.storage.session.set({ [`jwHandSubmit:${sender.tab.id}`]: { applyUrl: sender.tab.url, submittingAt: Date.now() } }).catch(() => {});
         });
         sendResponse({ ok: true });
         return;

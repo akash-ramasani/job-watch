@@ -31,6 +31,7 @@ const ledger = require("./ledger.cjs");
 
 const MAX_SWEEPS = 3;
 const STALE_MS = 2 * 60 * 60 * 1000;
+const SETTLE_MS = 15 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A stopped record nobody has touched for this long is expired (dismissed,
 // reopenable on the Applications page): a filled form waiting for Submit
@@ -153,7 +154,10 @@ async function postingStatus(a, id, fetchFn = DEFAULT_FETCH, cache = new Map()) 
  *  error, ready, and in_progress for over two hours; not those already
  *  waiting on their retry. */
 function stoppedRecords(apps, now = Date.now()) {
-  return apps.filter((a) => !awaitingRetry(a, now) && (["needs_attention", "error", "ready"].includes(a.status)
+  // Not one touched in the last quarter hour: a form just filled may be at Submit, or its thank-you page not yet
+  // recorded, or the person may be finishing it. A Reddit form filled from the Jobs page was marked for a retry 28
+  // seconds after its tab closed, and auto-apply opened it again (2026-12-07).
+  return apps.filter((a) => !awaitingRetry(a, now) && now - lastActivity(a) >= SETTLE_MS && (["needs_attention", "error", "ready"].includes(a.status)
     || (a.status === "in_progress" && now - ms(a.lastStartedAt || a.startedAt || a.updatedAt) > STALE_MS)));
 }
 
