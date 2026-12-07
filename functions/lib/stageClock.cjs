@@ -8,8 +8,10 @@
 //   submitted  started   -> submitted
 //   total      published -> submitted
 //
-// A board that gives no publish time (Workday) has no "seen" and no "total":
-// those are null and the page shows "n/a".
+// A board that gives no publish time (Workday, Rippling) is taken to have published ASSUMED_FIND_MIN minutes
+// before the sync saw the job (the person's call, 2026-12-07: about what finding takes on the boards that do
+// say), so it has a "total" and a place in "Board by board". Those rows are marked `assumed`, and their made-up
+// finding time is kept out of the all-boards "seen", which stays a measurement.
 //
 // Pure part: computeStageClock(rows, opts). Reads: collectStageRows(db, uid,
 // sinceMs). Write: updateStageClock(db, uid, { days }) -> users/{uid}/syncState/stageClock.
@@ -22,6 +24,7 @@ const STAGES = ["seen", "scored", "started", "submitted", "total"];
 // Rippling gives when a posting was created, which can be days before it is
 // listed (2026-12-05).
 const NO_PUBLISH_TIME = new Set(["workday", "rippling"]);
+const ASSUMED_FIND_MIN = 3;   // published this long before it was seen, on a board that gives no publish time
 const TOLERANCE_MIN = 5;      // clocks differ: a stage this far below zero counts as zero
 const LATE_MIN = 24 * 60;     // longer than this is a backlog apply, not a speed measure
 
@@ -60,8 +63,9 @@ function dayKey(ms, { timeZone = "America/Los_Angeles", tzOffsetMinutes } = {}) 
  */
 function stageMinutes(row) {
   const source = String(row.source || "").toLowerCase() || "unknown";
-  let pub = NO_PUBLISH_TIME.has(source) ? 0 : (row.publishedMs || 0);
+  const noPublish = NO_PUBLISH_TIME.has(source);
   let seen = row.seenMs || 0;
+  let pub = noPublish ? (seen ? seen - ASSUMED_FIND_MIN * MIN : 0) : (row.publishedMs || 0);
   const scored = row.scoredMs || 0, start = row.startedMs || 0, sub = row.submittedMs || 0;
   // A board that edits a posting moves its "updated" time, and the sync then
   // rewrites the job (fetchedAt too, where firstSeenAt is not kept). Those
@@ -87,7 +91,7 @@ function stageMinutes(row) {
   // Late: the longest span we can measure for this row is over a day.
   const first = pub || seen || scored || start;
   const late = first ? (sub - first) / MIN > LATE_MIN : false;
-  return { source, m, late };
+  return { source, m, late, ...(noPublish && pub ? { assumed: true } : {}) };
 }
 
 const round1 = (v) => (v === null ? null : Math.round(v * 10) / 10);
@@ -121,8 +125,10 @@ function computeStageClock(rows, opts = {}) {
     if (!row.submittedMs) continue;
     const day = dayKey(row.submittedMs, opts);
     let d = byDay.get(day); if (!d) byDay.set(day, (d = new Map()));
-    push(d, item.source, item); push(d, "all", item);
-    push(range, item.source, item); push(range, "all", item);
+    // In "all", an assumed finding time is not a measurement of finding.
+    const forAll = item.assumed ? { ...item, m: { ...item.m, seen: null } } : item;
+    push(d, item.source, item); push(d, "all", forAll);
+    push(range, item.source, item); push(range, "all", forAll);
   }
   const sum = (map) => Object.fromEntries([...map.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, summarize(v)]));
   const days = {};
@@ -275,7 +281,7 @@ async function updateStageClock(db, uid, { days = 14, nowMs = Date.now(), ...opt
 }
 
 module.exports = {
-  STAGES, NO_PUBLISH_TIME, TOLERANCE_MIN, LATE_MIN,
+  STAGES, NO_PUBLISH_TIME, ASSUMED_FIND_MIN, TOLERANCE_MIN, LATE_MIN,
   toMs, quantile, dayKey, stageMinutes, summarize, lastDayKeys,
   computeStageClock, buildStageClockDoc, mergeStageRows, packRows, unpackRows,
   collectStageRows, readStoredStageRows, updateStageClock,

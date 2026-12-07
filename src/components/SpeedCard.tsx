@@ -76,8 +76,10 @@ function toDate(value: FirestoreDate | undefined): Date | null {
 }
 
 // The four steps, in plain words, each with its own colour.
+// These boards give no time of posting: the backend takes it as 3 minutes before the job was found (stageClock.cjs).
+const NO_POSTED_TIME = new Set(["workday", "rippling"]);
 const STEPS: { id: StageId; label: string; from: string; to: string; color: string }[] = [
-  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#f5f5f5" },
+  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#fb7185" },
   { id: "scored", label: "Scoring it", from: "Found", to: "Scored", color: "#38bdf8" },
   { id: "started", label: "Opening the form", from: "Scored", to: "Form open", color: "#fbbf24" },
   { id: "submitted", label: "Filling and submitting", from: "Form open", to: "Submitted", color: "#34d399" },
@@ -263,6 +265,7 @@ function Lanes({ last7 }: { last7: BoardTimings }) {
               <p className={`mt-3.5 text-xs tabular-nums ${muted}`}>
                 {t && <>9 in 10 within {mins(t.p90)} · </>}
                 {(s?.n ?? 0).toLocaleString()} {(s?.n ?? 0) === 1 ? "application" : "applications"}
+                {t && NO_POSTED_TIME.has(id) && <> · posted time estimated</>}
               </p>
             </li>
           );

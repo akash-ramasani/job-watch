@@ -43,10 +43,12 @@ test("each stage is the minutes between two moments", () => {
   assert.equal(s.late, false);
 });
 
-test("Workday has no publish time: seen and total are unknown", () => {
+test("Workday gives no publish time: it is taken as 3 minutes before the job was seen", () => {
   const s = sc.stageMinutes(row("workday", [0, 1, 2, 4]));
-  assert.equal(s.m.seen, null);
-  assert.equal(s.m.total, null);
+  assert.equal(s.m.seen, 3);
+  assert.equal(s.m.total, 10);
+  assert.equal(s.assumed, true);
+  assert.equal(sc.stageMinutes(row("greenhouse", [7, 1, 2, 3])).assumed, undefined);
   assert.equal(s.m.scored, 1);
   assert.equal(s.m.submitted, 4);
 });
@@ -129,8 +131,8 @@ test("groups by Pacific day and board, with an all row", () => {
   assert.equal(d3.greenhouse.n, 2);
   assert.deepEqual(d3.greenhouse.seen, { p50: 6, p90: 6, n: 2 });
   assert.deepEqual(d3.greenhouse.total, { p50: 10, p90: 10, n: 2 });
-  assert.equal(d3.workday.seen, null);
-  assert.equal(d3.workday.total, null);
+  assert.deepEqual(d3.workday.seen, { p50: 3, p90: 3, n: 1 });
+  assert.deepEqual(d3.workday.total, { p50: 10, p90: 10, n: 1 });
   assert.deepEqual(d3.workday.submitted, { p50: 4, p90: 4, n: 1 });
   assert.equal(d3.all.n, 4);
   assert.equal(d3.all.seen.n, 3); // Workday has no publish time
