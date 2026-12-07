@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "./UserAvatar";
-import RampHeader, { HeaderButton, mobileMenuButtonCls, mobileMenuLinkCls, type HeaderLink } from "./header/RampHeader";
+import RampHeader, { HeaderButton, type HeaderLink } from "./header/RampHeader";
 import type { AuthUser, UserMeta } from "../types";
 
 // The signed-in header: the shared site header (header/RampHeader) with the
@@ -53,12 +52,10 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
           <HeaderButton variant="dark" onClick={handleLogoutClick}>Sign out</HeaderButton>
         </>
       }
-      mobileMenu={(close) => (
-        <>
-          <Link href="/profile" onClick={close} className={mobileMenuLinkCls}>Profile</Link>
-          <button type="button" onClick={() => { handleLogoutClick(); close(); }} className={mobileMenuButtonCls}>Sign out</button>
-        </>
-      )}
+      menuButtons={[
+        { label: "Profile", href: "/profile", variant: "dark" },
+        { label: "Sign out", onClick: handleLogoutClick, variant: "light" },
+      ]}
     />
   );
 }
@@ -67,7 +64,7 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
 function ExtensionDot({ installed }: { installed: boolean }) {
   const dot = <span className={`block size-2 rounded-full ${installed ? "bg-emerald-500" : "bg-amber-500"}`} />;
   return installed ? (
-    <span title="JobWatch extension is connected" className="hidden items-center md:flex">
+    <span title="JobWatch extension is connected" className="hidden items-center min-[992px]:flex">
       <span className="sr-only">Extension connected</span>
       {dot}
     </span>
@@ -77,7 +74,7 @@ function ExtensionDot({ installed }: { installed: boolean }) {
       target="_blank"
       rel="noopener noreferrer"
       title="Install the JobWatch extension to use Auto Apply"
-      className="hidden size-6 items-center justify-center md:flex"
+      className="hidden size-6 items-center justify-center min-[992px]:flex"
     >
       <span className="sr-only">Install the extension</span>
       {dot}

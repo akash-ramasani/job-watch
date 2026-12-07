@@ -1,54 +1,70 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 
-// The one site header, signed in and signed out.
+// The site header, signed in and signed out: ramp.com's navbar, measured with
+// REA and the browser's computed styles on 2026-12-06. Rules quoted from
+// Ramp's stylesheet (its _0lPMIq_navbar CSS module) where they decide behaviour.
 //
-// Look after ramp.com's header (measured 2026-12-06): 62px tall, white at 50%
-// over a 25px blur, a 5% hairline below; 16/32/64px side padding; 14px regular
-// text; 34px buttons with 6px corners (the light one fills with the brand
-// colour on hover, the dark one lightens to 80%).
+// Desktop (992px and up)
+//   Fixed to the top, 62px. The bar is white at 50% over a 25px backdrop blur
+//   with a 5% hairline below. Logo 20px tall, 16px before the first link.
+//   Links: 14px regular, line-height 14px, 44px tall with 12px sides, all
+//   in the primary ink. While the list is hovered or holds focus, every link
+//   fades to the "hushed" ink (60%) except the one hovered, focused or current:
+//     .desktopNavList:is(:hover,:focus-within) [trigger] { color: hushed }
+//     ... [trigger]:is(:hover,:focus-visible,[aria-current=page]) { color: primary }
+//   colour over .24s cubic-bezier(.45,.05,.55,.95). At rest nothing marks
+//   the current page.
+//   Buttons: 34.4px (12/16 padding, line-height 10.4px), 14px regular, 6px
+//   corners. Light: white 5% with a 2px inner white glow, brand fill on hover.
+//   Dark: #161616, 80% black on hover. Colours over .3s cubic-bezier(.4,0,.2,1).
 //
-// Behaviour after runnsmart.com's SiteNav (inspected 2026-12-06): it scrolls
-// away with the page rather than staying pinned; links are grey (#6b6b6b) and
-// darken to #0d0d0d on hover over 150ms, 32px apart; the current page's link
-// is dark and medium weight.
+// Mobile (below 992px)
+//   Same bar: logo at 16px, a 40px menu button on black 5%, 6px corners. Its
+//   lines are 18 x 1.5px, 5px apart; open, the outer two fade and the middle
+//   one turns 45deg while a copy of it turns -90deg on top: an X, over .25s
+//   ease-in-out. The menu is a white sheet from the bar to the bottom of the
+//   window that fades in over .24s cubic-bezier(.45,.05,.55,.95) and stops the
+//   page scrolling: 64px rows of 16px text, 16px sides, a 10% hairline under
+//   each, a chevron on rows that open a submenu; large buttons at the bottom.
+//
+// Ramp's typeface is Lausanne (a licensed font); Inter stands in for it.
 
 export interface HeaderLink {
   href: string;
   label: string;
 }
 
-const INK = "text-[#0a0a0a]";
 const buttonBase =
-  "items-center justify-center whitespace-nowrap rounded-md px-4 py-3 text-sm leading-[.8rem] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a]";
+  "items-center justify-center whitespace-nowrap rounded-md px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a]";
 const buttonVariants = {
-  light: "bg-white/50 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-indigo-600 hover:text-white",
+  light: "bg-white/5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-indigo-600 hover:text-white",
   dark: "bg-[#161616] text-white hover:bg-[rgba(33,33,33,0.8)]",
+  brand: "bg-indigo-600 text-white hover:bg-indigo-500",
 } as const;
+type Variant = keyof typeof buttonVariants;
 
-/** A header button: a link with `href`, else a button. Shown from md up unless `always`. */
+/** A header button (desktop only): a link with `href`, else a button. */
 export function HeaderButton({
   href,
   onClick,
   variant = "light",
-  always = false,
   className = "",
   title,
   children,
 }: {
   href?: string;
   onClick?: () => void;
-  variant?: keyof typeof buttonVariants;
-  always?: boolean;
+  variant?: Variant;
   className?: string;
   title?: string;
   children: ReactNode;
 }) {
-  const cls = `${buttonBase} ${buttonVariants[variant]} ${always ? "inline-flex" : "hidden md:inline-flex"} ${className}`;
+  const cls = `${buttonBase} ${buttonVariants[variant]} hidden min-[992px]:inline-flex ${className}`;
   return href ? (
     <Link href={href} title={title} className={cls}>{children}</Link>
   ) : (
@@ -56,94 +72,158 @@ export function HeaderButton({
   );
 }
 
+/** A large button at the bottom of the phone menu. */
+export interface MenuButton {
+  label: string;
+  href?: string;
+  onClick?: () => void;
+  variant: "dark" | "brand" | "light";
+}
+
+const menuButtonVariants = {
+  dark: "bg-[#161616] text-white",
+  brand: "bg-indigo-600 text-white",
+  light: "bg-[rgba(33,33,33,0.05)] text-[#0a0a0a]",
+} as const;
+
 export default function RampHeader({
   links,
   actions,
-  mobileMenu,
+  menuButtons = [],
   homeHref = "/",
   activeHref,
 }: {
   links: HeaderLink[];
-  /** The right side: buttons and the like. */
+  /** The desktop right side. */
   actions?: ReactNode;
-  /** What the phone menu holds below the links (sign out, profile …). Without it, phones get no menu button. */
-  mobileMenu?: (close: () => void) => ReactNode;
+  /** The phone menu's buttons, in pairs; an odd last one spans the row. */
+  menuButtons?: MenuButton[];
   homeHref?: string;
-  /** The page or section that is current: its link shows dark and medium. */
+  /** The current page: its link stays dark while the list fades. */
   activeHref?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  // Close on navigation and when the window grows past the phone layout.
+  // (Setting state on these outside events is the point here.)
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 992px)");
+    const onChange = () => { if (mq.matches) setOpen(false); };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  // The page does not scroll under the open menu.
+  useEffect(() => {
+    if (!open) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [open]);
+
   const close = () => setOpen(false);
 
   return (
-    <header className={`relative z-50 w-full font-ramp ${INK}`}>
-      <div className="h-[62px] border-b border-[rgba(33,33,33,0.05)] bg-white/50 backdrop-blur-[25px] transition-colors duration-100">
+    <>
+      {/* The bar is fixed; this keeps its 62px in the page flow. */}
+      <div aria-hidden className="h-[62px]" />
+      <header className={`rh fixed inset-x-0 top-0 z-[60] h-[62px] font-ramp text-[#0a0a0a]`}>
+        <div
+          className={`absolute inset-0 border-b border-[rgba(33,33,33,0.05)] backdrop-blur-[25px] transition-colors delay-100 duration-0 ${
+            open ? "bg-white" : "bg-white/50"
+          }`}
+        />
         <div className="relative mx-auto flex size-full max-w-screen-2xl items-center px-4 md:px-8 lg:px-6 xl:px-16">
-          <Link href={homeHref} aria-label="JobWatch home" className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a0a0a]">
-            <span aria-hidden className="flex size-[22px] items-center justify-center rounded-[5px] bg-indigo-600 text-[13px] font-medium leading-none text-white">J</span>
+          <Link
+            href={homeHref}
+            aria-label="JobWatch home"
+            className="flex h-5 shrink-0 items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a0a0a]"
+          >
+            <span aria-hidden className="flex size-5 items-center justify-center rounded-[5px] bg-indigo-600 text-[12px] font-medium leading-none text-white">J</span>
             <span className="text-[19px] font-medium leading-none tracking-[-0.02em]">JobWatch</span>
           </Link>
 
           {links.length > 0 && (
-            <nav aria-label="Main" className="ml-10 hidden items-center gap-8 text-sm md:flex">
-              {links.map((l) => {
-                const active = activeHref === l.href;
-                return (
-                  <Link
-                    key={l.href}
-                    href={l.href}
-                    aria-current={active ? "page" : undefined}
-                    className={`rounded-sm transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a0a0a] ${
-                      active ? "font-medium text-[#0d0d0d]" : "text-[#6b6b6b] hover:text-[#0d0d0d]"
-                    }`}
-                  >
-                    {l.label}
-                  </Link>
-                );
-              })}
+            <nav aria-label="Main" className="ml-4 hidden min-[992px]:block">
+              <ul className="rh-list flex items-center">
+                {links.map((l) => (
+                  <li key={l.href} className="shrink-0 list-none">
+                    <Link
+                      href={l.href}
+                      aria-current={activeHref === l.href ? "page" : undefined}
+                      className="rh-trigger inline-flex h-11 w-max items-center justify-center rounded-md px-3 text-sm leading-[14px] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#0a0a0a]"
+                    >
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </nav>
           )}
 
           <div className="ml-auto flex items-center gap-4">
             {actions}
-            {mobileMenu && (
-              <button
-                type="button"
-                className="inline-flex size-11 items-center justify-center rounded-md md:hidden"
-                onClick={() => setOpen((v) => !v)}
-                aria-label={open ? "Close menu" : "Open menu"}
-                aria-expanded={open}
-              >
-                {open ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label="Toggle navigation menu"
+              aria-expanded={open}
+              data-state={open ? "open" : "closed"}
+              onClick={() => setOpen((v) => !v)}
+              className="rh-burger relative flex size-10 items-center justify-center rounded-md bg-[rgba(33,33,33,0.05)] p-0 min-[992px]:hidden"
+            >
+              <span aria-hidden className="rh-line rh-line1" />
+              <span aria-hidden className="rh-line rh-line2" />
+              <span aria-hidden className="rh-line rh-line3" />
+            </button>
           </div>
         </div>
-      </div>
+      </header>
 
-      <AnimatePresence>
-        {open && mobileMenu && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-            className="overflow-hidden border-b border-[rgba(33,33,33,0.05)] bg-white md:hidden"
-          >
-            <div className="flex flex-col px-4 py-3">
-              {links.map((l) => (
-                <Link key={l.href} href={l.href} onClick={close} className="flex h-11 items-center rounded-md px-3 text-base hover:bg-[rgba(33,33,33,0.03)]">
-                  {l.label}
-                </Link>
-              ))}
-              {mobileMenu(close)}
-            </div>
-          </motion.div>
+      {/* The phone menu: a white sheet from the bar down. */}
+      <div
+        id="rh-menu"
+        aria-hidden={!open}
+        inert={!open}
+        className={`rh-sheet fixed inset-x-0 bottom-0 top-[62px] z-[55] flex flex-col bg-white px-4 pb-6 font-ramp text-[#0a0a0a] min-[992px]:hidden ${
+          open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        <nav aria-label="Main" className="flex-1 overflow-y-auto">
+          {links.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              onClick={close}
+              aria-current={activeHref === l.href ? "page" : undefined}
+              className="flex h-16 w-full items-center justify-between border-b border-[rgba(33,33,33,0.1)] text-base leading-6 no-underline outline-none focus-visible:bg-[rgba(33,33,33,0.03)]"
+            >
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+        {menuButtons.length > 0 && (
+          <div className="grid grid-cols-2 gap-4 pt-4">
+            {menuButtons.map((b, i) => {
+              const span = i === menuButtons.length - 1 && menuButtons.length % 2 === 1 ? "col-span-2" : "";
+              const cls = `flex h-[51px] items-center justify-center rounded-md text-[15px] leading-none ${menuButtonVariants[b.variant]} ${span}`;
+              return b.href ? (
+                <Link key={b.label} href={b.href} onClick={close} className={cls}>{b.label}</Link>
+              ) : (
+                <button key={b.label} type="button" onClick={() => { b.onClick?.(); close(); }} className={cls}>{b.label}</button>
+              );
+            })}
+          </div>
         )}
-      </AnimatePresence>
-    </header>
+      </div>
+    </>
   );
 }
 
-export const mobileMenuLinkCls = "flex h-11 items-center rounded-md px-3 text-base hover:bg-[rgba(33,33,33,0.03)]";
-export const mobileMenuButtonCls = `${buttonBase} ${buttonVariants.dark} mt-3 flex h-11 w-full`;
+/** A row in the phone menu that opens a submenu shows Ramp's chevron. */
+export function MenuChevron() {
+  return <ChevronRight aria-hidden className="size-5" strokeWidth={1.75} />;
+}

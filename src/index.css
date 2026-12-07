@@ -261,3 +261,23 @@ a[role="button"]:active,
   background-color: #d1d5db;
 }
 
+
+/* ── Site header (components/header/RampHeader.tsx), after ramp.com ──
+   Hover/focus behaviour and the menu button, from Ramp's navbar stylesheet. */
+.rh { --rh-ink: #0a0a0a; --rh-hushed: rgb(10 10 10 / 0.6); }
+.rh-list .rh-trigger { color: var(--rh-ink); transition: color .24s cubic-bezier(.45,.05,.55,.95); }
+.rh-list:is(:hover, :focus-within) .rh-trigger { color: var(--rh-hushed); }
+.rh-list:is(:hover, :focus-within) .rh-trigger:is(:hover, :focus-visible, [aria-current="page"]) { color: var(--rh-ink); }
+.rh-burger { color: var(--rh-ink); transition: color .24s cubic-bezier(.45,.05,.55,.95), background-color .24s cubic-bezier(.45,.05,.55,.95); }
+.rh-line { pointer-events: none; position: absolute; top: 50%; left: 50%; width: 18px; height: 1.5px; border-radius: 999px; background-color: currentColor; transform-origin: 50% center; transition: transform .25s ease-in-out, opacity .25s ease-in-out; }
+.rh-line1 { transform: translate(-50%, calc(-50% - 5px)); }
+.rh-line2 { transform: translate(-50%, -50%); }
+.rh-line3 { transform: translate(-50%, calc(-50% + 5px)); }
+.rh-line2::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background-color: currentColor; opacity: 0; transform: rotate(0deg); transform-origin: 50% center; transition: transform .25s ease-in-out, opacity .25s ease-in-out; }
+.rh-burger[data-state="open"] .rh-line1, .rh-burger[data-state="open"] .rh-line3 { opacity: 0; }
+.rh-burger[data-state="open"] .rh-line2 { transform: translate(-50%, -50%) rotate(45deg); }
+.rh-burger[data-state="open"] .rh-line2::after { opacity: 1; transform: rotate(-90deg); }
+.rh-sheet { transition: opacity .24s cubic-bezier(.45,.05,.55,.95); }
+@media (prefers-reduced-motion: reduce) {
+  .rh-list .rh-trigger, .rh-burger, .rh-line, .rh-line2::after, .rh-sheet { transition-duration: 0s; transition-delay: 0s; }
+}

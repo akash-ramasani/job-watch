@@ -361,10 +361,14 @@ export default function LandingPage() {
         ]}
         actions={
           <>
-            <HeaderButton href="/login" always>Sign in</HeaderButton>
-            <HeaderButton href="/signup" variant="dark" always>Get started</HeaderButton>
+            <HeaderButton href="/login">Sign in</HeaderButton>
+            <HeaderButton href="/signup" variant="dark">Get started</HeaderButton>
           </>
         }
+        menuButtons={[
+          { label: "Sign in", href: "/login", variant: "dark" },
+          { label: "Get started", href: "/signup", variant: "brand" },
+        ]}
       />
 
       <main>
