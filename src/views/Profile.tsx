@@ -634,8 +634,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                         aria-pressed={formData[key] === opt}
                         onClick={() => setFormData((f) => ({ ...f, [key]: opt }))}
                         className={cn(
-                          "rounded-lg px-3.5 py-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600",
-                          formData[key] === opt ? "bg-indigo-600 text-white" : "text-gray-500 hover:text-gray-900",
+                          "rounded-lg px-3.5 py-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900",
+                          formData[key] === opt ? "bg-neutral-900 text-white" : "text-gray-500 hover:text-gray-900",
                         )}
                       >
                         {opt}

@@ -71,7 +71,7 @@ export default function ForgotPassword() {
 
             <Link 
               href="/login"
-              className="block w-full text-center text-sm font-semibold text-indigo-600 mt-4 hover:text-indigo-500"
+              className="block w-full text-center text-sm font-semibold text-neutral-900 mt-4 hover:text-neutral-900"
             >
               &larr; Back to login
             </Link>

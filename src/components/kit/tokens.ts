@@ -12,7 +12,7 @@ import clsx, { type ClassValue } from "clsx";
 export const cn = (...v: ClassValue[]): string => clsx(v);
 
 /** The one card surface. rounded-2xl at every width (the page pads the card on phones). */
-export const cardSurfaceCls = "bg-white shadow-2xl shadow-indigo-500/[0.07] ring-1 ring-gray-200 rounded-2xl";
+export const cardSurfaceCls = "bg-white shadow-2xl shadow-neutral-900/[0.07] ring-1 ring-gray-200 rounded-2xl";
 
 /** The hairline between a card's header, body, groups and footer. */
 export const cardDividerCls = "border-gray-200";
@@ -30,7 +30,7 @@ export const groupDescriptionCls = "mt-0.5 text-sm/6 text-gray-500";
 
 /** One input style, everywhere. */
 export const inputCls =
-  "block w-full rounded-xl bg-white px-3.5 py-2 text-sm text-gray-900 outline outline-1 -outline-offset-1 outline-gray-300 placeholder:text-gray-400 transition-all focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 focus:ring-4 focus:ring-indigo-600/10 disabled:cursor-not-allowed disabled:bg-gray-900/[0.03] disabled:text-gray-500";
+  "block w-full rounded-xl bg-white px-3.5 py-2 text-sm text-gray-900 outline outline-1 -outline-offset-1 outline-gray-300 placeholder:text-gray-400 transition-all focus:outline-2 focus:-outline-offset-2 focus:outline-neutral-900 focus:ring-4 focus:ring-neutral-900/10 disabled:cursor-not-allowed disabled:bg-gray-900/[0.03] disabled:text-gray-500";
 
 /** The same box for text that wraps: 24px leading so lines do not crowd. */
 export const textareaCls = cn(inputCls, "py-2.5 leading-6");

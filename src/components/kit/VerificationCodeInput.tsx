@@ -68,7 +68,7 @@ export function VerificationCodeInput({
               key={i}
               className={cn(
                 "flex aspect-square min-h-11 items-center justify-center rounded-xl border bg-white font-mono text-lg font-semibold text-gray-900 shadow-sm transition-all",
-                active ? "border-indigo-600 ring-4 ring-indigo-600/10" : "border-gray-300",
+                active ? "border-neutral-900 ring-4 ring-neutral-900/10" : "border-gray-300",
               )}
             >
               {digits[i] ?? ""}

@@ -166,7 +166,7 @@ export default function Signup() {
             <h2 className="text-3xl font-bold tracking-tight text-gray-900">Create account</h2>
             <p className="mt-2 text-sm text-gray-500">
               Already have an account?{' '}
-              <Link href="/login" className="font-semibold text-indigo-600 hover:text-indigo-500">
+              <Link href="/login" className="font-semibold text-neutral-900 hover:text-neutral-900">
                 Sign in instead
               </Link>
             </p>
@@ -194,7 +194,7 @@ export default function Signup() {
               <FormField
                 id="signup-invite"
                 label="Invite code"
-                hint={prefilledInvite ? <span className="text-indigo-600">Invite link detected. Code applied automatically.</span> : undefined}
+                hint={prefilledInvite ? <span className="text-neutral-900">Invite link detected. Code applied automatically.</span> : undefined}
               >
                 <TextInput
                   id="signup-invite"

@@ -51,7 +51,7 @@ const STATUS: Record<ApplicationStatus, StatusStyle> = {
   needs_attention: { label: "Needs attention", cls: "bg-amber-50 text-amber-700 ring-amber-200", icon: "text-amber-500", Icon: ExclamationTriangleIcon },
   error: { label: "Fill failed", cls: "bg-red-50 text-red-700 ring-red-200", icon: "text-red-500", Icon: XCircleIcon },
   in_progress: { label: "In progress", cls: "bg-sky-50 text-sky-700 ring-sky-200", icon: "text-sky-500", Icon: ArrowPathIcon },
-  ready: { label: "Ready to submit", cls: "bg-indigo-50 text-indigo-700 ring-indigo-200", icon: "text-indigo-500", Icon: CheckCircleIcon },
+  ready: { label: "Ready to submit", cls: "bg-neutral-100 text-neutral-900 ring-neutral-200", icon: "text-neutral-900", Icon: CheckCircleIcon },
   submitted: { label: "Submitted", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", icon: "text-emerald-500", Icon: PaperAirplaneIcon },
   dismissed: { label: "Dismissed", cls: "bg-gray-100 text-gray-500 ring-gray-200", icon: "text-gray-300", Icon: XCircleIcon },
 };
@@ -104,7 +104,7 @@ function fmtAgo(v: FirestoreDate | null | undefined): string {
 }
 
 const Chevron = ({ open }: { open: boolean }) => (
-  <div className={`p-1.5 rounded-lg transition-all ${open ? "bg-indigo-50 text-indigo-600 rotate-180" : "text-gray-300"}`}>
+  <div className={`p-1.5 rounded-lg transition-all ${open ? "bg-neutral-100 text-neutral-900 rotate-180" : "text-gray-300"}`}>
     <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
       <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
     </svg>
@@ -267,15 +267,15 @@ export default function Applications({ user }: { user: AuthUser }) {
     return (
       <li
         key={a.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-indigo-500 cursor-pointer"
+        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-neutral-900 cursor-pointer"
         onClick={() => setOpen(isOpen ? null : a.id)}
       >
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+        <div className="absolute top-0 left-0 right-0 h-[1px] bg-amber-500 opacity-0 group-hover:opacity-100 transition-opacity" />
 
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="text-xs font-bold text-indigo-600 uppercase tracking-tight">{a.companyName || a.org || "Unknown company"}</span>
+              <span className="text-xs font-bold text-neutral-900 uppercase tracking-tight">{a.companyName || a.org || "Unknown company"}</span>
               {a.source && (
                 <>
                   <span className="text-gray-300">|</span>
@@ -284,7 +284,7 @@ export default function Applications({ user }: { user: AuthUser }) {
               )}
             </div>
 
-            <h3 className="text-base font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors truncate">
+            <h3 className="text-base font-semibold text-gray-900 group-hover:text-neutral-900 transition-colors truncate">
               {a.jobTitle || "Untitled role"}
             </h3>
 
@@ -313,7 +313,7 @@ export default function Applications({ user }: { user: AuthUser }) {
                 target="_blank"
                 rel="noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-neutral-900 hover:bg-neutral-700 shadow-sm transition-colors"
               >
                 Open form <ArrowTopRightOnSquareIcon className="h-3 w-3" />
               </a>
@@ -461,10 +461,10 @@ export default function Applications({ user }: { user: AuthUser }) {
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
-                className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${tab === t.key ? "bg-white text-indigo-600 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${tab === t.key ? "bg-white text-neutral-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
               >
                 {t.label}
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${tab === t.key ? "bg-indigo-50 text-indigo-600" : "bg-gray-200/70 text-gray-500"}`}>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${tab === t.key ? "bg-neutral-100 text-neutral-900" : "bg-gray-200/70 text-gray-500"}`}>
                   {counts[t.key] ?? 0}
                 </span>
               </button>

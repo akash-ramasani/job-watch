@@ -179,7 +179,7 @@ function renderProfile(userDoc, uid) {
     const img = document.createElement("img");
     img.alt = name;
     img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;";
-    img.onload = () => { av.textContent = ""; av.appendChild(img); av.style.background = "#eef2ff"; };
+    img.onload = () => { av.textContent = ""; av.appendChild(img); av.style.background = "#fafafa"; };
     img.onerror = () => { av.textContent = initials; };
     img.src = userDoc.avatarUrl;
   }

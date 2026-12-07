@@ -158,7 +158,7 @@ export default function Login() {
           </div>
           <h2 className="text-3xl font-bold tracking-tight text-gray-900">Sign in</h2>
           <p className="mt-2 text-sm text-gray-500">
-            New here? <Link href="/signup" className="font-semibold text-indigo-600 hover:text-indigo-500">Create account</Link>
+            New here? <Link href="/signup" className="font-semibold text-neutral-900 hover:text-neutral-900">Create account</Link>
           </p>
 
           <div className="mt-8 flex rounded-lg p-1 bg-gray-100/80">
@@ -178,7 +178,7 @@ export default function Login() {
               </div>
               <div className="flex items-center justify-between">
                 <Checkbox id="remember" label="Remember me" />
-                <Link href="/forgot-password" className="text-sm font-semibold text-indigo-600">Forgot password?</Link>
+                <Link href="/forgot-password" className="text-sm font-semibold text-neutral-900">Forgot password?</Link>
               </div>
               {err && <div className="text-red-500 text-sm">{err}</div>}
               <button type="submit" disabled={busy} className="btn-primary py-2.5">{busy ? "Signing in..." : "Sign in"}</button>

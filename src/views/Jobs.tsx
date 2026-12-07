@@ -457,15 +457,15 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
 
     // Tier determines the score chip color only — no background floods
     const tier =
-      tierScore >= 80 ? { dot: "bg-indigo-500", label: "Strong Match", textCls: "text-indigo-600" }
-        : tierScore >= 60 ? { dot: "bg-indigo-400", label: "Good Match", textCls: "text-indigo-500" }
+      tierScore >= 80 ? { dot: "bg-amber-500", label: "Strong Match", textCls: "text-neutral-900" }
+        : tierScore >= 60 ? { dot: "bg-amber-400", label: "Good Match", textCls: "text-neutral-900" }
           : tierScore >= 40 ? { dot: "bg-gray-400", label: "Partial Match", textCls: "text-gray-500" }
             : { dot: "bg-gray-300", label: "Weak Match", textCls: "text-gray-400" };
 
     const scoreBadge = (hasScore && preferences?.aiScoringEnabled && userMeta?.aiAccess !== false) ? (
       <span className="relative group/score inline-flex items-center gap-1.5 cursor-help">
         {/* Score chip */}
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[10px] font-bold font-mono text-gray-700 transition-colors group-hover/score:bg-indigo-50 group-hover/score:ring-indigo-200 group-hover/score:text-indigo-700">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[10px] font-bold font-mono text-gray-700 transition-colors group-hover/score:bg-neutral-100 group-hover/score:ring-neutral-200 group-hover/score:text-neutral-900">
           <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${tier.dot}`} />
           {score}
         </span>
@@ -495,9 +495,9 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
     return (
       <li
         key={job.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-indigo-500"
+        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-neutral-900"
       >
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+        <div className="absolute top-0 left-0 right-0 h-[1px] bg-amber-500 opacity-0 group-hover:opacity-100 transition-opacity" />
 
         <div className="flex items-center justify-between gap-4">
           <a
@@ -508,17 +508,17 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
             className="min-w-0 flex-1"
           >
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-xs font-bold text-indigo-600 uppercase tracking-tight">
+              <span className="text-xs font-bold text-neutral-900 uppercase tracking-tight">
                 {job.companyName || "Unknown"}
               </span>
               <span className="text-gray-300">|</span>
               <span className="text-xs text-gray-500 font-medium truncate">
                 {job.locationName || "Location not listed"}
-                {job.isRemote && !/remote/i.test(job.locationName || "") && <span className="ml-1 text-indigo-400 font-bold">(Remote)</span>}
+                {job.isRemote && !/remote/i.test(job.locationName || "") && <span className="ml-1 text-amber-400 font-bold">(Remote)</span>}
               </span>
             </div>
 
-            <h3 className="text-base font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors truncate">
+            <h3 className="text-base font-semibold text-gray-900 group-hover:text-neutral-900 transition-colors truncate">
               {titleCase(job.title)}
             </h3>
 
@@ -540,7 +540,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               <>
                 <button
                   onClick={(e) => handleGenerateResume(e, job)}
-                  className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors"
+                  className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-neutral-900 hover:bg-neutral-700 shadow-sm transition-colors"
                   title="Make a version of your resume for this job"
                 >
                   Resume
@@ -548,7 +548,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               </>
             )}
             <div className="hidden sm:flex flex-col items-end min-w-[70px]">
-              <span className="text-[10px] font-black text-gray-300 group-hover:text-indigo-200 uppercase tracking-tighter transition-colors">
+              <span className="text-[10px] font-black text-gray-300 group-hover:text-neutral-200 uppercase tracking-tighter transition-colors">
                 Updated
               </span>
               <span className="text-sm font-bold text-gray-900">{updatedShort}</span>
@@ -583,7 +583,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                 <button
                   key={c}
                   onClick={() => unhideCompany(c)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[11px] font-semibold text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 hover:ring-indigo-200"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[11px] font-semibold text-gray-600 hover:bg-neutral-100 hover:text-neutral-600 hover:ring-neutral-200"
                   title={`Show ${c} jobs again`}
                 >
                   {c} <span aria-hidden="true">×</span>
@@ -599,7 +599,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               <button
                 key={id}
                 onClick={() => setTimeframe(id)}
-                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${timeframe === id ? "bg-white text-indigo-600 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${timeframe === id ? "bg-white text-neutral-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
                   }`}
               >
                 {id === "all" ? "All Jobs" : `Last ${id}`}
@@ -649,7 +649,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
             <button
               onClick={() => setIsFilterExpanded(!isFilterExpanded)}
               className={`size-[38px] flex-shrink-0 flex items-center justify-center rounded-xl border transition-all ${isFilterExpanded
-                ? "bg-indigo-50 border-indigo-200 text-indigo-600 shadow-inner"
+                ? "bg-neutral-100 border-neutral-200 text-neutral-900 shadow-inner"
                 : "bg-white border-gray-200 text-gray-400 hover:bg-gray-50"
                 }`}
               aria-label={isFilterExpanded ? "Hide filters" : "Show filters"}
@@ -670,7 +670,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               setTimeframe("1h");
               setSelectedKeys([]);
             }}
-            className="text-xs font-bold text-gray-400 hover:text-indigo-600 py-1"
+            className="text-xs font-bold text-gray-400 hover:text-neutral-900 py-1"
           >
             Reset All Filters
           </button>
@@ -703,7 +703,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                     <button
                       onClick={() => setStateFilter("")}
                       className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${stateFilter === ""
-                        ? "bg-white text-indigo-600 shadow-sm ring-1 ring-gray-200"
+                        ? "bg-white text-neutral-900 shadow-sm ring-1 ring-gray-200"
                         : "text-gray-500 hover:text-gray-700"
                         }`}
                     >
@@ -715,7 +715,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                         key={s.code}
                         onClick={() => setStateFilter(s.code)}
                         className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${stateFilter === s.code
-                          ? "bg-indigo-600 text-white shadow-md shadow-indigo-100"
+                          ? "bg-neutral-900 text-white shadow-md shadow-neutral-200"
                           : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
                           }`}
                       >
@@ -735,7 +735,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                     {companies.length}
                   </span>
                   {companySearch && (
-                    <span className="bg-indigo-100 text-indigo-600 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                    <span className="bg-neutral-100 text-neutral-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
                       {filteredCompanies.length} matches
                     </span>
                   )}
@@ -750,7 +750,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                         <button
                           key={key}
                           onClick={() => toggleCompany(key)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
                         >
                           {label}
                           <svg className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
@@ -773,7 +773,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                     <button
                       onClick={() => { setSelectedKeys([]); setCompanySearch(""); }}
                       className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedKeys.length === 0 && !companySearch
-                        ? "bg-white text-indigo-600 shadow-sm ring-1 ring-gray-200"
+                        ? "bg-white text-neutral-900 shadow-sm ring-1 ring-gray-200"
                         : "text-gray-500 hover:text-gray-700"
                         }`}
                     >
@@ -787,7 +787,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                           key={c.id}
                           onClick={() => toggleCompany(c.id)}
                           className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedKeys.includes(c.id)
-                            ? "bg-indigo-600 text-white shadow-md shadow-indigo-100"
+                            ? "bg-neutral-900 text-white shadow-md shadow-neutral-200"
                             : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
                             }`}
                         >
@@ -829,9 +829,9 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
           </div>
         </div>
         {!listLoading && aiOn && hasResume === false && (
-          <div className="px-6 py-3 border-b border-gray-100 bg-indigo-50/60 text-sm text-gray-700">
+          <div className="px-6 py-3 border-b border-gray-100 bg-neutral-100/60 text-sm text-gray-700">
             Add your resume to see how well each job fits you.{" "}
-            <Link href="/profile" className="font-semibold text-indigo-600 hover:text-indigo-700">Go to Profile</Link>
+            <Link href="/profile" className="font-semibold text-neutral-900 hover:text-neutral-600">Go to Profile</Link>
           </div>
         )}
         {listLoading ? (

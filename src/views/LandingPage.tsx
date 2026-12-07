@@ -300,7 +300,7 @@ function DemoTooltip({ active, payload, label }: DemoTooltipProps) {
     <div className="rounded-lg bg-gray-900 px-3 py-2 shadow-lg">
       <p className="text-[10px] font-bold text-gray-400 mb-1">{label}</p>
       <p className="text-xs font-semibold text-white">
-        Jobs: <span style={{ color: "#6366f1" }}>{payload[0].value}</span>
+        Jobs: <span style={{ color: "#f59e0b" }}>{payload[0].value}</span>
       </p>
     </div>
   );
@@ -388,7 +388,7 @@ export default function LandingPage() {
           initial={{ opacity: 0, x: -20, y: 10 }}
           animate={{ opacity: 1, x: 0, y: 0 }}
           transition={{ delay: 0.9, duration: 0.6 }}
-          className="hero-card-job hidden lg:block absolute z-20 left-8 top-[18%] w-[280px] rounded-2xl bg-white/80 backdrop-blur-xl border border-white/60 shadow-2xl shadow-indigo-500/10 p-4 overflow-hidden"
+          className="hero-card-job hidden lg:block absolute z-20 left-8 top-[18%] w-[280px] rounded-2xl bg-white/80 backdrop-blur-xl border border-white/60 shadow-2xl shadow-neutral-900/10 p-4 overflow-hidden"
         >
           {/* shimmer sweep */}
           <div className="hero-card-shimmer" />
@@ -410,7 +410,7 @@ export default function LandingPage() {
             {["backend", "distributed systems", "remote"].map((t, i) => (
               <span
                 key={t}
-                className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 hero-card-tag-in"
+                className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-900 hero-card-tag-in"
                 style={{ animationDelay: `${1.2 + i * 0.15}s` }}
               >
                 {t}
@@ -429,7 +429,7 @@ export default function LandingPage() {
           <div className="hero-flip">
             <div className="hero-flip-inner">
               {/* FRONT — Found job */}
-              <div className="hero-flip-face hero-flip-front rounded-2xl bg-white/80 backdrop-blur-xl border border-white/60 shadow-2xl shadow-indigo-500/10 p-4 overflow-hidden">
+              <div className="hero-flip-face hero-flip-front rounded-2xl bg-white/80 backdrop-blur-xl border border-white/60 shadow-2xl shadow-neutral-900/10 p-4 overflow-hidden">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="relative flex h-2 w-2">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
@@ -446,7 +446,7 @@ export default function LandingPage() {
               </div>
 
               {/* BACK — Alert sent */}
-              <div className="hero-flip-face hero-flip-back rounded-2xl bg-white/80 backdrop-blur-xl border border-white/60 shadow-2xl shadow-indigo-500/10 p-4 overflow-hidden">
+              <div className="hero-flip-face hero-flip-back rounded-2xl bg-white/80 backdrop-blur-xl border border-white/60 shadow-2xl shadow-neutral-900/10 p-4 overflow-hidden">
                 <div className="hero-card-progress" />
                 <div className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                   <span className="hero-seq hero-seq-1">Desktop</span>
@@ -479,7 +479,7 @@ export default function LandingPage() {
           .hero-card-shimmer {
             position: absolute;
             inset: 0;
-            background: linear-gradient(115deg, transparent 30%, rgba(99,102,241,0.10) 50%, transparent 70%);
+            background: linear-gradient(115deg, transparent 30%, rgba(245,158,11,0.10) 50%, transparent 70%);
             transform: translateX(-100%);
             animation: hero-shimmer 4.5s ease-in-out infinite;
             pointer-events: none;
@@ -510,7 +510,7 @@ export default function LandingPage() {
             to   { width: 100%; }
           }
           @keyframes hero-caret {
-            0%, 50%   { border-color: #4f46e5; }
+            0%, 50%   { border-color: #d97706; }
             51%, 100% { border-color: transparent; }
           }
           .hero-card-tag-in {
@@ -582,7 +582,7 @@ export default function LandingPage() {
             left: 0;
             height: 2px;
             width: 100%;
-            background: linear-gradient(90deg, #6366f1, #8b5cf6, #6366f1);
+            background: linear-gradient(90deg, #f59e0b, #f97316, #f59e0b);
             background-size: 200% 100%;
             transform-origin: left;
             animation: hero-progress-fill 8s ease-in-out infinite,
@@ -664,7 +664,7 @@ export default function LandingPage() {
             100%      { opacity: 1; transform: translateY(0)   scale(1);    }
           }
           .hero-card-timer {
-            background: linear-gradient(90deg, #4338ca, #7c3aed, #4338ca);
+            background: linear-gradient(90deg, #b45309, #ea580c, #b45309);
             background-size: 200% 100%;
             -webkit-background-clip: text;
             background-clip: text;
@@ -697,8 +697,8 @@ export default function LandingPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
             >
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/70 backdrop-blur-md border border-indigo-100 px-3 sm:px-4 py-1.5 text-[10px] sm:text-xs font-bold text-indigo-700 uppercase tracking-widest mb-5 sm:mb-6 shadow-sm max-w-full">
-                <span aria-hidden="true" className="inline-flex h-2 w-2 flex-shrink-0 rounded-full bg-indigo-500 animate-pulse" />
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/70 backdrop-blur-md border border-neutral-200 px-3 sm:px-4 py-1.5 text-[10px] sm:text-xs font-bold text-neutral-900 uppercase tracking-widest mb-5 sm:mb-6 shadow-sm max-w-full">
+                <span aria-hidden="true" className="inline-flex h-2 w-2 flex-shrink-0 rounded-full bg-amber-500 animate-pulse" />
                 <span className="sm:hidden">Tracking 4,700+ career pages</span>
                 <span className="hidden sm:inline">Tracking Greenhouse, Ashby, Lever, Workday, Eightfold & 4,700+ career pages</span>
               </span>
@@ -712,7 +712,7 @@ export default function LandingPage() {
               className="text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-gray-900 leading-[1.1]"
             >
               Never miss a{" "}
-              <span className="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">job opportunity</span>{" "}
+              <span className="bg-gradient-to-r from-amber-500 to-orange-600 bg-clip-text text-transparent">job opportunity</span>{" "}
               again
             </motion.h1>
 
@@ -720,7 +720,7 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.25, duration: 0.6 }}
-              className="mt-3 sm:mt-4 text-xs sm:text-base font-medium text-indigo-600/90"
+              className="mt-3 sm:mt-4 text-xs sm:text-base font-medium text-neutral-900/90"
             >
               Apply before the LinkedIn crowd finds it.
             </motion.p>
@@ -743,7 +743,7 @@ export default function LandingPage() {
               <MagneticButton className="w-full sm:w-auto">
                 <Link
                   href="/signup"
-                  className="block w-full text-center rounded-xl bg-indigo-600 px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-200 hover:bg-indigo-700 hover:shadow-xl hover:shadow-indigo-300 transition-all"
+                  className="block w-full text-center rounded-xl bg-neutral-900 px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-bold text-white shadow-lg shadow-neutral-200 hover:bg-neutral-700 hover:shadow-xl hover:shadow-neutral-200 transition-all"
                 >
                   Track My First Company Free →
                 </Link>
@@ -794,7 +794,7 @@ export default function LandingPage() {
       <section id="how-it-works" aria-labelledby="how-it-works-heading" className="relative py-20 bg-white border-y border-gray-100">
         <div className="ramp-container">
           <div className="text-center mb-12">
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
+            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-neutral-900 mb-3">
               How It Works
             </p>
             <h2 id="how-it-works-heading" className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
@@ -804,13 +804,13 @@ export default function LandingPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-4 relative">
             {/* connector line */}
-            <div aria-hidden="true" className="hidden md:block absolute top-8 left-[16%] right-[16%] h-px bg-gradient-to-r from-transparent via-indigo-200 to-transparent" />
+            <div aria-hidden="true" className="hidden md:block absolute top-8 left-[16%] right-[16%] h-px bg-gradient-to-r from-transparent via-amber-200 to-transparent" />
 
             {QUICK_STEPS.map((s) => (
               <div key={s.step} className="relative text-center">
-                <div className="mx-auto mb-5 relative h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-200">
+                <div className="mx-auto mb-5 relative h-16 w-16 rounded-2xl bg-gradient-to-br from-neutral-900 to-neutral-700 flex items-center justify-center text-white shadow-lg shadow-neutral-200">
                   {s.icon}
-                  <span className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-white text-indigo-600 text-xs font-black flex items-center justify-center border border-indigo-100 shadow-sm">
+                  <span className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-white text-neutral-900 text-xs font-black flex items-center justify-center border border-neutral-200 shadow-sm">
                     {s.step}
                   </span>
                 </div>
@@ -831,7 +831,7 @@ export default function LandingPage() {
         <div className="ramp-container">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
+              <p className="text-[10px] font-black uppercase tracking-[0.25em] text-neutral-900 mb-3">
                 Tracking Top Companies
               </p>
               <h2 id="companies-heading" className="text-3xl font-bold text-gray-900 tracking-tight">
@@ -855,7 +855,7 @@ export default function LandingPage() {
               <li
                 key={`${company.domain}-row1-${i}`}
                 aria-hidden={i >= COMPANY_ROW_1.length ? true : undefined}
-                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(79,70,229,0.15)] hover:border-indigo-100 transition-all duration-300 px-6 cursor-default"
+                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(245,158,11,0.15)] hover:border-neutral-200 transition-all duration-300 px-6 cursor-default"
               >
                 {/* Decorative: the company name is next to the logo. */}
                 <img
@@ -883,7 +883,7 @@ export default function LandingPage() {
               <li
                 key={`${company.domain}-row2-${i}`}
                 aria-hidden={i >= COMPANY_ROW_2.length ? true : undefined}
-                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(79,70,229,0.15)] hover:border-indigo-100 transition-all duration-300 px-6 cursor-default"
+                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(245,158,11,0.15)] hover:border-neutral-200 transition-all duration-300 px-6 cursor-default"
               >
                 {/* Decorative: the company name is next to the logo. */}
                 <img
@@ -905,7 +905,7 @@ export default function LandingPage() {
       <section id="features" aria-labelledby="features-heading" className="py-24 bg-gray-50/50">
         <div className="ramp-container">
           <div className="text-center mb-16">
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
+            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-neutral-900 mb-3">
               Features
             </p>
             <h2 id="features-heading" className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
@@ -925,9 +925,9 @@ export default function LandingPage() {
                 whileInView="visible"
                 viewport={{ once: true, margin: "-60px" }}
                 variants={fadeUp}
-                className="relative rounded-2xl border border-gray-100 bg-white p-8 shadow-sm hover:shadow-lg hover:border-indigo-100 hover:-translate-y-1 transition-all duration-300"
+                className="relative rounded-2xl border border-gray-100 bg-white p-8 shadow-sm hover:shadow-lg hover:border-neutral-200 hover:-translate-y-1 transition-all duration-300"
               >
-                <div className="inline-flex items-center justify-center rounded-xl bg-indigo-50 p-3 text-indigo-600 mb-5">
+                <div className="inline-flex items-center justify-center rounded-xl bg-neutral-100 p-3 text-neutral-900 mb-5">
                   {f.icon}
                 </div>
                 <h3 className="text-lg font-bold text-gray-900">{f.title}</h3>
@@ -942,7 +942,7 @@ export default function LandingPage() {
       <section aria-labelledby="steps-heading" className="py-24">
         <div className="ramp-container">
           <div className="text-center mb-16">
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
+            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-neutral-900 mb-3">
               How It Works
             </p>
             <h2 id="steps-heading" className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
@@ -961,7 +961,7 @@ export default function LandingPage() {
                 variants={fadeUp}
                 className="text-center"
               >
-                <div className="inline-flex items-center justify-center h-14 w-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white text-lg font-bold mb-5 shadow-lg shadow-indigo-200">
+                <div className="inline-flex items-center justify-center h-14 w-14 rounded-2xl bg-gradient-to-br from-neutral-900 to-neutral-700 text-white text-lg font-bold mb-5 shadow-lg shadow-neutral-200">
                   {item.step}
                 </div>
                 <h3 className="text-lg font-bold text-gray-900">{item.title}</h3>
@@ -975,11 +975,11 @@ export default function LandingPage() {
       {/* ═══ HOW IT WORKS (Terminal UI) ═══ */}
       <section aria-labelledby="under-the-hood-heading" className="py-32 bg-white relative overflow-hidden">
         {/* Subtle background glow */}
-        <div aria-hidden="true" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-indigo-50/50 blur-[120px] rounded-full pointer-events-none" />
+        <div aria-hidden="true" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-neutral-100/50 blur-[120px] rounded-full pointer-events-none" />
 
         <div className="ramp-container relative z-10">
           <div className="text-center mb-16">
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
+            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-neutral-900 mb-3">
               Under the Hood
             </p>
             <h2 id="under-the-hood-heading" className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
@@ -1013,7 +1013,7 @@ export default function LandingPage() {
             {/* Terminal Content */}
             <div className="p-6 font-mono text-xs sm:text-sm text-gray-300 leading-relaxed overflow-x-auto">
               <div className="flex flex-col gap-1 w-max min-w-full">
-                <p className="text-indigo-400">➜ <span className="text-emerald-400">job-watch</span> <span className="text-white">sync --all</span></p>
+                <p className="text-amber-400">➜ <span className="text-emerald-400">job-watch</span> <span className="text-white">sync --all</span></p>
                 <p className="opacity-60 text-gray-500">[10:42:01] Starting global sync cycle...</p>
 
                 <motion.div initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} transition={{ delay: 0.5 }}>
@@ -1027,13 +1027,13 @@ export default function LandingPage() {
                 </motion.div>
 
                 <motion.div initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} transition={{ delay: 1.8 }}>
-                  <p className="opacity-90 mt-2">› Syncing <span className="text-cyan-400">Microsoft Careers</span>...</p>
+                  <p className="opacity-90 mt-2">› Syncing <span className="text-amber-400">Microsoft Careers</span>...</p>
                   <p className="text-emerald-400 ml-4 font-semibold">✔ Smart pagination complete (stopped at cutoff)</p>
                   <p className="text-emerald-400 ml-4 font-semibold">✔ Extracted 42 new roles</p>
                 </motion.div>
 
                 <motion.div initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} transition={{ delay: 2.2 }}>
-                  <p className="opacity-90 mt-2">› Syncing <span className="text-indigo-400">PayPal Careers</span>...</p>
+                  <p className="opacity-90 mt-2">› Syncing <span className="text-amber-400">PayPal Careers</span>...</p>
                   <p className="text-emerald-400 ml-4 font-semibold">✔ Eightfold API sync successful</p>
                   <p className="text-emerald-400 ml-4 font-semibold">✔ Extracted 19 new roles</p>
                 </motion.div>
@@ -1057,7 +1057,7 @@ export default function LandingPage() {
 
                 <motion.div initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} transition={{ delay: 3.8 }}>
                   <div className="mt-4 flex items-center gap-2">
-                    <span className="text-indigo-400">➜</span>
+                    <span className="text-amber-400">➜</span>
                     <span className="w-2 h-4 bg-emerald-400 animate-pulse" />
                   </div>
                 </motion.div>
@@ -1071,7 +1071,7 @@ export default function LandingPage() {
       <section aria-labelledby="analytics-heading" className="py-24 bg-gray-50/50">
         <div className="ramp-container">
           <div className="text-center mb-12">
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
+            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-neutral-900 mb-3">
               Live Analytics
             </p>
             <h2 id="analytics-heading" className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
@@ -1095,8 +1095,8 @@ export default function LandingPage() {
                 <p className="text-2xl font-bold text-gray-900 mt-1">315</p>
                 <p className="text-xs text-gray-400">new jobs this week</p>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50">
-                <svg aria-hidden="true" className="h-5 w-5 text-indigo-600" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-neutral-100">
+                <svg aria-hidden="true" className="h-5 w-5 text-neutral-900" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
                 </svg>
               </div>
@@ -1105,15 +1105,15 @@ export default function LandingPage() {
               <AreaChart data={DEMO_CHART_DATA} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
                 <defs>
                   <linearGradient id="colorDemo" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} allowDecimals={false} />
                 <Tooltip content={<DemoTooltip />} />
-                <Area type="monotone" dataKey="written" stroke="#6366f1" strokeWidth={2} fill="url(#colorDemo)" />
+                <Area type="monotone" dataKey="written" stroke="#f59e0b" strokeWidth={2} fill="url(#colorDemo)" />
               </AreaChart>
             </ResponsiveContainer>
           </motion.div>
@@ -1124,7 +1124,7 @@ export default function LandingPage() {
       <section id="pricing" aria-labelledby="pricing-heading" className="py-24 bg-gray-50/50">
         <div className="ramp-container">
           <div className="text-center mb-16">
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
+            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-neutral-900 mb-3">
               Pricing
             </p>
             <h2 id="pricing-heading" className="text-3xl sm:text-4xl font-bold text-gray-900 tracking-tight">
@@ -1145,8 +1145,8 @@ export default function LandingPage() {
                 viewport={{ once: true, margin: "-60px" }}
                 variants={fadeUp}
                 className={`relative rounded-2xl p-8 transition-all duration-300 ${plan.highlight
-                  ? "bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-xl shadow-indigo-200 scale-[1.03]"
-                  : "bg-white border border-gray-200 shadow-sm hover:shadow-lg hover:border-indigo-100"
+                  ? "bg-gradient-to-br from-neutral-900 to-neutral-700 text-white shadow-xl shadow-neutral-200 scale-[1.03]"
+                  : "bg-white border border-gray-200 shadow-sm hover:shadow-lg hover:border-neutral-200"
                   }`}
               >
                 {plan.highlight && (
@@ -1160,7 +1160,7 @@ export default function LandingPage() {
                 <h3 className={`text-lg font-bold ${plan.highlight ? "text-white" : "text-gray-900"}`}>
                   {plan.name}
                 </h3>
-                <p className={`mt-1 text-sm ${plan.highlight ? "text-indigo-100" : "text-gray-500"}`}>
+                <p className={`mt-1 text-sm ${plan.highlight ? "text-neutral-100" : "text-gray-500"}`}>
                   {plan.desc}
                 </p>
 
@@ -1168,7 +1168,7 @@ export default function LandingPage() {
                   <span className={`text-4xl font-bold ${plan.highlight ? "text-white" : "text-gray-900"}`}>
                     {plan.price}
                   </span>
-                  <span className={`text-sm font-medium ${plan.highlight ? "text-indigo-200" : "text-gray-400"}`}>
+                  <span className={`text-sm font-medium ${plan.highlight ? "text-neutral-200" : "text-gray-400"}`}>
                     {plan.period}
                   </span>
                 </div>
@@ -1176,10 +1176,10 @@ export default function LandingPage() {
                 <ul className="mt-8 space-y-3">
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-center gap-3 text-sm">
-                      <svg aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${plan.highlight ? "text-indigo-200" : "text-indigo-500"}`} fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
+                      <svg aria-hidden="true" className={`h-4 w-4 flex-shrink-0 ${plan.highlight ? "text-neutral-200" : "text-neutral-900"}`} fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
                       </svg>
-                      <span className={plan.highlight ? "text-indigo-50" : "text-gray-600"}>{f}</span>
+                      <span className={plan.highlight ? "text-neutral-50" : "text-gray-600"}>{f}</span>
                     </li>
                   ))}
                 </ul>
@@ -1190,8 +1190,8 @@ export default function LandingPage() {
                       <Link
                         href="/signup"
                         className={`block w-full text-center rounded-xl py-3 text-sm font-bold transition-all ${plan.highlight
-                          ? "bg-white text-indigo-600 hover:bg-indigo-50"
-                          : "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm shadow-indigo-100"
+                          ? "bg-white text-neutral-900 hover:bg-neutral-100"
+                          : "bg-neutral-900 text-white hover:bg-neutral-700 shadow-sm shadow-neutral-200"
                           }`}
                       >
                         {plan.cta}
@@ -1242,7 +1242,7 @@ export default function LandingPage() {
                 <MagneticButton className="w-full sm:w-auto">
                   <Link
                     href="/signup"
-                    className="block w-full text-center rounded-xl bg-white px-8 py-3.5 text-sm font-bold text-indigo-600 shadow-lg hover:bg-indigo-50 transition-all"
+                    className="block w-full text-center rounded-xl bg-white px-8 py-3.5 text-sm font-bold text-neutral-900 shadow-lg hover:bg-neutral-100 transition-all"
                   >
                     Create Free Account →
                   </Link>
@@ -1279,19 +1279,19 @@ export default function LandingPage() {
             <nav aria-labelledby="footer-product-heading">
               <h2 id="footer-product-heading" className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-4">Product</h2>
               <ul className="space-y-2.5">
-                <li><a href="#features" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">Features</a></li>
-                <li><a href="#pricing" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">Pricing</a></li>
-                <li><a href="#how-it-works" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">How It Works</a></li>
+                <li><a href="#features" className="text-sm text-gray-600 hover:text-neutral-900 transition-colors">Features</a></li>
+                <li><a href="#pricing" className="text-sm text-gray-600 hover:text-neutral-900 transition-colors">Pricing</a></li>
+                <li><a href="#how-it-works" className="text-sm text-gray-600 hover:text-neutral-900 transition-colors">How It Works</a></li>
               </ul>
             </nav>
 
             <div>
               <h2 className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-4">Resources</h2>
               <ul className="space-y-2.5">
-                <li><a href="https://boards-api.greenhouse.io" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">Greenhouse API</a></li>
-                <li><a href="https://developers.ashbyhq.com" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">AshbyHQ Docs</a></li>
-                <li><a href="https://eightfold.ai" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">Eightfold.ai</a></li>
-                <li><a href="https://firebase.google.com" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">Firebase</a></li>
+                <li><a href="https://boards-api.greenhouse.io" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-neutral-900 transition-colors">Greenhouse API</a></li>
+                <li><a href="https://developers.ashbyhq.com" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-neutral-900 transition-colors">AshbyHQ Docs</a></li>
+                <li><a href="https://eightfold.ai" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-neutral-900 transition-colors">Eightfold.ai</a></li>
+                <li><a href="https://firebase.google.com" target="_blank" rel="noreferrer" className="text-sm text-gray-600 hover:text-neutral-900 transition-colors">Firebase</a></li>
               </ul>
             </div>
           </div>

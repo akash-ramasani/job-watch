@@ -105,10 +105,10 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.3 }}
-                className="pointer-events-auto rounded-full bg-white/80 backdrop-blur-xl border border-indigo-100 shadow-lg px-4 py-2 text-xs font-bold text-indigo-700 flex items-center gap-2"
+                className="pointer-events-auto rounded-full bg-white/80 backdrop-blur-xl border border-neutral-200 shadow-lg px-4 py-2 text-xs font-bold text-neutral-900 flex items-center gap-2"
               >
                 <span>👋</span>
-                <Link href="/feeds" className="hover:text-indigo-900">
+                <Link href="/feeds" className="hover:text-neutral-600">
                   Add your first company in 30 seconds →
                 </Link>
               </motion.div>
@@ -145,7 +145,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
         }
         .hero-tint-night::before {
           content: ""; position: absolute; inset: 0; pointer-events: none;
-          background: linear-gradient(180deg, rgba(199,210,254,0.18) 0%, transparent 60%);
+          background: linear-gradient(180deg, rgba(253,230,138,0.18) 0%, transparent 60%);
         }
 
         @media (prefers-reduced-motion: reduce) {

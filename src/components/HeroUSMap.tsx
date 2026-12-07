@@ -175,8 +175,8 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
     >
       <defs>
         <radialGradient id="bubbleGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.95" />
+          <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#d97706" stopOpacity="0.95" />
         </radialGradient>
       </defs>
       {merged.map((c, idx) => {
@@ -236,7 +236,7 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
       >
         <div className="rounded-lg bg-gray-900/90 backdrop-blur-md text-white px-2.5 py-1.5 text-[11px] font-semibold shadow-xl whitespace-nowrap">
           <span className="text-white">{hovered.city}, {hovered.state}</span>
-          <span className="ml-1.5 text-indigo-300">· {hovered.count.toLocaleString()} jobs</span>
+          <span className="ml-1.5 text-amber-300">· {hovered.count.toLocaleString()} jobs</span>
           {hovered.mergedCount > 1 && (
             <span className="ml-1 text-gray-400 text-[10px]">+{hovered.mergedCount - 1} nearby</span>
           )}
@@ -367,10 +367,10 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
               key="states"
               data={geo}
               style={() => ({
-                color: "#a5b4fc",
+                color: "#fcd34d",
                 weight: 0.75,
                 opacity: 0.55,
-                fillColor: "#c7d2fe",
+                fillColor: "#fde68a",
                 fillOpacity: 0.55,
               })}
               interactive={false}
@@ -424,7 +424,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           outline: none;
         }
         .hero-bubble-ring {
-          fill: #6366f1;
+          fill: #f59e0b;
           fill-opacity: 0.35;
           transform-box: fill-box;
           transform-origin: center;

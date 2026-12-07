@@ -338,7 +338,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   if (view === "reading") {
     return (
       <div className="flex flex-col items-center gap-3 py-10 text-center">
-        <Loader2 className="size-7 animate-spin text-indigo-500" aria-hidden />
+        <Loader2 className="size-7 animate-spin text-neutral-900" aria-hidden />
         <p className={groupTitleCls}>Reading your resume…</p>
         <p className="text-xs text-gray-500">{readingName} · this takes about 15 seconds</p>
       </div>
@@ -474,9 +474,9 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); importFile(e.dataTransfer.files?.[0]); }}
           onClick={() => fileRef.current?.click()}
-          className="cursor-pointer rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/30"
+          className="cursor-pointer rounded-xl border border-dashed border-gray-300 px-6 py-10 text-center transition-colors hover:border-neutral-400 hover:bg-neutral-100/30"
         >
-          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-xl bg-neutral-100 text-neutral-900">
             <Upload className="size-6" aria-hidden />
           </div>
           <p className={groupTitleCls}>Add your resume</p>

@@ -43,9 +43,9 @@
     }
     .logo-wrap {
       width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      background: linear-gradient(135deg, #0a0a0a, #404040);
       display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 4px 12px rgba(79,70,229,0.3);
+      box-shadow: 0 4px 12px rgba(10,10,10,0.3);
     }
     .logo-wrap svg { width: 20px; height: 20px; }
     .header-text { flex: 1; }
@@ -72,7 +72,7 @@
     .auto-pause { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; color: #6b7280; }
     .auto-pause span { margin-right: 2px; }
     .auto-pause button { flex: 1; padding: 6px 0; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; color: #374151; font: 600 11px inherit; font-family: inherit; cursor: pointer; }
-    .auto-pause button:hover { border-color: #c7d2fe; color: #4338ca; background: #eef2ff; }
+    .auto-pause button:hover { border-color: #e5e5e5; color: #262626; background: #fafafa; }
     .auto-pill.warn { background: #fffbeb; color: #b45309; }
     .auto-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
     .auto-stats div { text-align: center; border-radius: 8px; background: #f9fafb; padding: 6px 2px; }
@@ -92,12 +92,12 @@
 
     /* ── Login ── */
     .hint-box {
-      background: #eef2ff; border: 1px solid #c7d2fe;
+      background: #fafafa; border: 1px solid #e5e5e5;
       border-radius: 10px; padding: 11px 13px; margin-bottom: 14px;
       display: flex; gap: 9px; align-items: flex-start;
     }
     .hint-box .hint-icon { font-size: 15px; flex-shrink: 0; margin-top: 1px; }
-    .hint-box p { font-size: 11px; color: #4338ca; line-height: 1.5; }
+    .hint-box p { font-size: 11px; color: #262626; line-height: 1.5; }
 
     .error-box {
       background: #fef2f2; border: 1px solid #fecaca;
@@ -118,7 +118,7 @@
       outline: none; transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif;
     }
     .field input::placeholder { color: #d1d5db; }
-    .field input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.1); }
+    .field input:focus { border-color: #171717; box-shadow: 0 0 0 3px rgba(23,23,23,0.1); }
 
     /* ── Buttons ── */
     .btn {
@@ -129,10 +129,10 @@
       transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif;
     }
     .btn-primary {
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
-      color: white; box-shadow: 0 4px 14px rgba(79,70,229,0.25);
+      background: linear-gradient(135deg, #0a0a0a, #404040);
+      color: white; box-shadow: 0 4px 14px rgba(10,10,10,0.25);
     }
-    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(79,70,229,0.35); }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(10,10,10,0.35); }
     .btn-primary:active:not(:disabled) { transform: translateY(0); }
     .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -150,7 +150,7 @@
     }
     .avatar {
       width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      background: linear-gradient(135deg, #0a0a0a, #404040);
       display: flex; align-items: center; justify-content: center;
       font-size: 15px; font-weight: 700; color: white;
     }
@@ -162,7 +162,7 @@
       font-size: 9px; font-weight: 700; padding: 2px 8px;
       border-radius: 999px; letter-spacing: 0.04em; text-transform: uppercase;
     }
-    .badge-indigo { background: #ede9fe; color: #5b21b6; }
+    .badge-indigo { background: #f5f5f5; color: #262626; }
     .badge-green  { background: #d1fae5; color: #065f46; }
     .badge-gray   { background: #f3f4f6; color: #6b7280; }
 
@@ -187,11 +187,11 @@
       position: relative; cursor: pointer; margin: 0; flex-shrink: 0;
       transition: border-color 0.15s, background 0.15s;
     }
-    .field .radio-opt input[type="radio"]:checked { border-color: #4f46e5; background: #4f46e5; }
+    .field .radio-opt input[type="radio"]:checked { border-color: #0a0a0a; background: #0a0a0a; }
     .field .radio-opt input[type="radio"]:checked::before {
       content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #fff;
     }
-    .field .radio-opt input[type="radio"]:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; box-shadow: none; }
+    .field .radio-opt input[type="radio"]:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; box-shadow: none; }
     .url-preview { font-size: 10px; color: #9ca3af; word-break: break-all; margin: -2px 0 14px; line-height: 1.6; }
 
     /* ── Status notice ── */
@@ -254,7 +254,7 @@
 
     /* ── Sync pulse on login button when polling ── */
     .btn-syncing {
-      background: linear-gradient(135deg, #6366f1, #7c3aed, #6366f1) !important;
+      background: linear-gradient(135deg, #171717, #404040, #171717) !important;
       background-size: 200% auto !important;
       animation: shimmer 1.8s linear infinite !important;
     }
@@ -268,8 +268,8 @@
 <body>
   <!-- Header -->
   <div class="header">
-    <svg width="36" height="36" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(79,70,229,0.25);">
-      <rect width="32" height="32" rx="7" fill="#4f46e5"/>
+    <svg width="36" height="36" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(10,10,10,0.25);">
+      <rect width="32" height="32" rx="7" fill="#0a0a0a"/>
       <text x="16" y="23" font-family="Ubuntu,Arial,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">J</text>
     </svg>
     <div class="header-text">
@@ -280,9 +280,9 @@
   </div>
 
   <!-- A newer version is on disk (background.js selfUpdate) -->
-  <div id="update-bar" style="display:none; margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: #eef2ff; box-shadow: inset 0 0 0 1px rgba(79,70,229,.25); font-size: 12px; color: #3730a3; line-height: 1.45;">
+  <div id="update-bar" style="display:none; margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: #fafafa; box-shadow: inset 0 0 0 1px rgba(10,10,10,.25); font-size: 12px; color: #171717; line-height: 1.45;">
     <b id="update-text">An update is ready.</b> Press Reload on JobWatch to use it.
-    <button id="update-btn" type="button" style="display:block; margin-top: 8px; width: 100%; border: 0; border-radius: 8px; padding: 7px 10px; background: #4f46e5; color: #fff; font-weight: 600; font-size: 12px; cursor: pointer;">Open extensions page</button>
+    <button id="update-btn" type="button" style="display:block; margin-top: 8px; width: 100%; border: 0; border-radius: 8px; padding: 7px 10px; background: #0a0a0a; color: #fff; font-weight: 600; font-size: 12px; cursor: pointer;">Open extensions page</button>
   </div>
 
   <!-- Login screen -->
@@ -290,7 +290,7 @@
     <div style="text-align:center; padding: 8px 0 20px;">
       <p style="font-size: 13px; color: #374151; font-weight: 600; margin-bottom: 6px;">Not synced</p>
       <p style="font-size: 11px; color: #9ca3af; line-height: 1.6;">
-        Log in to <strong style="color:#4f46e5;">jobwatch.akashramasani.com</strong><br>
+        Log in to <strong style="color:#0a0a0a;">jobwatch.akashramasani.com</strong><br>
         and the extension will sync automatically.
       </p>
     </div>
@@ -320,7 +320,7 @@
       </div>
       <button class="btn" id="btn-auto-resume" style="display:none; margin-top:8px; background:#fff; color:#065f46; border:1px solid #a7f3d0; box-shadow:none;">Resume now</button>
       <p id="auto-reasons" class="section-hint" style="display:none; margin:8px 0 0;"></p>
-      <button class="btn" id="btn-auto-retry" style="display:none; margin-top:8px; background:#fff; color:#4338ca; border:1px solid #c7d2fe; box-shadow:none;">Retry failed jobs</button>
+      <button class="btn" id="btn-auto-retry" style="display:none; margin-top:8px; background:#fff; color:#262626; border:1px solid #e5e5e5; box-shadow:none;">Retry failed jobs</button>
     </div>
 
     <div class="auto-box anim-slide">

@@ -34,16 +34,16 @@
     #jw-hl {
       position: absolute; top: 0; left: 0; z-index: 2147483646; pointer-events: none;
       box-sizing: border-box; border-radius: 12px; opacity: 0;
-      border: 2px solid rgba(79, 70, 229, 0.95);
-      background: rgba(79, 70, 229, 0.045);
-      box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.16), 0 12px 32px rgba(79, 70, 229, 0.18);
+      border: 2px solid rgba(245,158,11, 0.95);
+      background: rgba(245,158,11, 0.045);
+      box-shadow: 0 0 0 4px rgba(245,158,11, 0.16), 0 12px 32px rgba(245,158,11, 0.18);
       transition: border-color 0.35s ease, background-color 0.35s ease, box-shadow 0.35s ease, opacity 0.3s ease;
       will-change: transform, width, height, opacity;
       contain: layout style;
     }
     #jw-hl::after {
       content: ""; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
-      box-shadow: 0 0 0 7px rgba(79, 70, 229, 0.14), 0 14px 36px rgba(79, 70, 229, 0.22);
+      box-shadow: 0 0 0 7px rgba(245,158,11, 0.14), 0 14px 36px rgba(245,158,11, 0.22);
       opacity: 0; will-change: opacity;
     }
     #jw-hl.jw-hl-on { opacity: 1; }
@@ -58,7 +58,7 @@
     }
     #jw-hl-tag {
       position: absolute; right: 10px; top: -12px; max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-      padding: 3px 9px; border-radius: 999px; background: #4f46e5; color: #fff;
+      padding: 3px 9px; border-radius: 999px; background: #d97706; color: #fff;
       font: 700 10px/16px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0.04em; text-transform: uppercase;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); transition: background-color 0.35s ease;
     }

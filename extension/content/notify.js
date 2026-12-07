@@ -22,7 +22,7 @@
   if (window.__jwNotify) return;
 
   // The web app's tokens: white rounded-2xl card, ring-1 ring-gray-200,
-  // indigo-600 actions, green-600 success, red-600 errors, Heroicons,
+  // near-black actions, green-600 success, red-600 errors, Heroicons,
   // Plus Jakarta Sans (where the page has it; system font otherwise).
   const CSS = `
     :host { all: initial; }
@@ -38,10 +38,10 @@
     .card * { box-sizing: border-box; }
     .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
     .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-      background: #4f46e5; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
+      background: #0a0a0a; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
     .title { flex: 1; font-size: 14px; font-weight: 700; color: #111827; }
     .pill { display: inline-flex; align-items: center; font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
-      background: #eef2ff; color: #4338ca; box-shadow: inset 0 0 0 1px rgba(79,70,229,.2); white-space: nowrap; }
+      background: #fafafa; color: #262626; box-shadow: inset 0 0 0 1px rgba(10,10,10,.2); white-space: nowrap; }
     .card.success .pill { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.2); }
     .card.warning .pill { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1px rgba(217,119,6,.2); }
     .card.error .pill { background: #fef2f2; color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
@@ -52,7 +52,7 @@
     .row { display: flex; gap: 10px; align-items: flex-start; }
     .body.bare { padding: 0 16px 14px; }
     .body.bare .row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #4f46e5; }
+    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #0a0a0a; }
     .card.success .ico { color: #16a34a; } .card.warning .ico { color: #d97706; } .card.error .ico { color: #dc2626; }
     .spin { animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -65,17 +65,17 @@
     .card.error .items li { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
     .card.error .items li::before { background: #ef4444; }
     .btn { margin-top: 14px; width: 100%; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer;
-      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #4f46e5;
+      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #0a0a0a;
       box-shadow: 0 1px 2px rgba(0,0,0,.05); transition: background-color .15s, opacity .15s;
       display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .btn:hover:not(:disabled) { background: #6366f1; }
-    .btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+    .btn:hover:not(:disabled) { background: #171717; }
+    .btn:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; }
     .btn:disabled { opacity: .5; cursor: default; }
     .btn.green { background: #16a34a; } .btn.green:hover:not(:disabled) { background: #22c55e; }
     .btn svg { width: 16px; height: 16px; }
-    .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #eef2ff; display: none; }
+    .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #fafafa; display: none; }
     /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
-    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #4f46e5; animation: prog 1.1s ease-in-out infinite; }
+    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #0a0a0a; animation: prog 1.1s ease-in-out infinite; }
     @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
     /* Required fields as a soft wash behind the card. Two passes in one colour:
        it fills as fields go in, drains when the check before Submit starts, and
@@ -90,11 +90,11 @@
     .cell { width: 34px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #111827; background: #f9fafb;
       box-shadow: inset 0 0 0 1px #e5e7eb; transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
-    .otp.waiting .cell { background: linear-gradient(90deg, #f3f4f6 0%, #eef2ff 50%, #f3f4f6 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+    .otp.waiting .cell { background: linear-gradient(90deg, #f3f4f6 0%, #fafafa 50%, #f3f4f6 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
     .otp.waiting .cell:nth-child(2) { animation-delay: .08s; } .otp.waiting .cell:nth-child(3) { animation-delay: .16s; } .otp.waiting .cell:nth-child(4) { animation-delay: .24s; }
     .otp.waiting .cell:nth-child(5) { animation-delay: .32s; } .otp.waiting .cell:nth-child(6) { animation-delay: .4s; } .otp.waiting .cell:nth-child(7) { animation-delay: .48s; } .otp.waiting .cell:nth-child(8) { animation-delay: .56s; }
     @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
-    .cell.cur { box-shadow: inset 0 0 0 2px #4f46e5, 0 0 0 4px rgba(79,70,229,.15); transform: translateY(-2px); }
+    .cell.cur { box-shadow: inset 0 0 0 2px #0a0a0a, 0 0 0 4px rgba(10,10,10,.15); transform: translateY(-2px); }
     .cell .ch { display: inline-block; animation: drop .32s cubic-bezier(.22,1,.36,1) both; }
     @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.7); } to { opacity: 1; transform: none; } }
     .otp.done .cell { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.35); }

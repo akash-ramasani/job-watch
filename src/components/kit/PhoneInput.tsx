@@ -41,7 +41,7 @@ export function PhoneInput({
   return (
     <div
       className={cn(
-        "flex overflow-hidden rounded-xl bg-white outline outline-1 -outline-offset-1 outline-gray-300 transition-all focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-indigo-600 focus-within:ring-4 focus-within:ring-indigo-600/10",
+        "flex overflow-hidden rounded-xl bg-white outline outline-1 -outline-offset-1 outline-gray-300 transition-all focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-neutral-900 focus-within:ring-4 focus-within:ring-neutral-900/10",
         disabled && "cursor-not-allowed bg-gray-900/[0.03]",
         className,
       )}

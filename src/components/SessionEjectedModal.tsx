@@ -167,7 +167,7 @@ export default function SessionEjectedModal({ open, deviceInfo, onSignInAgain }:
                 <button
                   onClick={onSignInAgain}
                   id="session-ejected-sign-in"
-                  className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-200 transition-all hover:bg-indigo-700 hover:shadow-lg active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-indigo-500/20"
+                  className="w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-neutral-200 transition-all hover:bg-neutral-700 hover:shadow-lg active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-neutral-900/20"
                 >
                   Sign in again
                 </button>

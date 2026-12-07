@@ -45,7 +45,7 @@ export function RadioCard({ name, value, checked, onChange, title, description, 
     return (
       <label
         className={cn(
-          "relative inline-flex cursor-pointer items-center rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors outline-indigo-600",
+          "relative inline-flex cursor-pointer items-center rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors outline-neutral-900",
           "bg-gray-900/[0.04] text-gray-600 hover:bg-gray-900/[0.07]",
           "has-checked:bg-gray-900 has-checked:text-white",
           "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
@@ -63,20 +63,20 @@ export function RadioCard({ name, value, checked, onChange, title, description, 
     <label
       aria-label={title}
       className={cn(
-        "group relative flex cursor-pointer gap-3 rounded-xl border p-4 outline-indigo-600 transition-colors",
+        "group relative flex cursor-pointer gap-3 rounded-xl border p-4 outline-neutral-900 transition-colors",
         "border-gray-200 hover:bg-gray-900/[0.02]",
-        "has-checked:border-indigo-600 has-checked:bg-indigo-600/[0.06] has-checked:outline-2 has-checked:-outline-offset-2",
+        "has-checked:border-neutral-900 has-checked:bg-neutral-900/[0.06] has-checked:outline-2 has-checked:-outline-offset-2",
         "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
         "has-disabled:cursor-not-allowed has-disabled:opacity-40",
         className,
       )}
     >
       {input}
-      {Icon && <Icon className="mt-0.5 size-5 shrink-0 self-start text-gray-400 transition-colors group-has-checked:text-indigo-600" />}
+      {Icon && <Icon className="mt-0.5 size-5 shrink-0 self-start text-gray-400 transition-colors group-has-checked:text-neutral-900" />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="block text-sm font-medium text-gray-900 group-has-checked:text-indigo-700">{title}</span>
-          <CheckCircle2 aria-hidden className="invisible size-5 shrink-0 text-indigo-600 group-has-checked:visible" />
+          <span className="block text-sm font-medium text-gray-900 group-has-checked:text-neutral-900">{title}</span>
+          <CheckCircle2 aria-hidden className="invisible size-5 shrink-0 text-neutral-900 group-has-checked:visible" />
         </span>
         {description && <span id={descriptionId} className="mt-1 block text-sm text-gray-500">{description}</span>}
         {meta && <span className="mt-6 block text-sm font-medium text-gray-900">{meta}</span>}

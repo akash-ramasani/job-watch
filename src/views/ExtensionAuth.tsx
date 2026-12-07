@@ -77,7 +77,7 @@ export default function ExtensionAuth() {
         <div className="flex justify-center mb-6">
           <div
             className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg"
-            style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)" }}
+            style={{ background: "linear-gradient(135deg, #0a0a0a, #404040)" }}
           >
             <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
               <text x="16" y="23" fontFamily="Ubuntu,Arial,sans-serif" fontSize="20" fontWeight="700" fill="white" textAnchor="middle">J</text>
@@ -90,15 +90,15 @@ export default function ExtensionAuth() {
 
         {status === "checking" && (
           <div className="flex flex-col items-center gap-3">
-            <div className="w-6 h-6 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin" />
+            <div className="w-6 h-6 rounded-full border-2 border-neutral-200 border-t-neutral-900 animate-spin" />
             <p className="text-sm text-gray-400">Checking session…</p>
           </div>
         )}
 
         {status === "authorizing" && (
           <div className="flex flex-col items-center gap-3">
-            <div className="w-6 h-6 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin" />
-            <p className="text-sm font-medium text-indigo-600">Authorizing extension…</p>
+            <div className="w-6 h-6 rounded-full border-2 border-neutral-200 border-t-neutral-900 animate-spin" />
+            <p className="text-sm font-medium text-neutral-900">Authorizing extension…</p>
             <p className="text-xs text-gray-400">You&apos;ll be redirected in a moment.</p>
           </div>
         )}
@@ -129,7 +129,7 @@ export default function ExtensionAuth() {
             <Link
               href="/login"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white"
-              style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)" }}
+              style={{ background: "linear-gradient(135deg, #0a0a0a, #404040)" }}
             >
               Sign in to JobWatch →
             </Link>
@@ -144,7 +144,7 @@ export default function ExtensionAuth() {
             </div>
             <button
               onClick={() => window.location.reload()}
-              className="text-sm text-indigo-600 hover:underline font-medium"
+              className="text-sm text-neutral-900 hover:underline font-medium"
             >
               Try again
             </button>

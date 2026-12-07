@@ -7,15 +7,15 @@ import { cn } from "./tokens";
 type Variant = "primary" | "secondary" | "danger" | "dangerOutline" | "ghost" | "link";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2";
+  "inline-flex items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2";
 
 const variantCls: Record<Variant, string> = {
-  primary: "bg-indigo-600 px-4 text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700 hover:shadow-lg hover:shadow-indigo-600/30",
+  primary: "bg-neutral-900 px-4 text-white shadow-md shadow-neutral-900/20 hover:bg-neutral-700 hover:shadow-lg hover:shadow-neutral-900/30",
   secondary: "border border-gray-200 bg-white px-3.5 text-gray-700 shadow-sm hover:bg-gray-900/[0.03]",
   danger: "bg-red-600 px-3.5 text-white shadow-sm hover:bg-red-700",
   dangerOutline: "px-3.5 text-red-600 ring-1 ring-inset ring-red-200 hover:bg-red-50",
   ghost: "px-2 font-medium text-gray-500 hover:text-gray-700",
-  link: "font-medium text-indigo-600 hover:text-indigo-700",
+  link: "font-medium text-neutral-900 hover:text-neutral-600",
 };
 
 const sizeCls = { sm: "h-9 px-3", md: "h-10", lg: "h-11 px-6" } as const;

@@ -197,7 +197,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
             className="mb-4 w-80 sm:w-96 h-[600px] bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-gray-100 flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="p-4 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white flex justify-between items-center">
+            <div className="p-4 bg-gradient-to-r from-neutral-900 to-neutral-700 text-white flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
                 <span className="font-bold text-sm uppercase tracking-widest">JobWatch AI</span>
@@ -234,7 +234,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
                 <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-[85%] p-3 rounded-2xl text-sm shadow-sm ${
                     msg.role === 'user' 
-                      ? 'bg-indigo-600 text-white rounded-tr-none' 
+                      ? 'bg-neutral-900 text-white rounded-tr-none' 
                       : 'bg-white text-gray-800 border border-gray-100 rounded-tl-none'
                   }`}>
                     <ReactMarkdown 
@@ -252,9 +252,9 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
                         thead: ({node, ...props}) => <thead className="bg-gray-50" {...props} />,
                         th: ({node, ...props}) => <th className="px-2 py-1.5 text-left font-black uppercase tracking-widest text-gray-400" {...props} />,
                         td: ({node, ...props}) => <td className="px-2 py-1.5 border-t border-gray-50" {...props} />,
-                        blockquote: ({node, ...props}) => <blockquote className="border-l-2 border-indigo-200 pl-3 italic text-gray-500 my-2" {...props} />,
-                        strong: ({node, ...props}) => <strong className={msg.role === 'user' ? 'font-bold' : 'font-bold text-indigo-700'} {...props} />,
-                        a: ({node, ...props}) => <a className={msg.role === 'user' ? 'underline' : 'text-indigo-600 underline hover:text-indigo-800'} target="_blank" rel="noopener noreferrer" {...props} />,
+                        blockquote: ({node, ...props}) => <blockquote className="border-l-2 border-neutral-200 pl-3 italic text-gray-500 my-2" {...props} />,
+                        strong: ({node, ...props}) => <strong className={msg.role === 'user' ? 'font-bold' : 'font-bold text-neutral-900'} {...props} />,
+                        a: ({node, ...props}) => <a className={msg.role === 'user' ? 'underline' : 'text-neutral-900 underline hover:text-neutral-600'} target="_blank" rel="noopener noreferrer" {...props} />,
                       }}
                     >
                       {msg.content}
@@ -269,7 +269,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
                       key={text}
                       type="button"
                       onClick={() => handleSend(null, text)}
-                      className="text-xs px-3 py-1.5 rounded-full bg-white border border-indigo-100 text-indigo-700 hover:bg-indigo-50 transition-colors text-left"
+                      className="text-xs px-3 py-1.5 rounded-full bg-white border border-neutral-200 text-neutral-900 hover:bg-neutral-100 transition-colors text-left"
                     >
                       {text}
                     </button>
@@ -279,9 +279,9 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
               {loading && (
                 <div className="flex justify-start">
                   <div className="bg-white p-4 rounded-2xl rounded-tl-none border border-gray-100 flex gap-1 items-center shadow-sm">
-                    <div className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                    <div className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
-                    <div className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-bounce" />
+                    <div className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
+                    <div className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
+                    <div className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-bounce" />
                   </div>
                 </div>
               )}
@@ -302,7 +302,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
               <button
                 type="submit"
                 disabled={loading || !inputValue.trim()}
-                className="bg-indigo-600 text-white p-2 rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="bg-neutral-900 text-white p-2 rounded-xl hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
@@ -317,7 +317,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={() => setIsOpen(!isOpen)}
-        className="w-14 h-14 bg-indigo-600 rounded-full shadow-lg flex items-center justify-center text-white hover:bg-indigo-700 transition-colors"
+        className="w-14 h-14 bg-neutral-900 rounded-full shadow-lg flex items-center justify-center text-white hover:bg-neutral-700 transition-colors"
       >
         {isOpen ? (
           <svg className="w-6 h-6 rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">

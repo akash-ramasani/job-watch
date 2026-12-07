@@ -45,9 +45,9 @@ export interface HeaderLink {
 const buttonBase =
   "items-center justify-center whitespace-nowrap rounded-md px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a]";
 const buttonVariants = {
-  light: "bg-white/5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-indigo-600 hover:text-white",
+  light: "bg-white/5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-neutral-900 hover:text-white",
   dark: "bg-[#161616] text-white hover:bg-[rgba(33,33,33,0.8)]",
-  brand: "bg-indigo-600 text-white hover:bg-indigo-500",
+  brand: "bg-neutral-900 text-white hover:bg-neutral-700",
 } as const;
 type Variant = keyof typeof buttonVariants;
 
@@ -85,7 +85,7 @@ export interface MenuButton {
 
 const menuButtonVariants = {
   dark: "bg-[#161616] text-white",
-  brand: "bg-indigo-600 text-white",
+  brand: "bg-neutral-900 text-white",
   light: "bg-[rgba(33,33,33,0.05)] text-[#0a0a0a]",
 } as const;
 

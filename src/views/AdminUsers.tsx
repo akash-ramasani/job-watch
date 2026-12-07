@@ -86,7 +86,7 @@ The JobWatch Team`.trim();
 function AccountStatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     active: "bg-emerald-50 text-emerald-600 ring-emerald-700/10",
-    trial: "bg-indigo-50 text-indigo-600 ring-indigo-700/10",
+    trial: "bg-neutral-100 text-neutral-900 ring-neutral-900/10",
     pending: "bg-amber-50 text-amber-600 ring-amber-700/10",
     deactivated: "bg-red-50 text-red-600 ring-red-700/10",
   };
@@ -244,7 +244,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
         <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
           <DialogPanel
             transition
-            className="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200 transition-all data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in sm:my-8 sm:w-full sm:max-w-lg data-closed:sm:translate-y-0 data-closed:sm:scale-95"
+            className="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl shadow-neutral-900/10 ring-1 ring-gray-200 transition-all data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in sm:my-8 sm:w-full sm:max-w-lg data-closed:sm:translate-y-0 data-closed:sm:scale-95"
           >
             {!createdCode ? (
               <form onSubmit={handleCreate}>
@@ -352,7 +352,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
                         className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                           copied
                             ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                            : "bg-indigo-600 text-white hover:bg-indigo-500"
+                            : "bg-neutral-900 text-white hover:bg-neutral-700"
                         }`}
                       >
                         {copied ? (
@@ -577,13 +577,13 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
         <div className="space-y-8">
 
           {/* ── Invite Codes ── */}
-          <section className="bg-white shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
+          <section className="bg-white shadow-2xl shadow-neutral-900/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
               <div>
                 <h2 className="text-base font-semibold text-gray-900">Invite Codes</h2>
                 <p className="text-xs text-gray-500 mt-0.5">Active codes for onboarding new users</p>
               </div>
-              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+              <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
                 {invitesList.length} total
               </span>
             </div>
@@ -604,7 +604,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                 return (
                   <li key={invite.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/60 transition-colors">
                     <div className="flex items-center gap-4 min-w-0">
-                      <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ${invStatus === "active" ? "bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100" : "bg-gray-50 text-gray-400 ring-1 ring-gray-100"}`}>
+                      <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ${invStatus === "active" ? "bg-neutral-100 text-neutral-900 ring-1 ring-neutral-200" : "bg-gray-50 text-gray-400 ring-1 ring-gray-100"}`}>
                         {isPaid ? (
                           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
@@ -618,7 +618,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-sm font-bold font-mono tracking-wider text-gray-900">{invite.id}</p>
-                          <span className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${isPaid ? "bg-indigo-50 text-indigo-600" : "bg-gray-100 text-gray-500"}`}>
+                          <span className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${isPaid ? "bg-neutral-100 text-neutral-900" : "bg-gray-100 text-gray-500"}`}>
                             {isPaid ? "Paid" : `Trial · ${invite.trialDays}d`}
                           </span>
                         </div>
@@ -673,13 +673,13 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
           </section>
 
           {/* ── Registered Users ── */}
-          <section className="bg-white shadow-2xl shadow-indigo-500/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
+          <section className="bg-white shadow-2xl shadow-neutral-900/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
               <div>
                 <h2 className="text-base font-semibold text-gray-900">Registered Users</h2>
                 <p className="text-xs text-gray-500 mt-0.5">All accounts with access to the platform</p>
               </div>
-              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+              <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
                 {usersList.length} users
               </span>
             </div>
@@ -747,7 +747,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                           label={`AI access for ${u.email || u.id}`}
                           title={u.id === ADMIN_UID ? "AI is always enabled for the admin account" : undefined}
                         />
-                        <span className={`text-[9px] font-black uppercase tracking-widest ${hasAccess ? "text-indigo-600" : "text-gray-400"}`}>
+                        <span className={`text-[9px] font-black uppercase tracking-widest ${hasAccess ? "text-neutral-900" : "text-gray-400"}`}>
                           {u.id === ADMIN_UID ? "Always On" : hasAccess ? "AI On" : "AI Off"}
                         </span>
                       </div>

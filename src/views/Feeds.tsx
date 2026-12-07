@@ -272,14 +272,14 @@ const SOURCE_TONE: Record<string, string> = {
   workday: "bg-blue-50 text-blue-700 ring-blue-600/15",
   oracle: "bg-red-50 text-red-700 ring-red-600/15",
   smartrecruiters: "bg-lime-50 text-lime-700 ring-lime-600/15",
-  workable: "bg-cyan-50 text-cyan-700 ring-cyan-600/15",
+  workable: "bg-neutral-100 text-amber-600 ring-neutral-900/15",
   bamboohr: "bg-green-50 text-green-700 ring-green-600/15",
   peopleadmin: "bg-amber-50 text-amber-700 ring-amber-600/15",
   neogov: "bg-orange-50 text-orange-700 ring-orange-600/15",
-  paycom: "bg-teal-50 text-teal-700 ring-teal-600/15",
+  paycom: "bg-neutral-100 text-neutral-900 ring-neutral-900/15",
   adp: "bg-rose-50 text-rose-700 ring-rose-600/15",
   icims: "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-600/15",
-  cornerstone: "bg-indigo-50 text-indigo-700 ring-indigo-600/15",
+  cornerstone: "bg-neutral-100 text-neutral-900 ring-neutral-900/15",
   taleo: "bg-stone-100 text-stone-700 ring-stone-600/15",
   ukg: "bg-pink-50 text-pink-700 ring-pink-600/15",
   phenom: "bg-purple-50 text-purple-700 ring-purple-600/15",
@@ -689,11 +689,11 @@ export default function Feeds({ user }: { user: AuthUser }) {
       </div>
 
       <div className="section-grid">
-        <div className="bg-indigo-50/30 p-6 rounded-2xl border border-indigo-100/50">
-          <h2 className="text-[10px] font-black uppercase tracking-widest text-indigo-900/60">
+        <div className="bg-neutral-100/30 p-6 rounded-2xl border border-neutral-200/50">
+          <h2 className="text-[10px] font-black uppercase tracking-widest text-neutral-950/60">
             Job Board Sources
           </h2>
-          <p className="mt-2 text-sm text-indigo-900/80 leading-relaxed">
+          <p className="mt-2 text-sm text-neutral-950/80 leading-relaxed">
             Connect <span className="font-semibold">Greenhouse</span>,{" "}
             <span className="font-semibold">AshbyHQ</span>,{" "}
             <span className="font-semibold">Workday</span> (NVIDIA, Salesforce, Intel, etc.),{" "}
@@ -709,13 +709,13 @@ export default function Feeds({ user }: { user: AuthUser }) {
             <button
               onClick={runSyncNow}
               disabled={busyRunNow}
-              className="btn-primary w-full shadow-lg shadow-indigo-200/50 uppercase tracking-widest text-[11px] font-black py-3"
+              className="btn-primary w-full shadow-lg shadow-neutral-900/50 uppercase tracking-widest text-[11px] font-black py-3"
             >
               {busyRunNow ? "Syncing..." : "Run sync now"}
             </button>
           </div>
 
-          <p className="mt-4 text-[11px] text-indigo-900/50 leading-relaxed italic">
+          <p className="mt-4 text-[11px] text-neutral-950/50 leading-relaxed italic">
             This triggers the backend ingestion immediately. Check results in the sync history.
           </p>
         </div>
@@ -857,7 +857,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
                       {shortFeedError(feed.lastError)}{since ? ` · since ${since.toLocaleDateString()}` : ""}
                     </p>
                   </div>
-                  <button type="button" onClick={() => copyToClipboard(feed.url)} className="text-xs text-gray-500 hover:text-indigo-600">Copy URL</button>
+                  <button type="button" onClick={() => copyToClipboard(feed.url)} className="text-xs text-gray-500 hover:text-neutral-900">Copy URL</button>
                   <button
                     type="button"
                     onClick={() => archiveFeed(feed.id)}
@@ -893,11 +893,11 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
             return (
               <ScrollReveal key={feed.id} delay={(idx % 4) * 60}>
-                <div className={`group relative flex h-full flex-col rounded-2xl bg-white p-5 shadow-sm ring-1 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-indigo-500/10 ${feed.lastError ? "ring-red-200" : "ring-gray-100 hover:ring-indigo-100"}`}>
+                <div className={`group relative flex h-full flex-col rounded-2xl bg-white p-5 shadow-sm ring-1 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-neutral-900/10 ${feed.lastError ? "ring-red-200" : "ring-gray-100 hover:ring-neutral-200"}`}>
                   <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                     <button
                       onClick={() => copyToClipboard(feed.url)}
-                      className="rounded-md bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+                      className="rounded-md bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
                       title="Copy feed URL"
                     >
                       <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -928,7 +928,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
                         href={feed.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-0.5 block truncate text-xs text-gray-400 transition-colors hover:text-indigo-600"
+                        className="mt-0.5 block truncate text-xs text-gray-400 transition-colors hover:text-neutral-900"
                         title={feed.url}
                       >
                         {domain}
@@ -979,7 +979,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
                   <span className="text-[10px] font-bold text-gray-900 truncate w-full text-center">{feed.company}</span>
                   <button
                     onClick={() => restoreFeed(feed.id)}
-                    className="mt-2 text-[9px] font-black uppercase tracking-widest text-indigo-600 hover:text-indigo-800"
+                    className="mt-2 text-[9px] font-black uppercase tracking-widest text-neutral-900 hover:text-neutral-600"
                   >
                     Restore
                   </button>

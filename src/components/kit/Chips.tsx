@@ -19,9 +19,9 @@ export function ToggleChip({
       aria-pressed={pressed}
       {...props}
       className={cn(
-        "inline-flex items-center rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-default",
+        "inline-flex items-center rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-default",
         pressed
-          ? "border-indigo-600/30 bg-indigo-600/[0.06] text-indigo-700"
+          ? "border-neutral-900/30 bg-neutral-900/[0.06] text-neutral-900"
           : "border-gray-200 text-gray-600 enabled:hover:bg-gray-900/[0.03] enabled:hover:text-gray-900",
         className,
       )}
@@ -41,7 +41,7 @@ export function RemovableChip({ children, onRemove, removeLabel, className }: { 
         aria-label={removeLabel}
         title={removeLabel}
         onClick={onRemove}
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-900/10 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-indigo-600"
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-900/10 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-neutral-900"
       >
         <X className="size-3.5" aria-hidden />
       </button>

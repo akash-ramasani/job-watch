@@ -17,7 +17,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const INK = "#0a0a0a";
 const MID = "#a1a1aa";
 const PLATE = "#ffffff";
-const ACCENT = "#4f46e5"; // JobWatch indigo: the one lit thing in each mark
+const ACCENT = "#f59e0b"; // JobWatch amber: the one lit thing in each mark (the lantern and its beam)
+const TILE = "#0a0a0a"; // the app icon's tile: near-black, like the site's buttons
 const C30 = Math.cos(Math.PI / 6);
 
 const P = ([x, y, z]) => [(x - y) * C30, (x + y) * 0.5 - z];
@@ -583,10 +584,10 @@ const WORD = (x, y, size) => `<text x="${x}" y="${y}" font-family="Inter, 'Geist
 const dark = (svg) => svg
   .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@").replaceAll(MID, "@MID@")
   .replaceAll("@PLATE@", "#0a0a0a").replaceAll("@INK@", "#fafafa").replaceAll("@MID@", "#52525b");
-// The app icon: white lines on an indigo tile, the lantern and beam white.
+// The app icon: white lines on a near-black tile, the lantern and beam lit in amber.
 const onTile = (svg) => svg
-  .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@").replaceAll(ACCENT, "@ACCENT@")
-  .replaceAll("@PLATE@", ACCENT).replaceAll("@INK@", "#ffffff").replaceAll("@ACCENT@", "#ffffff");
+  .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@")
+  .replaceAll("@PLATE@", TILE).replaceAll("@INK@", "#ffffff");
 
 const m = MARKS.find((x) => x.id === FINAL);
 const body = m.draw().join("");
@@ -603,10 +604,10 @@ for (const [name, text] of Object.entries(files)) {
   writeFileSync(join(out, name.replace(".svg", "-dark.svg")), dark(text));
 }
 const iconBody = m.draw({ icon: true }).join("");
-const tile = (rx) => svg(`<rect width="64" height="64" rx="${rx}" fill="${ACCENT}"/>${onTile(frame(iconBody, 64, 9, "small", 0.5))}`);
+const tile = (rx) => svg(`<rect width="64" height="64" rx="${rx}" fill="${TILE}"/>${onTile(frame(iconBody, 64, 9, "small", 0.5))}`);
 writeFileSync(join(out, "logo-icon.svg"), tile(14));
 writeFileSync(join(out, "logo-icon-square.svg"), tile(0)); // full bleed, for platforms that round it themselves
 // The browser tab shows the lighthouse itself, in its own colours, on a white tile (so it reads on
-// dark tab bars too), not the indigo app tile.
+// dark tab bars too), not the black app tile.
 writeFileSync(join(ROOT, "public", "favicon.svg"), svg(`<rect width="64" height="64" rx="14" fill="${PLATE}"/>${frame(iconBody, 64, 5, "small", 0.5)}`));
 console.log(`wrote the ${m.name} logo to public/brand and public/favicon.svg`);

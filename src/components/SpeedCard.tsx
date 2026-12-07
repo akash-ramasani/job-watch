@@ -77,7 +77,7 @@ function toDate(value: FirestoreDate | undefined): Date | null {
 
 // The four steps, in plain words, each with its own colour.
 const STEPS: { id: StageId; label: string; from: string; to: string; color: string }[] = [
-  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#818cf8" },
+  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#fbbf24" },
   { id: "scored", label: "Scoring it", from: "Found", to: "Scored", color: "#38bdf8" },
   { id: "started", label: "Opening the form", from: "Scored", to: "Form open", color: "#fbbf24" },
   { id: "submitted", label: "Filling and submitting", from: "Form open", to: "Submitted", color: "#34d399" },
@@ -139,7 +139,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
     <div className="relative overflow-hidden rounded-3xl bg-[#0a0a0a] p-7 text-white sm:p-10">
       {/* the hero's dot grid, faint, fading out to the left */}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.14)_1px,transparent_1px)] [background-size:12px_12px] [mask-image:linear-gradient(110deg,transparent_25%,#000_90%)]" />
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-indigo-500/25 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-amber-500/25 blur-3xl" />
 
       <div className="relative grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div>
@@ -162,7 +162,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
 
         <div>
           <p className={`${eyebrow} text-white/50`}>This week, day by day</p>
-          <Spark values={week} color="#818cf8" id="spark-week" className="mt-3 h-28" />
+          <Spark values={week} color="#fbbf24" id="spark-week" className="mt-3 h-28" />
           <ol className="mt-2 grid grid-cols-7 text-center">
             {dayKeys.map((k, i) => (
               <li key={k} className={i === dayKeys.length - 1 ? "text-white" : "text-white/45"}>
