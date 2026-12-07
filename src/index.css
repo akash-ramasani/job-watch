@@ -310,3 +310,8 @@ a[role="button"]:active,
     font-size: 16px !important;
   }
 }
+
+/* The light that runs along "One application's journey" on the dashboard. */
+.speed-runner { left: 0; animation: speed-run 4.5s cubic-bezier(.45,.05,.55,.95) infinite; }
+@keyframes speed-run { 0% { left: 0; opacity: 0; } 6% { opacity: 1; } 92% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .speed-runner { animation: none; left: 100%; } }

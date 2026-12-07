@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import type { FirestoreDate } from "../types";
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CHART, ChartCard, ChartTooltip, Legend } from "./charts/ChartKit";
+import { CHART, LiveDot } from "./charts/ChartKit";
 
 // The stage clock (functions/lib/stageClock.cjs): minutes from a job being
 // published to the application being submitted, by stage, per board.
@@ -77,11 +76,11 @@ function toDate(value: FirestoreDate | undefined): Date | null {
 }
 
 // The four steps, in plain words, each with its own colour.
-const STEPS: { id: StageId; label: string; color: string }[] = [
-  { id: "seen", label: "Finding the job", color: "#6366f1" },
-  { id: "scored", label: "Scoring it", color: "#0ea5e9" },
-  { id: "started", label: "Opening the form", color: "#f59e0b" },
-  { id: "submitted", label: "Filling and submitting", color: "#10b981" },
+const STEPS: { id: StageId; label: string; from: string; to: string; color: string }[] = [
+  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#818cf8" },
+  { id: "scored", label: "Scoring it", from: "Found", to: "Scored", color: "#38bdf8" },
+  { id: "started", label: "Opening the form", from: "Scored", to: "Form open", color: "#fbbf24" },
+  { id: "submitted", label: "Filling and submitting", from: "Form open", to: "Submitted", color: "#34d399" },
 ];
 
 interface SpeedProps {
@@ -89,123 +88,217 @@ interface SpeedProps {
   nowMs: number;
 }
 
-const axis = { tick: CHART.tick, axisLine: false, tickLine: false } as const;
-const minutesTick = (v: number) => `${v}m`;
+/** A smooth line through the points (Catmull-Rom as cubic Béziers), in a 0..100 by 0..100 box. Gaps are bridged. */
+function sparkPath(values: (number | null)[], pad = 6): { line: string; area: string; pts: { x: number; y: number; v: number; i: number }[] } {
+  const known = values.map((v, i) => ({ v, i })).filter((p): p is { v: number; i: number } => p.v !== null);
+  if (known.length === 0) return { line: "", area: "", pts: [] };
+  const max = Math.max(...known.map((p) => p.v)), min = Math.min(...known.map((p) => p.v));
+  const span = max - min || 1;
+  const n = Math.max(1, values.length - 1);
+  const pts = known.map((p) => ({ ...p, x: (p.i / n) * 100, y: pad + (1 - (p.v - min) / span) * (100 - pad * 2) }));
+  if (pts.length === 1) return { line: `M0,${pts[0].y}L100,${pts[0].y}`, area: `M0,${pts[0].y}L100,${pts[0].y}L100,100L0,100Z`, pts };
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6, c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+    d += `C${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
+  }
+  return { line: d, area: `${d}L${pts[pts.length - 1].x},100L${pts[0].x},100Z`, pts };
+}
+
+/** A small smooth line with a soft fill under it and a dot on its last point. */
+function Spark({ values, color, id, className = "" }: { values: (number | null)[]; color: string; id: string; className?: string }) {
+  const { line, area, pts } = sparkPath(values);
+  if (!line) return <div className={className} />;
+  const last = pts[pts.length - 1];
+  return (
+    <div className={`relative ${className}`}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="size-full overflow-visible" aria-hidden>
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={color} stopOpacity="0.28" />
+            <stop offset="1" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill={`url(#${id})`} />
+        <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white/90" style={{ left: `${last.x}%`, top: `${last.y}%`, backgroundColor: color }} />
+    </div>
+  );
+}
+
+const eyebrow = "text-[10px] font-medium uppercase tracking-[0.14em]";
+
+/** The dark panel: the one number, the week as a line, and an application's journey as a track. */
+function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null)[]; dayKeys: string[] }) {
+  const steps = STEPS.map((st) => ({ ...st, stat: all[st.id] })).filter((st): st is typeof st & { stat: StageStat } => known(st.stat));
+  const slowest = steps.length ? steps.reduce((a, b) => (b.stat.p50 > a.stat.p50 ? b : a)).id : null;
+  const best = week.reduce<number | null>((m, v) => (v !== null && (m === null || v < m) ? v : m), null);
+  return (
+    <div className="relative overflow-hidden rounded-3xl bg-[#0a0a0a] p-6 text-white sm:p-8">
+      {/* the hero's dot grid, faint, fading out to the left */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.14)_1px,transparent_1px)] [background-size:12px_12px] [mask-image:linear-gradient(110deg,transparent_25%,#000_90%)]" />
+      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-indigo-500/25 blur-3xl" />
+
+      <div className="relative grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div>
+          <div className="flex items-center gap-3">
+            <p className={`${eyebrow} text-white/50`}>Posted to submitted, typically</p>
+            <LiveDot />
+          </div>
+          <p className="mt-3 text-6xl font-medium tracking-[-0.04em] tabular-nums sm:text-7xl">
+            {known(all.total) ? mins(all.total.p50).replace(/ (min|hr)$/, "") : "n/a"}
+            {known(all.total) && <span className="ml-2 text-2xl font-normal tracking-normal text-white/50">{all.total.p50 >= 90 ? "hours" : "minutes"}</span>}
+          </p>
+          <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+            {known(all.total) && (
+              <div><dt className="text-white/45">9 in 10 within</dt><dd className="mt-0.5 font-medium tabular-nums">{mins(all.total.p90)}</dd></div>
+            )}
+            <div><dt className="text-white/45">Applications</dt><dd className="mt-0.5 font-medium tabular-nums">{(all.n ?? 0).toLocaleString()}</dd></div>
+            {best !== null && <div><dt className="text-white/45">Best day</dt><dd className="mt-0.5 font-medium tabular-nums">{mins(best)}</dd></div>}
+          </dl>
+        </div>
+
+        <div>
+          <p className={`${eyebrow} text-white/50`}>This week, day by day</p>
+          <Spark values={week} color="#818cf8" id="spark-week" className="mt-3 h-28" />
+          <ol className="mt-2 grid grid-cols-7 text-center">
+            {dayKeys.map((k, i) => (
+              <li key={k} className={i === dayKeys.length - 1 ? "text-white" : "text-white/45"}>
+                <span className="block text-[11px]">{weekday(k)}</span>
+                <span className="block text-[11px] tabular-nums">{week[i] === null ? "–" : mins(week[i] as number).replace(" min", "m")}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+
+      {steps.length > 0 && (
+        <div className="relative mt-10 border-t border-white/10 pt-8">
+          <p className={`${eyebrow} text-white/50`}>One application&rsquo;s journey</p>
+          {/* the track: each stretch as long as the step takes; a light runs along it */}
+          <div className="relative mt-5 flex h-2 w-full items-center gap-1">
+            {steps.map((st) => <div key={st.id} className="h-full min-w-6 rounded-full" style={{ flexGrow: st.stat.p50, flexBasis: 0, backgroundColor: st.color }} />)}
+            <span aria-hidden className="speed-runner pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)]" />
+          </div>
+          <ol className="mt-6 grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">
+            {steps.map((st, i) => (
+              <li key={st.id}>
+                <p className="flex items-center gap-2 text-xs text-white/50">
+                  <span className="size-2 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
+                  {st.from} <span aria-hidden>→</span> {st.to}
+                </p>
+                <p className="mt-1.5 text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
+                <p className="mt-0.5 text-sm text-white/70">
+                  {i + 1}. {st.label}
+                  {st.id === slowest && <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest</span>}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const panel = "rounded-3xl bg-white p-6 ring-1 ring-[rgba(33,33,33,0.1)] sm:p-8";
+
+/** A lane per job board: a dot where the typical application lands, a tail out to where 9 in 10 do. */
+function Lanes({ last7 }: { last7: BoardTimings }) {
+  const rows = BOARDS.filter(([id]) => id !== "all").map(([id, label]) => ({ id, label, s: last7[id] })).filter((r) => r.s);
+  const far = Math.max(1, ...rows.map((r) => (known(r.s?.total) ? r.s.total.p90 : 0)));
+  const at = (v: number) => `${Math.min(100, Math.sqrt(v / far) * 100)}%`; // square-root scale: the fast end keeps its room
+  if (rows.length === 0) return null;
+  return (
+    <div className={panel}>
+      <p className={`${eyebrow} text-[rgba(10,10,10,0.5)]`}>Board by board</p>
+      <p className="mt-1 text-sm text-[rgba(10,10,10,0.6)]">The dot is the typical application. The tail reaches to where 9 in 10 are done. Further left is faster.</p>
+      <ul className="mt-7 space-y-6">
+        {rows.map(({ id, label, s }) => {
+          const t = known(s?.total) ? s.total : null;
+          const color = CHART.boards[id] || CHART.other;
+          return (
+            <li key={id}>
+              <div className="flex items-baseline justify-between gap-4 text-sm">
+                <span className="font-medium text-[#0a0a0a]">{label}</span>
+                <span className="tabular-nums text-[rgba(10,10,10,0.55)]">
+                  {t ? <><span className="font-medium text-[#0a0a0a]">{mins(t.p50)}</span> typical · {mins(t.p90)} for 9 in 10</> : "Not enough data yet"}
+                  <span className="ml-2 text-xs">({(s?.n ?? 0).toLocaleString()})</span>
+                </span>
+              </div>
+              <div className="relative mt-3 h-1.5 rounded-full bg-[rgba(33,33,33,0.06)]">
+                {t && (
+                  <>
+                    <div className="absolute inset-y-0 rounded-full opacity-30" style={{ left: at(t.p50), width: `calc(${at(t.p90)} - ${at(t.p50)})`, backgroundColor: color }} />
+                    <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-4 ring-white" style={{ left: at(t.p50), backgroundColor: color }} />
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** Four small lines, one per step, each on its own scale: which steps are getting faster. */
+function StepTrends({ all, days, dayKeys }: { all: BoardStats; days: StageClockData["days"]; dayKeys: string[] }) {
+  return (
+    <div className={panel}>
+      <p className={`${eyebrow} text-[rgba(10,10,10,0.5)]`}>Each step, this week</p>
+      <p className="mt-1 text-sm text-[rgba(10,10,10,0.6)]">One line per step, {shortDay(dayKeys[0])} to {shortDay(dayKeys[dayKeys.length - 1])}. A line that falls is a step getting faster.</p>
+      <ul className="mt-6 divide-y divide-[rgba(33,33,33,0.08)]">
+        {STEPS.map((st) => {
+          const series = dayKeys.map((k) => { const v = days?.[k]?.all?.[st.id]; return known(v) ? v.p50 : null; });
+          const pts = series.filter((v): v is number => v !== null);
+          const change = pts.length >= 2 ? pts[pts.length - 1] - pts[0] : null;
+          const now = all[st.id];
+          return (
+            <li key={st.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-4 py-4 first:pt-0 last:pb-0">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-medium text-[#0a0a0a]"><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />{st.label}</p>
+                <p className="mt-0.5 text-xs text-[rgba(10,10,10,0.5)]">{st.from} → {st.to}</p>
+              </div>
+              <Spark values={series} color={st.color} id={`spark-${st.id}`} className="h-10" />
+              <div className="w-28 whitespace-nowrap text-right">
+                <p className="text-lg font-medium tabular-nums text-[#0a0a0a]">{known(now) ? mins(now.p50) : "n/a"}</p>
+                {change !== null && Math.abs(change) >= 0.05 && (
+                  <p className={`text-xs tabular-nums ${change < 0 ? "text-emerald-600" : "text-[rgba(10,10,10,0.5)]"}`}>{change < 0 ? "↓" : "↑"} {mins(Math.abs(change))} {change < 0 ? "faster" : "slower"}</p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 export function SpeedSection({ data, nowMs }: SpeedProps) {
   const all = data?.last7?.all;
   const updated = toDate(data?.updatedAt);
   const late = all?.late || 0;
   const dayKeys = lastSevenDays(nowMs);
-  const boards = BOARDS.filter(([id]) => id !== "all" && data?.last7?.[id]);
-
-  // One point per day: the typical total, its 9-in-10 time, each step, and each board's total.
-  const points = dayKeys.map((k) => {
-    const d = data?.days?.[k];
-    const stat = (s: StageStat | undefined, key: "p50" | "p90" = "p50") => (known(s) ? Number(s[key].toFixed(1)) : null);
-    return {
-      label: `${weekday(k)} ${shortDay(k)}`,
-      typical: stat(d?.all?.total),
-      most: stat(d?.all?.total, "p90"),
-      ...Object.fromEntries(STEPS.map((st) => [st.id, stat(d?.all?.[st.id]) ?? 0])),
-      ...Object.fromEntries(boards.map(([id]) => [`b_${id}`, stat(d?.[id]?.total)])),
-    };
-  });
-
+  const week = dayKeys.map((k) => { const t = data?.days?.[k]?.all?.total; return known(t) ? t.p50 : null; });
   return (
-    <div>
+    <div className="font-ramp">
       <div className="mb-6">
-        <h2 className="text-xl font-bold text-gray-900">How fast you apply</h2>
-        <p className="mt-1 text-sm text-gray-500">From the moment a job is posted to the moment your application is submitted. Last 7 days.</p>
+        <h2 className="text-[28px] font-medium tracking-[-0.02em] text-[#0a0a0a]">How fast you apply</h2>
+        <p className="mt-1 text-sm text-[rgba(10,10,10,0.6)]">From the moment a job is posted to the moment your application is in. Last 7 days.</p>
       </div>
       {!data?.last7 || !all ? (
-        <div className="rounded-2xl bg-white p-12 text-center text-gray-400 shadow-sm ring-1 ring-gray-200">No timings yet</div>
+        <div className={`${panel} p-12 text-center text-[rgba(10,10,10,0.4)]`}>No timings yet</div>
       ) : (
         <div className="space-y-4">
-          <ChartCard
-            label="Time to apply"
-            value={known(all.total) ? mins(all.total.p50) : "n/a"}
-            hint="typical time from posted to submitted"
-            aside={
-              <dl className="flex gap-6 text-right">
-                {known(all.total) && (
-                  <div>
-                    <dt className="text-[10px] font-bold uppercase tracking-widest text-gray-400">9 in 10 within</dt>
-                    <dd className="text-sm font-bold tabular-nums text-gray-900">{mins(all.total.p90)}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Applications</dt>
-                  <dd className="text-sm font-bold tabular-nums text-gray-900">{(all.n ?? 0).toLocaleString()}</dd>
-                </div>
-              </dl>
-            }
-          >
-            <ResponsiveContainer width="100%" height={220}>
-              <AreaChart data={points} margin={{ top: 5, right: 5, left: -16, bottom: 5 }}>
-                <defs>
-                  <linearGradient id="speedTypical" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={CHART.indigo} stopOpacity={0.2} />
-                    <stop offset="95%" stopColor={CHART.indigo} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-                <XAxis dataKey="label" {...axis} />
-                <YAxis {...axis} tickFormatter={minutesTick} />
-                <Tooltip content={<ChartTooltip format={mins} />} />
-                <Area type="monotone" dataKey="typical" name="Typical" stroke={CHART.indigo} strokeWidth={2} fill="url(#speedTypical)" connectNulls dot={{ r: 3, fill: "#fff", stroke: CHART.indigo, strokeWidth: 2 }} activeDot={{ r: 5 }} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </ChartCard>
-
+          <Journey all={all} week={week} dayKeys={dayKeys} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ChartCard
-              label="Where the time goes"
-              hint="typical minutes per step, stacked, day by day"
-              aside={<Legend items={STEPS.filter((st) => known(all[st.id])).map((st) => ({ name: st.label, color: st.color, value: mins(all[st.id]!.p50) }))} />}
-            >
-              <ResponsiveContainer width="100%" height={220}>
-                {/* Days with no applications are left out here: a stack cannot show "no data". */}
-                <AreaChart data={points.filter((p) => p.typical !== null)} margin={{ top: 5, right: 5, left: -16, bottom: 5 }}>
-                  <defs>
-                    {STEPS.map((st) => (
-                      <linearGradient key={st.id} id={`step-${st.id}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={st.color} stopOpacity={0.45} />
-                        <stop offset="95%" stopColor={st.color} stopOpacity={0.08} />
-                      </linearGradient>
-                    ))}
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-                  <XAxis dataKey="label" {...axis} />
-                  <YAxis {...axis} tickFormatter={minutesTick} />
-                  <Tooltip content={<ChartTooltip format={mins} total />} />
-                  {STEPS.map((st) => (
-                    <Area key={st.id} type="monotone" stackId="steps" dataKey={st.id} name={st.label} stroke={st.color} strokeWidth={2} fill={`url(#step-${st.id})`} />
-                  ))}
-                </AreaChart>
-              </ResponsiveContainer>
-            </ChartCard>
-
-            <ChartCard
-              label="By job board"
-              hint="typical time from posted to submitted on each board"
-              aside={<Legend items={boards.map(([id, label]) => ({ name: label, color: CHART.boards[id] || CHART.other, value: known(data.last7?.[id]?.total) ? mins(data.last7![id]!.total!.p50) : "n/a" }))} />}
-            >
-              <ResponsiveContainer width="100%" height={220}>
-                <LineChart data={points} margin={{ top: 5, right: 5, left: -16, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-                  <XAxis dataKey="label" {...axis} />
-                  <YAxis {...axis} tickFormatter={minutesTick} />
-                  <Tooltip content={<ChartTooltip format={mins} />} />
-                  {boards.map(([id, label]) => (
-                    <Line key={id} type="monotone" dataKey={`b_${id}`} name={label} stroke={CHART.boards[id] || CHART.other} strokeWidth={2} connectNulls dot={{ r: 2.5, fill: "#fff", strokeWidth: 2 }} activeDot={{ r: 5 }} />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </ChartCard>
+            <Lanes last7={data.last7} />
+            <StepTrends all={all} days={data.days} dayKeys={dayKeys} />
           </div>
-
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-[rgba(10,10,10,0.45)]">
             &ldquo;Typical&rdquo; is the middle application: half were faster, half slower.
             {late > 0 && ` ${late.toLocaleString()} that took over 24 hours are left out.`}
             {updated && ` Last change ${updated.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`}
