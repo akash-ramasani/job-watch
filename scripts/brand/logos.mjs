@@ -274,39 +274,67 @@ const MARKS = [
   {
     id: "lighthouse",
     name: "Lighthouse",
-    idea: "It watches so you do not have to: a round tower on a smooth rock, the beam turning a full circle around the lantern, the lantern glowing, the water swelling out from the shore.",
+    idea: "It watches so you do not have to: a striped tower on a stepped plinth, a door and windows, a railed gallery, the lantern glowing under its roof, the beam turning a full circle, the water swelling out from the shore.",
     draw: ({ icon = false } = {}) => {
-      const C = 11, L = [C, C, 23.2], R = icon ? 13 : 17, N = 144, DUR = 8;
-      const wedge = (W, len) => (a) => pts([L, [L[0] + len * Math.cos(a - W), L[1] + len * Math.sin(a - W), L[2]], [L[0] + len * Math.cos(a + W), L[1] + len * Math.sin(a + W), L[2]]]);
+      // Heights, bottom to top: plinth (two steps), tower, gallery, lantern room, roof.
+      const C = 11, Z1 = 2.2, Z2 = 4.4, ZG = 22, ZL0 = 22.9, ZL1 = 26.6, ZR = 30.2;
+      const L = [C, C, (ZL0 + ZL1) / 2], R = icon ? 13 : 17, N = 144, DUR = 8;
+      const rT = (z) => 5.3 + ((z - Z2) / (ZG - Z2)) * (3.3 - 5.3); // the tower's radius at height z
+      const on = (a, z, r = rT(z)) => [C + r * Math.cos(a), C + r * Math.sin(a), z]; // a point on the tower's wall
+      const deg = (d) => (d * Math.PI) / 180;
+      const arc = (z, a0, a1, r, n = 24) => Array.from({ length: n + 1 }, (_, i) => on(a0 + ((a1 - a0) * i) / n, z, r));
+      // A painted band: the wall between two heights, across the half that faces the viewer.
+      const band = (z0, z1) => poly([...arc(z1, deg(-45), deg(135)), ...arc(z0, deg(135), deg(-45))], { fill: INK });
+      // An opening in the wall (door, window): a patch between two angles, arched on top.
+      const opening = (a, half, z0, z1, rise) => poly([on(deg(a - half), z0), on(deg(a - half), z1), on(deg(a - half / 2), z1 + rise * 0.8), on(deg(a), z1 + rise), on(deg(a + half / 2), z1 + rise * 0.8), on(deg(a + half), z1), on(deg(a + half), z0)], { fill: INK, w: 0.6 });
+
+      // The beam leaves from the lantern's glass, not from its centre. Pointing away or sideways it
+      // starts on the lantern's wall; as it swings toward the viewer its start moves out past the
+      // gallery's edge, so in front it never lies across the lit glass or the roof.
+      const GLASS = 2.6, CLEAR = 6.4;
+      const start = (a) => GLASS + (CLEAR - GLASS) * Math.max(0, (Math.cos(a) + Math.sin(a)) / Math.SQRT2);
+      const at = (r, a) => [L[0] + r * Math.cos(a), L[1] + r * Math.sin(a), L[2]];
+      const wedge = (W, len) => (a) => pts([at(start(a), a - W), at(len, a - W), at(len, a + W), at(start(a), a + W)]);
       // Starts pointing up and to the right on screen, which is how the still icon shows it.
       const angles = frames(N, (t) => -Math.PI / 2.6 + t * TAU);
       const near = angles.map((a) => (Math.cos(a) + Math.sin(a) > 0 ? 1 : 0));
       const [gx, gy] = xy(L);
-      // The beam fades with distance (a gradient centred on the lantern) and is drawn twice,
-      // behind the tower and in front of it: each copy shows for its half of the turn.
+      // It fades with distance (a gradient centred on the lantern) and is drawn twice, behind the
+      // tower and in front of it: each copy shows for its half of the turn.
       const beam = (front, W, len, fill) => { const p = angles.map(wedge(W, len)); return `<polygon points="${p[0]}" fill="${fill}" stroke="none" opacity="${front ? near[0] : 1 - near[0]}">${smil("points", p, DUR)}${smil("opacity", near.map((v) => (front ? v : 1 - v)), DUR, ' calcMode="discrete"')}</polygon>`; };
       const beams = (front) => beam(front, 0.34, R, "url(#lh-soft)") + beam(front, 0.13, R, "url(#lh-core)");
       const grad = (id, o) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" r="${f(R * 1.15)}" cx="${gx}" cy="${gy}"><stop offset="0" stop-color="${ACCENT}" stop-opacity="${o}"/><stop offset="1" stop-color="${ACCENT}" stop-opacity="0"/></radialGradient>`;
-      const rT = (z) => 5.6 + ((z - 2.2) / (20 - 2.2)) * (3.4 - 5.6); // the tower's radius at height z
+      // The railing: a ring above the deck on posts (fine detail: left out of the small cut).
+      const rail = [poly(circle(C, C, 4.7, ZG + 2.3, 56), { fill: "none", stroke: MID, w: 0.9 }), ...[-20, 15, 45, 75, 110].map((d) => line(on(deg(d), ZG + 0.9, 4.7), on(deg(d), ZG + 2.3, 4.7), { stroke: MID, w: 0.9 }))];
+      const mullions = [0, 45, 90].map((d) => line(on(deg(d), ZL0, GLASS), on(deg(d), ZL1, GLASS), { stroke: MID, w: 0.9 }));
       return [
         `<defs>${grad("lh-soft", 0.34)}${grad("lh-core", 0.62)}<radialGradient id="lh-halo"><stop offset="0" stop-color="${ACCENT}" stop-opacity="0.5"/><stop offset="1" stop-color="${ACCENT}" stop-opacity="0"/></radialGradient></defs>`,
         // the water: three swells leaving the shore, one after another (not in the app icon)
         ...(icon ? [] : [ghost(circle(C, C, 17.5, 0, 16)), ...[0, 1.8, 3.6].map((d) => G("swell", poly(circle(C, C, 17, 0, 72), { fill: "none", stroke: MID, w: 0.9 }), `animation-delay:${d}s`))]),
         beams(false),
-        // the rock: two smooth round tiers
-        disc(C, C, 11.5, 0, 1),
-        disc(C, C, 8.4, 1, 1.2),
-        // the tower: round and tapered, with two bands
-        cone(C, C, rT(2.2), 2.2, rT(20), 20),
-        frontArc(C, C, rT(8), 8, { stroke: MID, w: 0.9 }),
-        frontArc(C, C, rT(14), 14, { stroke: MID, w: 0.9 }),
-        // the gallery, the lantern, the roof
-        disc(C, C, 4.9, 20, 1),
+        // the plinth: two round steps, each with its own height
+        disc(C, C, 11, 0, Z1),
+        disc(C, C, 7.9, Z1, Z2 - Z1),
+        // the tower: round and tapered, two painted bands, a door and two windows
+        cone(C, C, rT(Z2), Z2, rT(ZG), ZG),
+        band(9.2, 12.4),
+        band(15.6, 18.8),
+        opening(92, 13, Z2, 7, 1.1),
+        opening(20, 7, 13.4, 14.5, 0.5),
+        opening(105, 8, 19.6, 20.6, 0.5),
+        // the gallery deck and its railing
+        disc(C, C, 5, ZG, 0.9),
+        ...rail.slice(0, 1),
         `<circle r="7.5" cx="${gx}" cy="${gy}" fill="url(#lh-halo)" class="halo"/>`,
-        cone(C, C, 2.7, 21, 2.7, 25),
-        G("glow", cone(C, C, 2.7, 21, 2.7, 25, { fill: ACCENT })),
-        cone(C, C, 3.5, 25, 0, 28.4),
-        dot([C, C, 29], 0.75, INK),
+        // the lantern room: glass that glows, under an eave and a conical roof with a ball on top
+        cone(C, C, GLASS, ZL0, GLASS, ZL1),
+        G("glow", cone(C, C, GLASS, ZL0, GLASS, ZL1, { fill: ACCENT })),
+        ...mullions,
+        ...rail.slice(1),
+        disc(C, C, 3.5, ZL1, 0.5),
+        cone(C, C, 3.1, ZL1 + 0.5, 0, ZR),
+        line([C, C, ZR], [C, C, ZR + 1.2], { w: 1 }),
+        dot([C, C, ZR + 1.4], 0.8, INK),
         beams(true),
       ];
     },
@@ -567,7 +595,7 @@ const svg = (inner, w = 64, h = 64, size = [w, h]) => `<svg xmlns="http://www.w3
 const files = {
   "logo.svg": svg(mark),
   // Small sizes: no water (so the tower fills the box), no grey detail, lighter scaled strokes.
-  "logo-small.svg": svg(frame(m.draw({ icon: true }).join(""), 64, 2, "small", 0.72), 64, 64, [32, 32]),
+  "logo-small.svg": svg(frame(m.draw({ icon: true }).join(""), 64, 2, "small", 0.42), 64, 64, [32, 32]),
   "logo-lockup.svg": svg(`<g>${mark}</g>${WORD(70, 42, 28)}`, 260, 64),
 };
 for (const [name, text] of Object.entries(files)) {
@@ -575,7 +603,7 @@ for (const [name, text] of Object.entries(files)) {
   writeFileSync(join(out, name.replace(".svg", "-dark.svg")), dark(text));
 }
 const iconBody = m.draw({ icon: true }).join("");
-const tile = (rx) => svg(`<rect width="64" height="64" rx="${rx}" fill="${ACCENT}"/>${onTile(frame(iconBody, 64, 9, "small"))}`);
+const tile = (rx) => svg(`<rect width="64" height="64" rx="${rx}" fill="${ACCENT}"/>${onTile(frame(iconBody, 64, 9, "small", 0.5))}`);
 writeFileSync(join(out, "logo-icon.svg"), tile(14));
 writeFileSync(join(out, "logo-icon-square.svg"), tile(0)); // full bleed, for platforms that round it themselves
 writeFileSync(join(ROOT, "public", "favicon.svg"), tile(14));
