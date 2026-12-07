@@ -5,10 +5,10 @@
 // not in the person's profile. The extension runs the steps, looks again, and
 // asks for the next round (at most three).
 
-const { applicantNotes } = require("./applicantNotes.cjs");
+const { applicantNotes, immigrationFacts } = require("./applicantNotes.cjs");
 
 const PROFILE_KEYS = ["startupCompanies", "firstName", "lastName", "fullName", "preferredName", "email", "phone", "city", "region", "postalCode", "country", "addressLine1", "addressLine2",
-  "linkedin", "github", "portfolio", "website", "university", "workAuthorized", "requiresSponsorship", "visaType", "citizenshipCountry", "hourlyRate", "salaryExpectation",
+  "linkedin", "github", "portfolio", "website", "university", "workAuthorized", "requiresSponsorship", "citizenshipCountry", "hourlyRate", "salaryExpectation",
   "availability", "willingToRelocate", "willingToWorkHybrid", "remoteLocation", "pronouns", "eeoGender", "eeoEthnicity", "eeoVeteran", "eeoDisability",
   "clearanceStatus", "clearanceLevel", "usPersonExportControl", "optStage", "hsMath", "hsLanguage", "hsEvidence", "smsConsent", "employmentAgreements", "heardAboutUs", "noticePeriod"];
 
@@ -69,6 +69,8 @@ function profileSummary(user, resume) {
   // profile does not include a GPA", 2026-11-12).
   const education = (resume.education || []).slice(0, 3).map((e) => `${[e.degree, e.field].filter(Boolean).join(" in ")}, ${e.institution || ""} ${[e.startDate, e.endDate].filter(Boolean).join(" to ")}${e.gpa ? `, GPA ${e.gpa}` : ""}`.trim());
   const skills = [...(resume.skills || []), ...(resume.skillGroups || []).flatMap((g) => g.skills || [])].slice(0, 60);
+  const immigration = immigrationFacts(user);
+  if (immigration) p.immigrationStatus = immigration;
   const notes = applicantNotes(user);
   if (notes) p.inTheirOwnWords = notes;
   return { profile: p, resume: { summary: String(resume.summary || "").replace(/\*\*/g, "").slice(0, 800), roles, education, skills } };

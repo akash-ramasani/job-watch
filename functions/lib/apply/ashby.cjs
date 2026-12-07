@@ -454,6 +454,9 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     if (m) p.metroArea = m.display.split(",")[0];
   }
   p.metroAreas = [...new Set([...(user.metroAreas || []), ...metroTerms(p.city)])];
+  // Every city of the person's metro, for "within commuting distance of Palo Alto" (not for "do you live in Palo Alto").
+  // The Profile's own metro list counts too ("San Jose, California" beside San Francisco: Mountain View is within reach).
+  p.metroCities = [...new Set([p.city, ...(user.metroAreas || [])].flatMap((c) => (metroOf(String(c || "").split(",")[0].trim()) || {}).cities || []))];
   // Every city of the person's metro ("sunnyvale" for San Francisco): an
   // office list without their own city picks one in the same metro.
   p.metroCities = metroOf(p.city)?.cities || [];

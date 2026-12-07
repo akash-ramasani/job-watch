@@ -10,6 +10,7 @@
 // required field parks the whole job for manual review instead of guessing.
 
 import { fieldKind } from "./fieldkind.mjs";
+import statusGuard from "./statusGuard.cjs";
 
 /** Answer sources, most→least trustworthy. */
 export const SOURCE = {
@@ -203,8 +204,35 @@ function classify(label, kind = "") {
   const prose = text && /^(please )?(describe|tell (us|me)|explain|share|walk (us|me)|talk about|give (us )?an example|name (a|an|one|your favou?rite)|how (do|did|would|have) you|what (experience|is your approach|are your thoughts|do you think)|which .{0,40}\bhave you (built|used|worked|done|shipped|designed|integrated))\b/.test(l);
   // Status, sponsorship, citizenship and export-control wording: never a
   // place question ("Are you able to work in the US without sponsorship?").
-  const asksSponsorship = /\b(will|would|do) you\b.{0,60}\b(require|need)\b.{0,60}\bsponsor/.test(l);
+  // "…and will you NOT require sponsorship": the question is turned round, so it is not a plain sponsorship question.
+  const notRequire = /\bnot (require|need)\b/.test(l);
+  const asksSponsorship = !notRequire && /\b(will|would|do) you\b.{0,60}\b(require|need)\b.{0,60}\bsponsor/.test(l);
   const statusWords = /sponsor|\bvisa\b|citizen|authori[sz]|restrict|permanent|indefinite|\bitar\b|export|clearance|\bcleared\b|\bu\.?s\.? persons?\b|any employer|green card|immigration|\bh-?1b\b|\bopt\b/.test(l);
+  // ── Found by reading every submitted answer (2026-12-07) ────────────────
+  // Work authorization that is permanent, indefinite, unrestricted or without restriction: No for anyone on a
+  // student or sponsored visa. These went out as Yes: "authorized to work permanently" (PitchBook), "permanent
+  // authorization to work" (Warp), "authorized for permanent employment" (New Era), "authorization to work on a
+  // full-time, indefinite basis" (Axle, 7 times), "authorized to work … without restriction" (Cresta), and
+  // "authorized … for any employer without restriction, and will you NOT require sponsorship".
+  // "Citizen, permanent resident or holder of a work visa" lists who may answer Yes and is not such a question.
+  if (choice
+    && /\b(authori[sz]\w*|eligib\w*|entitled|right|allowed|permitted)\b.{0,80}\b(work|employ\w*)\b/.test(l)
+    && (/\bunrestricted\b|without (any )?restrictions?\b|\bindefinite(ly)?\b|\bpermanent(ly)?\b(?! resid)/.test(l) || (notRequire && /sponsor/.test(l)))
+    && !/veteran|\bage\b|hybrid|\boffice\b|driver|licen[cs]e|conservator|enjoined|\bcontracts?\b|answer .{0,3}no.{0,3} if/.test(l)
+    && (notRequire || !/(require|need)\w*\b.{0,80}\bsponsor/.test(l))) return "unrestrictedAuth";
+  // "Are you a U.S. citizen currently living and authorized to work in the United States?" (BeyondTrust: Yes went out).
+  if (choice && /^are you (currently )?an? (u\.?s\.?|us|united states) citizen\b(?!\s*(,|or\b|\/))/.test(l)) return "usCitizen";
+  // "Since obtaining your most recent citizenship, did you afterwards become a permanent resident in any other
+  // country?" (Twitch: Yes went out 7 times; a student visa is not permanent residence), and "Do you currently have an
+  // active immigration case (H-1B extension, green card)?" (Yes 5 times for someone on OPT with none).
+  if (choice && /since obtaining your most recent citizenship\b.{0,80}\bpermanent resident in any other/.test(l)) return "factNo";
+  if (choice && /\b(have|is there) an? (active|pending|ongoing) immigration (case|petition|process)\b/.test(l)) return "activeImmigrationCase";
+  // "I have read and understand the Export Control statement": an acknowledgement, not the export-control question (No went out).
+  if (choice && /^i (have read|acknowledge|confirm|understand)\b.{0,60}\b(read|understand|statement|notice|policy)\b/.test(l) && !/\bi am\b|\bi do not\b/.test(l)) return "acknowledgement";
+  // "Are you comfortable with our work trial interview process?" read as an experience question and got No.
+  if (choice && /\b(comfortable|ok|okay|fine) with\b.{0,50}\b(interview|hiring|recruit\w*|assessment|work trial|take.?home)\b.{0,20}\b(process|step|stage|format|trial|assessment|exercise)?/.test(l) && !/salary|compensation|pay\b|relocat|travel|on.?site|office/.test(l)) return "processOk";
+  // "Have you reviewed the salary range for this position and acknowledge that any offer will be within the posted range?" got No.
+  if (choice && /\b(have you )?(reviewed|read|seen)\b.{0,40}\b(salary|pay|compensation) range\b.{0,60}\backnowledg/.test(l)) return "acknowledgement";
   // Profile questions the person answers once (Profile > Application
   // questions, 2026-11-10), asked on Workday in many wordings:
   // Criminal history (Profile: criminalHistory): convictions, pending charges,
@@ -338,7 +366,7 @@ function classify(label, kind = "") {
   if (choice && /served in the (military|armed forces)|military service|veteran status/.test(l) && !/protected veteran|self.?identif/.test(l)) return "militaryService";
   if (choice && /highest (level|degree) of education|highest education|level of education (you have )?(completed|attained)|education level/.test(l)) return "educationLevel";
   if (choice && /(comfortable|willing|able|open|flexible)( to| with| for)? ?(work|working|collaborat\w+|meet\w*|calls?|join\w*|tak\w+|be available|hours|schedules?)?.{0,60}(early|late|evenings?|weekends?|nights?|holidays?|off.?hours|outside (of )?(standard|normal|regular|core|business) (hours|business|working)|different time ?zones?|time ?zones?|asia|europe|india|\bshifts?\b|on.?call|24\/7)/.test(l)) return "scheduleFlexibility";
-  if (choice && /reside in the country (this|the) (role|job|position) is (listed|located|based)|located in the country (of )?(this|the) (role|job)/.test(l)) return "livesInJobCountry";
+  if (choice && /reside in the country (where |in which )?(this|the) (role|job|position) is (listed|located|based)|located in the country (of )?(this|the) (role|job)/.test(l)) return "livesInJobCountry";
   // "Which of the following best describes your 'U.S. person' status?" (Snowflake, 2026-12-07): a status question
   // the Profile answers. It read as "which best describes" and the option whose words the resume used was picked:
   // "I am a U.S. person" went out on two applications for someone who is not one.
@@ -893,9 +921,23 @@ export function answerQuestion(q, profile, ai, ctx = {}) {
   const stdName = (q.fields || [])[0]?.name || "";
   const contact = ["first_name", "last_name", "email", "phone", "preferred_name"].includes(stdName) || ["phone", "email"].includes(classifyQuestion(q));
   const saved = contact ? null : savedAnswerFor(q, profile);
+  // The person's own saved answer is theirs to give. Everything else passes the legal-status check (statusGuard.cjs).
   if (saved && saved.source === "you") { const s = applySaved(q, saved); if (s) return s; }
   const a = answerQuestionGuarded(q, profile, ai, ctx);
-  if (!a.answers.length && saved) { const s = applySaved(q, saved); if (s) return s; }
+  if (!a.answers.length && saved) { const s = applySaved(q, saved); if (s) return statusChecked(q, s, profile); }
+  return statusChecked(q, a, profile);
+}
+
+/** An answer that states a legal status the Profile contradicts is not given: the question is left for the person. */
+function statusChecked(q, a, profile) {
+  if (!a || !Array.isArray(a.answers) || !a.answers.length) return a;
+  const opts = (q.fields || []).flatMap((f) => f.values || []);
+  for (const x of a.answers) {
+    const o = opts.find((v) => String(v.value) === String(x.value));
+    const said = o ? o.label : typeof x.value === "string" ? x.value : "";
+    const why = statusGuard.statusConflict(profile, said, q.label || "");
+    if (why) return { ...a, answers: [], source: SOURCE.NONE, confidence: 0, note: `Only you can answer: ${why}` };
+  }
   return a;
 }
 
@@ -1241,7 +1283,15 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       const domain = experienceEvidence(label.replace(/.*?\b(?:years?|yrs)\b(?:\s+of)?/i, "experience in "), profile.resumeText || "");
       // The resume names none of the terms at all: No is the honest answer.
       // Mixed evidence (null) still parks for the person.
-      if (domain === false) { ans = "No"; note = "resume shows none of that kind of experience"; }
+      // "At least 1 year of … application programming, software development, or internship" (Humana got No from a
+      // software engineer): the resume's own titles are the evidence for plain software work.
+      // Only the plain wording: a named language, tool or duty ("programming with a JVM language", "mentorship of
+      // junior software engineers") still has to be on the resume.
+      const softwareWork = /\b(software development|software engineering|application programming|application development)\b/.test(norm(label))
+        && !/\blanguages?\b|\bmentor\w*|\bleadership\b|\bmanag\w*|\(|\b(with|using|in) [a-z0-9+#.]+ (and|or|,)/.test(norm(label))
+        && /\b(engineer|developer|programmer|sde|swe)\b/.test(norm(`${profile.currentTitle || ""} ${profile.resumeText || ""}`));
+      if (domain === false && softwareWork) { ans = years >= minY ? "Yes" : "No"; note = `${years} years of software work vs ${minY} required`; }
+      else if (domain === false) { ans = "No"; note = "resume shows none of that kind of experience"; }
       else { ans = years >= minY ? "Yes" : "No"; note = `${years} years vs ${minY} required`; }
     } else if (minY == null) {
       const hit = experienceEvidence(label, profile.resumeText || "");
@@ -2124,6 +2174,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.95, "highest degree on the resume") : unanswered("no option matches the highest degree");
   }
   if (key === "scheduleFlexibility") return pickYesNo("Yes", "flexible on hours", SOURCE.RULE, 0.85);
+  if (key === "processOk") return pickYesNo("Yes", "fine with the hiring process", SOURCE.RULE, 0.85);
+  if (key === "factNo") return pickYesNo("No", "not a permanent resident of another country", SOURCE.PROFILE, 0.9);
+  // An open H-1B or green-card case: only someone on a sponsored visa has one; a student on OPT does not.
+  if (key === "activeImmigrationCase") {
+    const vs = profile.visaStatus || {};
+    if (vs.sponsored || /^y/i.test(String(profile.currentlyH1B || ""))) return unanswered("Only you can answer: whether an immigration case is open now");
+    return pickYesNo("No", "no immigration case open (not on a sponsored visa)", SOURCE.PROFILE, 0.9);
+  }
   // "How active are you in your job search?": someone applying is actively looking.
   if (key === "jobSearchActivity" && isSelect) {
     const m = findOnly(primary, [/^actively|very active|^active\b|actively (looking|searching|interviewing)/, /open to|casually|exploring/]);
@@ -2213,7 +2271,21 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // named place is the applicant's own; otherwise No, which is simply true.
   if (key === "livesIn") {
     const body = norm(label);
-    const mine = cityTerms(profile);
+    const home = cityTerms(profile);
+    // "Within commuting distance of / within 50 miles of / near X": any city of the person's metro counts. "No" went
+    // out for Mountain View, Palo Alto and Redwood City from San Francisco, and for "SF, LA or NYC" (2026-12-07 audit).
+    const nearby = /commut|within \d+ ?(miles|mi|km)\b|\bnear\b|local to|(driving|travel|reasonable) distance/.test(body);
+    const mine = nearby ? [...new Set([...home, ...(profile.metroCities || []).map((c) => norm(c))])] : home;
+    const SHORT = { sf: "san francisco", nyc: "new york", la: "los angeles", dc: "washington", "bay area": "san francisco bay area" };
+    // "Do you reside in the location specified for this role?" names no place: the job's own location is the place.
+    if (!body.includes(":") && !/relocat/.test(body) && /\b(location|office|city|area)\b.{0,25}\b(specified|listed|posted|advertised)\b|\b(location|office)\b (for|of) (this|the) (job|role|position)|\bthe office location\b|\b(this|the) (job|role|position)('s)? location\b/.test(body)) {
+      const jl = norm(profile.jobLocationName || "");
+      if (!jl) return unanswered("Only you can answer: the job's location is not on the form");
+      const there = mine.some((t) => placeHit(jl, t)) || (/\bremote\b/.test(jl) && norm(profile.country || "") === "united states" && !/canada|europe|uk\b|india|emea|apac|latam/.test(jl));
+      const a = there ? "Yes" : "No";
+      if (isSelect) { const m = matchOption(primary, a) || findOnly(primary, [new RegExp("^" + a.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 0.9, there ? "lives near the job's location" : "lives elsewhere") : unanswered(`no "${a}" option`); }
+      return out([{ name, value: a }], SOURCE.PROFILE, 0.9, there ? "lives near the job's location" : "lives elsewhere");
+    }
     // "...within commutable distance to the office or intend to relocate?"
     // (PayPal got No, 2026-11-11): willing to relocate makes it Yes.
     if (/\b(intend|plan|planning|willing|open|able)\b.{0,20}\brelocat|\bor relocat/.test(body) && norm(profile.willingToRelocate) === "yes") {
@@ -2240,7 +2312,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       : /following|below|listed|these|one of/.test(body) ? details
       : body.replace(/^.*?\b(in|near|within)\s+/, "");
     if (!listed.trim()) return unanswered("the places this question lists are not on the form");
-    const places = listed.replace(/[?.]/g, "").split(/\s*(?:\bor\b|\/|,|;|\bthe\b)\s*/).map((s) => s.trim()).filter((s) => s.length > 1);
+    const places = listed.replace(/[?.]/g, "").split(/\s*(?:\bor\b|\/|,|;|\bthe\b)\s*/).map((s) => s.trim()).filter((s) => s.length > 1).map((s) => SHORT[s] || s);
     const yes = places.some((p) => mine.some((t) => placeHit(p, t)) || /\b(united states|usa|us)\b/.test(p) && norm(profile.country || "") === "united states");
     const ans = yes ? "Yes" : "No";
     if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 0.95, yes ? "lives there" : "lives elsewhere") : unanswered(`no "${ans}" option`); }
