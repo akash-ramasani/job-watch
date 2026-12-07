@@ -30,19 +30,22 @@ export function SectionCard({
 }) {
   const inner = (
     <>
-      {background}
+      {/* The background fills the heading and body, never the footer strip. */}
       <div className={cn("flex-1 px-4 py-6 sm:p-8", background && "relative")}>
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className={cardTitleCls}>{title}</h2>
-            {description && <p className={cardDescriptionCls}>{description}</p>}
+        {background}
+        <div className={cn(background && "relative")}>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className={cardTitleCls}>{title}</h2>
+              {description && <p className={cardDescriptionCls}>{description}</p>}
+            </div>
+            {action && <div className="shrink-0">{action}</div>}
           </div>
-          {action && <div className="shrink-0">{action}</div>}
+          {children && <div className={cn("mt-8", bodyClassName)}>{children}</div>}
         </div>
-        {children && <div className={cn("mt-8", bodyClassName)}>{children}</div>}
       </div>
       {footer && (
-        <div className={cn("flex flex-wrap items-center justify-end gap-x-6 gap-y-3 rounded-b-2xl px-4 py-4 sm:px-8", cardFooterCls, background && "relative")}>
+        <div className={cn("flex flex-wrap items-center justify-end gap-x-6 gap-y-3 rounded-b-2xl px-4 py-4 sm:px-8", cardFooterCls)}>
           {footer}
         </div>
       )}

@@ -11,7 +11,7 @@ import type { StyleSpecification } from "maplibre-gl";
 // land and parks #4D6059, water #24282B, roads #7F8D89 (highways a step lighter), borders near-black, no labels.
 //
 // The map fills the card, fades from 10% on the left to 40% on the right under a white haze, and the pin sits at the
-// centre of the card's right half. The address is turned into a place once (OpenStreetMap's Nominatim, no key) and
+// centre of the card's right half, as a dot. The address is turned into a place once (OpenStreetMap's Nominatim, no key) and
 // kept in this browser, so the same address is never looked up twice.
 
 const LAND = "#4d6059";
@@ -102,7 +102,7 @@ export default function AddressMap({ address }: { address: string }) {
         container: box.current,
         style: STYLE,
         center: [place.lng, place.lat],
-        zoom: 13.5,
+        zoom: 10.5, // the whole city around the address
         interactive: false,
         // The tiles' own credit (OpenFreeMap, OpenMapTiles, OpenStreetMap), folded into the small "i" button.
         attributionControl: { compact: true },
@@ -121,7 +121,7 @@ export default function AddressMap({ address }: { address: string }) {
 
   if (!place) return null;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-2xl">
       {/* the map, 10% on the left to 40% on the right */}
       <div
         className="absolute inset-0"
@@ -132,13 +132,10 @@ export default function AddressMap({ address }: { address: string }) {
       </div>
       {/* the haze: a soft white mist over the map, heaviest at the top and bottom edges */}
       <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(255,255,255,0.55),rgba(255,255,255,0.1)_35%,rgba(255,255,255,0.1)_65%,rgba(255,255,255,0.55))] backdrop-blur-[0.5px]" />
-      {/* the pin, at the centre of the right half */}
-      <div className="absolute left-3/4 top-1/2 hidden -translate-x-1/2 -translate-y-full sm:block">
-        <span className="absolute left-1/2 top-full size-10 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-[#e4f222]/40" />
-        <svg width="34" height="44" viewBox="0 0 34 44" className="relative drop-shadow-[0_6px_10px_rgba(26,25,25,0.35)]">
-          <path d="M17 43C17 43 32 27.5 32 17A15 15 0 0 0 2 17C2 27.5 17 43 17 43Z" fill="#1a1919" />
-          <circle cx="17" cy="17" r="6.5" fill="#e4f222" />
-        </svg>
+      {/* the place: a dot at the centre of the right half */}
+      <div className="absolute left-3/4 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 sm:block">
+        <span className="absolute inset-0 animate-ping rounded-full bg-[#e4f222]/50" />
+        <span className="relative block size-3.5 rounded-full bg-[#e4f222] ring-[3px] ring-[#1a1919] shadow-[0_0_0_6px_rgba(228,242,34,0.25)]" />
       </div>
     </div>
   );
