@@ -30,7 +30,7 @@
       position: fixed; right: 24px; bottom: 24px; z-index: 2147483647; width: 352px; max-width: calc(100vw - 48px);
       box-sizing: border-box; font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased; background: #fff; color: #111827; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
-      box-shadow: 0 0 0 1px #e7e0d2, 0 20px 40px -8px rgba(17,24,39,.22), 0 8px 16px -6px rgba(17,24,39,.12);
+      box-shadow: 0 0 0 1px #d6e8f9, 0 20px 40px -8px rgba(17,24,39,.22), 0 8px 16px -6px rgba(17,24,39,.12);
       transform: translateY(20px); opacity: 0; transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
     }
     .card.on { transform: translateY(0); opacity: 1; }
@@ -38,50 +38,50 @@
     .card * { box-sizing: border-box; }
     .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
     .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
-      background: #111111; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
+      background: #0c1b48; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
     .logo img { width: 100%; height: 100%; display: block; }
     .title { flex: 1; font-size: 14px; font-weight: 600; color: #111827; letter-spacing: -0.01em; }
     .pill { display: inline-flex; align-items: center; font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-      background: #f8f5ee; color: #4b5563; box-shadow: inset 0 0 0 1px #e7e0d2; white-space: nowrap; }
+      background: #f4f9fe; color: #4b5563; box-shadow: inset 0 0 0 1px #d6e8f9; white-space: nowrap; }
     .card.success .pill { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.2); }
-    .card.warning .pill { background: #fcefe8; color: #9f3b15; box-shadow: inset 0 0 0 1px rgba(192,72,26,.2); }
+    .card.warning .pill { background: #fefde9; color: #6f6a00; box-shadow: inset 0 0 0 1px rgba(217,208,16,.2); }
     .card.error .pill { background: #fef2f2; color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
     .x { border: 0; background: transparent; color: #9ca3af; cursor: pointer; padding: 4px; border-radius: 6px; display: flex; }
-    .x:hover { color: #4b5563; background: #f3eee3; }
+    .x:hover { color: #4b5563; background: #eaf3fc; }
     .x svg { width: 16px; height: 16px; }
     .body { padding: 10px 16px 16px; }
     .row { display: flex; gap: 10px; align-items: flex-start; }
     .body.bare { padding: 0 16px 14px; }
     .body.bare .row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #111111; }
-    .card.success .ico { color: #16a34a; } .card.warning .ico { color: #c0481a; } .card.error .ico { color: #dc2626; }
+    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #0c1b48; }
+    .card.success .ico { color: #16a34a; } .card.warning .ico { color: #d9d010; } .card.error .ico { color: #dc2626; }
     .spin { animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .msg { flex: 1; font-size: 13px; line-height: 1.55; color: #374151; margin: 0; word-break: break-word; }
     .items { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 168px; overflow: auto; scrollbar-width: none; }
     .items::-webkit-scrollbar { display: none; }
     .items li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #374151;
-      background: #fcefe8; border-radius: 8px; padding: 6px 10px; box-shadow: inset 0 0 0 1px rgba(192,72,26,.2); }
-    .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #d9541e; flex-shrink: 0; margin-top: 6px; }
+      background: #fefde9; border-radius: 8px; padding: 6px 10px; box-shadow: inset 0 0 0 1px rgba(217,208,16,.2); }
+    .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #f2ea1e; flex-shrink: 0; margin-top: 6px; }
     .card.error .items li { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
     .card.error .items li::before { background: #ef4444; }
     .btn { margin-top: 14px; width: 100%; min-height: 40px; border: 0; border-radius: 12px; padding: 9px 14px; cursor: pointer;
-      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #171717;
-      box-shadow: 0 4px 10px -2px rgba(17,17,17,.2); transition: background-color .15s, opacity .15s;
+      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #0c1b48;
+      box-shadow: 0 4px 10px -2px rgba(12,27,72,.2); transition: background-color .15s, opacity .15s;
       display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .btn:hover:not(:disabled) { background: #404040; }
-    .btn:focus-visible { outline: 2px solid #111111; outline-offset: 2px; }
+    .btn:hover:not(:disabled) { background: #1e3a7a; }
+    .btn:focus-visible { outline: 2px solid #0c1b48; outline-offset: 2px; }
     .btn:disabled { opacity: .5; cursor: default; }
     .btn.green { background: #16a34a; } .btn.green:hover:not(:disabled) { background: #22c55e; }
     .btn svg { width: 16px; height: 16px; }
-    .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #f8f5ee; display: none; }
+    .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #f4f9fe; display: none; }
     /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
-    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #111111; animation: prog 1.1s ease-in-out infinite; }
+    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #0c1b48; animation: prog 1.1s ease-in-out infinite; }
     @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
     /* Required fields as a soft wash behind the card. Two passes in one colour:
        it fills as fields go in, drains when the check before Submit starts, and
        fills again as each is confirmed. No line, no numbers; the pill names the stage. */
-    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #fcefe8; }
+    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #fefde9; }
     .head, .body { position: relative; z-index: 1; }
     .card.metered .row .ico { display: none; }
     .card.metered .progress { display: none; }
@@ -89,13 +89,13 @@
     /* The emailed security code (otp). */
     .otp { display: flex; gap: 6px; margin: 14px 0 2px; justify-content: center; }
     .cell { width: 34px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #111827; background: #f8f5ee;
-      box-shadow: inset 0 0 0 1px #e7e0d2; transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
-    .otp.waiting .cell { background: linear-gradient(90deg, #f3eee3 0%, #f8f5ee 50%, #f3eee3 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #111827; background: #f4f9fe;
+      box-shadow: inset 0 0 0 1px #d6e8f9; transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
+    .otp.waiting .cell { background: linear-gradient(90deg, #eaf3fc 0%, #f4f9fe 50%, #eaf3fc 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
     .otp.waiting .cell:nth-child(2) { animation-delay: .08s; } .otp.waiting .cell:nth-child(3) { animation-delay: .16s; } .otp.waiting .cell:nth-child(4) { animation-delay: .24s; }
     .otp.waiting .cell:nth-child(5) { animation-delay: .32s; } .otp.waiting .cell:nth-child(6) { animation-delay: .4s; } .otp.waiting .cell:nth-child(7) { animation-delay: .48s; } .otp.waiting .cell:nth-child(8) { animation-delay: .56s; }
     @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
-    .cell.cur { box-shadow: inset 0 0 0 2px #111111, 0 0 0 4px rgba(17,17,17,.15); transform: translateY(-2px); }
+    .cell.cur { box-shadow: inset 0 0 0 2px #0c1b48, 0 0 0 4px rgba(12,27,72,.15); transform: translateY(-2px); }
     .cell .ch { display: inline-block; animation: drop .32s cubic-bezier(.22,1,.36,1) both; }
     @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.7); } to { opacity: 1; transform: none; } }
     .otp.done .cell { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.35); }

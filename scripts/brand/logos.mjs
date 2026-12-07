@@ -14,11 +14,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const INK = "#111111";
+const INK = "#0c1b48";
 const MID = "#a1a1aa";
 const PLATE = "#ffffff";
-const ACCENT = "#d9541e"; // burnt orange: the one lit thing in each mark (the lantern and its beam)
-const TILE = "#111111"; // the app icon's tile: near-black, like the site's buttons
+const ACCENT = "#f2ea1e"; // lemon: the one lit thing in each mark (the lantern and its beam)
+const TILE = "#0c1b48"; // the app icon's tile: near-black, like the site's buttons
 const C30 = Math.cos(Math.PI / 6);
 
 const P = ([x, y, z]) => [(x - y) * C30, (x + y) * 0.5 - z];
@@ -583,7 +583,7 @@ mkdirSync(out, { recursive: true });
 const WORD = (x, y, size) => `<text x="${x}" y="${y}" font-family="Inter, 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="${size}" font-weight="500" letter-spacing="${f(-size * 0.03)}" fill="${INK}">JobWatch</text>`;
 const dark = (svg) => svg
   .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@").replaceAll(MID, "@MID@")
-  .replaceAll("@PLATE@", "#111111").replaceAll("@INK@", "#f8f5ee").replaceAll("@MID@", "#52525b");
+  .replaceAll("@PLATE@", "#0c1b48").replaceAll("@INK@", "#f4f9fe").replaceAll("@MID@", "#52525b");
 // The app icon: white lines on a near-black tile, the lantern and beam lit in amber.
 const onTile = (svg) => svg
   .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@")

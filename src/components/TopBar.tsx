@@ -62,7 +62,7 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
 
 /** A small dot: green when the Chrome extension is on this page, amber (a link to install it) when not. */
 function ExtensionDot({ installed }: { installed: boolean }) {
-  const dot = <span className={`block size-2 rounded-full ${installed ? "bg-emerald-500" : "bg-amber-500"}`} />;
+  const dot = <span className={`block size-2 rounded-full ${installed ? "bg-emerald-500" : "bg-amber-600"}`} />;
   return installed ? (
     <span title="JobWatch extension is connected" className="hidden items-center min-[992px]:flex">
       <span className="sr-only">Extension connected</span>

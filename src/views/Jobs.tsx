@@ -457,8 +457,8 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
 
     // Tier determines the score chip color only — no background floods
     const tier =
-      tierScore >= 80 ? { dot: "bg-amber-500", label: "Strong Match", textCls: "text-neutral-900" }
-        : tierScore >= 60 ? { dot: "bg-amber-400", label: "Good Match", textCls: "text-neutral-900" }
+      tierScore >= 80 ? { dot: "bg-navy", label: "Strong Match", textCls: "text-neutral-900" }
+        : tierScore >= 60 ? { dot: "bg-glacier", label: "Good Match", textCls: "text-neutral-900" }
           : tierScore >= 40 ? { dot: "bg-gray-400", label: "Partial Match", textCls: "text-gray-500" }
             : { dot: "bg-gray-300", label: "Weak Match", textCls: "text-gray-400" };
 
@@ -514,7 +514,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               <span className="text-gray-300">|</span>
               <span className="text-xs text-gray-500 font-medium truncate">
                 {job.locationName || "Location not listed"}
-                {job.isRemote && !/remote/i.test(job.locationName || "") && <span className="ml-1 text-amber-400 font-bold">(Remote)</span>}
+                {job.isRemote && !/remote/i.test(job.locationName || "") && <span className="ml-1 text-glacier font-bold">(Remote)</span>}
               </span>
             </div>
 

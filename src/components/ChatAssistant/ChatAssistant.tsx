@@ -279,9 +279,9 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
               {loading && (
                 <div className="flex justify-start">
                   <div className="bg-white p-4 rounded-2xl rounded-tl-none border border-gray-100 flex gap-1 items-center shadow-sm">
-                    <div className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                    <div className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-bounce [animation-delay:-0.15s]" />
-                    <div className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-bounce" />
+                    <div className="w-1.5 h-1.5 bg-navy rounded-full animate-bounce [animation-delay:-0.3s]" />
+                    <div className="w-1.5 h-1.5 bg-navy rounded-full animate-bounce [animation-delay:-0.15s]" />
+                    <div className="w-1.5 h-1.5 bg-navy rounded-full animate-bounce" />
                   </div>
                 </div>
               )}

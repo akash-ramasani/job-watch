@@ -294,15 +294,15 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
             <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
               <defs>
                 <linearGradient id="colorJobs" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#d9541e" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="#d9541e" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#0c1b48" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="#0c1b48" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f3eee3" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#eaf3fc" />
               <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} allowDecimals={false} />
               <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="written" stroke="#d9541e" strokeWidth={2} fill="url(#colorJobs)" name="Jobs Written" />
+              <Area type="monotone" dataKey="written" stroke="#0c1b48" strokeWidth={2} fill="url(#colorJobs)" name="Jobs Written" />
             </AreaChart>
           </ResponsiveContainer>
         </div>

@@ -537,7 +537,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
       {thinRoles.length > 0 && (
         <div className={cn("mt-6 flex flex-col gap-2 border-t pt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4", cardDividerCls)}>
           <p className="flex items-start gap-2 text-sm/6 text-amber-800">
-            <TriangleAlert className="mt-1 size-4 shrink-0 text-amber-500" aria-hidden />
+            <TriangleAlert className="mt-1 size-4 shrink-0 text-amber-700" aria-hidden />
             <span>
               {thinRoles.length === 1
                 ? <><span className="font-semibold">{thinRoles[0].company}</span> has only a line or two.</>

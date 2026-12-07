@@ -5,24 +5,26 @@
 /* This overrides Preflight's reset and applies the font to every element */
 /* that inherits from body — all pages, components, inputs, buttons.      */
 /* --font-plus-jakarta is set on <html> by next/font (src/app/layout.tsx).   */
-/* ── Colour: cream 60, ink 30, burnt orange 10 ──
-   Cream (#F3EEE3) is the page and every soft surface, ink (#111111) the text, buttons and dark panels, burnt
-   orange (#D9541E) the one accent. Tailwind's own names are kept and pointed at these, so every class in the app
-   follows: the light greys are creams, neutral-900 is ink, and the amber scale is the orange. */
+/* ── Colour: glacier blue 60, navy 30, lemon 10 ──
+   Glacier blue is the page (its light tint, #EAF3FC) and every soft surface, with the full #62A7EA on the map;
+   navy (#0C1B48) is the text, buttons and dark panels; lemon (#F2EA1E) the one accent, always with navy on it.
+   Tailwind's own names are kept and pointed at these, so every class in the app follows: the light greys are
+   glacier tints, the greys of muted text are navy-tinted slates, neutral-900 is navy, and the amber scale is
+   lemon (its dark end an olive that reads as text on a light ground). */
 @theme {
-  --color-cream: #f3eee3;
-  --color-ink: #111111;
-  --color-burnt: #d9541e;
-  --color-gray-50: #f8f5ee;    --color-neutral-50: #f8f5ee;   --color-slate-50: #f8f5ee;  --color-zinc-50: #f8f5ee;
-  --color-gray-100: #f3eee3;   --color-neutral-100: #f3eee3;  --color-slate-100: #f3eee3; --color-zinc-100: #f3eee3;
-  --color-gray-200: #e7e0d2;   --color-neutral-200: #e7e0d2;  --color-slate-200: #e7e0d2;
-  --color-gray-300: #d8cfbe;   --color-neutral-300: #d8cfbe;
-  --color-gray-900: #111111;   --color-neutral-900: #111111;  --color-neutral-950: #0b0b0b;
-  --color-neutral-800: #1f1f1f; --color-neutral-700: #333333;
-  --color-amber-50: #fcefe8;  --color-amber-100: #f8ddd0; --color-amber-200: #f1bfa6; --color-amber-300: #e99c78;
-  --color-amber-400: #e0743f; --color-amber-500: #d9541e; --color-amber-600: #c0481a; --color-amber-700: #9f3b15;
-  --color-amber-800: #7d2f12; --color-amber-900: #5e240e;
-  --color-orange-500: #d9541e; --color-orange-600: #b8431a;
+  --color-page: #eaf3fc;  --color-glacier: #62a7ea;  --color-navy: #0c1b48;  --color-lemon: #f2ea1e;
+  --color-cream: #eaf3fc;  --color-ink: #0c1b48;  --color-burnt: #f2ea1e;
+  --color-gray-400: #8a9bbb;   --color-gray-500: #56688f;     --color-gray-600: #3b4d75;  --color-gray-700: #2a3b63;  --color-gray-800: #1b2a52;
+  --color-gray-50: #f4f9fe;    --color-neutral-50: #f4f9fe;   --color-slate-50: #f4f9fe;  --color-zinc-50: #f4f9fe;
+  --color-gray-100: #eaf3fc;   --color-neutral-100: #eaf3fc;  --color-slate-100: #eaf3fc; --color-zinc-100: #eaf3fc;
+  --color-gray-200: #d6e8f9;   --color-neutral-200: #d6e8f9;  --color-slate-200: #d6e8f9;
+  --color-gray-300: #b9d7f4;   --color-neutral-300: #b9d7f4;
+  --color-gray-900: #0c1b48;   --color-neutral-900: #0c1b48;  --color-neutral-950: #08122f;
+  --color-neutral-800: #13265e; --color-neutral-700: #1e3a7a;
+  --color-amber-50: #fefde9;  --color-amber-100: #fdfbd6; --color-amber-200: #fbf8b8; --color-amber-300: #f8f38a;
+  --color-amber-400: #f5ef4f; --color-amber-500: #f2ea1e; --color-amber-600: #7a7400; --color-amber-700: #6f6a00;
+  --color-amber-800: #5a5600; --color-amber-900: #4d4a00;
+  --color-orange-500: #f2ea1e; --color-orange-600: #c9bf0a;
 }
 
 @theme inline {
@@ -54,13 +56,13 @@ html, body {
    Same shade, intensity, and animation as .hero-gradient at opacity 0.03
    so every page shares one consistent backdrop. Fixed so it doesn't scroll. */
 body {
-  background-color: #f3eee3;
+  background-color: #eaf3fc;
 }
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  background: linear-gradient(-45deg, #111111, #404040, #171717, #a3a3a3);
+  background: linear-gradient(-45deg, #0c1b48, #1e3a7a, #0c1b48, #a3a3a3);
   background-size: 300% 300%;
   animation: gradient-shift 8s ease infinite;
   opacity: 0.03;
@@ -82,7 +84,7 @@ body,
 
 body {
   font-family: var(--font-sans);
-  @apply bg-cream text-gray-900 antialiased;
+  @apply bg-page text-gray-900 antialiased;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
@@ -220,7 +222,7 @@ a[role="button"]:active,
 }
 
 .hero-gradient {
-  background: linear-gradient(-45deg, #111111, #404040, #171717, #a3a3a3);
+  background: linear-gradient(-45deg, #0c1b48, #1e3a7a, #0c1b48, #a3a3a3);
   background-size: 300% 300%;
   animation: gradient-shift 8s ease infinite;
 }
@@ -274,7 +276,7 @@ a[role="button"]:active,
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #e7e0d2;
+  background-color: #d6e8f9;
   border-radius: 10px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
@@ -284,7 +286,7 @@ a[role="button"]:active,
 
 /* ── Site header (components/header/RampHeader.tsx), after ramp.com ──
    Hover/focus behaviour and the menu button, from Ramp's navbar stylesheet. */
-.rh { --rh-ink: #111111; --rh-hushed: rgb(10 10 10 / 0.6); }
+.rh { --rh-ink: #0c1b48; --rh-hushed: rgb(10 10 10 / 0.6); }
 .rh-list .rh-trigger { color: var(--rh-ink); transition: color .24s cubic-bezier(.45,.05,.55,.95); }
 .rh-list:is(:hover, :focus-within) .rh-trigger { color: var(--rh-hushed); }
 .rh-list:is(:hover, :focus-within) .rh-trigger:is(:hover, :focus-visible, [aria-current="page"]) { color: var(--rh-ink); }

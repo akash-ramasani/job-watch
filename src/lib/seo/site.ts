@@ -15,7 +15,7 @@ export const DEFAULT_DESCRIPTION =
   "JobWatch watches Greenhouse, Ashby, Lever and Workday job boards for new postings, scores each one against your resume and helps you apply first from Chrome.";
 
 /** Brand colours, from the site's theme (near-black with amber accents, see src/index.css). */
-export const THEME_COLOR = "#111111";
+export const THEME_COLOR = "#0c1b48";
 export const BACKGROUND_COLOR = "#ffffff";
 
 /** public/og-image.png; the size is the file's real size. */

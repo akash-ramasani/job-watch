@@ -179,7 +179,7 @@ function renderProfile(userDoc, uid) {
     const img = document.createElement("img");
     img.alt = name;
     img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;";
-    img.onload = () => { av.textContent = ""; av.appendChild(img); av.style.background = "#f8f5ee"; };
+    img.onload = () => { av.textContent = ""; av.appendChild(img); av.style.background = "#f4f9fe"; };
     img.onerror = () => { av.textContent = initials; };
     img.src = userDoc.avatarUrl;
   }
@@ -296,7 +296,7 @@ function renderGmail(res) {
     const mismatch = res.connected && res.profileEmail && res.profileEmail.toLowerCase() !== res.email.toLowerCase();
     // Connected: just the pill and Reconnect (the saved client ID stays in the hidden input).
     $("gmail-setup").style.display = res.connected ? "none" : "";
-    $("gmail-status").style.color = mismatch ? "#9f3b15" : "";
+    $("gmail-status").style.color = mismatch ? "#6f6a00" : "";
     $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
     $("btn-gmail").textContent = res.connected ? "Reconnect" : "Connect Gmail";
     $("btn-gmail").className = `btn ${res.connected ? "btn-secondary" : "btn-primary"}`;
@@ -329,7 +329,7 @@ function renderWorkday(res) {
     if ($("wd-status").dataset.msg) return;
     // Workday's verification and reset emails are read from the connected Gmail.
     const other = res.gmailEmail && email && res.gmailEmail.toLowerCase() !== email.toLowerCase();
-    $("wd-status").style.color = other ? "#9f3b15" : "";
+    $("wd-status").style.color = other ? "#6f6a00" : "";
     $("wd-status").textContent = other ? `Gmail is connected to ${res.gmailEmail}, but Workday uses ${email}: its verification and reset emails would not be found. Use the same address for both.`
       : res.set && res.accounts ? `${res.accounts} account${res.accounts === 1 ? "" : "s"} in use` : "";
 }

@@ -34,16 +34,16 @@
     #jw-hl {
       position: absolute; top: 0; left: 0; z-index: 2147483646; pointer-events: none;
       box-sizing: border-box; border-radius: 12px; opacity: 0;
-      border: 2px solid rgba(217,84,30, 0.95);
-      background: rgba(217,84,30, 0.045);
-      box-shadow: 0 0 0 4px rgba(217,84,30, 0.16), 0 12px 32px rgba(217,84,30, 0.18);
+      border: 2px solid rgba(242,234,30, 0.95);
+      background: rgba(242,234,30, 0.045);
+      box-shadow: 0 0 0 4px rgba(242,234,30, 0.16), 0 12px 32px rgba(242,234,30, 0.18);
       transition: border-color 0.35s ease, background-color 0.35s ease, box-shadow 0.35s ease, opacity 0.3s ease;
       will-change: transform, width, height, opacity;
       contain: layout style;
     }
     #jw-hl::after {
       content: ""; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none;
-      box-shadow: 0 0 0 7px rgba(217,84,30, 0.14), 0 14px 36px rgba(217,84,30, 0.22);
+      box-shadow: 0 0 0 7px rgba(242,234,30, 0.14), 0 14px 36px rgba(242,234,30, 0.22);
       opacity: 0; will-change: opacity;
     }
     #jw-hl.jw-hl-on { opacity: 1; }
@@ -53,17 +53,17 @@
       box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.16), 0 12px 32px rgba(5, 150, 105, 0.16);
     }
     #jw-hl.jw-hl-bad {
-      border-color: rgba(192,72,26, 0.95); background: rgba(192,72,26, 0.05);
-      box-shadow: 0 0 0 4px rgba(192,72,26, 0.16), 0 12px 32px rgba(192,72,26, 0.16);
+      border-color: rgba(217,208,16, 0.95); background: rgba(217,208,16, 0.05);
+      box-shadow: 0 0 0 4px rgba(217,208,16, 0.16), 0 12px 32px rgba(217,208,16, 0.16);
     }
     #jw-hl-tag {
       position: absolute; right: 10px; top: -12px; max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-      padding: 3px 9px; border-radius: 999px; background: #c0481a; color: #fff;
+      padding: 3px 9px; border-radius: 999px; background: #d9d010; color: #fff;
       font: 700 10px/16px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0.04em; text-transform: uppercase;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); transition: background-color 0.35s ease;
     }
     #jw-hl.jw-hl-ok #jw-hl-tag { background: #059669; }
-    #jw-hl.jw-hl-bad #jw-hl-tag { background: #c0481a; }
+    #jw-hl.jw-hl-bad #jw-hl-tag { background: #d9d010; }
     #jw-hl.jw-hl-red {
       border-color: rgba(220, 38, 38, 0.95); background: rgba(220, 38, 38, 0.05);
       box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.16), 0 12px 32px rgba(220, 38, 38, 0.16);
@@ -75,7 +75,7 @@
     #jw-hl.jw-hl-check::after { animation: jw-hl-pulse 0.9s ease-in-out infinite; }
     /* A field with a problem: its heading turns amber (needs the person) or red (empty or invalid). One that passed is left alone. */
     .jw-vf-head { transition: color .25s ease; }
-    .jw-vf-head.jw-vf-ok { color: #059669 !important; } .jw-vf-head.jw-vf-person { color: #c0481a !important; } .jw-vf-head.jw-vf-bad { color: #dc2626 !important; }
+    .jw-vf-head.jw-vf-ok { color: #059669 !important; } .jw-vf-head.jw-vf-person { color: #d9d010 !important; } .jw-vf-head.jw-vf-bad { color: #dc2626 !important; }
     @media (prefers-reduced-motion: reduce) { .jw-vf-head { transition: none; } #jw-hl.jw-hl-check::after { animation: none !important; } }
     @keyframes jw-hl-pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) {
