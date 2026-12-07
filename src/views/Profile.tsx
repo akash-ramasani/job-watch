@@ -527,7 +527,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             onSubmit={handleSave}
             title="Personal information"
             description="These details help us tailor job recommendations to your background."
-            background={<AddressMap address={[formData.addressLine1, formData.city, formData.region, formData.postalCode, formData.country].filter((x) => String(x || "").trim()).join(", ")} />}
+            background={<AddressMap address={{ postalCode: formData.postalCode, city: formData.city, region: formData.region, country: formData.country }} />}
             footer={<SubmitButton loading={busy} label="Save personal info" />}
           >
             <FormField id="firstName" label="First name" span="sm:col-span-2">

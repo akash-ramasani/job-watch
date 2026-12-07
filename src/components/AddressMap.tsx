@@ -4,114 +4,122 @@ import { useEffect, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { StyleSpecification } from "maplibre-gl";
 
-// The person's address on a map behind the Personal information card.
+// The person's address on a map behind the Personal information card, drawn entirely from files this site serves.
 //
-// The look is Snazzy Maps' "Assassin's Creed IV" (snazzymaps.com/style/72543), which is a Google Maps style and so
-// needs a Google Maps API key. Its rules are re-drawn here with MapLibre on OpenFreeMap's free vector tiles (no key):
-// land and parks #4D6059, water #24282B, roads #7F8D89 (highways a step lighter), borders near-black, no labels.
+// The map data is public domain, so it carries no credit and needs no service: Natural Earth's land, lakes, rivers,
+// urban areas, highways and state lines (naturalearthdata.com), cut into 2-degree files under /geo/cells by
+// scripts/geo/build-cells.py. The place comes from the ZIP code (US Census ZIP centres, /geo/zip) or else the city
+// (Natural Earth's populated places, /geo/cities.json). MapLibre, an open-source renderer, draws it in the colours of
+// Snazzy Maps' "Assassin's Creed IV": land #4D6059, water #24282B, roads #7F8D89 (highways a step lighter).
 //
-// The map fills the card, fades from 10% on the left to 40% on the right under a white haze, and the pin sits at the
-// centre of the card's right half, as a dot. The address is turned into a place once (OpenStreetMap's Nominatim, no key) and
-// kept in this browser, so the same address is never looked up twice.
+// The map fills the card's heading and fields (not its footer), fades from 10% on the left to 40% on the right under
+// a white haze, and a dot marks the place at the centre of the card's right half.
 
 const LAND = "#4d6059";
+const URBAN = "#5b6e67";
 const WATER = "#24282b";
 const ROAD = "#7f8d89";
-const HIGHWAY = "#93a09c"; // ROAD at Google's "lightness 17"
+const HIGHWAY = "#93a09c";
 const BORDER = "#2b2b2b";
-
-const STYLE: StyleSpecification = {
-  version: 8,
-  sources: { omt: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
-  layers: [
-    { id: "land", type: "background", paint: { "background-color": LAND } },
-    { id: "landcover", type: "fill", source: "omt", "source-layer": "landcover", paint: { "fill-color": LAND } },
-    { id: "park", type: "fill", source: "omt", "source-layer": "park", paint: { "fill-color": LAND } },
-    { id: "water", type: "fill", source: "omt", "source-layer": "water", paint: { "fill-color": WATER } },
-    { id: "waterway", type: "line", source: "omt", "source-layer": "waterway", paint: { "line-color": WATER, "line-width": 1.2 } },
-    { id: "building", type: "fill", source: "omt", "source-layer": "building", minzoom: 13, paint: { "fill-color": "#46584f" } },
-    {
-      id: "road-minor", type: "line", source: "omt", "source-layer": "transportation",
-      filter: ["in", ["get", "class"], ["literal", ["minor", "service", "tertiary", "track"]]],
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": ROAD, "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.4, 16, 3] },
-    },
-    {
-      id: "road-major", type: "line", source: "omt", "source-layer": "transportation",
-      filter: ["in", ["get", "class"], ["literal", ["primary", "secondary"]]],
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": ROAD, "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 16, 5] },
-    },
-    {
-      id: "highway", type: "line", source: "omt", "source-layer": "transportation",
-      filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk"]]],
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": HIGHWAY, "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 16, 7] },
-    },
-    {
-      id: "border", type: "line", source: "omt", "source-layer": "boundary",
-      filter: ["<=", ["get", "admin_level"], 4],
-      paint: { "line-color": BORDER, "line-width": 1.2 },
-    },
-  ],
-};
+const STEP = 2; // degrees per data file
+const ZOOM = 9.2; // the city and the land around it
 
 type Place = { lat: number; lng: number };
+type Cell = Partial<Record<"land" | "lakes" | "urban" | "rivers" | "roads" | "states", number[][][] | number[][][][]>>;
 
-/** One lookup per address, kept in this browser. */
-async function placeOf(query: string, signal: AbortSignal): Promise<Place | null> {
-  const key = `jw:geo:${query.toLowerCase()}`;
-  try {
-    const hit = localStorage.getItem(key);
-    if (hit) return hit === "none" ? null : (JSON.parse(hit) as Place);
-  } catch { /* no storage: look it up */ }
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
-  const r = await fetch(url, { signal, headers: { Accept: "application/json" } });
-  if (!r.ok) return null;
-  const rows = (await r.json()) as { lat: string; lon: string }[];
-  const place = rows[0] ? { lat: Number(rows[0].lat), lng: Number(rows[0].lon) } : null;
-  try { localStorage.setItem(key, place ? JSON.stringify(place) : "none"); } catch { /* fine */ }
-  return place;
+const STATES: Record<string, string> = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming", PR: "Puerto Rico" };
+const norm = (v: string) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+const cache = new Map<string, Promise<unknown>>();
+function getJson<T>(url: string): Promise<T | null> {
+  if (!cache.has(url)) cache.set(url, fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  return cache.get(url) as Promise<T | null>;
 }
 
-export default function AddressMap({ address }: { address: string }) {
+/** The place from the ZIP code, else the city: from this site's own files, never a lookup service. */
+async function placeOf({ postalCode, city, region, country }: { postalCode: string; city: string; region: string; country: string }): Promise<Place | null> {
+  const us = !country || /^(us|usa|u\.?s\.?a?\.?|united states( of america)?)$/i.test(country.trim());
+  const zip = (postalCode.match(/\b\d{5}\b/) || [])[0];
+  if (us && zip) {
+    const file = await getJson<Record<string, [number, number]>>(`/geo/zip/${zip[0]}.json`);
+    const hit = file?.[zip];
+    if (hit) return { lat: hit[0], lng: hit[1] };
+  }
+  if (!city.trim()) return null;
+  const rows = await getJson<[string, string, string, number, number][]>("/geo/cities.json");
+  if (!rows) return null;
+  const c = norm(city), r = norm(STATES[region.trim().toUpperCase()] || region);
+  const same = rows.filter((x) => norm(x[0]) === c);
+  const hit = same.find((x) => r && norm(x[1]) === r) || (same.length === 1 ? same[0] : null);
+  return hit ? { lat: hit[3], lng: hit[4] } : null;
+}
+
+/** Every data file the view around a place touches, merged into one collection per layer. */
+async function areaAround(p: Place, spanLng: number, spanLat: number) {
+  const keys: string[] = [];
+  for (let lng = Math.floor((p.lng - spanLng) / STEP) * STEP; lng <= p.lng + spanLng; lng += STEP)
+    for (let lat = Math.floor((p.lat - spanLat) / STEP) * STEP; lat <= p.lat + spanLat; lat += STEP) keys.push(`${lng}_${lat}`);
+  const cells = (await Promise.all(keys.map((k) => getJson<Cell>(`/geo/cells/${k}.json`)))).filter(Boolean) as Cell[];
+  const fc = (type: "Polygon" | "LineString", key: keyof Cell) => ({
+    type: "FeatureCollection" as const,
+    features: cells.flatMap((c) => ((c[key] || []) as unknown[]).map((coordinates) => ({ type: "Feature" as const, properties: {}, geometry: { type, coordinates } }))),
+  });
+  return { land: fc("Polygon", "land"), lakes: fc("Polygon", "lakes"), urban: fc("Polygon", "urban"), rivers: fc("LineString", "rivers"), roads: fc("LineString", "roads"), states: fc("LineString", "states") };
+}
+
+function styleFor(data: Awaited<ReturnType<typeof areaAround>>): StyleSpecification {
+  const src = (d: unknown) => ({ type: "geojson" as const, data: d as GeoJSON.FeatureCollection });
+  return {
+    version: 8,
+    sources: { land: src(data.land), lakes: src(data.lakes), urban: src(data.urban), rivers: src(data.rivers), roads: src(data.roads), states: src(data.states) },
+    layers: [
+      { id: "water", type: "background", paint: { "background-color": WATER } },
+      { id: "land", type: "fill", source: "land", paint: { "fill-color": LAND } },
+      { id: "urban", type: "fill", source: "urban", paint: { "fill-color": URBAN } },
+      { id: "lakes", type: "fill", source: "lakes", paint: { "fill-color": WATER } },
+      { id: "rivers", type: "line", source: "rivers", paint: { "line-color": WATER, "line-width": 1.2 } },
+      { id: "states", type: "line", source: "states", paint: { "line-color": BORDER, "line-width": 1, "line-dasharray": [3, 2] } },
+      { id: "roads", type: "line", source: "roads", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ROAD, "line-width": 1.1 } },
+      { id: "roads-hi", type: "line", source: "roads", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": HIGHWAY, "line-width": 0.5, "line-opacity": 0.8 } },
+    ],
+  };
+}
+
+type AddressParts = { postalCode: string; city: string; region: string; country: string };
+
+export default function AddressMap({ address }: { address: AddressParts }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
+  const key = `${address.postalCode}|${address.city}|${address.region}|${address.country}`;
 
-  // The address as a place, a second after the person stops typing.
+  // The place, half a second after the person stops typing.
   useEffect(() => {
-    const q = address.trim();
-    if (q.length < 4) { setPlace(null); return; }
-    const ac = new AbortController();
-    const t = setTimeout(() => { placeOf(q, ac.signal).then(setPlace).catch(() => {}); }, 1000);
-    return () => { clearTimeout(t); ac.abort(); };
-  }, [address]);
+    let alive = true;
+    const t = setTimeout(() => { placeOf(address).then((p) => { if (alive) setPlace(p); }); }, 500);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 
-  // The map, made once a place is known; moved when the place changes.
+  // The map around the place: a new map for a new place (the data around it changes).
   useEffect(() => {
     if (!place || !box.current) return;
-    // The pin sits at the centre of the right half: the left half is padding the map centres around.
-    const padding = () => ({ top: 0, bottom: 0, right: 0, left: (box.current?.clientWidth || 0) / 2 });
-    if (mapRef.current) { mapRef.current.jumpTo({ center: [place.lng, place.lat], padding: padding() }); return; }
     let cancelled = false;
     (async () => {
-      const maplibre = (await import("maplibre-gl")).default;
+      const [maplibre, data] = await Promise.all([import("maplibre-gl").then((m) => m.default), areaAround(place, 3, 1.6)]);
       if (cancelled || !box.current) return;
+      mapRef.current?.remove();
       const map = new maplibre.Map({
         container: box.current,
-        style: STYLE,
+        style: styleFor(data),
         center: [place.lng, place.lat],
-        zoom: 10.5, // the whole city around the address
+        zoom: ZOOM,
         interactive: false,
-        // The tiles' own credit (OpenFreeMap, OpenMapTiles, OpenStreetMap), folded into the small "i" button.
-        attributionControl: { compact: true },
+        attributionControl: false, // public-domain data: no credit is owed
         fadeDuration: 0,
       });
-      map.once("load", () => {
-        map.jumpTo({ center: [place.lng, place.lat], padding: padding() });
-        map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
-      });
+      // The dot sits at the centre of the right half: the left half is padding the map centres around.
+      map.once("load", () => map.jumpTo({ center: [place.lng, place.lat], padding: { top: 0, bottom: 0, right: 0, left: (box.current?.clientWidth || 0) / 2 } }));
       mapRef.current = map;
     })();
     return () => { cancelled = true; };
