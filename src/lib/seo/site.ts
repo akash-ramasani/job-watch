@@ -21,10 +21,10 @@ export const BACKGROUND_COLOR = "#ffffff";
 /** public/og-image.png; the size is the file's real size. */
 export const OG_IMAGE = {
   url: "/og-image.png",
-  width: 1540,
-  height: 793,
+  width: 1200,
+  height: 630,
   type: "image/png",
-  alt: "JobWatch dashboard: new job postings from tracked company job boards",
+  alt: "JobWatch: never miss a job opportunity again. The JobWatch lighthouse logo beside the headline.",
 };
 
 /** Pages a visitor can open without an account. */
