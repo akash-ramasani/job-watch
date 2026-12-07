@@ -96,6 +96,9 @@ const STYLE = `<style>
 .bounce{animation:bounce .55s ease-out infinite alternate}
 .pulse{animation:pulse 2s ease-in-out infinite}
 .blink{animation:pulse 1.1s ease-in-out infinite}
+.glow{animation:glow 3.5s ease-in-out infinite}
+.halo{animation:halo 3.5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.swell{animation:swell 5.4s cubic-bezier(.25,.6,.4,1) infinite;transform-box:fill-box;transform-origin:center}
 .beat{animation:beat 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 .ring{animation:ring 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
 .march{animation:march 1s linear infinite}
@@ -110,6 +113,9 @@ const STYLE = `<style>
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.22)}}
 @keyframes ring{0%{transform:scale(.3);opacity:0}15%{opacity:1}100%{transform:scale(1);opacity:0}}
+@keyframes glow{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes halo{0%,100%{transform:scale(.8);opacity:.5}50%{transform:scale(1.15);opacity:1}}
+@keyframes swell{0%{transform:scale(.45);opacity:0}18%{opacity:.9}100%{transform:scale(1);opacity:0}}
 @keyframes march{to{stroke-dashoffset:-7}}
 @keyframes draw{0%{stroke-dashoffset:1}50%,88%{stroke-dashoffset:0}100%{stroke-dashoffset:1}}
 @keyframes fall{0%{transform:translateY(-5px);opacity:0}15%{opacity:1}65%{transform:translateY(5.5px);opacity:1}80%,100%{transform:translateY(5.5px);opacity:0}}
@@ -128,6 +134,14 @@ const frames = (n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(i / n));
 const xy = (p) => { const [x, y] = P(p); return [f(x), f(y)]; };
 const ringAt = (p, r) => { const [x, y] = xy(p); return `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${ACCENT}" stroke-width="1"/>`; };
 const TAU = Math.PI * 2;
+/** A round tapered solid (cylinder, frustum or cone): its silhouette, then its top. */
+function cone(cx, cy, r0, z0, r1, z1, o = {}) {
+  const hull = convexHull([...circle(cx, cy, r0, z0, 72), ...circle(cx, cy, Math.max(r1, 0.01), z1, 72)].map(P));
+  const side = `<polygon points="${hull.map(([a, b]) => `${f(a)},${f(b)}`).join(" ")}" fill="${o.fill ?? PLATE}" stroke="${o.stroke ?? INK}" stroke-width="${o.w ?? 1}" stroke-linejoin="round"/>`;
+  return side + (r1 > 0.2 ? poly(circle(cx, cy, r1, z1, 72), { fill: o.topFill ?? o.fill ?? PLATE, stroke: o.stroke ?? INK, w: o.w ?? 1 }) : "");
+}
+/** The half of a ring that faces the viewer, as a stroke. */
+const frontArc = (cx, cy, r, z, o) => path3(Array.from({ length: 25 }, (_, i) => { const a = -Math.PI / 4 + (i / 24) * Math.PI; return [cx + r * Math.cos(a), cy + r * Math.sin(a), z]; }), o);
 
 // ── The marks ───────────────────────────────────────────────────────────────
 // Each returns SVG body in projected units; framing fits it to a 64px square.
@@ -260,32 +274,40 @@ const MARKS = [
   {
     id: "lighthouse",
     name: "Lighthouse",
-    idea: "It watches so you do not have to: the beam turns a full circle around the lantern, passing behind the tower and in front of it; the lantern glows and the water rings out from the rock.",
-    draw: () => {
-      const L = [11, 11, 23.4], R = 15, W = 0.2, N = 48;
-      const wedge = (a) => pts([L, [L[0] + R * Math.cos(a - W), L[1] + R * Math.sin(a - W), L[2]], [L[0] + R * Math.cos(a + W), L[1] + R * Math.sin(a + W), L[2]]]);
-      const angles = frames(N, (t) => t * TAU);
-      const points = angles.map(wedge);
-      // The beam is drawn twice: once behind the tower, once in front; each shows for its half of the turn.
+    idea: "It watches so you do not have to: a round tower on a smooth rock, the beam turning a full circle around the lantern, the lantern glowing, the water swelling out from the shore.",
+    draw: ({ icon = false } = {}) => {
+      const C = 11, L = [C, C, 23.2], R = icon ? 13 : 17, N = 144, DUR = 8;
+      const wedge = (W, len) => (a) => pts([L, [L[0] + len * Math.cos(a - W), L[1] + len * Math.sin(a - W), L[2]], [L[0] + len * Math.cos(a + W), L[1] + len * Math.sin(a + W), L[2]]]);
+      // Starts pointing up and to the right on screen, which is how the still icon shows it.
+      const angles = frames(N, (t) => -Math.PI / 2.6 + t * TAU);
       const near = angles.map((a) => (Math.cos(a) + Math.sin(a) > 0 ? 1 : 0));
-      const beam = (front) => `<polygon points="${points[0]}" fill="${ACCENT}" fill-opacity="0.26" stroke="${ACCENT}" stroke-width="0.6" stroke-linejoin="round" opacity="${front ? near[0] : 1 - near[0]}">${smil("points", points, 5)}${smil("opacity", near.map((v) => (front ? v : 1 - v)), 5, ' calcMode="discrete"')}</polygon>`;
+      const [gx, gy] = xy(L);
+      // The beam fades with distance (a gradient centred on the lantern) and is drawn twice,
+      // behind the tower and in front of it: each copy shows for its half of the turn.
+      const beam = (front, W, len, fill) => { const p = angles.map(wedge(W, len)); return `<polygon points="${p[0]}" fill="${fill}" stroke="none" opacity="${front ? near[0] : 1 - near[0]}">${smil("points", p, DUR)}${smil("opacity", near.map((v) => (front ? v : 1 - v)), DUR, ' calcMode="discrete"')}</polygon>`; };
+      const beams = (front) => beam(front, 0.34, R, "url(#lh-soft)") + beam(front, 0.13, R, "url(#lh-core)");
+      const grad = (id, o) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" r="${f(R * 1.15)}" cx="${gx}" cy="${gy}"><stop offset="0" stop-color="${ACCENT}" stop-opacity="${o}"/><stop offset="1" stop-color="${ACCENT}" stop-opacity="0"/></radialGradient>`;
+      const rT = (z) => 5.6 + ((z - 2.2) / (20 - 2.2)) * (3.4 - 5.6); // the tower's radius at height z
       return [
-        ghost(circle(11, 11, 16.5, 0, 16)),
-        G("ring", poly(circle(11, 11, 16, 0, 56), { fill: "none", stroke: MID, w: 0.9 }), "animation-duration:3.6s"),
-        G("ring", poly(circle(11, 11, 16, 0, 56), { fill: "none", stroke: MID, w: 0.9 }), "animation-duration:3.6s;animation-delay:1.8s"),
-        beam(false),
-        disc(11, 11, 11, 0, 1.4),
-        poly([[16, 6, 1.4], [16, 16, 1.4], [13.5, 13.5, 20], [13.5, 8.5, 20]]),
-        poly([[6, 16, 1.4], [16, 16, 1.4], [13.5, 13.5, 20], [8.5, 13.5, 20]]),
-        line([6.9, 15.1, 8], [15.1, 15.1, 8], { stroke: MID, w: 0.9 }),
-        line([15.1, 6.9, 8], [15.1, 15.1, 8], { stroke: MID, w: 0.9 }),
-        line([7.7, 14.3, 14], [14.3, 14.3, 14], { stroke: MID, w: 0.9 }),
-        line([14.3, 7.7, 14], [14.3, 14.3, 14], { stroke: MID, w: 0.9 }),
-        box(7.5, 7.5, 20, 14.5, 14.5, 21.4),
-        box(9, 9, 21.4, 13, 13, 25.4),
-        G("blink", box(9, 9, 21.4, 13, 13, 25.4, { side: ACCENT, top: ACCENT })),
-        box(8.4, 8.4, 25.4, 13.6, 13.6, 26.4),
-        beam(true),
+        `<defs>${grad("lh-soft", 0.34)}${grad("lh-core", 0.62)}<radialGradient id="lh-halo"><stop offset="0" stop-color="${ACCENT}" stop-opacity="0.5"/><stop offset="1" stop-color="${ACCENT}" stop-opacity="0"/></radialGradient></defs>`,
+        // the water: three swells leaving the shore, one after another (not in the app icon)
+        ...(icon ? [] : [ghost(circle(C, C, 17.5, 0, 16)), ...[0, 1.8, 3.6].map((d) => G("swell", poly(circle(C, C, 17, 0, 72), { fill: "none", stroke: MID, w: 0.9 }), `animation-delay:${d}s`))]),
+        beams(false),
+        // the rock: two smooth round tiers
+        disc(C, C, 11.5, 0, 1),
+        disc(C, C, 8.4, 1, 1.2),
+        // the tower: round and tapered, with two bands
+        cone(C, C, rT(2.2), 2.2, rT(20), 20),
+        frontArc(C, C, rT(8), 8, { stroke: MID, w: 0.9 }),
+        frontArc(C, C, rT(14), 14, { stroke: MID, w: 0.9 }),
+        // the gallery, the lantern, the roof
+        disc(C, C, 4.9, 20, 1),
+        `<circle r="7.5" cx="${gx}" cy="${gy}" fill="url(#lh-halo)" class="halo"/>`,
+        cone(C, C, 2.7, 21, 2.7, 25),
+        G("glow", cone(C, C, 2.7, 21, 2.7, 25, { fill: ACCENT })),
+        cone(C, C, 3.5, 25, 0, 28.4),
+        dot([C, C, 29], 0.75, INK),
+        beams(true),
       ];
     },
   },
@@ -500,7 +522,7 @@ function bbox(svgBody) {
   const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
-function frame(body, size = 64, pad = 5, mode = "hairline") {
+function frame(body, size = 64, pad = 5, mode = "hairline", weight = 1) {
   const [x0, y0, x1, y1] = bbox(body);
   const w = x1 - x0, h = y1 - y0;
   const s = (size - pad * 2) / Math.max(w, h);
@@ -515,7 +537,7 @@ function frame(body, size = 64, pad = 5, mode = "hairline") {
   const scaled = mode === "small"
     ? body
         .replace(/<(line|path|polygon)[^>]*stroke="#a1a1aa"[^>]*\/>/g, "")
-        .replace(/stroke-width="([\d.]+)"/g, (_, n) => `stroke-width="${f((+n >= 1 ? 2.1 : 1.6) / s)}"`)
+        .replace(/stroke-width="([\d.]+)"/g, (_, n) => `stroke-width="${f(((+n >= 1 ? 2.1 : 1.6) * weight) / s)}"`)
     : body
         .replace(/stroke-width="([\d.]+)"/g, (_, n) => `stroke-width="${f(+n * 1.25)}" vector-effect="non-scaling-stroke"`)
         // A stroke that draws itself is dashed by pathLength, which a non-scaling stroke breaks: those scale.
@@ -523,26 +545,38 @@ function frame(body, size = 64, pad = 5, mode = "hairline") {
   return `<g transform="translate(${f(tx)} ${f(ty)}) scale(${f(s)})">${scaled}</g>`;
 }
 
-const out = join(ROOT, "public", "brand", "logos");
+// ── Output ──────────────────────────────────────────────────────────────────
+// The final mark is the Lighthouse. The other marks above are the explorations
+// it was picked from; they are kept as drawings but no longer written out.
+const FINAL = "lighthouse";
+const out = join(ROOT, "public", "brand");
 mkdirSync(out, { recursive: true });
 const WORD = (x, y, size) => `<text x="${x}" y="${y}" font-family="Inter, 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="${size}" font-weight="500" letter-spacing="${f(-size * 0.03)}" fill="${INK}">JobWatch</text>`;
-const manifest = [];
-for (const m of MARKS) {
-  const body = m.draw().join("");
-  const mark = frame(body);
-  const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="JobWatch">${STYLE}${mark}</svg>\n`;
-  const lockup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 64" width="260" height="64" role="img" aria-label="JobWatch">${STYLE}<g>${mark}</g>${WORD(70, 42, 28)}</svg>\n`;
-  writeFileSync(join(out, `${m.id}.svg`), markSvg);
-  const dark = (svg) => svg
-    .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@").replaceAll(MID, "@MID@")
-    .replaceAll("@PLATE@", "#0a0a0a").replaceAll("@INK@", "#fafafa").replaceAll("@MID@", "#52525b");
-  writeFileSync(join(out, `${m.id}-dark.svg`), dark(markSvg));
-  const smallSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="JobWatch">${STYLE}${frame(body, 64, 3, "small")}</svg>\n`;
-  writeFileSync(join(out, `${m.id}-small.svg`), smallSvg);
-  writeFileSync(join(out, `${m.id}-lockup.svg`), lockup);
-  manifest.push({ id: m.id, name: m.name, idea: m.idea });
-  writeFileSync(join(out, `${m.id}-lockup-dark.svg`), dark(lockup));
+const dark = (svg) => svg
+  .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@").replaceAll(MID, "@MID@")
+  .replaceAll("@PLATE@", "#0a0a0a").replaceAll("@INK@", "#fafafa").replaceAll("@MID@", "#52525b");
+// The app icon: white lines on an indigo tile, the lantern and beam white.
+const onTile = (svg) => svg
+  .replaceAll(PLATE, "@PLATE@").replaceAll(INK, "@INK@").replaceAll(ACCENT, "@ACCENT@")
+  .replaceAll("@PLATE@", ACCENT).replaceAll("@INK@", "#ffffff").replaceAll("@ACCENT@", "#ffffff");
+
+const m = MARKS.find((x) => x.id === FINAL);
+const body = m.draw().join("");
+const mark = frame(body);
+const svg = (inner, w = 64, h = 64, size = [w, h]) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${size[0]}" height="${size[1]}" role="img" aria-label="JobWatch">${STYLE}${inner}</svg>\n`;
+const files = {
+  "logo.svg": svg(mark),
+  // Small sizes: no water (so the tower fills the box), no grey detail, lighter scaled strokes.
+  "logo-small.svg": svg(frame(m.draw({ icon: true }).join(""), 64, 2, "small", 0.72), 64, 64, [32, 32]),
+  "logo-lockup.svg": svg(`<g>${mark}</g>${WORD(70, 42, 28)}`, 260, 64),
+};
+for (const [name, text] of Object.entries(files)) {
+  writeFileSync(join(out, name), text);
+  writeFileSync(join(out, name.replace(".svg", "-dark.svg")), dark(text));
 }
-const ts = `// Generated by scripts/brand/logos.mjs. Do not edit by hand.\nexport interface LogoMark { id: string; name: string; idea: string }\nexport const LOGO_MARKS: LogoMark[] = ${JSON.stringify(manifest, null, 2)};\n`;
-writeFileSync(join(ROOT, "src", "components", "brand", "logoMarks.ts"), ts);
-console.log(`wrote ${MARKS.length} marks to public/brand/logos`);
+const iconBody = m.draw({ icon: true }).join("");
+const tile = (rx) => svg(`<rect width="64" height="64" rx="${rx}" fill="${ACCENT}"/>${onTile(frame(iconBody, 64, 9, "small"))}`);
+writeFileSync(join(out, "logo-icon.svg"), tile(14));
+writeFileSync(join(out, "logo-icon-square.svg"), tile(0)); // full bleed, for platforms that round it themselves
+writeFileSync(join(ROOT, "public", "favicon.svg"), tile(14));
+console.log(`wrote the ${m.name} logo to public/brand and public/favicon.svg`);

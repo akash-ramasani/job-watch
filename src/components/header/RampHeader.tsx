@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
+import { LogoMark } from "../brand/Logo";
 
 // The site header, signed in and signed out: ramp.com's navbar, measured with
 // REA and the browser's computed styles on 2026-12-06. Rules quoted from
@@ -143,9 +144,9 @@ export default function RampHeader({
           <Link
             href={homeHref}
             aria-label="JobWatch home"
-            className="flex h-5 shrink-0 items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a0a0a]"
+            className="flex h-5 shrink-0 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a0a0a]"
           >
-            <span aria-hidden className="flex size-5 items-center justify-center rounded-[5px] bg-indigo-600 text-[12px] font-medium leading-none text-white">J</span>
+            <LogoMark size={30} className="-my-1.5" />
             <span className="text-[19px] font-medium leading-none tracking-[-0.02em]">JobWatch</span>
           </Link>
 

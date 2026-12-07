@@ -11,7 +11,6 @@ const HeroUSMap = dynamic(() => import("../components/HeroUSMap"), { ssr: false 
 import HeroOverlays from "../components/HeroOverlays";
 import SpeedCard from "../components/SpeedCard";
 import AtWorkTicker from "../components/AtWorkTicker";
-import LogoExplorations from "../components/brand/LogoExplorations";
 import type { AuthUser, UserMeta } from "../types";
 import type { BubblePositions } from "../types/landing";
 import DotField from "../components/DotField";
@@ -176,8 +175,6 @@ export default function Home({ user, userMeta }: HomeProps) {
       {/* ═══ SPEED: minutes from published to submitted, by stage and board ═══ */}
       <SpeedCard uid={user?.uid} showEmpty={isAdmin} />
 
-      {/* ═══ LOGO EXPLORATIONS ═══ (admin: pick the final mark) */}
-      {isAdmin && <LogoExplorations />}
 
       {/* ═══ FEATURE HIGHLIGHTS ═══ */}
       <div>

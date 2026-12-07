@@ -11,6 +11,7 @@ import { track } from "../lib/analytics";
 import type { AccountStatus, FirestoreDate } from "../types";
 import type { InviteDoc } from "../types/landing";
 import { FormField, TextInput } from "../components/kit";
+import { LogoMark } from "../components/brand/Logo";
 
 /** The `code` and `message` of a thrown value (Firebase errors carry both). */
 function errorInfo(err: unknown): { code: string; message: string } {
@@ -159,9 +160,7 @@ export default function Signup() {
         <div className="mx-auto w-full max-w-sm">
           <div>
             <div className="flex items-center gap-2 mb-8">
-              <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center">
-                <span className="text-white font-bold text-lg">J</span>
-              </div>
+              <LogoMark size={40} />
               <span className="text-xl font-bold tracking-tight text-gray-900">JobWatch</span>
             </div>
             <h2 className="text-3xl font-bold tracking-tight text-gray-900">Create account</h2>

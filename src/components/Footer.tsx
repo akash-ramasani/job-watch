@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LogoMark } from "./brand/Logo";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -11,9 +12,7 @@ export default function Footer() {
           {/* Brand */}
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <div className="h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center">
-                <span className="text-white font-bold text-sm">J</span>
-              </div>
+              <LogoMark size={32} />
               <span className="text-lg font-bold tracking-tight text-gray-900">JobWatch</span>
             </div>
             <p className="text-sm text-gray-500 leading-relaxed max-w-xs">

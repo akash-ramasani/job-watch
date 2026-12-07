@@ -6,6 +6,7 @@ import { sendPasswordResetEmail } from "firebase/auth";
 import { auth } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider"; 
 import { TextInput, labelCls } from "../components/kit";
+import { LogoMark } from "../components/brand/Logo";
 
 /** The message of a thrown value, or "" when it has none. */
 function errorMessage(err: unknown): string {
@@ -39,9 +40,7 @@ export default function ForgotPassword() {
       <div className="flex w-full flex-col justify-center px-4 py-12 lg:w-[45%] lg:px-20 xl:px-24">
         <div className="mx-auto w-full max-w-sm">
           <div className="flex items-center gap-2 mb-8">
-            <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center">
-              <span className="text-white font-bold text-lg">J</span>
-            </div>
+            <LogoMark size={40} />
             <span className="text-xl font-bold tracking-tight text-gray-900">JobWatch</span>
           </div>
           <h2 className="text-3xl font-bold tracking-tight text-gray-900">Reset Password</h2>
