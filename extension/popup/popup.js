@@ -137,7 +137,7 @@ function startAuthPolling() {
   }, 1500);
 }
 
-const BTN_LABEL = '<svg width="14" height="14" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="white" fill-opacity="0.25"/><text x="16" y="23" font-family="Ubuntu,Arial" font-size="18" font-weight="700" fill="white" text-anchor="middle">J</text></svg> Sign in with JobWatch';
+const BTN_LABEL = "Open JobWatch";
 
 $("btn-login").addEventListener("click", () => {
   // Just open the site — if already logged in, JW_AUTH fires and polling picks it up.
@@ -231,7 +231,7 @@ $("btn-fill-page").addEventListener("click", () => {
       return;
     }
     status.style.color = "#065f46";
-    status.textContent = "JobWatch is filling the form. Watch the banner at the top of the page.";
+    status.textContent = "Filling the form…";
   });
 });
 
@@ -244,28 +244,37 @@ function renderAuto(st) {
   const until = paused ? new Date(st.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   $("auto-pause").style.display = paused ? "none" : "flex";
   $("btn-auto-resume").style.display = paused ? "block" : "none";
-  $("btn-auto-resume").textContent = paused ? `Stopped until ${until} · Resume now` : "Resume now";
-  pill.textContent = paused ? "Stopped" : st.on ? (st.aiDownSince && !st.current ? "Paused" : st.current ? "Applying" : st.idle ? "Waiting" : "On") : "Off";
-  pill.className = `auto-pill${paused ? " warn" : st.on ? " on" : ""}`;
+  $("btn-auto-resume").textContent = "Resume now";
+  pill.textContent = paused ? "Paused" : st.on ? (st.aiDownSince && !st.current ? "No credits" : st.current ? "Applying" : st.idle ? "Watching" : "On") : "Off";
+  pill.className = `auto-pill${paused || (st.on && st.aiDownSince && !st.current) ? " warn" : st.on ? " on" : ""}`;
   const running = st.running || (st.current ? [st.current] : []);
-  $("auto-line").textContent = paused
-    ? `Stopped until ${until}: no new job starts until then${running.length ? `; ${running.length} already running will finish (${running.map((j) => j.companyName).join(", ")})` : ""}. New jobs wait in the queue.`
+  const names = running.map((j) => j.companyName).filter(Boolean).join(", ");
+  // One short line; the whole of it on hover.
+  const [short, long] = paused
+    ? [`Until ${until}${running.length ? ` · ${running.length} finishing` : ""}`, `No new job starts until ${until}${running.length ? `; ${names} will finish` : ""}. New jobs wait in the queue.`]
     : st.aiDownSince && !running.length
-    ? `Paused since ${new Date(st.aiDownSince).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: the AI is out of credits, so there are no tailored resumes or AI answers. Add credits at console.anthropic.com; JobWatch checks every 15 minutes and carries on by itself.`
-    : running.length
-    ? `Now applying to ${running.length}: ${running.map((j) => j.companyName).join(", ")}`
-    : st.on && st.idle ? `All caught up. Watching for new jobs: each one starts within a minute of appearing.${st.retrying ? ` ${st.retrying} failed job${st.retrying === 1 ? "" : "s"} will retry on ${st.retrying === 1 ? "its" : "their"} own.` : ""}`
-    : st.on ? "Waiting a moment before the next job…" : "Applies to every Ashby, Greenhouse, Lever, Workday and Rippling job on your Jobs page, newest first and best match first, with a resume tailored to each role. Always on while the browser is open: it keeps the computer awake and starts on a new job within a minute of it appearing on your Jobs page.";
+    ? ["The AI is out of credits", `Since ${new Date(st.aiDownSince).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} there are no tailored resumes or AI answers. Add credits at console.anthropic.com; JobWatch checks every 15 minutes and carries on by itself.`]
+    : running.length ? [`Applying to ${names || `${running.length} job${running.length === 1 ? "" : "s"}`}`, `Now applying to ${running.length}: ${names}`]
+    : st.on && st.idle ? ["Watching for new jobs", "All caught up. A new job starts within seconds of being scored."]
+    : st.on ? ["Starting the next job…", ""] : ["", ""];
+  $("auto-line").textContent = short;
+  $("auto-line").title = long;
   const failed = (st.needs || 0) + (st.errors || 0);
   $("btn-auto-retry").style.display = failed ? "block" : "none";
-  $("btn-auto-retry").textContent = `Retry ${failed} failed job${failed === 1 ? "" : "s"}`;
+  $("btn-auto-retry").textContent = `Retry ${failed} failed`;
   $("auto-reasons").style.display = st.reasons ? "block" : "none";
   $("auto-reasons").textContent = st.reasons ? `Stopped today by: ${st.reasons}.` : "";
-  // The same counts as the Applications page (Needs attention = Needs you + Errors).
-  const cells = [["Submitted (24 h)", st.submitted], ...(st.review ? [["Ready to submit", st.review]] : []), ...(st.ledgerRetrying ? [["Retrying", st.ledgerRetrying]] : []), ["Needs you", st.needs], ["Errors", st.errors], ["Left", st.left ?? "–"]];
-  $("auto-stats").style.gridTemplateColumns = `repeat(${cells.length}, 1fr)`;
-  $("auto-stats").innerHTML = cells
-    .map(([k, v]) => `<div><b>${v ?? 0}</b><span>${k}</span></div>`).join("");
+  // The same counts as the Applications page. One number leads; the rest are chips, and a zero is not shown.
+  const n = (v) => Number(v) || 0;
+  const chips = [
+    [n(st.review), "ready", "amber", "Filled and waiting on Review for you to press Submit"],
+    [n(st.needs), `need${n(st.needs) === 1 ? "s" : ""} you`, "amber", "Stopped on a question only you can answer"],
+    [n(st.errors), `error${n(st.errors) === 1 ? "" : "s"}`, "red", "Stopped on an error; they are tried again later"],
+    [n(st.ledgerRetrying), "retrying", "", "Will be tried again on their own"],
+    [n(st.left), "queued", "", "On your Jobs page and not applied to yet"],
+  ].filter(([v]) => v > 0);
+  $("auto-stats").innerHTML = `<div class="hero" title="Applications submitted in the last 24 hours"><b>${n(st.submitted)}</b><span>sent in 24 h</span></div><div class="chips">${
+    chips.length ? chips.map(([v, k, c, t]) => `<span class="chip ${c}" title="${t}">${v} ${k}</span>`).join("") : '<span class="chip clear" title="Nothing is waiting on you">All clear</span>'}</div>`;
 }
 function refreshAuto() {
   chrome.runtime.sendMessage({ type: "AUTO_STATUS" }, (res) => {
@@ -289,7 +298,8 @@ function renderGmail(res) {
     $("gmail-setup").style.display = res.connected ? "none" : "";
     $("gmail-status").style.color = mismatch ? "#b45309" : "";
     $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
-    $("btn-gmail").textContent = res.connected ? "Reconnect Gmail" : "Connect Gmail";
+    $("btn-gmail").textContent = res.connected ? "Reconnect" : "Connect Gmail";
+    $("btn-gmail").className = `btn ${res.connected ? "btn-secondary" : "btn-primary"}`;
 }
 function refreshGmail() {
   chrome.runtime.sendMessage({ type: "GMAIL_STATUS" }, (res) => {
@@ -313,7 +323,7 @@ refreshGmail();
 function renderWorkday(res) {
     $("wd-pill").textContent = res.set ? "On" : "Off";
     $("wd-pill").className = `auto-pill${res.set ? " on" : ""}`;
-    $("wd-password").placeholder = res.set ? "Saved. Type a new one to change it" : "Workday password (16+ characters)";
+    $("wd-password").placeholder = res.set ? "Saved · type a new one to change" : "Password (16+ characters)";
     const email = res.email || res.profileEmail;
     if (!$("wd-email").value && document.activeElement !== $("wd-email")) $("wd-email").value = email;
     if ($("wd-status").dataset.msg) return;
@@ -321,7 +331,7 @@ function renderWorkday(res) {
     const other = res.gmailEmail && email && res.gmailEmail.toLowerCase() !== email.toLowerCase();
     $("wd-status").style.color = other ? "#b45309" : "";
     $("wd-status").textContent = other ? `Gmail is connected to ${res.gmailEmail}, but Workday uses ${email}: its verification and reset emails would not be found. Use the same address for both.`
-      : res.set ? `Accounts made or signed in: ${res.accounts}.` : "Off: Workday jobs are skipped until a password is saved.";
+      : res.set && res.accounts ? `${res.accounts} account${res.accounts === 1 ? "" : "s"} in use` : "";
 }
 function refreshWorkday() {
   chrome.runtime.sendMessage({ type: "WORKDAY_STATUS" }, (res) => {
@@ -339,7 +349,7 @@ $("btn-wd-save").addEventListener("click", () => {
     const st = $("wd-status");
     st.dataset.msg = "1";
     st.style.color = res?.ok ? "#065f46" : "#dc2626";
-    st.textContent = res?.ok ? "Saved. Every Workday account uses this email and password." : (res?.error || chrome.runtime.lastError?.message || "Could not save.");
+    st.textContent = res?.ok ? "Saved" : (res?.error || chrome.runtime.lastError?.message || "Could not save.");
     if (res?.ok) $("wd-password").value = "";
     setTimeout(() => { delete st.dataset.msg; st.style.color = ""; refreshWorkday(); }, 4000);
   });

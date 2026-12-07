@@ -37,11 +37,12 @@
     .card.lift { bottom: 96px; }
     .card * { box-sizing: border-box; }
     .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
-    .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
       background: #0a0a0a; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
-    .title { flex: 1; font-size: 14px; font-weight: 700; color: #111827; }
-    .pill { display: inline-flex; align-items: center; font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
-      background: #fafafa; color: #262626; box-shadow: inset 0 0 0 1px rgba(10,10,10,.2); white-space: nowrap; }
+    .logo img { width: 100%; height: 100%; display: block; }
+    .title { flex: 1; font-size: 14px; font-weight: 600; color: #111827; letter-spacing: -0.01em; }
+    .pill { display: inline-flex; align-items: center; font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: #f9fafb; color: #4b5563; box-shadow: inset 0 0 0 1px #e5e7eb; white-space: nowrap; }
     .card.success .pill { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.2); }
     .card.warning .pill { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1px rgba(217,119,6,.2); }
     .card.error .pill { background: #fef2f2; color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
@@ -64,11 +65,11 @@
     .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #f59e0b; flex-shrink: 0; margin-top: 6px; }
     .card.error .items li { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
     .card.error .items li::before { background: #ef4444; }
-    .btn { margin-top: 14px; width: 100%; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer;
-      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #0a0a0a;
-      box-shadow: 0 1px 2px rgba(0,0,0,.05); transition: background-color .15s, opacity .15s;
+    .btn { margin-top: 14px; width: 100%; min-height: 40px; border: 0; border-radius: 12px; padding: 9px 14px; cursor: pointer;
+      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #171717;
+      box-shadow: 0 4px 10px -2px rgba(23,23,23,.2); transition: background-color .15s, opacity .15s;
       display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .btn:hover:not(:disabled) { background: #171717; }
+    .btn:hover:not(:disabled) { background: #404040; }
     .btn:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; }
     .btn:disabled { opacity: .5; cursor: default; }
     .btn.green { background: #16a34a; } .btn.green:hover:not(:disabled) { background: #22c55e; }
@@ -80,7 +81,7 @@
     /* Required fields as a soft wash behind the card. Two passes in one colour:
        it fills as fields go in, drains when the check before Submit starts, and
        fills again as each is confirmed. No line, no numbers; the pill names the stage. */
-    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #eef0ff; }
+    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #fffbeb; }
     .head, .body { position: relative; z-index: 1; }
     .card.metered .row .ico { display: none; }
     .card.metered .progress { display: none; }
@@ -107,6 +108,9 @@
       .otp.waiting .cell, .cell .ch, .otp.done .cell, .otp.failed, .card, .progress::after { animation: none !important; transition: none !important; }
     }
   `;
+  // The lighthouse app icon (web-accessible, manifest.json); the letter stays if the page refuses the image.
+  let LOGO = "J";
+  try { const u = chrome.runtime.getURL("icons/icon48.png"); if (u) LOGO = `<img src="${u}" alt="" onerror="this.replaceWith('J')">`; } catch (_) { /* no extension context: the letter */ }
   // Heroicons (20 solid / 24 outline paths).
   const ICON = {
     idle: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M15.98 1.804a1 1 0 0 0-1.96 0l-.24 1.192a1 1 0 0 1-.784.785l-1.192.238a1 1 0 0 0 0 1.962l1.192.238a1 1 0 0 1 .785.785l.238 1.192a1 1 0 0 0 1.962 0l.238-1.192a1 1 0 0 1 .785-.785l1.192-.238a1 1 0 0 0 0-1.962l-1.192-.238a1 1 0 0 1-.785-.785l-.238-1.192ZM6.949 5.684a1 1 0 0 0-1.898 0l-.683 2.051a1 1 0 0 1-.633.633l-2.051.683a1 1 0 0 0 0 1.898l2.051.684a1 1 0 0 1 .633.632l.683 2.051a1 1 0 0 0 1.898 0l.683-2.051a1 1 0 0 1 .633-.633l2.051-.683a1 1 0 0 0 0-1.898l-2.051-.683a1 1 0 0 1-.633-.633L6.95 5.684Z"/></svg>',
@@ -131,7 +135,7 @@
     host.setAttribute("style", "all: initial !important;");
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${CSS}</style><div class="card">
-      <div class="head"><div class="logo">J</div><div class="title">JobWatch</div><span class="pill"></span><button class="x" title="Close" aria-label="Close">${X_ICON}</button></div>
+      <div class="head"><div class="logo">${LOGO}</div><div class="title">JobWatch</div><span class="pill"></span><button class="x" title="Close" aria-label="Close">${X_ICON}</button></div>
       <div class="body"></div></div>`;
     card = root.querySelector(".card");
     root.querySelector(".x").addEventListener("click", hide);

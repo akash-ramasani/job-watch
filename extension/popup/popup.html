@@ -8,19 +8,22 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,700&display=swap" rel="stylesheet">
   <style>
-    /* No scrollbars anywhere in the popup; it still scrolls. */
+    /* The popup is built from the JobWatch web app's kit (src/components/kit/tokens.ts): one white card surface
+       with a hairline ring and a soft shadow, hairlines inside a card instead of boxes, one input, one button,
+       near-black actions, amber for attention. */
     * { scrollbar-width: none; -ms-overflow-style: none; }
     *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
+    :root {
+      --ink: #171717; --ink-hover: #404040; --text: #111827; --muted: #6b7280; --faint: #9ca3af;
+      --line: #e5e7eb; --page: #f9fafb; --amber: #f59e0b;
+    }
     body {
-      width: 340px;
-      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-      background: #ffffff;
-      color: #111827;
+      width: 360px;
+      font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--page); color: var(--text);
       -webkit-font-smoothing: antialiased;
-      opacity: 0;
-      transition: opacity 0.12s ease-out;
+      opacity: 0; transition: opacity 0.12s ease-out;
     }
     body.loaded { opacity: 1; }
     /* Before the first status ever arrives: placeholders, not a wrong "Off". */
@@ -32,324 +35,231 @@
     #screen-profile.auto-loading #auto-pill { min-width: 52px; }
     #screen-profile.auto-loading #auto-line { min-height: 36px; }
     #screen-profile.auto-loading #auto-stats { min-height: 58px; display: block; }
+    #screen-profile.auto-loading #auto-stats > * { visibility: hidden; }
     @media (prefers-reduced-motion: reduce) { #screen-profile.auto-loading * { animation: none !important; } }
 
-    /* ── Header ── */
+    /* ── Header: the app's top bar ── */
     .header {
-      padding: 14px 18px;
-      border-bottom: 1px solid #f3f4f6;
-      background: #fff;
-      display: flex; align-items: center; gap: 12px;
+      padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; gap: 10px;
     }
-    .logo-wrap {
-      width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
-      background: linear-gradient(135deg, #0a0a0a, #404040);
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 4px 12px rgba(10,10,10,0.3);
+    .logo { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: block; }
+    .header-text { flex: 1; min-width: 0; }
+    .header-title { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+    .header-sub   { font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ── The one card surface ── */
+    .body { padding: 14px; display: none; }
+    .auto-box {
+      background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px;
+      box-shadow: 0 0 0 1px var(--line), 0 12px 28px -12px rgba(23,23,23,0.10);
     }
-    .logo-wrap svg { width: 20px; height: 20px; }
-    .header-text { flex: 1; }
-    .header-title { font-size: 13px; font-weight: 700; color: #111827; letter-spacing: 0.01em; }
-    .header-sub   { font-size: 10px; color: #9ca3af; margin-top: 1px; }
-    .status-pill {
-      display: flex; align-items: center; gap: 5px;
-      font-size: 10px; font-weight: 600; padding: 3px 9px;
-      border-radius: 999px; background: #f3f4f6; color: #6b7280;
-      border: 1px solid #e5e7eb; transition: all 0.3s;
+    .auto-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    /* A card's heading: one size, one weight. */
+    .section-label { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; }
+    .section-hint { font-size: 12px; line-height: 18px; color: var(--muted); margin-bottom: 8px; }
+    #gmail-status:empty, #wd-status:empty, #fill-status:empty { display: none; }
+
+    /* ── Status chips ── */
+    .auto-pill {
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: #f9fafb; color: #4b5563; box-shadow: inset 0 0 0 1px var(--line);
     }
-    .status-pill .dot {
-      width: 6px; height: 6px; border-radius: 50%; background: #d1d5db;
-      transition: background 0.3s, box-shadow 0.3s;
+    .auto-pill::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #d1d5db; }
+    .auto-pill.on { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,0.2); }
+    .auto-pill.on::before { background: #22c55e; }
+    .auto-pill.warn { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1px rgba(217,119,6,0.2); }
+    .auto-pill.warn::before { background: var(--amber); }
+
+    /* ── Counts: one number that matters, and a chip for each thing that is not zero ── */
+    .auto-stats { display: flex; align-items: center; gap: 14px; margin: 14px 0; }
+    .hero { flex-shrink: 0; display: flex; align-items: baseline; gap: 6px; }
+    .hero b { font-size: 30px; line-height: 32px; font-weight: 600; letter-spacing: -0.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+    .hero span { font-size: 11px; line-height: 14px; color: var(--muted); }
+    .chips { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 16px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; cursor: default;
+      background: #f9fafb; color: #4b5563; box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
+    .chip::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #9ca3af; }
+    .chip.amber { background: #fffbeb; color: #b45309; box-shadow: inset 0 0 0 1px rgba(217,119,6,0.2); }
+    .chip.amber::before { background: var(--amber); }
+    .chip.red { background: #fef2f2; color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(220,38,38,0.2); }
+    .chip.red::before { background: #ef4444; }
+    .chip.clear { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,0.2); }
+    .chip.clear::before { background: #22c55e; }
+    /* What it is doing right now: one line, the rest on hover. */
+    .status-line { font-size: 12px; line-height: 18px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status-line:empty { display: none; }
+
+    /* ── "?": the explanation, only when asked for (as in NamePaste Helper) ── */
+    .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; border-radius: 50%;
+      background: #f3f4f6; color: #6b7280; font-size: 10px; line-height: 1; font-weight: 700; cursor: help; vertical-align: 1px; transition: background-color .15s, color .15s; outline: none; }
+    .info:hover, .info:focus-visible { background: var(--ink); color: #fff; }
+    .info .tip { visibility: hidden; opacity: 0; position: absolute; z-index: 100; top: calc(100% + 8px); left: -14px; width: 250px;
+      background: #171717; color: #fff; text-align: left; border-radius: 10px; padding: 9px 12px; font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: normal;
+      box-shadow: 0 12px 24px -8px rgba(0,0,0,0.3); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
+    .info .tip::after { content: ""; position: absolute; bottom: 100%; left: 16px; border: 5px solid transparent; border-bottom-color: #171717; }
+    .info:hover .tip, .info:focus-visible .tip { visibility: visible; opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) { .info .tip { transition: none; } }
+
+    /* ── Stop for 1H / 2H / 4H / 8H: secondary buttons ── */
+    .auto-pause { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .auto-pause > span { margin-right: 4px; white-space: nowrap; }
+    .auto-pause button {
+      flex: 1; height: 32px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #374151;
+      font: 600 12px inherit; font-family: inherit; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.04); transition: background-color .15s, border-color .15s;
     }
-    .status-pill.active { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
-    .status-pill.active .dot { background: #10b981; box-shadow: 0 0 5px #10b981; }
+    .auto-pause button:hover { background: rgba(17,24,39,0.03); border-color: #d1d5db; }
+    .auto-pause button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-    /* ── Auto-apply / Gmail ── */
-    .auto-box { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
-    .auto-head { display: flex; align-items: center; justify-content: space-between; }
-    .auto-pill { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #6b7280; }
-    .auto-pill.on { background: #ecfdf5; color: #065f46; }
-    .auto-pause { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; color: #6b7280; }
-    .auto-pause span { margin-right: 2px; }
-    .auto-pause button { flex: 1; padding: 6px 0; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; color: #374151; font: 600 11px inherit; font-family: inherit; cursor: pointer; }
-    .auto-pause button:hover { border-color: #e5e5e5; color: #262626; background: #fafafa; }
-    .auto-pill.warn { background: #fffbeb; color: #b45309; }
-    .auto-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
-    .auto-stats div { text-align: center; border-radius: 8px; background: #f9fafb; padding: 6px 2px; }
-    .auto-stats b { display: block; font-size: 14px; color: #111827; }
-    .auto-stats span { font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #9ca3af; }
-    .auto-input { width: 100%; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 8px; font: 11px inherit; font-family: inherit; }
-    .auto-code { font-size: 9.5px; word-break: break-all; background: #f3f4f6; padding: 1px 4px; border-radius: 4px; user-select: all; }
-    .btn-stop { background: #dc2626 !important; box-shadow: none !important; }
-
-    /* ── Section labels ── */
-    .section-label { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #9ca3af; margin-bottom: 4px; }
-    .section-hint { font-size: 11px; color: #6b7280; line-height: 1.5; margin-bottom: 8px; }
-    #gmail-status:empty { display: none; }
-
-    /* ── Body ── */
-    .body { padding: 16px 18px; }
-
-    /* ── Login ── */
-    .hint-box {
-      background: #fafafa; border: 1px solid #e5e5e5;
-      border-radius: 10px; padding: 11px 13px; margin-bottom: 14px;
-      display: flex; gap: 9px; align-items: flex-start;
+    /* ── The one input ── */
+    .auto-input, .field input {
+      display: block; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: 12px; background: #fff;
+      font: 13px inherit; font-family: inherit; color: var(--text);
+      outline: 1px solid #d1d5db; outline-offset: -1px; transition: box-shadow .15s, outline-color .15s;
     }
-    .hint-box .hint-icon { font-size: 15px; flex-shrink: 0; margin-top: 1px; }
-    .hint-box p { font-size: 11px; color: #262626; line-height: 1.5; }
-
-    .error-box {
-      background: #fef2f2; border: 1px solid #fecaca;
-      border-radius: 10px; padding: 10px 13px; margin-bottom: 12px;
-      font-size: 11px; color: #dc2626; display: none;
-    }
-
+    .auto-input::placeholder, .field input::placeholder { color: var(--faint); }
+    .auto-input:focus, .field input:focus { outline: 2px solid var(--ink); outline-offset: -2px; box-shadow: 0 0 0 4px rgba(23,23,23,0.08); }
+    .auto-code { font-size: 10.5px; word-break: break-all; background: #f3f4f6; padding: 1px 5px; border-radius: 5px; user-select: all; color: #374151; }
     .field { margin-bottom: 12px; }
-    .field label {
-      display: block; font-size: 10px; font-weight: 800;
-      letter-spacing: 0.1em; text-transform: uppercase;
-      color: #9ca3af; margin-bottom: 6px;
-    }
-    .field input {
-      width: 100%; padding: 9px 12px;
-      background: #fff; border: 1px solid #e5e7eb;
-      border-radius: 8px; font-size: 13px; color: #111827;
-      outline: none; transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif;
-    }
-    .field input::placeholder { color: #d1d5db; }
-    .field input:focus { border-color: #171717; box-shadow: 0 0 0 3px rgba(23,23,23,0.1); }
+    .field label { display: block; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
 
-    /* ── Buttons ── */
+    /* ── The one button ── */
     .btn {
-      width: 100%; padding: 10px 16px; border-radius: 9px;
-      font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
-      cursor: pointer; border: none; display: flex;
-      align-items: center; justify-content: center; gap: 7px;
-      transition: all 0.2s; font-family: 'Plus Jakarta Sans', sans-serif;
+      width: 100%; height: 40px; padding: 0 16px; border-radius: 12px; border: 0;
+      font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background-color .15s, box-shadow .15s, transform .1s;
     }
-    .btn-primary {
-      background: linear-gradient(135deg, #0a0a0a, #404040);
-      color: white; box-shadow: 0 4px 14px rgba(10,10,10,0.25);
-    }
-    .btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(10,10,10,0.35); }
-    .btn-primary:active:not(:disabled) { transform: translateY(0); }
-    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--ink); color: #fff; box-shadow: 0 4px 10px -2px rgba(23,23,23,0.2); }
+    .btn-primary:hover:not(:disabled) { background: var(--ink-hover); box-shadow: 0 8px 16px -4px rgba(23,23,23,0.3); }
+    .btn-secondary, .btn-ghost { background: #fff; color: #374151; border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: rgba(17,24,39,0.03); }
+    .btn-go { background: #fff; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,0.3); }
+    .btn-go:hover:not(:disabled) { background: #f0fdf4; }
+    .btn-stop { background: #dc2626 !important; box-shadow: none !important; }
+    .btn img { width: 16px; height: 16px; border-radius: 4px; }
+    /* Waiting for the sign-in on the site. */
+    @keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
+    .btn-syncing { background: linear-gradient(135deg, #171717, #525252, #171717) !important; background-size: 200% auto !important; animation: shimmer 1.8s linear infinite !important; }
 
-    .btn-ghost {
-      background: #f9fafb; color: #6b7280; font-size: 11px;
-      border: 1px solid #e5e7eb; margin-top: 8px;
+    /* ── Messages ── */
+    .error-box {
+      background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,0.2);
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; line-height: 18px; color: #b91c1c; display: none;
     }
-    .btn-ghost:hover { background: #f3f4f6; color: #374151; }
+    .update-bar { margin: 12px 14px 0; padding: 12px; border-radius: 12px; background: #fffbeb; box-shadow: inset 0 0 0 1px rgba(217,119,6,0.25); font-size: 12px; line-height: 18px; color: #92400e; }
+    .update-bar .btn { height: 34px; margin-top: 8px; }
+    .foot-note { font-size: 11px; line-height: 16px; color: var(--faint); text-align: center; }
 
-    /* ── Profile card ── */
-    .profile-card {
-      background: #f9fafb; border: 1px solid #e5e7eb;
-      border-radius: 12px; padding: 13px 14px; margin-bottom: 12px;
-      display: flex; align-items: center; gap: 11px;
-    }
+    /* ── Signed out ── */
+    .signin { text-align: center; padding: 22px 16px 18px; }
+    .signin img { width: 48px; height: 48px; border-radius: 13px; display: block; margin: 0 auto 12px; box-shadow: 0 8px 18px -6px rgba(23,23,23,0.35); }
+    .signin h2 { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
+    .signin p { font-size: 12px; line-height: 18px; color: var(--muted); margin-top: 4px; }
+    .signin strong { color: var(--text); font-weight: 600; }
+
+    /* ── Avatar ── */
     .avatar {
-      width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
-      background: linear-gradient(135deg, #0a0a0a, #404040);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 15px; font-weight: 700; color: white;
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; background: var(--ink);
+      display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #fff;
+      box-shadow: 0 0 0 1px var(--line);
     }
-    .profile-info { flex: 1; min-width: 0; }
-    .profile-name  { font-size: 13px; font-weight: 700; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .profile-email { font-size: 11px; color: #9ca3af; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .profile-badges { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
-    .badge {
-      font-size: 9px; font-weight: 700; padding: 2px 8px;
-      border-radius: 999px; letter-spacing: 0.04em; text-transform: uppercase;
-    }
-    .badge-indigo { background: #f5f5f5; color: #262626; }
-    .badge-green  { background: #d1fae5; color: #065f46; }
-    .badge-gray   { background: #f3f4f6; color: #6b7280; }
+    #avatar-initials { transition: opacity 0.15s; }
+    #avatar-initials:hover { opacity: 0.75; }
+    @keyframes avatarPop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    .avatar-pop { animation: avatarPop 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards !important; }
 
-    /* ── Add feed radios (matches web app radio design) ──
-       .field label / .field input are scoped away from the radio group so the
-       text-input padding and uppercase label styles don't distort it. */
-    /* Four options don't fit the 304px inner width on one row, so lay them out
-       as a tidy 2×2 grid instead of letting flex wrap unevenly. */
-    .radio-row {
-      display: grid; grid-template-columns: 1fr 1fr; align-items: center;
-      gap: 10px 12px; margin-top: 8px;
-    }
-    .field label.radio-opt {
-      display: flex; align-items: center; gap: 8px; white-space: nowrap;
-      font-size: 13px; font-weight: 500; color: #111827;
-      text-transform: none; letter-spacing: normal; margin-bottom: 0; cursor: pointer;
-    }
-    .field .radio-opt input[type="radio"] {
-      appearance: none; -webkit-appearance: none;
-      width: 16px; height: 16px; min-width: 16px; padding: 0;
-      border-radius: 50%; border: 1px solid #d1d5db; background: #fff;
-      position: relative; cursor: pointer; margin: 0; flex-shrink: 0;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .field .radio-opt input[type="radio"]:checked { border-color: #0a0a0a; background: #0a0a0a; }
-    .field .radio-opt input[type="radio"]:checked::before {
-      content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #fff;
-    }
-    .field .radio-opt input[type="radio"]:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 2px; box-shadow: none; }
-    .url-preview { font-size: 10px; color: #9ca3af; word-break: break-all; margin: -2px 0 14px; line-height: 1.6; }
-
-    /* ── Status notice ── */
-    .status-notice {
-      background: #f9fafb; border: 1px solid #e5e7eb;
-      border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;
-      font-size: 11px; color: #6b7280; line-height: 1.5;
-      display: flex; align-items: flex-start; gap: 8px;
-    }
-    .status-notice.detected { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
-
-    /* ── Divider ── */
-    .divider { border: none; border-top: 1px solid #f3f4f6; margin: 12px 0; }
-
-    /* ── Screen transitions ── */
-    #screen-login, #screen-profile {
-      display: none;
-      opacity: 0;
-      transform: translateY(8px);
-    }
-    #screen-login.active, #screen-profile.active {
-      display: block;
-      animation: screenIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    #screen-login.exit, #screen-profile.exit {
-      animation: screenOut 0.18s ease-in forwards;
-    }
-
-    /* ── Keyframes ── */
-    @keyframes spin       { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
-    @keyframes screenIn   { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes screenOut  { from { opacity: 1; transform: translateY(0); }   to { opacity: 0; transform: translateY(-8px); } }
-    @keyframes avatarPop  { 0% { transform: scale(0) rotate(-15deg); opacity: 0; } 70% { transform: scale(1.12) rotate(3deg); } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
-    @keyframes slideUp    { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes pulse      { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-    @keyframes logoFloat  { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-2px); } }
-    @keyframes shimmer    {
-      0%   { background-position: -200% center; }
-      100% { background-position:  200% center; }
-    }
-
-    /* ── Logo float ── */
-    .header svg { animation: logoFloat 3s ease-in-out infinite; }
-
-    /* ── Avatar pop ── */
-    .avatar-pop { animation: avatarPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important; }
-
-    /* ── Staggered card entrance ── */
+    /* ── Screens ── */
+    #screen-login, #screen-profile { display: none; opacity: 0; transform: translateY(8px); }
+    #screen-login.active, #screen-profile.active { display: block; animation: screenIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    #screen-login.exit, #screen-profile.exit { animation: screenOut 0.18s ease-in forwards; }
+    @keyframes screenIn  { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes screenOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-8px); } }
+    @keyframes slideUp   { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
     /* Quick and light: everything is in place within about a quarter second. */
     .anim-slide { opacity: 0; animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    .anim-slide:nth-child(1) { animation-delay: 0s; }
     .anim-slide:nth-child(2) { animation-delay: 0.03s; }
     .anim-slide:nth-child(3) { animation-delay: 0.06s; }
     .anim-slide:nth-child(4) { animation-delay: 0.09s; }
     @media (prefers-reduced-motion: reduce) { .anim-slide, #screen-login.active, #screen-profile.active { animation: none; opacity: 1; transform: none; } }
-
-    /* ── Button press feedback ── */
-    .btn { transition: all 0.2s, transform 0.1s; }
-    .btn:active:not(:disabled) { transform: scale(0.97) !important; }
-
-    /* ── Sync pulse on login button when polling ── */
-    .btn-syncing {
-      background: linear-gradient(135deg, #171717, #404040, #171717) !important;
-      background-size: 200% auto !important;
-      animation: shimmer 1.8s linear infinite !important;
-    }
-
-    /* ── Avatar hover (no inline handlers — CSP safe) ── */
-    #avatar-initials { transition: opacity 0.15s; }
-    #avatar-initials:hover { opacity: 0.75; }
-
   </style>
 </head>
 <body>
   <!-- Header -->
   <div class="header">
-    <svg width="36" height="36" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 12px rgba(10,10,10,0.25);">
-      <rect width="32" height="32" rx="7" fill="#0a0a0a"/>
-      <text x="16" y="23" font-family="Ubuntu,Arial,sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">J</text>
-    </svg>
+    <img class="logo" src="../icons/icon128.png" alt="">
     <div class="header-text">
       <div class="header-title">JobWatch</div>
       <div class="header-sub" id="header-sub">Loading…</div>
     </div>
-    <div class="avatar" id="avatar-initials" style="width: 30px; height: 30px; font-size: 12px; display: none; cursor: pointer;" title="Open profile">?</div>
+    <div class="avatar" id="avatar-initials" style="display: none; cursor: pointer;" title="Open profile">?</div>
   </div>
 
   <!-- A newer version is on disk (background.js selfUpdate) -->
-  <div id="update-bar" style="display:none; margin: 0 16px 10px; padding: 10px 12px; border-radius: 10px; background: #fafafa; box-shadow: inset 0 0 0 1px rgba(10,10,10,.25); font-size: 12px; color: #171717; line-height: 1.45;">
+  <div id="update-bar" class="update-bar" style="display:none;">
     <b id="update-text">An update is ready.</b> Press Reload on JobWatch to use it.
-    <button id="update-btn" type="button" style="display:block; margin-top: 8px; width: 100%; border: 0; border-radius: 8px; padding: 7px 10px; background: #0a0a0a; color: #fff; font-weight: 600; font-size: 12px; cursor: pointer;">Open extensions page</button>
+    <button id="update-btn" type="button" class="btn btn-primary">Open the extensions page</button>
   </div>
 
   <!-- Login screen -->
   <div class="body" id="screen-login">
-    <div style="text-align:center; padding: 8px 0 20px;">
-      <p style="font-size: 13px; color: #374151; font-weight: 600; margin-bottom: 6px;">Not synced</p>
-      <p style="font-size: 11px; color: #9ca3af; line-height: 1.6;">
-        Log in to <strong style="color:#0a0a0a;">jobwatch.akashramasani.com</strong><br>
-        and the extension will sync automatically.
-      </p>
+    <div class="auto-box">
+      <div class="signin">
+        <img src="../icons/icon128.png" alt="">
+        <h2>Not signed in</h2>
+        <p>Sign in at <strong>jobwatch.akashramasani.com</strong> and the extension picks it up by itself.</p>
+      </div>
+      <div class="error-box" id="login-error"></div>
+      <button class="btn btn-primary" id="btn-login">Open JobWatch</button>
     </div>
-    <div class="error-box" id="login-error"></div>
-    <button class="btn btn-primary" id="btn-login">
-      <svg width="14" height="14" viewBox="0 0 32 32" fill="none">
-        <rect width="32" height="32" rx="7" fill="white" fill-opacity="0.25"/>
-        <text x="16" y="23" font-family="Ubuntu,Arial" font-size="18" font-weight="700" fill="white" text-anchor="middle">J</text>
-      </svg>
-      Open JobWatch
-    </button>
-    <p style="font-size: 10px; color: #d1d5db; text-align: center; margin-top: 10px;">
-      Will sync as soon as you log in
-    </p>
+    <p class="foot-note">Syncs as soon as you sign in</p>
   </div>
 
   <!-- Profile screen -->
   <div class="body auto-loading" id="screen-profile">
 
     <div class="auto-box anim-slide">
-      <div class="auto-head"><span class="section-label" style="margin:0;">Auto-apply</span><span id="auto-pill" class="auto-pill">&nbsp;</span></div>
-      <p id="auto-line" class="section-hint" style="margin:6px 0 8px;"></p>
+      <div class="auto-head"><span class="section-label">Auto-apply<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">Applies to every Ashby, Greenhouse, Lever, Workday and Rippling job on your Jobs page, best match first, with a resume tailored to each role. It runs while the browser is open and starts on a new job within seconds of it being scored.</span></span></span><span id="auto-pill" class="auto-pill">&nbsp;</span></div>
+      <p id="auto-line" class="status-line"></p>
       <div id="auto-stats" class="auto-stats"></div>
       <div id="auto-pause" class="auto-pause">
-        <span>Stop for</span>
-        <button data-hours="1">1H</button><button data-hours="2">2H</button><button data-hours="4">4H</button><button data-hours="8">8H</button>
+        <span>Pause</span>
+        <button data-hours="1">1h</button><button data-hours="2">2h</button><button data-hours="4">4h</button><button data-hours="8">8h</button>
       </div>
-      <button class="btn" id="btn-auto-resume" style="display:none; margin-top:8px; background:#fff; color:#065f46; border:1px solid #a7f3d0; box-shadow:none;">Resume now</button>
-      <p id="auto-reasons" class="section-hint" style="display:none; margin:8px 0 0;"></p>
-      <button class="btn" id="btn-auto-retry" style="display:none; margin-top:8px; background:#fff; color:#262626; border:1px solid #e5e5e5; box-shadow:none;">Retry failed jobs</button>
+      <button class="btn btn-go" id="btn-auto-resume" style="display:none;">Resume now</button>
+      <p id="auto-reasons" class="section-hint" style="display:none; margin:10px 0 0;"></p>
+      <button class="btn btn-secondary" id="btn-auto-retry" style="display:none; margin-top:10px;">Retry failed jobs</button>
     </div>
 
     <div class="auto-box anim-slide">
-      <div class="auto-head"><span class="section-label" style="margin:0;">Gmail</span><span id="gmail-pill" class="auto-pill">Not connected</span></div>
-      <div id="gmail-setup" style="margin-top:8px;">
-        <input id="gmail-client" class="auto-input" placeholder="OAuth client ID (….apps.googleusercontent.com)" autocomplete="off" spellcheck="false" />
-        <p class="section-hint" style="margin:6px 0;">Redirect URI for the client: <code id="gmail-redirect" class="auto-code"></code></p>
+      <div class="auto-head"><span class="section-label">Gmail<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">Reads the security codes and verification emails that Greenhouse and Workday send while you apply, so an application does not stop to wait for you. Connect the same address your applications use.</span></span></span><span id="gmail-pill" class="auto-pill">Not connected</span></div>
+      <div id="gmail-setup" style="margin-top:12px;">
+        <input id="gmail-client" class="auto-input" placeholder="OAuth client ID" autocomplete="off" spellcheck="false" />
+        <p class="section-hint" style="margin:8px 0 0;">Redirect URI<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">Add this as an authorised redirect URI on the Google OAuth client whose ID you paste above (….apps.googleusercontent.com).</span></span> <code id="gmail-redirect" class="auto-code"></code></p>
       </div>
       <button class="btn btn-primary" id="btn-gmail" style="margin-top:12px;">Connect Gmail</button>
-      <p id="gmail-status" class="section-hint" style="margin-top:6px;"></p>
+      <p id="gmail-status" class="section-hint" style="margin:8px 0 0;"></p>
     </div>
 
     <div class="auto-box anim-slide">
-      <div class="auto-head"><span class="section-label" style="margin:0;">Workday</span><span id="wd-pill" class="auto-pill">Off</span></div>
-      <p class="section-hint" style="margin:6px 0 8px;">One email and one password for every company's Workday account. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from Gmail. Saved only in this browser. Each answer is checked before Save and Continue and again on the Review page, then auto-apply presses Submit.</p>
-      <input id="wd-email" class="auto-input" type="email" placeholder="Workday email" autocomplete="off" spellcheck="false" style="margin-bottom:6px;" />
-      <input id="wd-password" class="auto-input" type="password" placeholder="Workday password (16+ characters)" autocomplete="new-password" spellcheck="false" />
-      <button class="btn btn-primary" id="btn-wd-save" style="margin-top:8px;">Save Workday account</button>
-      <p id="wd-status" class="section-hint" style="margin-top:6px;"></p>
+      <div class="auto-head"><span class="section-label">Workday<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">One email and one password for every company's Workday account. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from Gmail. Saved only in this browser. Without it, Workday jobs are skipped.</span></span></span><span id="wd-pill" class="auto-pill">Off</span></div>
+      <input id="wd-email" class="auto-input" type="email" placeholder="Workday email" autocomplete="off" spellcheck="false" style="margin:12px 0 8px;" />
+      <input id="wd-password" class="auto-input" type="password" placeholder="Password (16+ characters)" autocomplete="new-password" spellcheck="false" />
+      <button class="btn btn-secondary" id="btn-wd-save" style="margin-top:12px;">Save</button>
+      <p id="wd-status" class="section-hint" style="margin:8px 0 0;"></p>
     </div>
 
-    <button class="btn btn-primary" id="btn-fill-page" style="margin-bottom: 6px;">Fill this page</button>
-    <p id="fill-status" style="font-size: 10px; color: #9ca3af; text-align: center; line-height: 1.5; margin-bottom: 14px;">
-      On Ashby, Greenhouse, Lever, Workday, Rippling and other boards, press Autofill on the page. Use this on a company's own careers site.
-    </p>
+    <div class="auto-box anim-slide">
+      <div class="auto-head"><span class="section-label">This page<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">On Ashby, Greenhouse, Lever, Workday, Rippling and most job boards, press Autofill on the page itself. Use this button on a company's own careers site.</span></span></span></div>
+      <button class="btn btn-secondary" id="btn-fill-page" style="margin-top:12px;">Fill this page</button>
+      <p id="fill-status" class="section-hint" style="margin:8px 0 0;"></p>
+    </div>
 
-    <p id="member-note" style="display:none; font-size: 12px; line-height: 1.6; color: #4b5563; margin: 4px 0 8px;">
-      You're signed in to JobWatch. Job feeds are managed by the admin.
-    </p>
+    <p id="member-note" class="foot-note" style="display:none; margin: 4px 0 8px;">Job feeds are managed by the admin.</p>
   </div>
 
   <script src="popup.js"></script>

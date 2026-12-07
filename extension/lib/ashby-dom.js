@@ -561,6 +561,23 @@
           const ranked = opts.map((o) => ({ o, s: score(o), exact: nrm(o.textContent).startsWith(want) })).sort((a, z) => (z.exact - a.exact) || (z.s - a.s));
           if (ranked[0] && (ranked[0].exact || ranked[0].s >= 0.75)) { best = ranked[0].o; break; }
         }
+        // The campus is not on the list but its university system is ("California State University, East Bay"
+        // on a list with only "California State University System", Revin 2026-12-07): the system's own entry.
+        if (!best) {
+          const sys = String(e.school).match(/^(.*?\b(?:State University|University of [A-Z][\w.]+(?: [A-Z][\w.]+)?|University))\s*(?:,|–|—| - | at )\s*\S/);
+          const base = sys ? nrm(sys[1]) : "";
+          if (base && base.split(" ").length >= 2) {
+            box.focus(); box.click();
+            setNativeValue(box, "");
+            let typed = "";
+            for (const ch of sys[1].slice(0, 40)) { typed += ch; setNativeValue(box, typed); await sleep(30); }
+            let opts = [];
+            for (let k = 0; k < 30 && !(opts = options()).length; k++) await sleep(100);
+            await sleep(300);
+            const name = (o) => nrm(o.querySelector("p, span, div")?.textContent || o.textContent).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+            best = options().find((o) => name(o) === `${base} system` || name(o) === base || (name(o).startsWith(base) && /\bsystem\b/.test(name(o)) && name(o).split(" ").length <= base.split(" ").length + 2)) || null;
+          }
+        }
         if (best) {
           best.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
           best.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
