@@ -4,13 +4,12 @@
 <meta charset="utf-8">
 <title>JobWatch applications</title>
 <link rel="icon" href="icons/icon128.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+  @font-face { font-family: "Inter"; src: url("fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Inter"; src: url("fonts/InterVariable-Italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
   /* The JobWatch web app's card: white, a hairline ring, a soft shadow, on the app's dotted page. */
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; -webkit-font-smoothing: antialiased;
-    font: 14px/1.6 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; color: #6b7280;
+    font: 14px/1.6 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; color: #6b7280;
     background: #fff; }
   /* The home page's dot field: it fills the window, fades in from the top, and never takes a click. */
   .dots { position: fixed; inset: 0; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 45%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 45%); }

@@ -23,12 +23,12 @@
 
   // The web app's tokens: white rounded-2xl card, ring-1 ring-gray-200,
   // near-black actions, green-600 success, red-600 errors, Heroicons,
-  // Plus Jakarta Sans (where the page has it; system font otherwise).
+  // Inter, shipped with the extension and added to the page as "JobWatch Inter" (system font where the page refuses it).
   const CSS = `
     :host { all: initial; }
     .card {
       position: fixed; right: 24px; bottom: 24px; z-index: 2147483647; width: 352px; max-width: calc(100vw - 48px);
-      box-sizing: border-box; font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      box-sizing: border-box; font-family: 'JobWatch Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased; background: #fff; color: #111827; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
       box-shadow: 0 0 0 1px #e9e5e2, 0 20px 40px -8px rgba(17,24,39,.22), 0 8px 16px -6px rgba(17,24,39,.12);
       transform: translateY(20px); opacity: 0; transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
@@ -111,6 +111,16 @@
   // The lighthouse app icon (web-accessible, manifest.json); the letter stays if the page refuses the image.
   let LOGO = "J";
   try { const u = chrome.runtime.getURL("icons/icon48.png"); if (u) LOGO = `<img src="${u}" alt="" onerror="this.replaceWith('J')">`; } catch (_) { /* no extension context: the letter */ }
+  // A font face declared inside a shadow root is not used, so Inter is added to the page's own font list under a
+  // name no page uses; a page whose policy refuses extension fonts keeps the system font.
+  try {
+    if (!document.fonts.check?.("12px 'JobWatch Inter'")) {
+      for (const [file, style] of [["fonts/InterVariable.woff2", "normal"], ["fonts/InterVariable-Italic.woff2", "italic"]]) {
+        const face = new FontFace("JobWatch Inter", `url(${chrome.runtime.getURL(file)}) format("woff2")`, { weight: "100 900", style, display: "swap" });
+        document.fonts.add(face); face.load().catch(() => {});
+      }
+    }
+  } catch (_) { /* the system font */ }
   // Heroicons (20 solid / 24 outline paths).
   const ICON = {
     idle: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M15.98 1.804a1 1 0 0 0-1.96 0l-.24 1.192a1 1 0 0 1-.784.785l-1.192.238a1 1 0 0 0 0 1.962l1.192.238a1 1 0 0 1 .785.785l.238 1.192a1 1 0 0 0 1.962 0l.238-1.192a1 1 0 0 1 .785-.785l1.192-.238a1 1 0 0 0 0-1.962l-1.192-.238a1 1 0 0 1-.785-.785l-.238-1.192ZM6.949 5.684a1 1 0 0 0-1.898 0l-.683 2.051a1 1 0 0 1-.633.633l-2.051.683a1 1 0 0 0 0 1.898l2.051.684a1 1 0 0 1 .633.632l.683 2.051a1 1 0 0 0 1.898 0l.683-2.051a1 1 0 0 1 .633-.633l2.051-.683a1 1 0 0 0 0-1.898l-2.051-.683a1 1 0 0 1-.633-.633L6.95 5.684Z"/></svg>',

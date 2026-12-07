@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics as VercelAnalytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { SITE_URL } from "@/lib/constants";
@@ -16,23 +16,17 @@ import { RESTORING_SCRIPT } from "@/contexts/signedInHint";
 import Providers from "./providers";
 import "../index.css";
 
-// Design-system font. Exposed as a CSS variable that src/index.css wires into
-// Tailwind's --font-sans, so every element inherits it.
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
-  style: ["normal", "italic"],
-  display: "swap",
-  variable: "--font-plus-jakarta",
-});
-
-// The top bar and the dashboard ticker use a neo-grotesk at regular weight,
-// after ramp.com's header (Lausanne there; Inter is the closest free face).
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+// The one font: Inter, the closest free face to ramp.com's Lausanne, as a variable font (every weight in one file)
+// served from this site. The files are in src/app/fonts, cut to Latin (about 70 KB each): no request to Google, at
+// build time or in the browser. Exposed as --font-inter, which src/index.css makes Tailwind's --font-sans.
+const inter = localFont({
+  src: [
+    { path: "./fonts/InterVariable.woff2", weight: "100 900", style: "normal" },
+    { path: "./fonts/InterVariable-Italic.woff2", weight: "100 900", style: "italic" },
+  ],
   display: "swap",
   variable: "--font-inter",
+  fallback: ["ui-sans-serif", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -94,7 +88,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} ${inter.variable} h-full bg-page`}>
+    <html lang="en" className={`${inter.variable} h-full bg-page`}>
       <body className="h-full">
         {/* Before #root is parsed: keeps the visitor page from flashing for a signed-in browser. */}
         <script dangerouslySetInnerHTML={{ __html: RESTORING_SCRIPT }} />
