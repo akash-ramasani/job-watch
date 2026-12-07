@@ -65,7 +65,9 @@ function useWorkStats(user: AuthUser | null | undefined, userMeta: UserMeta | nu
       const apps = collection(db, "users", uid, "applications");
       const [jobsToday, appliedToday, appliedTotal] = await Promise.all([
         getCountFromServer(query(collection(db, "users", ADMIN_UID, "jobs"), where("firstSeenAt", ">=", since))).then((s) => s.data().count).catch(() => null),
-        getCountFromServer(query(apps, where("submittedAt", ">=", since))).then((s) => s.data().count).catch(() => null),
+        // submittedAt is stored as text (an ISO time), so it is compared with text: against a Timestamp nothing
+        // matched and "Applications sent" stayed at 0 (2026-12-07).
+        getCountFromServer(query(apps, where("submittedAt", ">=", midnight.toISOString()))).then((s) => s.data().count).catch(() => null),
         getCountFromServer(query(apps, where("status", "==", "submitted"))).then((s) => s.data().count).catch(() => null),
       ]);
       if (!alive) return;
