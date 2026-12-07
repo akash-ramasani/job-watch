@@ -136,7 +136,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
   const slowest = steps.length ? steps.reduce((a, b) => (b.stat.p50 > a.stat.p50 ? b : a)).id : null;
   const best = week.reduce<number | null>((m, v) => (v !== null && (m === null || v < m) ? v : m), null);
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-[#0a0a0a] p-6 text-white sm:p-8">
+    <div className="relative overflow-hidden rounded-3xl bg-[#0a0a0a] p-7 text-white sm:p-10">
       {/* the hero's dot grid, faint, fading out to the left */}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.14)_1px,transparent_1px)] [background-size:12px_12px] [mask-image:linear-gradient(110deg,transparent_25%,#000_90%)]" />
       <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-indigo-500/25 blur-3xl" />
@@ -182,18 +182,16 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
             {steps.map((st) => <div key={st.id} className="h-full min-w-6 rounded-full" style={{ flexGrow: st.stat.p50, flexBasis: 0, backgroundColor: st.color }} />)}
             <span aria-hidden className="speed-runner pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)]" />
           </div>
-          <ol className="mt-6 grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">
+          <ol className="mt-8 grid grid-cols-2 gap-x-6 gap-y-9 lg:grid-cols-4">
             {steps.map((st, i) => (
               <li key={st.id}>
-                <p className="flex items-center gap-2 text-xs text-white/50">
+                <p className="flex items-center gap-2 whitespace-nowrap text-xs text-white/50">
                   <span className="size-2 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
                   {st.from} <span aria-hidden>→</span> {st.to}
                 </p>
                 <p className="mt-1.5 text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
-                <p className="mt-0.5 text-sm text-white/70">
-                  {i + 1}. {st.label}
-                  {st.id === slowest && <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest</span>}
-                </p>
+                <p className="mt-1 text-sm text-white/70">{i + 1}. {st.label}</p>
+                {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
               </li>
             ))}
           </ol>
@@ -203,7 +201,8 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
   );
 }
 
-const panel = "rounded-3xl bg-white p-6 ring-1 ring-[rgba(33,33,33,0.1)] sm:p-8";
+const panel = "rounded-3xl bg-white p-7 ring-1 ring-[rgba(33,33,33,0.1)] sm:p-9";
+const muted = "text-[rgba(10,10,10,0.5)]";
 
 /** A lane per job board: a dot where the typical application lands, a tail out to where 9 in 10 do. */
 function Lanes({ last7 }: { last7: BoardTimings }) {
@@ -213,22 +212,19 @@ function Lanes({ last7 }: { last7: BoardTimings }) {
   if (rows.length === 0) return null;
   return (
     <div className={panel}>
-      <p className={`${eyebrow} text-[rgba(10,10,10,0.5)]`}>Board by board</p>
-      <p className="mt-1 text-sm text-[rgba(10,10,10,0.6)]">The dot is the typical application. The tail reaches to where 9 in 10 are done. Further left is faster.</p>
-      <ul className="mt-7 space-y-6">
+      <p className={`${eyebrow} ${muted}`}>Board by board</p>
+      <p className={`mt-2 text-sm ${muted}`}>Further left is faster.</p>
+      <ul className="mt-9 space-y-10">
         {rows.map(({ id, label, s }) => {
           const t = known(s?.total) ? s.total : null;
           const color = CHART.boards[id] || CHART.other;
           return (
             <li key={id}>
-              <div className="flex items-baseline justify-between gap-4 text-sm">
-                <span className="font-medium text-[#0a0a0a]">{label}</span>
-                <span className="tabular-nums text-[rgba(10,10,10,0.55)]">
-                  {t ? <><span className="font-medium text-[#0a0a0a]">{mins(t.p50)}</span> typical · {mins(t.p90)} for 9 in 10</> : "Not enough data yet"}
-                  <span className="ml-2 text-xs">({(s?.n ?? 0).toLocaleString()})</span>
-                </span>
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-base font-medium text-[#0a0a0a]">{label}</span>
+                <span className="text-xl font-medium tabular-nums tracking-[-0.01em] text-[#0a0a0a]">{t ? mins(t.p50) : <span className={`text-sm font-normal ${muted}`}>Not enough data</span>}</span>
               </div>
-              <div className="relative mt-3 h-1.5 rounded-full bg-[rgba(33,33,33,0.06)]">
+              <div className="relative mt-4 h-1.5 rounded-full bg-[rgba(33,33,33,0.06)]">
                 {t && (
                   <>
                     <div className="absolute inset-y-0 rounded-full opacity-30" style={{ left: at(t.p50), width: `calc(${at(t.p90)} - ${at(t.p50)})`, backgroundColor: color }} />
@@ -236,10 +232,18 @@ function Lanes({ last7 }: { last7: BoardTimings }) {
                   </>
                 )}
               </div>
+              <p className={`mt-3.5 text-xs tabular-nums ${muted}`}>
+                {t && <>9 in 10 within {mins(t.p90)} · </>}
+                {(s?.n ?? 0).toLocaleString()} {(s?.n ?? 0) === 1 ? "application" : "applications"}
+              </p>
             </li>
           );
         })}
       </ul>
+      <p className={`mt-9 flex items-center gap-2 border-t border-[rgba(33,33,33,0.08)] pt-5 text-xs ${muted}`}>
+        <span className="size-2 rounded-full bg-[#0a0a0a]" aria-hidden /> typical
+        <span className="ml-3 h-1 w-6 rounded-full bg-[rgba(10,10,10,0.25)]" aria-hidden /> up to 9 in 10
+      </p>
     </div>
   );
 }
@@ -248,27 +252,24 @@ function Lanes({ last7 }: { last7: BoardTimings }) {
 function StepTrends({ all, days, dayKeys }: { all: BoardStats; days: StageClockData["days"]; dayKeys: string[] }) {
   return (
     <div className={panel}>
-      <p className={`${eyebrow} text-[rgba(10,10,10,0.5)]`}>Each step, this week</p>
-      <p className="mt-1 text-sm text-[rgba(10,10,10,0.6)]">One line per step, {shortDay(dayKeys[0])} to {shortDay(dayKeys[dayKeys.length - 1])}. A line that falls is a step getting faster.</p>
-      <ul className="mt-6 divide-y divide-[rgba(33,33,33,0.08)]">
+      <p className={`${eyebrow} ${muted}`}>Each step, this week</p>
+      <p className={`mt-2 text-sm ${muted}`}>{shortDay(dayKeys[0])} to {shortDay(dayKeys[dayKeys.length - 1])}. A falling line is a step getting faster.</p>
+      <ul className="mt-5 divide-y divide-[rgba(33,33,33,0.08)]">
         {STEPS.map((st) => {
           const series = dayKeys.map((k) => { const v = days?.[k]?.all?.[st.id]; return known(v) ? v.p50 : null; });
           const pts = series.filter((v): v is number => v !== null);
           const change = pts.length >= 2 ? pts[pts.length - 1] - pts[0] : null;
           const now = all[st.id];
           return (
-            <li key={st.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-4 py-4 first:pt-0 last:pb-0">
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 text-sm font-medium text-[#0a0a0a]"><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />{st.label}</p>
-                <p className="mt-0.5 text-xs text-[rgba(10,10,10,0.5)]">{st.from} → {st.to}</p>
+            <li key={st.id} className="py-7 last:pb-0">
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="flex items-center gap-2.5 text-base font-medium text-[#0a0a0a]"><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />{st.label}</p>
+                <p className="text-xl font-medium tabular-nums tracking-[-0.01em] text-[#0a0a0a]">{known(now) ? mins(now.p50) : "n/a"}</p>
               </div>
-              <Spark values={series} color={st.color} id={`spark-${st.id}`} className="h-10" />
-              <div className="w-28 whitespace-nowrap text-right">
-                <p className="text-lg font-medium tabular-nums text-[#0a0a0a]">{known(now) ? mins(now.p50) : "n/a"}</p>
-                {change !== null && Math.abs(change) >= 0.05 && (
-                  <p className={`text-xs tabular-nums ${change < 0 ? "text-emerald-600" : "text-[rgba(10,10,10,0.5)]"}`}>{change < 0 ? "↓" : "↑"} {mins(Math.abs(change))} {change < 0 ? "faster" : "slower"}</p>
-                )}
-              </div>
+              <Spark values={series} color={st.color} id={`spark-${st.id}`} className="mt-4 h-12" />
+              {change !== null && Math.abs(change) >= 0.05 && (
+                <p className={`mt-3.5 text-xs tabular-nums ${change < 0 ? "text-emerald-600" : muted}`}>{change < 0 ? "↓" : "↑"} {mins(Math.abs(change))} {change < 0 ? "faster" : "slower"} than {shortDay(dayKeys[0])}</p>
+              )}
             </li>
           );
         })}
@@ -292,9 +293,9 @@ export function SpeedSection({ data, nowMs }: SpeedProps) {
       {!data?.last7 || !all ? (
         <div className={`${panel} p-12 text-center text-[rgba(10,10,10,0.4)]`}>No timings yet</div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <Journey all={all} week={week} dayKeys={dayKeys} />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Lanes last7={data.last7} />
             <StepTrends all={all} days={data.days} dayKeys={dayKeys} />
           </div>

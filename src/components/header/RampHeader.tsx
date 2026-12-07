@@ -149,7 +149,7 @@ export default function RampHeader({
       <header className={`rh fixed inset-x-0 top-0 z-[60] h-[62px] font-ramp text-[#0a0a0a]`}>
         <div
           className={`absolute inset-0 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
-            open ? "border-[rgba(33,33,33,0.05)] bg-white backdrop-blur-[25px]" : clear ? "border-transparent bg-transparent" : "border-[rgba(33,33,33,0.05)] bg-white/50 backdrop-blur-[25px]"
+            open ? "border-[rgba(33,33,33,0.05)] bg-white backdrop-blur-[25px]" : clear ? "border-transparent bg-transparent" : "border-[rgba(33,33,33,0.05)] bg-white/75 backdrop-blur-[25px]"
           }`}
         />
         <div className="relative ramp-container ramp-container--header flex size-full items-center">
