@@ -502,7 +502,7 @@ async function autoAddFeed(tabUrl, tabTitle) {
     console.log("[JobWatch] auto feed added:", company, f.source, f.url);
     // Bring in the last three days' openings, as the Feeds page does.
     if (feedId) fetch(`${FUNCTIONS_BASE}/runSyncNow?feedIds=${encodeURIComponent(feedId)}&lookbackHours=72`, { headers: { Authorization: `Bearer ${idToken}` } }).catch(() => {});
-    chrome.action.setBadgeBackgroundColor({ color: "#0c1b48" });
+    chrome.action.setBadgeBackgroundColor({ color: "#1a1919" });
     chrome.action.setBadgeText({ text: "+1" });
     setTimeout(() => chrome.action.setBadgeText({ text: "" }), 8000);
   } catch (err) {
@@ -3416,7 +3416,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const glow = (node) => {
             const prev = node.style.boxShadow, prevT = node.style.transition;
             node.style.transition = "box-shadow .2s ease";
-            node.style.boxShadow = "0 0 0 3px rgba(12,27,72,.45)";
+            node.style.boxShadow = "0 0 0 3px rgba(26,25,25,.45)";
             setTimeout(() => { node.style.boxShadow = prev; setTimeout(() => { node.style.transition = prevT; }, 220); }, Math.max(stepMs * 2, 220));
           };
           const pause = () => (stepMs ? window.__jwMainWait(stepMs) : null);

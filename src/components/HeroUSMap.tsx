@@ -175,8 +175,8 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
     >
       <defs>
         <radialGradient id="bubbleGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#f2ea1e" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#d9d010" stopOpacity="0.95" />
+          <stop offset="0%" stopColor="#e4f222" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#cfdc1a" stopOpacity="0.95" />
         </radialGradient>
       </defs>
       {merged.map((c, idx) => {
@@ -212,7 +212,7 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
             <circle
               r={isHovered ? r * 1.25 : r}
               fill="url(#bubbleGrad)"
-              stroke="#0c1b48"
+              stroke="#1a1919"
               strokeWidth={isHovered ? 2 : 1.5}
               opacity="0.95"
               style={{ transition: "r 0.2s ease-out, stroke-width 0.2s ease-out" }}
@@ -358,7 +358,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
             <GeoJSON
               key="underlay"
               data={geo}
-              style={() => ({ stroke: false, fillColor: "#eaf3fc", fillOpacity: 1 })}
+              style={() => ({ stroke: false, fillColor: "#ffffff", fillOpacity: 1 })}
               interactive={false}
             />
           )}
@@ -367,12 +367,12 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
               key="states"
               data={geo}
               style={() => ({
-                // Glacier land a shade deeper than the page, with faint navy state lines; lemon dots ringed in navy.
-                color: "#0c1b48",
+                // Ramp's Spring blue: its light tint for the land, the blue itself for the state lines; Solar dots ringed in black.
+                color: "#5683d2",
                 weight: 1,
-                opacity: 0.22,
-                fillColor: "#62a7ea",
-                fillOpacity: 0.38,
+                opacity: 0.45,
+                fillColor: "#e4ebf6",
+                fillOpacity: 0.9,
               })}
               interactive={false}
             />
@@ -425,7 +425,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           outline: none;
         }
         .hero-bubble-ring {
-          fill: #f2ea1e;
+          fill: #e4f222;
           fill-opacity: 0.35;
           transform-box: fill-box;
           transform-origin: center;
@@ -451,11 +451,11 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
         }
         .hero-us-map-fade-l {
           left: 0;
-          background: linear-gradient(to right, #eaf3fc 0%, rgba(234,243,252,0) 100%);
+          background: linear-gradient(to right, #ffffff 0%, rgba(255,255,255,0) 100%);
         }
         .hero-us-map-fade-r {
           right: 0;
-          background: linear-gradient(to left, #eaf3fc 0%, rgba(234,243,252,0) 100%);
+          background: linear-gradient(to left, #ffffff 0%, rgba(255,255,255,0) 100%);
         }
         .hero-us-map-fade-b {
           position: absolute;
@@ -465,7 +465,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           height: 30%;
           pointer-events: none;
           z-index: 2;
-          background: linear-gradient(to top, #eaf3fc 0%, rgba(234,243,252,0) 100%);
+          background: linear-gradient(to top, #ffffff 0%, rgba(255,255,255,0) 100%);
         }
       `}</style>
     </div>

@@ -7,11 +7,11 @@ import type { ReactNode } from "react";
 // area chart in indigo on a faint dashed grid.
 
 export const CHART = {
-  indigo: "#0c1b48",
-  grid: "#eaf3fc",
+  indigo: "#1a1919",
+  grid: "#f4f2f0",
   tick: { fontSize: 10, fill: "#9ca3af" },
   // Job boards and steps keep one colour each, everywhere.
-  boards: { greenhouse: "#0c1b48", ashby: "#62a7ea", workday: "#3f7fc4", lever: "#c9bf0a", rippling: "#9fc7f1" } as Record<string, string>,
+  boards: { greenhouse: "#1a1919", ashby: "#5683d2", workday: "#112d5b", lever: "#a8b300", rippling: "#6e6a68" } as Record<string, string>,
   other: "#9ca3af",
 };
 

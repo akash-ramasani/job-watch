@@ -24,7 +24,7 @@ import type { MapClustersDoc, RecentJob, RecentJobsDoc } from "../types/landing"
 //   place and scrolls away with the content.
 
 const PX_PER_SECOND = 20;
-const HAIRLINE = "border-[rgba(12,27,72,0.1)]";
+const HAIRLINE = "border-[rgba(26,25,25,0.1)]";
 const POLL_MS = 60_000;
 
 interface Stat {
@@ -158,8 +158,8 @@ function useWorkStats(user: AuthUser | null | undefined, userMeta: UserMeta | nu
 function TickerItem({ stat }: { stat: Stat }) {
   return (
     <div className={`group flex shrink-0 items-center gap-2 border-r ${HAIRLINE} px-3`}>
-      <span className="text-[10px] leading-none tracking-[0.18px] uppercase text-[rgba(12,27,72,0.55)] whitespace-nowrap">{stat.label}:</span>
-      <span className="rounded bg-[rgba(12,27,72,0.05)] px-1.5 py-1.5 text-[10px] leading-none tracking-[0.18px] uppercase tabular-nums text-[#0c1b48] transition-colors duration-300 group-hover:bg-[rgba(12,27,72,0.1)]">
+      <span className="text-[10px] leading-none tracking-[0.18px] uppercase text-[rgba(26,25,25,0.55)] whitespace-nowrap">{stat.label}:</span>
+      <span className="rounded bg-[rgba(26,25,25,0.05)] px-1.5 py-1.5 text-[10px] leading-none tracking-[0.18px] uppercase tabular-nums text-[#1a1919] transition-colors duration-300 group-hover:bg-[rgba(26,25,25,0.1)]">
         <NumberFlow value={stat.value} suffix={stat.suffix} className="tabular-nums" />
       </span>
     </div>
@@ -295,7 +295,7 @@ export default function AtWorkTicker({ user, userMeta }: { user?: AuthUser | nul
   }, [pinned, height]);
 
   const row = (
-    <div ref={rowRef} className="relative flex w-full cursor-default flex-col items-stretch gap-2 py-2 font-ramp text-[#0c1b48] lg:flex-row lg:items-center lg:gap-0">
+    <div ref={rowRef} className="relative flex w-full cursor-default flex-col items-stretch gap-2 py-2 font-ramp text-[#1a1919] lg:flex-row lg:items-center lg:gap-0">
       <div className={`relative z-10 shrink-0 self-center lg:self-auto lg:border-r ${HAIRLINE} lg:pr-3`}>
         <span className="flex items-center gap-2 text-[10px] leading-[22px] tracking-[0.18px] uppercase">
           <ClusterIcon /> JobWatch at work today:
