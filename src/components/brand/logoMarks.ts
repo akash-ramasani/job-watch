@@ -4,116 +4,116 @@ export const LOGO_MARKS: LogoMark[] = [
   {
     "id": "stack",
     "name": "Stack",
-    "idea": "Every job board, layered into one feed. Three plates, the top one live."
+    "idea": "Every job board, layered into one feed. The plates breathe apart; the top one is live."
   },
   {
     "id": "lens",
     "name": "Lens",
-    "idea": "Watch, literally: a plate with an aperture, and the pupil lit."
+    "idea": "Watch, literally: a plate with an aperture. The iris tightens and the pupil beats."
   },
   {
     "id": "tower",
     "name": "Watchtower",
-    "idea": "A post that sees new roles first: a pillar on a pad, a beacon on top."
+    "idea": "A post that sees new roles first: the beacon blinks, and its signal runs outward."
   },
   {
     "id": "terrain",
     "name": "Rising field",
-    "idea": "Jobs going up across the map: a 3×3 field of pillars that climbs to the near corner."
+    "idea": "Jobs going up across the map: a field of pillars, a wave running through it to the lit corner."
   },
   {
     "id": "j-block",
     "name": "J block",
-    "idea": "The letter itself, built from three thin blocks on a pad, the dot of the J lit."
+    "idea": "The letter itself, building itself: three blocks settle onto the pad one after another, and the dot of the J bounces above, ringing as it lands."
   },
   {
     "id": "radar",
     "name": "Radar",
-    "idea": "Always scanning: a dish of rings with a sweep, and one find in it."
+    "idea": "Always scanning: the sweep turns around the dish, and the find lights up each time it passes."
   },
   {
     "id": "case",
     "name": "Briefcase",
-    "idea": "The job, made solid: a case drawn in hairline, its clasp the live dot."
+    "idea": "The job, made solid: a case that lifts off the ground, its clasp blinking."
   },
   {
     "id": "window",
     "name": "Live window",
-    "idea": "The feed itself: an app window in layers, one new row lit at the top."
+    "idea": "The feed itself: an app window floating over its layer, the newest row pulsing."
   },
   {
     "id": "lighthouse",
     "name": "Lighthouse",
-    "idea": "It watches so you do not have to: a tapered tower on a rock, the lantern lit, the beam sweeping out."
+    "idea": "It watches so you do not have to: the beam turns a full circle around the lantern, passing behind the tower and in front of it; the lantern glows and the water rings out from the rock."
   },
   {
     "id": "timepiece",
     "name": "Timepiece",
-    "idea": "The watch in JobWatch: a wristwatch lying flat, its minute hand the lit one. Minutes are the product."
+    "idea": "The watch in JobWatch: a wristwatch lying flat, and it runs. The lit hand sweeps the dial; minutes are the product."
   },
   {
     "id": "pin",
     "name": "Map pin",
-    "idea": "From the live map on the dashboard: a folded map, a route, and the pin where the job is."
+    "idea": "From the live map on the dashboard: the pin hops on its spot, and the spot answers."
   },
   {
     "id": "inbox",
     "name": "Inbox",
-    "idea": "New roles land here first: an open tray, and one lit card dropping in."
+    "idea": "New roles land here first: card after card drops into the open tray."
   },
   {
     "id": "steps",
     "name": "Steps",
-    "idea": "A career, one step at a time: four steps up, the top one lit."
+    "idea": "A career, one step at a time: a lit ball climbs the four steps, over and over."
   },
   {
     "id": "door",
     "name": "Open door",
-    "idea": "An opening, literally: a door ajar, the light of the next role coming through."
+    "idea": "An opening, literally: the door swings on its hinge, and the light of the next role comes through."
   },
   {
     "id": "signal",
     "name": "Signal",
-    "idea": "An alert going out the minute a role opens: a lit point on a mast, rings spreading from it."
+    "idea": "An alert going out the minute a role opens: rings leave the mast one after another."
   },
   {
     "id": "cube",
     "name": "Monogram cube",
-    "idea": "One solid block with the J cut into its face. The simplest thing that could be a logo."
+    "idea": "One solid block, and the J writes itself onto its face, again and again."
   },
   {
     "id": "riffle",
     "name": "Riffle",
-    "idea": "Thousands of postings, one that fits: a tray of cards, the match standing up, lit."
+    "idea": "Thousands of postings, one that fits: a wave runs through the cards, and the match stands tallest."
   },
   {
     "id": "funnel",
     "name": "Funnel",
-    "idea": "Every board in, your matches out: three plates narrowing down to one lit result."
+    "idea": "Every board in, your matches out: a lit drop falls through the three plates and comes out the bottom."
   },
   {
     "id": "arrow",
     "name": "Arrow",
-    "idea": "Up and to the right: a solid arrow on a pad, pointing where the search is going."
+    "idea": "Up and to the right: a solid arrow that keeps pushing forward along its pad."
   },
   {
     "id": "check",
     "name": "Applied",
-    "idea": "The moment that matters: a plate with a check. Found, matched, applied."
+    "idea": "The moment that matters: the check draws itself on the plate. Found, matched, applied."
   },
   {
     "id": "orbit",
     "name": "Orbit",
-    "idea": "Two thousand companies around one search: a lit centre, the boards circling it."
+    "idea": "Two thousand companies around one search: the boards circle a centre that beats."
   },
   {
     "id": "board",
     "name": "Board",
-    "idea": "The applications board: cards in three columns, one lifting across to Applied, lit."
+    "idea": "The applications board: cards in three columns, the live one hovering over Applied."
   },
   {
     "id": "compass",
     "name": "Compass",
-    "idea": "A direction for the search: a dial, and a needle whose north is lit."
+    "idea": "A direction for the search: the needle swings and settles, its north lit."
   }
 ];

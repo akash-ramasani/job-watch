@@ -18,9 +18,10 @@ export default function LogoExplorations() {
           Logo explorations
         </h2>
         <p className="max-w-2xl text-sm text-[rgba(10,10,10,0.6)]">
-          {LOGO_MARKS.length} directions for the JobWatch mark, drawn as isometric hairline figures: one thin stroke at every size,
-          white plates that hide what is behind them, and one lit thing in indigo. Each shows the mark on light and dark,
-          the lockup with the wordmark, and the icon cut for small sizes (simpler detail, strokes that scale). Every file is an SVG.
+          {LOGO_MARKS.length} directions for the JobWatch mark, drawn as isometric hairline figures: one thin stroke at every
+          size, white plates that hide what is behind them, and one lit thing in indigo. Every one moves, always: the
+          motion is inside the SVG file itself, so it plays anywhere the file is shown. Each shows the mark on light and
+          dark, the lockup with the wordmark, and the icon cut for small sizes.
         </p>
       </div>
 
