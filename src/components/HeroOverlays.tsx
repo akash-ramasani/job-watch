@@ -115,28 +115,6 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
             )}
           </div>
 
-          {/* Right cluster: map legend */}
-          <div className="flex items-center sm:items-end justify-end gap-3 order-1 sm:order-2">
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.4 }}
-              className="hidden sm:flex pointer-events-auto rounded-full bg-white/70 backdrop-blur-xl border border-white/60 shadow-md px-3 py-1.5 text-[10px] font-semibold text-gray-600 items-center gap-3"
-            >
-              <span className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" /> 25+
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-indigo-500" /> 50+
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> 100+
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-3 w-3 rounded-full bg-indigo-500" /> 200+
-              </span>
-            </motion.div>
-          </div>
         </div>
 
       </div>

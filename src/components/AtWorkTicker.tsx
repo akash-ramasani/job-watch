@@ -47,6 +47,7 @@ function useWorkStats(user: AuthUser | null | undefined, userMeta: UserMeta | nu
   const [day, setDay] = useState(() => startOfToday().getTime());
   const [counts, setCounts] = useState({ jobsToday: 0, appliedToday: 0, appliedTotal: 0 });
   const [openPostings, setOpenPostings] = useState(0);
+  const [cities, setCities] = useState<{ name: string; count: number }[]>([]);
   const [companies, setCompanies] = useState(0);
   const [recent, setRecent] = useState<RecentJob[]>([]);
   const [scores, setScores] = useState<Record<string, JobScoreEntry>>({});
@@ -82,26 +83,37 @@ function useWorkStats(user: AuthUser | null | undefined, userMeta: UserMeta | nu
   // Open postings: the map's rollup, which the sync updates as jobs arrive.
   useEffect(() => onSnapshot(
     doc(db, "users", ADMIN_UID, "aggregations", "mapClusters"),
-    (snap) => setOpenPostings(Number((snap.data() as MapClustersDoc | undefined)?.totalJobs) || 0),
+    (snap) => {
+      const d = snap.data() as MapClustersDoc | undefined;
+      setOpenPostings(Number(d?.totalJobs) || 0);
+      setCities(Object.entries(d?.clusters || {})
+        .map(([key, c]) => ({ name: key.replace("|", ", "), count: Number(c?.count) || 0 }))
+        .filter((c) => c.count > 0)
+        .sort((a, b) => b.count - a.count));
+    },
     () => {},
   ), []);
 
   useEffect(() => {
+    if (!uid) return undefined;
     let alive = true;
     getCompanyStats().then((s) => { if (alive) setCompanies(Number(s?.totalCompanies) || 0); }).catch(() => {});
     return () => { alive = false; };
-  }, [getCompanyStats]);
+  }, [uid, getCompanyStats]);
 
   // Matches today: new jobs related to this person (same rule as the Jobs page),
   // from the shared list of the newest 500.
-  useEffect(() => onSnapshot(
-    doc(db, "users", ADMIN_UID, "aggregations", "recentJobs"),
-    (snap) => {
-      const jobs = (snap.data() as RecentJobsDoc | undefined)?.jobs;
-      setRecent(Array.isArray(jobs) ? (jobs as RecentJob[]) : []);
-    },
-    () => {},
-  ), []);
+  useEffect(() => {
+    if (!uid) return undefined;
+    return onSnapshot(
+      doc(db, "users", ADMIN_UID, "aggregations", "recentJobs"),
+      (snap) => {
+        const jobs = (snap.data() as RecentJobsDoc | undefined)?.jobs;
+        setRecent(Array.isArray(jobs) ? (jobs as RecentJob[]) : []);
+      },
+      () => {},
+    );
+  }, [uid]);
   useEffect(() => {
     if (!uid) return undefined;
     return onSnapshot(
@@ -120,6 +132,16 @@ function useWorkStats(user: AuthUser | null | undefined, userMeta: UserMeta | nu
     const oldest = recent.length ? Math.min(...recent.map(seen)) : 0;
     return { value, floor: recent.length > 0 && oldest >= day };
   }, [recent, scores, jobTypes, userMeta, day]);
+
+  // Signed out, only the map's rollup is readable (firestore.rules): open
+  // postings, how many cities have them, and the busiest cities.
+  if (!uid) {
+    return [
+      { key: "open", label: "Open postings", value: openPostings },
+      { key: "cities", label: "Cities hiring", value: cities.length },
+      ...cities.slice(0, 8).map((c) => ({ key: `city-${c.name}`, label: c.name, value: c.count })),
+    ];
+  }
 
   return [
     { key: "jobs", label: "Jobs found", value: counts.jobsToday },

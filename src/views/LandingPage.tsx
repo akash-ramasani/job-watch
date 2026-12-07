@@ -11,6 +11,7 @@ import SharedMagneticButton from "../components/MagneticButton";
 import { LANDING_STATS } from "../lib/seo/site";
 import RampHeader, { HeaderButton } from "../components/header/RampHeader";
 import DotField from "../components/DotField";
+import AtWorkTicker from "../components/AtWorkTicker";
 import {
   AreaChart,
   Area,
@@ -757,6 +758,11 @@ export default function LandingPage() {
           </motion.div>
         </div>
       </section>
+
+      {/* Live numbers from the map, pinned to the bottom of the window until this spot scrolls into view (after ramp.com). */}
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <AtWorkTicker />
+      </div>
 
       {/* ═══ HOW IT WORKS (3-step strip) ═══ */}
       <section id="how-it-works" aria-labelledby="how-it-works-heading" className="relative py-20 bg-white border-y border-gray-100">

@@ -353,8 +353,18 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           ref={setMap}
           style={{ height: "100%", width: "100%", background: "transparent" }}
         >
+          {/* Solid underlay: the map sits on top of the dotted background, not on it. */}
           {geo && (
             <GeoJSON
+              key="underlay"
+              data={geo}
+              style={() => ({ stroke: false, fillColor: "#ffffff", fillOpacity: 1 })}
+              interactive={false}
+            />
+          )}
+          {geo && (
+            <GeoJSON
+              key="states"
               data={geo}
               style={() => ({
                 color: "#a5b4fc",
