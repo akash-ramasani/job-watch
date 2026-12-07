@@ -163,6 +163,7 @@ const REGION = "us-central1";
 const hostBudget = require("./lib/hostBudget.cjs");
 const ghLimiter = pLimit(hostBudget.cfgFor("greenhouse").concurrency);
 const feedDiff = require("./lib/feedDiff.cjs");
+const jdExtract = require("./lib/jdExtract.cjs");
 const boardSchedule = require("./lib/boardSchedule.cjs");
 const ghDetailLimiter = pLimit(4);
 // Detail requests for one board in one run. 2026-12-05: 40 a 2-minute run →
@@ -1372,6 +1373,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   let jobsFetched = 0;
   let jobsKeptRecent = 0;
   let jobsWritten = 0;
+  let jdStructured = 0;
 
   // New jobs go out in waves while the run reads on: written (flush), put on
   // the Jobs page lists, then handed to the scorer (scoreQueue/{id}, read by
@@ -1549,6 +1551,33 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
             })
           )
         );
+
+        // The job field (lib/jdExtract.cjs, docs/jd-structure/RULES.md): the posting word for word, without the
+        // company's repeated text. Pay and who-can-apply go to their own fields; the company text is stored once
+        // per company. What a company repeats is counted in jdProfiles as its postings arrive.
+        const withParts = recentOnly.filter((j) => j.descParts && j.descParts.length);
+        if (withParts.length) {
+          try {
+            const profRef = db.doc(`users/${userId}/jdProfiles/${feedId}`);
+            const textRef = db.doc(`users/${userId}/companyText/${feedId}`);
+            const [profDoc, textDoc] = await db.getAll(profRef, textRef);
+            const state = jdExtract.loadState(profDoc.exists ? profDoc.data() : null);
+            let stored = {};
+            try { stored = textDoc.exists ? JSON.parse(textDoc.get("blocks") || "{}") : {}; } catch { stored = {}; }
+            let changed = false, added = false;
+            for (const job of withParts) {
+              const r = jdExtract.structure({ title: job.title, parts: job.descParts, apiPay: job.descApiPay }, state);
+              if (r.changed) changed = true;
+              if (r.fields) { Object.assign(job, r.fields); jdStructured += 1; }
+              if (jdExtract.mergeBlocks(stored, r.blocks)) added = true;
+            }
+            if (changed) bw.set(profRef, { ...jdExtract.saveState(state), source, companyName: companyName || null, updatedAt: now });
+            // One string, not a map: Firestore would index every block's text.
+            if (added) bw.set(textRef, { source, companyName: companyName || null, blocks: JSON.stringify(stored), blockCount: Object.keys(stored).length, updatedAt: now });
+          } catch (err) {
+            logger.warn(`sync ${userId}: job field not built for feed ${feedId}: ${err?.message || err}`);
+          }
+        }
 
         // Stage times, set once (lib/syncPipeline.cjs firstSeenFor): one read per
         // job about to be written tells whether it is new and what it already holds.
@@ -1769,6 +1798,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     workdayRead: Object.keys(wdRead).length,
     workdayWaiting,
     jobsWritten,
+    jdStructured,
     jobsNew,
     scoreQueued,
     waves,
@@ -2952,7 +2982,7 @@ function normalizeBoardJob(source, rawJob, { companyName, companyKey, now }) {
   // "Remote" or a bare city has no US token; the board's country says US.
   if (us && !locationTokens.includes("United States")) locationTokens.push("United States");
 
-  return {
+  const job = {
     jobDocId: makeJobDocId({ source, companyKey, externalId }),
     source,
     companyKey,
@@ -2971,6 +3001,8 @@ function normalizeBoardJob(source, rawJob, { companyName, companyKey, now }) {
     fullDescription: html ? stripHtml(html) : null,
     mapLocation: normalizeToMapLocation(locParts[0] || locationName),
   };
+  // Lever and SmartRecruiters give their parts separately (descPartsOf); the others give one piece of HTML.
+  return source === "lever" || source === "smartrecruiters" ? job : attachDescParts(job, [{ html }]);
 }
 
 /** A board posting's description, for scoring when it wasn't captured at sync. */
@@ -3009,7 +3041,39 @@ async function fetchBoardDescription(source, externalId, feedUrl) {
  * - NO contentHtml, NO isRemote, NO applyUrl
  * ----------------------------
  */
+/** The description as the board gave it, kept beside the job for lib/jdExtract.cjs. Not enumerable: never stored, never copied. */
+function attachDescParts(job, parts, apiPay = null) {
+  const ps = (parts || []).filter((p) => p && p.html);
+  if (job && ps.length) Object.defineProperties(job, { descParts: { value: ps, enumerable: false, configurable: true }, descApiPay: { value: apiPay || null, enumerable: false, configurable: true } });
+  return job;
+}
+
+/** The parts of a posting's description, with the board's own headings and labels where it has them. */
+function descPartsOf(rawJob, source) {
+  if (BOARD_SOURCES.has(source)) {
+    const list = rawJob.list || {}, d = rawJob.detail || {};
+    if (source === "lever") return [{ html: list.descriptionBody != null ? list.descriptionBody : list.description }, ...(Array.isArray(list.lists) ? list.lists.map((l) => ({ head: l.text || null, html: `<ul>${l.content || ""}</ul>` })) : []), { html: list.additional }, { html: list.descriptionBody != null ? list.opening : null }];
+    if (source === "smartrecruiters") { const x = d.jobAd?.sections || {}; return [{ label: "company", html: x.companyDescription?.text }, { label: "job", html: x.jobDescription?.text }, { label: "job", head: x.qualifications?.title || "Qualifications", html: x.qualifications?.text }, { html: x.additionalInformation?.text }]; }
+    return null; // the other boards: normalizeBoardJob attaches its html
+  }
+  if (source === "oracle") { const d = rawJob.detail || {}; return [{ label: "job", html: d.ExternalDescriptionStr || rawJob.list?.ShortDescriptionStr }, { label: "job", head: "Responsibilities", html: d.ExternalResponsibilitiesStr }, { label: "job", head: "Qualifications", html: d.ExternalQualificationsStr }]; }
+  if (source === "workday") return [{ html: rawJob.detail?.jobDescription }];
+  if (source.includes("greenhouse")) { const c = String(rawJob.content || rawJob.description || ""); return [{ html: /<[a-z]/i.test(c) ? c : jdExtract.decode(c) }]; }
+  if (source.includes("ashby")) return [{ html: rawJob.descriptionHtml || null }];
+  return null;
+}
+
 function normalizeJobMinimal(rawJob, ctx) {
+  const job = normalizeJobFields(rawJob, ctx);
+  if (!job || job.descParts) return job;
+  try {
+    const source = String(ctx.source || "");
+    const apiPay = source.includes("ashby") ? rawJob.compensation?.compensationTierSummary || rawJob.compensation?.scrapeableCompensationSalarySummary || null : null;
+    return attachDescParts(job, descPartsOf(rawJob, source), apiPay);
+  } catch { return job; }
+}
+
+function normalizeJobFields(rawJob, ctx) {
   const { source, companyName, companyKey, now, url } = ctx;
   if (!rawJob || typeof rawJob !== "object") return null;
 
