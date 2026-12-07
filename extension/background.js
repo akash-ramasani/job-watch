@@ -860,8 +860,18 @@ function notify(title, message) {
 /** What tailoredResumeFile needs for a queued job: its id, and its apply link,
  *  title and company for a job JobWatch no longer holds (read from the board). */
 const trRef = (job) => ({ jobId: job.jobId, ...(job.applyUrl ? { applyUrl: job.applyUrl } : {}), ...(job.title ? { title: job.title } : {}), ...(job.companyName ? { companyName: job.companyName } : {}) });
-async function tailoredResumeFor(ref) {
+// One request per job at a time: the runner, the next-job warm-up and the form's own ask all want the same
+// resume, and each made its own (two finished 6 s apart for one Workday job, 2026-12-07).
+const tailoredInFlight = new Map();
+function tailoredResumeFor(ref) {
   const key = `tr:${ref.jobId || `${ref.source}|${ref.externalId}`}`;
+  const running = tailoredInFlight.get(key);
+  if (running) return running;
+  const p = tailoredResumeNow(ref, key).finally(() => tailoredInFlight.delete(key));
+  tailoredInFlight.set(key, p);
+  return p;
+}
+async function tailoredResumeNow(ref, key) {
   const { [key]: hit } = await chrome.storage.session.get(key);
   if (hit?.pdfBase64) return hit;
   if (hit?.failedAt && Date.now() - hit.failedAt < 10 * 60 * 1000) return { error: hit.error || "failed" };
@@ -921,15 +931,20 @@ async function autoJobForTab(tabId) {
   return (st.on && st.running.find((j) => j.tabId != null && j.tabId === tabId)) || null;
 }
 /** Start making the job's tailored resume (runs alongside the answers). */
-async function startTailored(sender, ref) {
-  const job = await autoJobForTab(sender?.tab?.id);
-  return tailoredResumeFor(job ? trRef(job) : ref);
+function startTailored(sender, ref) {
+  const jobP = autoJobForTab(sender?.tab?.id).catch(() => null);
+  const p = jobP.then((job) => tailoredResumeFor(job ? trRef(job) : ref));
+  p.jwAutoP = jobP.then(Boolean);
+  return p;
 }
 /** Swap the saved resume for the job's tailored one in a computed application. */
 async function withTailoredResume(data, tailoredP) {
   if (!data || data.alreadyApplied) return data;
   const t = await tailoredP.catch(() => null);
   if (t?.pdfBase64) return { ...data, resumeB64: t.pdfBase64, resumeName: t.fileName, resumeTailored: true };
+  // An auto-apply job only goes out with its tailored resume (the tab now opens while the resume is still being
+  // made, so this is where a missing one stops the fill; the runner ends the job as an error and tries later).
+  if (tailoredP.jwAutoP && (await tailoredP.jwAutoP.catch(() => false))) throw new Error(`no tailored resume: ${String(t?.error || "not made").slice(0, 200)}`);
   return data;
 }
 
@@ -1004,6 +1019,37 @@ async function refreshQueue() {
   queueLoaded = true;
   await chrome.storage.local.set({ [QUEUE_KEY]: autoQueue }).catch(() => {});
   console.log(`[JobWatch] queue fetched (${why}): ${autoQueue.list.length} job(s)`);
+}
+
+// A job that just scored starts within seconds, not at the next minute's alarm: while auto-apply is on, the apply
+// signal (one small document) is read every few seconds from the live worker, and a move starts a tick at once.
+// The Notion job of 2026-12-07 was scored at 16:30:36 and its tab opened at 16:31:35; the queue was only looked
+// at once a minute (chrome.alarms cannot fire more often than every 30 seconds). Each round's storage and network
+// calls also keep the worker from being put to sleep; the one-minute alarm stays as the fallback.
+const SIGNAL_WATCH_MS = 3000;
+let signalWatching = false;
+async function signalWatch() {
+  if (signalWatching) return;
+  signalWatching = true;
+  try {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, SIGNAL_WATCH_MS));
+      const st = await autoState();
+      if (!st.on) break;
+      if ((st.pausedUntil && Date.now() < st.pausedUntil) || st.running.length >= AUTO_PARALLEL || autoBusy) continue;
+      await loadQueue();
+      if (!autoQueue.at) continue; // no queue yet: the tick fetches it
+      signalRead.at = 0; // a fresh read, not the tick's 15-second copy
+      const v = await applySignal();
+      if (v === null || v === autoQueue.signal) continue;
+      await withAutoLock(async () => { const cur = await autoState(); if (cur.on && cur.nextAt) { cur.nextAt = 0; await saveAuto(cur); } });
+      autoTick();
+    }
+  } catch (e) {
+    console.warn("[JobWatch] signal watch stopped:", e?.message);
+  } finally {
+    signalWatching = false;
+  }
 }
 
 async function autoNextJob(st, busy = new Set()) {
@@ -1239,6 +1285,7 @@ async function autoTick() {
     }
     const paused = !!(st0.pausedUntil && Date.now() < st0.pausedUntil);
     keepAwake(!paused || st0.running.length > 0);
+    if (st0.on) signalWatch(); // starts once; ends by itself when auto-apply is turned off
     for (const j of st0.running) {
       const alive = j.tabId ? await chrome.tabs.get(j.tabId).then(() => true).catch(() => false) : true;
       if (j.tabId && !alive) await autoFinish({ status: "error", note: "the tab was closed" }, j.tabId, j.jobId);
@@ -1349,33 +1396,9 @@ async function autoTick() {
       });
       if (!job) break;
       try {
-        const tailored = await tailoredResumeFor(trRef(job)); // ready before the form asks for it
-        if (tailored?.error && AI_DOWN.test(tailored.error)) {
-          // Put the job back untouched (not a try) and look again in 15 minutes.
-          await chrome.storage.session.remove(`tr:${job.jobId}`);
-          const first = await withAutoLock(async () => {
-            const st = await autoState();
-            st.running = st.running.filter((x) => x.jobId !== job.jobId);
-            const was = st.aiDownSince;
-            st.aiDownSince = was || Date.now();
-            st.nextAt = Date.now() + AI_DOWN_WAIT_MS;
-            await saveAuto(st);
-            chrome.alarms.create("jwAutoKick", { when: st.nextAt });
-            return !was;
-          });
-          if (first) notify("Auto-apply paused: the AI is out of credits", "No tailored resumes or AI answers until credits are added (console.anthropic.com → Billing). JobWatch checks again every 15 minutes and carries on by itself.");
-          break;
-        }
-        // Only with its tailored resume: no generic applications. The job
-        // stops as an error and is tried again later (AUTO_RETRY_MS).
-        if (!tailored?.pdfBase64) {
-          await autoFinish({ status: "error", note: `no tailored resume: ${String(tailored?.error || "not made").slice(0, 200)}` }, null, job.jobId);
-          continue;
-        }
-        await withAutoLock(async () => {
-          const st = await autoState();
-          if (st.aiDownSince) { delete st.aiDownSince; await saveAuto(st); notify("Auto-apply is back on", "The AI is answering again; applications carry on."); }
-        });
+        // The tab opens at once and the resume is made while the page loads and the answers are worked out (it was
+        // made first: 15 to 25 seconds with nothing on screen, 2026-12-07). The fill waits for it (withTailoredResume).
+        const tailoredP = tailoredResumeFor(trRef(job));
         const tab = await openJobTab(job.source === "workday" ? workdayLoginUrl(job.applyUrl) : job.applyUrl);
         const tracked = await withAutoLock(async () => {
           const st = await autoState();
@@ -1386,6 +1409,34 @@ async function autoTick() {
         // No longer the runner's (the account changed meanwhile): an untracked
         // tab would sit there filling for nobody.
         if (!tracked) { chrome.tabs.remove(tab.id).catch(() => {}); break; }
+        // The resume's outcome, looked at when it is known; the loop goes on to the next slot meanwhile.
+        tailoredP.then(async (tailored) => {
+          if (tailored?.error && AI_DOWN.test(tailored.error)) {
+            // Put the job back untouched (not a try) and look again in 15 minutes.
+            await chrome.storage.session.remove(`tr:${job.jobId}`);
+            const first = await withAutoLock(async () => {
+              const st = await autoState();
+              st.running = st.running.filter((x) => x.jobId !== job.jobId);
+              const was = st.aiDownSince;
+              st.aiDownSince = was || Date.now();
+              st.nextAt = Date.now() + AI_DOWN_WAIT_MS;
+              await saveAuto(st);
+              chrome.alarms.create("jwAutoKick", { when: st.nextAt });
+              return !was;
+            });
+            focusRelease(tab.id);
+            chrome.tabs.remove(tab.id).catch(() => {});
+            if (first) notify("Auto-apply paused: the AI is out of credits", "No tailored resumes or AI answers until credits are added (console.anthropic.com → Billing). JobWatch checks again every 15 minutes and carries on by itself.");
+            return;
+          }
+          // Only with its tailored resume: no generic applications. The job
+          // stops as an error and is tried again later (AUTO_RETRY_MS).
+          if (!tailored?.pdfBase64) { await autoFinish({ status: "error", note: `no tailored resume: ${String(tailored?.error || "not made").slice(0, 200)}` }, tab.id, job.jobId); return; }
+          await withAutoLock(async () => {
+            const st = await autoState();
+            if (st.aiDownSince) { delete st.aiDownSince; await saveAuto(st); notify("Auto-apply is back on", "The AI is answering again; applications carry on."); }
+          });
+        }).catch((e) => console.warn("[JobWatch] tailored resume check failed:", e?.message));
         // Make the next job's tailored resume while these fill, so it starts at once.
         const stNow = await autoState();
         const upcoming = autoQueue.list.find((j) => !stNow.results[j.jobId] && !stNow.running.some((r) => r.jobId === j.jobId) && !roleTaken(j, stNow));
@@ -2553,6 +2604,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // An auto-apply tab (Workday, Rippling) sends the job's tailored resume, like the other boards.
           const autoJob = await autoJobForTab(sender?.tab?.id);
           const tailoredP = autoJob ? tailoredResumeFor(trRef(autoJob)) : null;
+          if (tailoredP) tailoredP.jwAutoP = Promise.resolve(true);
           const res = await fetch(`${FUNCTIONS_BASE}/prepareGenericApplication`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
