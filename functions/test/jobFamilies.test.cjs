@@ -294,3 +294,16 @@ test("2026-11-11 audit of every type-screened job: the few tech titles it still 
     assert.equal(shouldAssess(t, T, MISSION).assess, false, t);
   }
 });
+
+test("\"application development\" names software work whatever the role word is (2026-12-07)", () => {
+  // Skipped before: "Analyst" typed it as analytics only.
+  for (const t of ["Analyst, Application Development – Product & Inforce Systems", "Lead, Applications Development", "Manager, Web Development", "Senior Associate, Mobile Development", "Systems Programming Specialist"]) {
+    assert.ok(classifyTitle(t).includes("software"), `${t}: ${classifyTitle(t)}`);
+    assert.equal(shouldAssess(t, SDE, MISSION).assess, true, t);
+  }
+  // "Development" in other professions' titles is still theirs.
+  for (const t of ["Business Development Manager", "Learning and Development Specialist", "Real Estate Development Analyst", "Sales Development Representative", "Corporate Development Associate"]) {
+    assert.ok(!classifyTitle(t).includes("software"), `${t}: ${classifyTitle(t)}`);
+    assert.equal(shouldAssess(t, SDE, MISSION).assess, false, t);
+  }
+});
