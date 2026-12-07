@@ -74,6 +74,16 @@ function box(x0, y0, z0, x1, y1, z1, o = {}) {
 const dot = (p, r, fill = ACCENT) => { const [a, b] = P(p); return `<circle cx="${f(a)}" cy="${f(b)}" r="${r}" fill="${fill}"/>`; };
 const ellipseDot = (cx, cy, z, r, fill = ACCENT) => poly(circle(cx, cy, r, z, 32), { fill, stroke: fill, w: 0.5 });
 
+/** A flat shape with thickness: profile is [x, y] points in the plane z. Sides far to near, then the top. */
+function prism(profile, z, t, o = {}) {
+  const bot = profile.map(([x, y]) => [x, y, z]);
+  const top = profile.map(([x, y]) => [x, y, z + t]);
+  const quads = profile.map((_, i) => { const k = (i + 1) % profile.length; return [bot[i], bot[k], top[k], top[i]]; });
+  quads.sort((a, b) => a.reduce((n, q) => n + q[0] + q[1], 0) - b.reduce((n, q) => n + q[0] + q[1], 0));
+  return quads.map((q) => poly(q, { w: o.w ?? 1 })).join("") + poly(top, { fill: o.topFill ?? PLATE, w: o.w ?? 1 });
+}
+const disc = (cx, cy, r, z, t, o) => slab(cx - r, cy - r, cx + r, cy + r, r, z, t, o);
+
 // ── The marks ───────────────────────────────────────────────────────────────
 // Each returns SVG body in projected units; framing fits it to a 64px square.
 const MARKS = [
@@ -180,6 +190,191 @@ const MARKS = [
       line([4, 14.5, 7.1], [20, 14.5, 7.1], { stroke: MID, w: 0.8 }),
       line([4, 17, 7.1], [15, 17, 7.1], { stroke: MID, w: 0.8 }),
       line([4, 19.5, 7.1], [11, 19.5, 7.1], { stroke: MID, w: 0.8 }),
+    ],
+  },
+  {
+    id: "lighthouse",
+    name: "Lighthouse",
+    idea: "It watches so you do not have to: a tapered tower on a rock, the lantern lit, the beam sweeping out.",
+    draw: () => [
+      line([11, 11, 23.5], [11, -8, 27], { stroke: MID, w: 0.9, dash: "1.5 2" }),
+      line([11, 11, 23.5], [11, -8, 20.5], { stroke: MID, w: 0.9, dash: "1.5 2" }),
+      disc(11, 11, 11, 0, 1.4),
+      poly([[16, 6, 1.4], [16, 16, 1.4], [13.5, 13.5, 20], [13.5, 8.5, 20]]),
+      poly([[6, 16, 1.4], [16, 16, 1.4], [13.5, 13.5, 20], [8.5, 13.5, 20]]),
+      line([6.9, 15.1, 8], [15.1, 15.1, 8], { stroke: MID, w: 0.9 }),
+      line([15.1, 6.9, 8], [15.1, 15.1, 8], { stroke: MID, w: 0.9 }),
+      line([7.7, 14.3, 14], [14.3, 14.3, 14], { stroke: MID, w: 0.9 }),
+      line([14.3, 7.7, 14], [14.3, 14.3, 14], { stroke: MID, w: 0.9 }),
+      box(7.5, 7.5, 20, 14.5, 14.5, 21.4),
+      box(9, 9, 21.4, 13, 13, 25.4, { side: ACCENT }),
+      box(8.4, 8.4, 25.4, 13.6, 13.6, 26.4),
+    ],
+  },
+  {
+    id: "timepiece",
+    name: "Timepiece",
+    idea: "The watch in JobWatch: a wristwatch lying flat, its minute hand the lit one. Minutes are the product.",
+    draw: () => [
+      slab(8.5, -9, 17.5, 35, 2, 0, 0.9),
+      disc(13, 13, 13, 0, 2.6),
+      box(25.2, 11.6, 0.6, 27.6, 14.4, 2),
+      poly(circle(13, 13, 10.4, 2.6), { fill: PLATE, stroke: MID, w: 0.9 }),
+      ...[0, 1, 2, 3].map((k) => { const a = (k * Math.PI) / 2; return line([13 + 8.4 * Math.cos(a), 13 + 8.4 * Math.sin(a), 2.6], [13 + 10.4 * Math.cos(a), 13 + 10.4 * Math.sin(a), 2.6], { stroke: MID, w: 0.9 }); }),
+      line([13, 13, 2.6], [8.6, 13, 2.6], { w: 1.1 }),
+      line([13, 13, 2.6], [13, 4.6, 2.6], { stroke: ACCENT, w: 1.6 }),
+      ellipseDot(13, 13, 2.6, 1.1, INK),
+    ],
+  },
+  {
+    id: "pin",
+    name: "Map pin",
+    idea: "From the live map on the dashboard: a folded map, a route, and the pin where the job is.",
+    draw: () => [
+      slab(0, 0, 26, 26, 4, 0, 1.6),
+      line([8.7, 0.6, 1.6], [8.7, 25.4, 1.6], { stroke: MID, w: 0.9 }),
+      line([17.3, 0.6, 1.6], [17.3, 25.4, 1.6], { stroke: MID, w: 0.9 }),
+      path3([[5, 21, 1.6], [5, 16, 1.6], [12, 16, 1.6], [12, 9, 1.6], [17.3, 9, 1.6]], { stroke: MID, w: 0.9 }),
+      poly(circle(17.3, 9, 2.2, 1.6, 24), { fill: "none", w: 0.9 }),
+      line([17.3, 9, 1.6], [17.3, 9, 12], { w: 1 }),
+      dot([17.3, 9, 14.6], 3.4),
+    ],
+  },
+  {
+    id: "inbox",
+    name: "Inbox",
+    idea: "New roles land here first: an open tray, and one lit card dropping in.",
+    draw: () => [
+      box(0, 0, 0, 26, 20, 7),
+      poly([[1.5, 1.5, 7], [24.5, 1.5, 7], [24.5, 18.5, 7], [1.5, 18.5, 7]]),
+      line([1.5, 1.5, 7], [1.5, 1.5, 2], { stroke: MID, w: 0.9 }),
+      line([1.5, 1.5, 2], [19.5, 1.5, 2], { stroke: MID, w: 0.9 }),
+      line([1.5, 1.5, 2], [1.5, 13.5, 2], { stroke: MID, w: 0.9 }),
+      line([13, 10, 9], [13, 10, 13.5], { stroke: MID, w: 0.9, dash: "1.2 1.8" }),
+      slab(5, 4, 21, 16, 1.6, 14, 0.9, { topFill: ACCENT }),
+    ],
+  },
+  {
+    id: "steps",
+    name: "Steps",
+    idea: "A career, one step at a time: four steps up, the top one lit.",
+    draw: () => [
+      slab(-2, -2, 26, 16, 3, 0, 1.2),
+      ...[0, 1, 2, 3].map((i) => box(i * 6, 0, 1.2, i * 6 + 6, 14, 1.2 + (4 - i) * 5, { top: i === 0 ? ACCENT : PLATE })),
+    ],
+  },
+  {
+    id: "door",
+    name: "Open door",
+    idea: "An opening, literally: a door ajar, the light of the next role coming through.",
+    draw: () => [
+      slab(0, 0, 24, 22, 3, 0, 1.2),
+      box(4, 7, 1.2, 20, 9, 24),
+      poly([[7, 9, 1.2], [17, 9, 1.2], [17, 9, 21], [7, 9, 21]], { fill: ACCENT }),
+      poly([[7, 9, 1.2], [7, 18, 1.2], [7, 18, 21], [7, 9, 21]]),
+      dot([7, 16, 11], 0.9, INK),
+    ],
+  },
+  {
+    id: "signal",
+    name: "Signal",
+    idea: "An alert going out the minute a role opens: a lit point on a mast, rings spreading from it.",
+    draw: () => [
+      poly(circle(13, 13, 15, 11, 64), { fill: "none", stroke: MID, w: 0.9 }),
+      poly(circle(13, 13, 10.5, 11, 56), { fill: "none", stroke: MID, w: 0.9 }),
+      disc(13, 13, 7, 0, 1.4),
+      poly(circle(13, 13, 6, 11, 48), { fill: "none", w: 1 }),
+      line([13, 13, 1.4], [13, 13, 9], { w: 1 }),
+      dot([13, 13, 11], 2.6),
+    ],
+  },
+  {
+    id: "cube",
+    name: "Monogram cube",
+    idea: "One solid block with the J cut into its face. The simplest thing that could be a logo.",
+    draw: () => [
+      box(0, 0, 0, 20, 20, 20),
+      path3([[8, 20, 16.5], [14.5, 20, 16.5], [14.5, 20, 8], [13.6, 20, 5.6], [11.6, 20, 4.2], [9, 20, 3.8], [6.6, 20, 4.8], [5.2, 20, 7], [5, 20, 9.4]], { stroke: ACCENT, w: 3 }),
+    ],
+  },
+  {
+    id: "riffle",
+    name: "Riffle",
+    idea: "Thousands of postings, one that fits: a tray of cards, the match standing up, lit.",
+    draw: () => [
+      slab(0, 0, 31, 14, 2.5, 0, 1.4),
+      ...[0, 1, 2, 3, 4, 5, 6].map((i) => box(3 + i * 3.8, 2, 1.4, 3.9 + i * 3.8, 12, i === 3 ? 15 : 8.4, { side: i === 3 ? ACCENT : PLATE })),
+    ],
+  },
+  {
+    id: "funnel",
+    name: "Funnel",
+    idea: "Every board in, your matches out: three plates narrowing down to one lit result.",
+    draw: () => [
+      dot([13, 13, -9.5], 2.4),
+      disc(13, 13, 5, 0, 1.6),
+      disc(13, 13, 9, 9, 1.6),
+      disc(13, 13, 13, 18, 1.6),
+      poly(circle(13, 13, 9.5, 19.6), { fill: "none", stroke: MID, w: 0.9 }),
+    ],
+  },
+  {
+    id: "arrow",
+    name: "Arrow",
+    idea: "Up and to the right: a solid arrow on a pad, pointing where the search is going.",
+    draw: () => [
+      slab(0, -2, 24, 28, 4, 0, 1.2),
+      prism([[12, 1], [20.5, 10.5], [15, 10.5], [15, 25], [9, 25], [9, 10.5], [3.5, 10.5]], 1.2, 2.6, { topFill: ACCENT }),
+    ],
+  },
+  {
+    id: "check",
+    name: "Applied",
+    idea: "The moment that matters: a plate with a check. Found, matched, applied.",
+    draw: () => [
+      slab(0, 0, 26, 26, 5, 0, 2.6),
+      path3([[6.5, 19, 2.6], [15, 19, 2.6], [15, 4.5, 2.6]], { stroke: ACCENT, w: 3.2 }),
+    ],
+  },
+  {
+    id: "orbit",
+    name: "Orbit",
+    idea: "Two thousand companies around one search: a lit centre, the boards circling it.",
+    draw: () => [
+      poly(circle(13, 13, 13, 0, 64), { fill: "none", w: 1 }),
+      poly(circle(13, 13, 7.5, 0, 48), { fill: "none", stroke: MID, w: 0.9 }),
+      dot([13, 13, 0], 3.2),
+      ...[0.5, 2.6, 4.5].map((a) => { const [x, y] = P([13 + 13 * Math.cos(a), 13 + 13 * Math.sin(a), 0]); return `<circle cx="${f(x)}" cy="${f(y)}" r="1.7" fill="${PLATE}" stroke="${INK}" stroke-width="1"/>`; }),
+      ...[1.4].map((a) => { const [x, y] = P([13 + 7.5 * Math.cos(a), 13 + 7.5 * Math.sin(a), 0]); return `<circle cx="${f(x)}" cy="${f(y)}" r="1.3" fill="${PLATE}" stroke="${INK}" stroke-width="1"/>`; }),
+    ],
+  },
+  {
+    id: "board",
+    name: "Board",
+    idea: "The applications board: cards in three columns, one lifting across to Applied, lit.",
+    draw: () => [
+      slab(0, 0, 30, 22, 3, 0, 1.4),
+      line([10.75, 2, 1.4], [10.75, 20, 1.4], { stroke: MID, w: 0.9 }),
+      line([19.25, 2, 1.4], [19.25, 20, 1.4], { stroke: MID, w: 0.9 }),
+      slab(3, 3, 9.5, 8, 1, 1.4, 0.7),
+      slab(12, 3, 18, 8, 1, 1.4, 0.7),
+      slab(3, 9.5, 9.5, 14.5, 1, 1.4, 0.7),
+      slab(12, 9.5, 18, 14.5, 1, 1.4, 0.7),
+      slab(3, 16, 9.5, 20, 1, 1.4, 0.7),
+      line([23.75, 12, 2.2], [23.75, 12, 5], { stroke: MID, w: 0.9, dash: "1.2 1.8" }),
+      slab(20.5, 9.5, 27, 14.5, 1, 5.4, 0.7, { topFill: ACCENT }),
+    ],
+  },
+  {
+    id: "compass",
+    name: "Compass",
+    idea: "A direction for the search: a dial, and a needle whose north is lit.",
+    draw: () => [
+      disc(13, 13, 13, 0, 2.6),
+      poly(circle(13, 13, 10.2, 2.6), { fill: "none", stroke: MID, w: 0.9 }),
+      poly([[13, 3.5, 2.6], [15.8, 13, 2.6], [10.2, 13, 2.6]], { fill: ACCENT }),
+      poly([[13, 22.5, 2.6], [15.8, 13, 2.6], [10.2, 13, 2.6]]),
+      ellipseDot(13, 13, 2.6, 0.9, INK),
     ],
   },
 ];

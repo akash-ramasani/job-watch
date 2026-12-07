@@ -40,5 +40,80 @@ export const LOGO_MARKS: LogoMark[] = [
     "id": "window",
     "name": "Live window",
     "idea": "The feed itself: an app window in layers, one new row lit at the top."
+  },
+  {
+    "id": "lighthouse",
+    "name": "Lighthouse",
+    "idea": "It watches so you do not have to: a tapered tower on a rock, the lantern lit, the beam sweeping out."
+  },
+  {
+    "id": "timepiece",
+    "name": "Timepiece",
+    "idea": "The watch in JobWatch: a wristwatch lying flat, its minute hand the lit one. Minutes are the product."
+  },
+  {
+    "id": "pin",
+    "name": "Map pin",
+    "idea": "From the live map on the dashboard: a folded map, a route, and the pin where the job is."
+  },
+  {
+    "id": "inbox",
+    "name": "Inbox",
+    "idea": "New roles land here first: an open tray, and one lit card dropping in."
+  },
+  {
+    "id": "steps",
+    "name": "Steps",
+    "idea": "A career, one step at a time: four steps up, the top one lit."
+  },
+  {
+    "id": "door",
+    "name": "Open door",
+    "idea": "An opening, literally: a door ajar, the light of the next role coming through."
+  },
+  {
+    "id": "signal",
+    "name": "Signal",
+    "idea": "An alert going out the minute a role opens: a lit point on a mast, rings spreading from it."
+  },
+  {
+    "id": "cube",
+    "name": "Monogram cube",
+    "idea": "One solid block with the J cut into its face. The simplest thing that could be a logo."
+  },
+  {
+    "id": "riffle",
+    "name": "Riffle",
+    "idea": "Thousands of postings, one that fits: a tray of cards, the match standing up, lit."
+  },
+  {
+    "id": "funnel",
+    "name": "Funnel",
+    "idea": "Every board in, your matches out: three plates narrowing down to one lit result."
+  },
+  {
+    "id": "arrow",
+    "name": "Arrow",
+    "idea": "Up and to the right: a solid arrow on a pad, pointing where the search is going."
+  },
+  {
+    "id": "check",
+    "name": "Applied",
+    "idea": "The moment that matters: a plate with a check. Found, matched, applied."
+  },
+  {
+    "id": "orbit",
+    "name": "Orbit",
+    "idea": "Two thousand companies around one search: a lit centre, the boards circling it."
+  },
+  {
+    "id": "board",
+    "name": "Board",
+    "idea": "The applications board: cards in three columns, one lifting across to Applied, lit."
+  },
+  {
+    "id": "compass",
+    "name": "Compass",
+    "idea": "A direction for the search: a dial, and a needle whose north is lit."
   }
 ];
