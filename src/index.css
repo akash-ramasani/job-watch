@@ -296,3 +296,17 @@ a[role="button"]:active,
 @media (min-width: 768px) { .ramp-container { padding-inline: 32px; } }
 @media (min-width: 992px) { .ramp-container { padding-inline: 48px; } .ramp-container--header { padding-inline: 24px; } }
 @media (min-width: 1280px) { .ramp-container, .ramp-container--header { padding-inline: 64px; } }
+
+/* ── No zoom on focus, on phones ──
+   iOS Safari zooms the page in whenever a focused field's text is smaller than
+   16px, and does not zoom back out. The fields are 14px on desktop (the kit's
+   size); on touch screens every input, select and textarea is 16px, the size
+   at which iOS leaves the page alone. Pinch-zoom stays available: this does
+   not touch the viewport. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
