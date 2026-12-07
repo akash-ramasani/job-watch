@@ -1,110 +1,67 @@
 import Link from "next/link";
 import { LogoMark } from "./brand/Logo";
 
-export default function Footer() {
-  const currentYear = new Date().getFullYear();
+// The signed-in footer: the brand, the pages this person can open, and where
+// the extension lives. Same type and container as the header.
 
+const linkCls = "text-sm text-[rgba(10,10,10,0.6)] transition-colors duration-200 hover:text-[#0a0a0a]";
+const headCls = "text-[10px] uppercase tracking-[0.18px] text-[rgba(10,10,10,0.55)]";
+
+const PAGES = [
+  { href: "/", label: "Dashboard" },
+  { href: "/jobs", label: "Jobs" },
+  { href: "/applications", label: "Applications" },
+  { href: "/profile", label: "Profile" },
+];
+const ADMIN_PAGES = [
+  { href: "/feeds", label: "Feeds" },
+  { href: "/users", label: "Users" },
+  { href: "/history", label: "History" },
+];
+
+export default function Footer({ isAdmin = false }: { isAdmin?: boolean }) {
   return (
-    <footer className="border-t border-gray-100 bg-gray-50/50 mt-auto">
+    <footer className="mt-auto border-t border-[rgba(33,33,33,0.1)] bg-white font-ramp text-[#0a0a0a]">
       <div className="ramp-container">
-
-        <div className="py-10 grid grid-cols-1 gap-8 sm:grid-cols-3">
-          {/* Brand */}
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <LogoMark size={32} />
-              <span className="text-lg font-bold tracking-tight text-gray-900">JobWatch</span>
-            </div>
-            <p className="text-sm text-gray-500 leading-relaxed max-w-xs">
-              Your intelligent job tracking dashboard. Never miss an opportunity again.
+        <div className="grid grid-cols-2 gap-x-8 gap-y-10 py-12 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
+          <div className="col-span-2 md:col-span-1">
+            <Link href="/" className="inline-flex items-center gap-1.5" aria-label="JobWatch home">
+              <LogoMark size={34} />
+              <span className="text-[19px] font-medium leading-none tracking-[-0.02em]">JobWatch</span>
+            </Link>
+            <p className="mt-4 max-w-xs text-sm leading-6 text-[rgba(10,10,10,0.6)]">
+              Watches company job boards for new postings, matches each one to your resume and helps you apply first.
             </p>
           </div>
 
-          {/* Navigation */}
-          <div>
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-4">
-              Navigation
-            </h3>
-            <ul className="space-y-2.5">
-              <li>
-                <Link href="/" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">
-                  Dashboard
-                </Link>
-              </li>
-              <li>
-                <Link href="/jobs" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">
-                  Jobs
-                </Link>
-              </li>
-              <li>
-                <Link href="/feeds" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">
-                  Feeds
-                </Link>
-              </li>
-              <li>
-                <Link href="/history" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">
-                  History
-                </Link>
-              </li>
-              <li>
-                <Link href="/profile" className="text-sm text-gray-600 hover:text-indigo-600 transition-colors">
-                  Profile
-                </Link>
-              </li>
+          <nav aria-label="Pages">
+            <h3 className={headCls}>Pages</h3>
+            <ul className="mt-4 space-y-3">
+              {PAGES.map((l) => <li key={l.href}><Link href={l.href} className={linkCls}>{l.label}</Link></li>)}
             </ul>
-          </div>
+          </nav>
 
-          {/* Resources */}
-          <div>
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-4">
-              Resources
-            </h3>
-            <ul className="space-y-2.5">
-              <li>
-                <a
-                  href="https://boards-api.greenhouse.io"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm text-gray-600 hover:text-indigo-600 transition-colors"
-                >
-                  Greenhouse API
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://developers.ashbyhq.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm text-gray-600 hover:text-indigo-600 transition-colors"
-                >
-                  AshbyHQ Docs
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://firebase.google.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm text-gray-600 hover:text-indigo-600 transition-colors"
-                >
-                  Firebase
-                </a>
-              </li>
+          {isAdmin && (
+            <nav aria-label="Admin">
+              <h3 className={headCls}>Admin</h3>
+              <ul className="mt-4 space-y-3">
+                {ADMIN_PAGES.map((l) => <li key={l.href}><Link href={l.href} className={linkCls}>{l.label}</Link></li>)}
+              </ul>
+            </nav>
+          )}
+
+          <nav aria-label="Extension">
+            <h3 className={headCls}>Extension</h3>
+            <ul className="mt-4 space-y-3">
+              <li><a href="https://github.com/akash-ramasani/job-watch" target="_blank" rel="noopener noreferrer" className={linkCls}>Chrome extension</a></li>
+              <li><Link href="/profile" className={linkCls}>Your answers and resume</Link></li>
             </ul>
-          </div>
+          </nav>
         </div>
 
-        {/* Bottom bar */}
-        <div className="border-t border-gray-200 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-gray-400">
-            &copy; {currentYear} JobWatch. All rights reserved.
-          </p>
-          <div className="flex items-center gap-4">
-            <span className="text-xs text-gray-400">
-              Built with React + Firebase
-            </span>
-            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" title="All systems operational" />
-          </div>
+        <div className="flex flex-col items-start justify-between gap-2 border-t border-[rgba(33,33,33,0.1)] py-6 text-xs text-[rgba(10,10,10,0.55)] sm:flex-row sm:items-center">
+          <p>&copy; {new Date().getFullYear()} JobWatch</p>
+          <p>Greenhouse · Ashby · Lever · Workday · Rippling and more</p>
         </div>
       </div>
     </footer>

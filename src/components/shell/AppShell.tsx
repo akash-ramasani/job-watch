@@ -103,7 +103,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <PageTransition>{content}</PageTransition>
             </div>
           </main>
-          <Footer />
+          <Footer isAdmin={user.uid === ADMIN_UID} />
           {preferences.aiScoringEnabled && userMeta?.aiAccess !== false && (
             <ChatAssistant user={user} firstName={userMeta?.preferredName || userMeta?.firstName || ""} />
           )}

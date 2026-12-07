@@ -128,6 +128,18 @@ export default function RampHeader({
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [open]);
 
+  // On the home page (dashboard or landing) the hero runs under the header. While the page
+  // rests at the top, the bar has no fill, blur or line at all, so the hero's colour flows
+  // straight through it; it gets its glass back as soon as the page scrolls.
+  const [atTop, setAtTop] = useState(true);
+  useEffect(() => {
+    const onScroll = () => setAtTop(window.scrollY < 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  const clear = pathname === "/" && atTop && !open;
+
   const close = () => setOpen(false);
 
   return (
@@ -136,8 +148,8 @@ export default function RampHeader({
       <div aria-hidden className="h-[62px]" />
       <header className={`rh fixed inset-x-0 top-0 z-[60] h-[62px] font-ramp text-[#0a0a0a]`}>
         <div
-          className={`absolute inset-0 border-b border-[rgba(33,33,33,0.05)] backdrop-blur-[25px] transition-colors delay-100 duration-0 ${
-            open ? "bg-white" : "bg-white/50"
+          className={`absolute inset-0 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
+            open ? "border-[rgba(33,33,33,0.05)] bg-white backdrop-blur-[25px]" : clear ? "border-transparent bg-transparent" : "border-[rgba(33,33,33,0.05)] bg-white/50 backdrop-blur-[25px]"
           }`}
         />
         <div className="relative ramp-container ramp-container--header flex size-full items-center">

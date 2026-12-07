@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import type { FirestoreDate } from "../types";
@@ -44,12 +44,6 @@ const BOARDS: [BoardId, string][] = [
   ["lever", "Lever"],
   ["rippling", "Rippling"],
 ];
-const STAGES: [StageId, string][] = [
-  ["seen", "Published to seen"],
-  ["scored", "Seen to scored"],
-  ["started", "Scored to started"],
-  ["submitted", "Started to submitted"],
-];
 const DAY_MS = 86400000;
 const pacificDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
 
@@ -65,36 +59,12 @@ function lastSevenDays(nowMs: number): string[] {
 
 const known = (s: StageStat | null | undefined): s is StageStat => !!s && Number.isFinite(s.p50);
 const shortDay = (key: string): string => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const weekday = (key: string): string => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
 
-/** "6.4 (17)": median, then the 90th percentile; "n/a" when the stage is unknown. */
-function StageCell({ stage, slowest }: { stage: StageStat | undefined; slowest?: boolean }) {
-  if (!known(stage)) return <span className="text-gray-300">n/a</span>;
-  return (
-    <span className={slowest ? "inline-block rounded-md bg-indigo-50 px-2 py-0.5 font-bold text-gray-900" : "text-gray-700"}>
-      {stage.p50.toFixed(1)} <span className={slowest ? "font-semibold text-gray-600" : "text-gray-400"}>({Math.round(stage.p90)})</span>
-    </span>
-  );
-}
-
-/** One bar per day: the median total that day. An empty day keeps its place. */
-function DayBars({ days, dayKeys, board }: { days: StageClockData["days"]; dayKeys: string[]; board: BoardId }) {
-  const values: (number | null)[] = dayKeys.map((k) => { const t = days?.[k]?.[board]?.total; return known(t) ? t.p50 : null; });
-  const max = Math.max(0, ...values.filter((v): v is number => v !== null));
-  if (!max) return <span className="text-gray-300">n/a</span>;
-  return (
-    <div className="flex h-7 items-end gap-[2px]" role="img" aria-label={`Median total by day: ${dayKeys.map((k, i) => { const v = values[i]; return `${shortDay(k)} ${v === null ? "none" : v.toFixed(1)}`; }).join(", ")}`}>
-      {values.map((v, i) => (
-        <div key={dayKeys[i]} className="group relative flex h-full w-3 items-end">
-          {v === null
-            ? <div className="h-px w-full bg-gray-200" />
-            : <div className="w-full rounded-t-[3px] bg-indigo-500 group-hover:bg-indigo-700" style={{ height: `${Math.max(8, (v / max) * 100)}%` }} />}
-          <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block">
-            {shortDay(dayKeys[i])}: {v === null ? "none" : `${v.toFixed(1)} min`}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+/** "7.4 min", or hours past 90 minutes: "2.1 hr". */
+function mins(v: number): string {
+  if (v >= 90) return `${(v / 60).toFixed(1)} hr`;
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} min`;
 }
 
 /** A stored date as a Date: a Firestore Timestamp, or anything `new Date` reads. */
@@ -104,68 +74,159 @@ function toDate(value: FirestoreDate | undefined): Date | null {
   return new Date(value);
 }
 
+// The four steps, in plain words, each with its own colour (the bar, the list
+// and the legend all use it).
+const STEPS: { id: StageId; label: string; detail: string; color: string }[] = [
+  { id: "seen", label: "Finding the job", detail: "from posted to spotted by JobWatch", color: "bg-indigo-600" },
+  { id: "scored", label: "Scoring it", detail: "matching it against your resume", color: "bg-sky-500" },
+  { id: "started", label: "Opening the form", detail: "from scored to the application opened", color: "bg-amber-500" },
+  { id: "submitted", label: "Filling and submitting", detail: "from form opened to submitted", color: "bg-emerald-500" },
+];
+
 interface SpeedProps {
   data: StageClockData | null;
   nowMs: number;
 }
 
-export function SpeedTable({ data, nowMs }: SpeedProps) {
-  const dayKeys = lastSevenDays(nowMs);
-  const rows = BOARDS.map(([id, label]) => ({ id, label, s: data?.last7?.[id] })).filter((r) => r.id === "all" || r.s);
-  const updated = toDate(data?.updatedAt);
-  const late = data?.last7?.all?.late || 0;
+const cardCls = "rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200";
+const cardTitleCls = "text-sm font-semibold text-gray-900";
+const cardHintCls = "mt-0.5 text-xs text-gray-500";
+
+/** The headline number, and where a typical application's minutes go, step by step. */
+function Summary({ all }: { all: BoardStats }) {
+  const steps = STEPS.map((st) => ({ ...st, stat: all[st.id] })).filter((st): st is typeof st & { stat: StageStat } => known(st.stat));
+  const sum = steps.reduce((n, st) => n + st.stat.p50, 0);
+  const slowest = steps.length ? steps.reduce((a, b) => (b.stat.p50 > a.stat.p50 ? b : a)).id : null;
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-100">
-          <thead className="bg-gray-50/50 text-[10px] font-black uppercase tracking-widest text-gray-400">
-            <tr>
-              <th className="px-6 py-4 text-left rounded-tl-2xl">Board</th>
-              <th className="px-4 py-4 text-right">Applications</th>
-              {STAGES.map(([id, label]) => <th key={id} className="px-4 py-4 text-right">{label}</th>)}
-              <th className="px-4 py-4 text-right">Total</th>
-              <th className="px-6 py-4 text-left rounded-tr-2xl">Total by day</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50 text-sm tabular-nums">
-            {rows.map(({ id, label, s }) => {
-              const slowest = STAGES.map(([k]) => k).filter((k) => known(s?.[k])).sort((a, b) => (s?.[b]?.p50 ?? 0) - (s?.[a]?.p50 ?? 0))[0];
-              return (
-                <tr key={id} className="hover:bg-indigo-50/30 transition-colors">
-                  <td className="px-6 py-3 whitespace-nowrap font-bold text-gray-900">{label}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-right text-gray-700">{s?.n ?? 0}</td>
-                  {STAGES.map(([k]) => (
-                    <td key={k} className="px-4 py-3 whitespace-nowrap text-right"><StageCell stage={s?.[k]} slowest={k === slowest} /></td>
-                  ))}
-                  <td className="px-4 py-3 whitespace-nowrap text-right font-semibold"><StageCell stage={s?.total} /></td>
-                  <td className="px-6 py-3"><DayBars days={data?.days} dayKeys={dayKeys} board={id} /></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <div className={cardCls}>
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+        <div>
+          <p className="text-xs font-medium text-gray-500">Typical time from posted to submitted</p>
+          <p className="mt-1 text-5xl font-bold tracking-tight text-gray-900 tabular-nums">{known(all.total) ? mins(all.total.p50) : "n/a"}</p>
+        </div>
+        <dl className="flex gap-8 text-sm">
+          {known(all.total) && (
+            <div>
+              <dt className="text-xs text-gray-500">9 out of 10 are done within</dt>
+              <dd className="mt-0.5 text-lg font-semibold text-gray-900 tabular-nums">{mins(all.total.p90)}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-xs text-gray-500">Applications counted</dt>
+            <dd className="mt-0.5 text-lg font-semibold text-gray-900 tabular-nums">{(all.n ?? 0).toLocaleString()}</dd>
+          </div>
+        </dl>
       </div>
-      <p className="border-t border-gray-50 px-6 py-3 text-xs text-gray-400">
-        Minutes: median (90th percentile). The slowest stage in each row is marked. Bars: {shortDay(dayKeys[0])} to {shortDay(dayKeys[6])}.
-        {late > 0 && ` ${late} over 24 hours left out.`}
-        {updated && ` Updated ${updated.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`}
-      </p>
+
+      {steps.length > 0 && (
+        <div className="mt-8">
+          <p className={cardTitleCls}>Where the time goes</p>
+          <p className={cardHintCls}>The typical minutes each step takes, in order.</p>
+          <div className="mt-4 flex h-3 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label={steps.map((st) => `${st.label}: ${mins(st.stat.p50)}`).join(", ")}>
+            {steps.map((st) => <div key={st.id} className={st.color} style={{ width: `${(st.stat.p50 / sum) * 100}%` }} />)}
+          </div>
+          <ol className="mt-5 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+            {steps.map((st, i) => (
+              <li key={st.id} className="flex gap-3">
+                <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${st.color}`} aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900">
+                    <span className="text-gray-400">{i + 1}.</span> {st.label}
+                    {st.id === slowest && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Slowest</span>}
+                  </p>
+                  <p className="mt-0.5 text-lg font-semibold text-gray-900 tabular-nums">{mins(st.stat.p50)}</p>
+                  <p className="text-xs text-gray-500">{st.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One row per job board: a bar for its typical time, so the fast and slow ones stand out. */
+function ByBoard({ last7 }: { last7: BoardTimings }) {
+  const rows = BOARDS.filter(([id]) => id !== "all").map(([id, label]) => ({ id, label, s: last7[id] })).filter((r) => r.s);
+  const max = Math.max(0, ...rows.map((r) => (known(r.s?.total) ? r.s.total.p50 : 0)));
+  if (rows.length === 0) return null;
+  return (
+    <div className={cardCls}>
+      <p className={cardTitleCls}>By job board</p>
+      <p className={cardHintCls}>Typical time from posted to submitted on each board. Shorter is better.</p>
+      <ul className="mt-5 space-y-4">
+        {rows.map(({ id, label, s }) => {
+          const total = known(s?.total) ? s.total.p50 : null;
+          return (
+            <li key={id} className="grid grid-cols-[6.5rem_1fr_13rem] items-center gap-4 text-sm">
+              <span className="font-medium text-gray-900">{label}</span>
+              <div className="h-2.5 rounded-full bg-gray-100">
+                {total !== null && max > 0 && <div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.max(2, (total / max) * 100)}%` }} />}
+              </div>
+              <span className="whitespace-nowrap text-right tabular-nums">
+                {total !== null ? <span className="font-semibold text-gray-900">{mins(total)}</span> : <span className="text-gray-400">Not enough data</span>}
+                <span className="ml-2 text-xs text-gray-500">{(s?.n ?? 0).toLocaleString()} {(s?.n ?? 0) === 1 ? "application" : "applications"}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** The last seven days as seven labelled bars. A day with nothing keeps its place. */
+function ByDay({ days, dayKeys }: { days: StageClockData["days"]; dayKeys: string[] }) {
+  const values: (number | null)[] = dayKeys.map((k) => { const t = days?.[k]?.all?.total; return known(t) ? t.p50 : null; });
+  const max = Math.max(0, ...values.filter((v): v is number => v !== null));
+  if (!max) return null;
+  return (
+    <div className={cardCls}>
+      <p className={cardTitleCls}>Day by day</p>
+      <p className={cardHintCls}>Typical time from posted to submitted, each of the last 7 days.</p>
+      <ol className="mt-5 grid grid-cols-7 gap-2 sm:gap-4">
+        {values.map((v, i) => (
+          <li key={dayKeys[i]} className="flex flex-col items-center">
+            <span className="text-xs font-semibold text-gray-900 tabular-nums">{v === null ? "–" : mins(v)}</span>
+            <div className="mt-1.5 flex h-24 w-full max-w-12 items-end rounded-md bg-gray-50">
+              {v !== null && <div className="w-full rounded-md bg-indigo-600" style={{ height: `${Math.max(6, (v / max) * 100)}%` }} />}
+            </div>
+            <span className="mt-2 text-xs font-medium text-gray-700">{weekday(dayKeys[i])}</span>
+            <span className="text-[11px] text-gray-400">{shortDay(dayKeys[i])}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
 
 export function SpeedSection({ data, nowMs }: SpeedProps) {
-  const empty = !data || !data.last7 || !data.last7.all;
+  const all = data?.last7?.all;
+  const updated = toDate(data?.updatedAt);
+  const late = all?.late || 0;
   return (
     <div>
       <div className="mb-6">
-        <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-1">Speed</h2>
-        <p className="text-xl font-bold text-gray-900">From published to submitted</p>
-        <p className="mt-1 text-sm text-gray-500">Where the minutes went, last 7 days.</p>
+        <h2 className="text-xl font-bold text-gray-900">How fast you apply</h2>
+        <p className="mt-1 text-sm text-gray-500">From the moment a job is posted to the moment your application is submitted. Last 7 days.</p>
       </div>
-      {empty
-        ? <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center text-gray-400">No timings yet</div>
-        : <SpeedTable data={data} nowMs={nowMs} />}
+      {!data?.last7 || !all ? (
+        <div className={`${cardCls} p-12 text-center text-gray-400`}>No timings yet</div>
+      ) : (
+        <div className="space-y-4">
+          <Summary all={all} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ByBoard last7={data.last7} />
+            <ByDay days={data.days} dayKeys={lastSevenDays(nowMs)} />
+          </div>
+          <p className="text-xs text-gray-400">
+            &ldquo;Typical&rdquo; is the middle application: half were faster, half slower.
+            {late > 0 && ` ${late.toLocaleString()} that took over 24 hours are left out.`}
+            {updated && ` Updated ${updated.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

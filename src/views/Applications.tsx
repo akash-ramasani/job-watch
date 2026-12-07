@@ -109,6 +109,77 @@ const Chevron = ({ open }: { open: boolean }) => (
   </div>
 );
 
+// ── Submitted per day ────────────────────────────────────────────────────────
+// One bar per day, coloured by job board, with the day's total at the end, and
+// three numbers on top (today, the last 7 days, since the count began).
+const BOARD_COLOR: Record<string, string> = { greenhouse: "bg-emerald-500", ashby: "bg-indigo-600", workday: "bg-sky-500", lever: "bg-amber-500", rippling: "bg-rose-500" };
+const BOARD_ORDER = ["greenhouse", "ashby", "workday", "lever", "rippling"];
+const DAYS_SHOWN = 14;
+
+function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
+  const [all, setAll] = useState(false);
+  const total = daily.reduce((n, d) => n + d.total, 0);
+  const [now] = useState(() => Date.now());
+  const todayKey = new Date(now).toLocaleDateString("en-CA");
+  const weekAgo = new Date(now - 6 * 86400000).toLocaleDateString("en-CA");
+  const today = daily.find((d) => d.key === todayKey)?.total ?? 0;
+  const week = daily.filter((d) => d.key >= weekAgo).reduce((n, d) => n + d.total, 0);
+  const shown = all ? daily : daily.slice(0, DAYS_SHOWN);
+  const max = Math.max(1, ...daily.map((d) => d.total));
+  const boards = [...BOARD_ORDER, ...new Set(daily.flatMap((d) => Object.keys(d.boards)).filter((b) => !BOARD_ORDER.includes(b)))].filter((b) => daily.some((d) => d.boards[b]));
+  const since = new Date(DAILY_FROM).toLocaleDateString([], { month: "short", day: "numeric" });
+  return (
+    <div className="mb-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-900">Applications submitted per day</h2>
+          <p className="mt-0.5 text-xs text-gray-500">Each bar is one day. The colours show which job board they went to.</p>
+        </div>
+        <dl className="flex gap-8">
+          {[["Today", today], ["Last 7 days", week], [`Since ${since}`, total]].map(([label, n]) => (
+            <div key={label}>
+              <dt className="text-xs text-gray-500">{label}</dt>
+              <dd className="mt-0.5 text-2xl font-bold tabular-nums text-gray-900">{Number(n).toLocaleString()}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      {daily.length === 0 ? (
+        <p className="mt-5 text-sm text-gray-500">Nothing submitted since {since} yet.</p>
+      ) : (
+        <>
+          <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-600">
+            {boards.map((b) => (
+              <li key={b} className="flex items-center gap-1.5"><span className={`size-2.5 rounded-sm ${BOARD_COLOR[b] || "bg-gray-400"}`} aria-hidden />{BOARD_NAME[b] || b}</li>
+            ))}
+          </ul>
+          <ol className="mt-4 space-y-2">
+            {shown.map((d) => (
+              <li key={d.key} className="grid grid-cols-[6.5rem_1fr_3rem] items-center gap-3 text-sm" title={boards.filter((b) => d.boards[b]).map((b) => `${BOARD_NAME[b] || b} ${d.boards[b]}`).join(", ")}>
+                <span className={d.key === todayKey ? "font-semibold text-gray-900" : "text-gray-600"}>
+                  {d.key === todayKey ? "Today" : new Date(`${d.key}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
+                </span>
+                <div className="h-4 rounded bg-gray-50">
+                  <div className="flex h-full gap-px overflow-hidden rounded" style={{ width: `${Math.max(1.5, (d.total / max) * 100)}%` }}>
+                    {boards.filter((b) => d.boards[b]).map((b) => <div key={b} className={BOARD_COLOR[b] || "bg-gray-400"} style={{ width: `${(d.boards[b] / d.total) * 100}%` }} />)}
+                  </div>
+                </div>
+                <span className="text-right font-semibold tabular-nums text-gray-900">{d.total}</span>
+              </li>
+            ))}
+          </ol>
+          {daily.length > DAYS_SHOWN && (
+            <button type="button" onClick={() => setAll((v) => !v)} className="mt-4 text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+              {all ? `Show the last ${DAYS_SHOWN} days` : `Show all ${daily.length} days`}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Applications({ user }: { user: AuthUser }) {
   const [rows, setRows] = useState<ApplicationRow[] | null>(null);
   const [tab, setTab] = useState<TabKey>("attention");
@@ -395,28 +466,7 @@ export default function Applications({ user }: { user: AuthUser }) {
         </div>
       </div>
 
-      {/* Submitted per day, from Nov 3 on. */}
-      <div className="mb-6 bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl p-5">
-        <div className="flex items-baseline justify-between mb-3">
-          <h2 className="text-sm font-bold text-gray-900">Submitted per day</h2>
-          <span className="text-xs text-gray-500">{daily.reduce((n, d) => n + d.total, 0)} since Nov 3</span>
-        </div>
-        {daily.length === 0 ? (
-          <p className="text-sm text-gray-500">Nothing submitted since Nov 3 yet.</p>
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {daily.map((d) => (
-              <li key={d.key} className="flex items-center justify-between py-2 text-sm">
-                <span className="font-medium text-gray-800">{new Date(`${d.key}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</span>
-                <span className="flex items-center gap-3">
-                  <span className="text-xs text-gray-500">{Object.entries(d.boards).map(([b, n]) => `${BOARD_NAME[b] || b} ${n}`).join(" · ")}</span>
-                  <span className="min-w-[2.5rem] text-right font-bold text-indigo-600">{d.total}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <SubmittedPerDay daily={daily} />
 
       <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm">
         <label htmlFor="applications-search" className={`${labelCls} mb-2`}>

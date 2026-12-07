@@ -606,5 +606,7 @@ const iconBody = m.draw({ icon: true }).join("");
 const tile = (rx) => svg(`<rect width="64" height="64" rx="${rx}" fill="${ACCENT}"/>${onTile(frame(iconBody, 64, 9, "small", 0.5))}`);
 writeFileSync(join(out, "logo-icon.svg"), tile(14));
 writeFileSync(join(out, "logo-icon-square.svg"), tile(0)); // full bleed, for platforms that round it themselves
-writeFileSync(join(ROOT, "public", "favicon.svg"), tile(14));
+// The browser tab shows the lighthouse itself, in its own colours, on a white tile (so it reads on
+// dark tab bars too), not the indigo app tile.
+writeFileSync(join(ROOT, "public", "favicon.svg"), svg(`<rect width="64" height="64" rx="14" fill="${PLATE}"/>${frame(iconBody, 64, 5, "small", 0.5)}`));
 console.log(`wrote the ${m.name} logo to public/brand and public/favicon.svg`);
