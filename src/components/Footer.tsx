@@ -4,8 +4,8 @@ import { LogoMark } from "./brand/Logo";
 // The signed-in footer: the brand, the pages this person can open, and where
 // the extension lives. Same type and container as the header.
 
-const linkCls = "text-sm text-[rgba(10,10,10,0.6)] transition-colors duration-200 hover:text-[#0a0a0a]";
-const headCls = "text-[10px] uppercase tracking-[0.18px] text-[rgba(10,10,10,0.55)]";
+const linkCls = "text-sm text-[rgba(17,17,17,0.6)] transition-colors duration-200 hover:text-[#111111]";
+const headCls = "text-[10px] uppercase tracking-[0.18px] text-[rgba(17,17,17,0.55)]";
 
 const PAGES = [
   { href: "/", label: "Dashboard" },
@@ -21,7 +21,7 @@ const ADMIN_PAGES = [
 
 export default function Footer({ isAdmin = false }: { isAdmin?: boolean }) {
   return (
-    <footer className="mt-auto border-t border-[rgba(33,33,33,0.1)] bg-white font-ramp text-[#0a0a0a]">
+    <footer className="mt-auto border-t border-[rgba(33,33,33,0.1)] bg-white font-ramp text-[#111111]">
       <div className="ramp-container">
         <div className="grid grid-cols-2 gap-x-8 gap-y-10 py-12 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
           <div className="col-span-2 md:col-span-1">
@@ -29,7 +29,7 @@ export default function Footer({ isAdmin = false }: { isAdmin?: boolean }) {
               <LogoMark size={34} />
               <span className="text-[19px] font-medium leading-none tracking-[-0.02em]">JobWatch</span>
             </Link>
-            <p className="mt-4 max-w-xs text-sm leading-6 text-[rgba(10,10,10,0.6)]">
+            <p className="mt-4 max-w-xs text-sm leading-6 text-[rgba(17,17,17,0.6)]">
               Watches company job boards for new postings, matches each one to your resume and helps you apply first.
             </p>
           </div>
@@ -59,7 +59,7 @@ export default function Footer({ isAdmin = false }: { isAdmin?: boolean }) {
           </nav>
         </div>
 
-        <div className="flex flex-col items-start justify-between gap-2 border-t border-[rgba(33,33,33,0.1)] py-6 text-xs text-[rgba(10,10,10,0.55)] sm:flex-row sm:items-center">
+        <div className="flex flex-col items-start justify-between gap-2 border-t border-[rgba(33,33,33,0.1)] py-6 text-xs text-[rgba(17,17,17,0.55)] sm:flex-row sm:items-center">
           <p>&copy; {new Date().getFullYear()} JobWatch</p>
           <p>Greenhouse · Ashby · Lever · Workday · Rippling and more</p>
         </div>

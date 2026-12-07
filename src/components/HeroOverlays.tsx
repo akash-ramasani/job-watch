@@ -145,7 +145,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
         }
         .hero-tint-night::before {
           content: ""; position: absolute; inset: 0; pointer-events: none;
-          background: linear-gradient(180deg, rgba(253,230,138,0.18) 0%, transparent 60%);
+          background: linear-gradient(180deg, rgba(241,191,166,0.18) 0%, transparent 60%);
         }
 
         @media (prefers-reduced-motion: reduce) {

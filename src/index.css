@@ -5,6 +5,26 @@
 /* This overrides Preflight's reset and applies the font to every element */
 /* that inherits from body — all pages, components, inputs, buttons.      */
 /* --font-plus-jakarta is set on <html> by next/font (src/app/layout.tsx).   */
+/* ── Colour: cream 60, ink 30, burnt orange 10 ──
+   Cream (#F3EEE3) is the page and every soft surface, ink (#111111) the text, buttons and dark panels, burnt
+   orange (#D9541E) the one accent. Tailwind's own names are kept and pointed at these, so every class in the app
+   follows: the light greys are creams, neutral-900 is ink, and the amber scale is the orange. */
+@theme {
+  --color-cream: #f3eee3;
+  --color-ink: #111111;
+  --color-burnt: #d9541e;
+  --color-gray-50: #f8f5ee;    --color-neutral-50: #f8f5ee;   --color-slate-50: #f8f5ee;  --color-zinc-50: #f8f5ee;
+  --color-gray-100: #f3eee3;   --color-neutral-100: #f3eee3;  --color-slate-100: #f3eee3; --color-zinc-100: #f3eee3;
+  --color-gray-200: #e7e0d2;   --color-neutral-200: #e7e0d2;  --color-slate-200: #e7e0d2;
+  --color-gray-300: #d8cfbe;   --color-neutral-300: #d8cfbe;
+  --color-gray-900: #111111;   --color-neutral-900: #111111;  --color-neutral-950: #0b0b0b;
+  --color-neutral-800: #1f1f1f; --color-neutral-700: #333333;
+  --color-amber-50: #fcefe8;  --color-amber-100: #f8ddd0; --color-amber-200: #f1bfa6; --color-amber-300: #e99c78;
+  --color-amber-400: #e0743f; --color-amber-500: #d9541e; --color-amber-600: #c0481a; --color-amber-700: #9f3b15;
+  --color-amber-800: #7d2f12; --color-amber-900: #5e240e;
+  --color-orange-500: #d9541e; --color-orange-600: #b8431a;
+}
+
 @theme inline {
   --font-sans: var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-ramp: var(--font-inter), 'Inter', Arial, ui-sans-serif, sans-serif;
@@ -34,13 +54,13 @@ html, body {
    Same shade, intensity, and animation as .hero-gradient at opacity 0.03
    so every page shares one consistent backdrop. Fixed so it doesn't scroll. */
 body {
-  background-color: #ffffff;
+  background-color: #f3eee3;
 }
 body::before {
   content: "";
   position: fixed;
   inset: 0;
-  background: linear-gradient(-45deg, #0a0a0a, #404040, #171717, #a3a3a3);
+  background: linear-gradient(-45deg, #111111, #404040, #171717, #a3a3a3);
   background-size: 300% 300%;
   animation: gradient-shift 8s ease infinite;
   opacity: 0.03;
@@ -62,7 +82,7 @@ body,
 
 body {
   font-family: var(--font-sans);
-  @apply bg-white text-gray-900 antialiased;
+  @apply bg-cream text-gray-900 antialiased;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
@@ -200,7 +220,7 @@ a[role="button"]:active,
 }
 
 .hero-gradient {
-  background: linear-gradient(-45deg, #0a0a0a, #404040, #171717, #a3a3a3);
+  background: linear-gradient(-45deg, #111111, #404040, #171717, #a3a3a3);
   background-size: 300% 300%;
   animation: gradient-shift 8s ease infinite;
 }
@@ -254,7 +274,7 @@ a[role="button"]:active,
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #e5e7eb;
+  background-color: #e7e0d2;
   border-radius: 10px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
@@ -264,7 +284,7 @@ a[role="button"]:active,
 
 /* ── Site header (components/header/RampHeader.tsx), after ramp.com ──
    Hover/focus behaviour and the menu button, from Ramp's navbar stylesheet. */
-.rh { --rh-ink: #0a0a0a; --rh-hushed: rgb(10 10 10 / 0.6); }
+.rh { --rh-ink: #111111; --rh-hushed: rgb(10 10 10 / 0.6); }
 .rh-list .rh-trigger { color: var(--rh-ink); transition: color .24s cubic-bezier(.45,.05,.55,.95); }
 .rh-list:is(:hover, :focus-within) .rh-trigger { color: var(--rh-hushed); }
 .rh-list:is(:hover, :focus-within) .rh-trigger:is(:hover, :focus-visible, [aria-current="page"]) { color: var(--rh-ink); }

@@ -300,7 +300,7 @@ function DemoTooltip({ active, payload, label }: DemoTooltipProps) {
     <div className="rounded-lg bg-gray-900 px-3 py-2 shadow-lg">
       <p className="text-[10px] font-bold text-gray-400 mb-1">{label}</p>
       <p className="text-xs font-semibold text-white">
-        Jobs: <span style={{ color: "#f59e0b" }}>{payload[0].value}</span>
+        Jobs: <span style={{ color: "#d9541e" }}>{payload[0].value}</span>
       </p>
     </div>
   );
@@ -479,7 +479,7 @@ export default function LandingPage() {
           .hero-card-shimmer {
             position: absolute;
             inset: 0;
-            background: linear-gradient(115deg, transparent 30%, rgba(245,158,11,0.10) 50%, transparent 70%);
+            background: linear-gradient(115deg, transparent 30%, rgba(217,84,30,0.10) 50%, transparent 70%);
             transform: translateX(-100%);
             animation: hero-shimmer 4.5s ease-in-out infinite;
             pointer-events: none;
@@ -510,7 +510,7 @@ export default function LandingPage() {
             to   { width: 100%; }
           }
           @keyframes hero-caret {
-            0%, 50%   { border-color: #d97706; }
+            0%, 50%   { border-color: #c0481a; }
             51%, 100% { border-color: transparent; }
           }
           .hero-card-tag-in {
@@ -582,7 +582,7 @@ export default function LandingPage() {
             left: 0;
             height: 2px;
             width: 100%;
-            background: linear-gradient(90deg, #f59e0b, #f97316, #f59e0b);
+            background: linear-gradient(90deg, #d9541e, #d9541e, #d9541e);
             background-size: 200% 100%;
             transform-origin: left;
             animation: hero-progress-fill 8s ease-in-out infinite,
@@ -664,7 +664,7 @@ export default function LandingPage() {
             100%      { opacity: 1; transform: translateY(0)   scale(1);    }
           }
           .hero-card-timer {
-            background: linear-gradient(90deg, #b45309, #ea580c, #b45309);
+            background: linear-gradient(90deg, #9f3b15, #b8431a, #9f3b15);
             background-size: 200% 100%;
             -webkit-background-clip: text;
             background-clip: text;
@@ -743,7 +743,7 @@ export default function LandingPage() {
               <MagneticButton className="w-full sm:w-auto">
                 <Link
                   href="/signup"
-                  className="block w-full text-center rounded-xl bg-neutral-900 px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-bold text-white shadow-lg shadow-neutral-200 hover:bg-neutral-700 hover:shadow-xl hover:shadow-neutral-200 transition-all"
+                  className="block w-full text-center rounded-xl bg-burnt px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-bold text-white shadow-lg shadow-amber-200 hover:bg-amber-600 hover:shadow-xl hover:shadow-amber-200 transition-all"
                 >
                   Track My First Company Free →
                 </Link>
@@ -855,7 +855,7 @@ export default function LandingPage() {
               <li
                 key={`${company.domain}-row1-${i}`}
                 aria-hidden={i >= COMPANY_ROW_1.length ? true : undefined}
-                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(245,158,11,0.15)] hover:border-neutral-200 transition-all duration-300 px-6 cursor-default"
+                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(217,84,30,0.15)] hover:border-neutral-200 transition-all duration-300 px-6 cursor-default"
               >
                 {/* Decorative: the company name is next to the logo. */}
                 <img
@@ -883,7 +883,7 @@ export default function LandingPage() {
               <li
                 key={`${company.domain}-row2-${i}`}
                 aria-hidden={i >= COMPANY_ROW_2.length ? true : undefined}
-                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(245,158,11,0.15)] hover:border-neutral-200 transition-all duration-300 px-6 cursor-default"
+                className="group/card flex items-center gap-4 h-20 w-48 sm:h-24 sm:w-56 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_8px_-4px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_20px_-8px_rgba(217,84,30,0.15)] hover:border-neutral-200 transition-all duration-300 px-6 cursor-default"
               >
                 {/* Decorative: the company name is next to the logo. */}
                 <img
@@ -1105,15 +1105,15 @@ export default function LandingPage() {
               <AreaChart data={DEMO_CHART_DATA} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
                 <defs>
                   <linearGradient id="colorDemo" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#d9541e" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#d9541e" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f3eee3" />
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} allowDecimals={false} />
                 <Tooltip content={<DemoTooltip />} />
-                <Area type="monotone" dataKey="written" stroke="#f59e0b" strokeWidth={2} fill="url(#colorDemo)" />
+                <Area type="monotone" dataKey="written" stroke="#d9541e" strokeWidth={2} fill="url(#colorDemo)" />
               </AreaChart>
             </ResponsiveContainer>
           </motion.div>

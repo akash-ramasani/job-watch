@@ -77,7 +77,7 @@ export default function ExtensionAuth() {
         <div className="flex justify-center mb-6">
           <div
             className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg"
-            style={{ background: "linear-gradient(135deg, #0a0a0a, #404040)" }}
+            style={{ background: "linear-gradient(135deg, #111111, #404040)" }}
           >
             <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
               <text x="16" y="23" fontFamily="Ubuntu,Arial,sans-serif" fontSize="20" fontWeight="700" fill="white" textAnchor="middle">J</text>
@@ -117,7 +117,7 @@ export default function ExtensionAuth() {
         {status === "no-session" && (
           <div className="flex flex-col items-center gap-4">
             <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.5">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#d9541e" strokeWidth="2.5">
                 <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
                 <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
               </svg>
@@ -129,7 +129,7 @@ export default function ExtensionAuth() {
             <Link
               href="/login"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white"
-              style={{ background: "linear-gradient(135deg, #0a0a0a, #404040)" }}
+              style={{ background: "linear-gradient(135deg, #111111, #404040)" }}
             >
               Sign in to JobWatch →
             </Link>

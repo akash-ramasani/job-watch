@@ -43,7 +43,7 @@ export interface HeaderLink {
 }
 
 const buttonBase =
-  "items-center justify-center whitespace-nowrap rounded-md px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a]";
+  "items-center justify-center whitespace-nowrap rounded-md px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]";
 const buttonVariants = {
   light: "bg-white/5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-neutral-900 hover:text-white",
   dark: "bg-[#161616] text-white hover:bg-[rgba(33,33,33,0.8)]",
@@ -86,7 +86,7 @@ export interface MenuButton {
 const menuButtonVariants = {
   dark: "bg-[#161616] text-white",
   brand: "bg-neutral-900 text-white",
-  light: "bg-[rgba(33,33,33,0.05)] text-[#0a0a0a]",
+  light: "bg-[rgba(33,33,33,0.05)] text-[#111111]",
 } as const;
 
 export default function RampHeader({
@@ -146,7 +146,7 @@ export default function RampHeader({
     <>
       {/* The bar is fixed; this keeps its 62px in the page flow. */}
       <div aria-hidden className="h-[62px]" />
-      <header className={`rh fixed inset-x-0 top-0 z-[60] h-[62px] font-ramp text-[#0a0a0a]`}>
+      <header className={`rh fixed inset-x-0 top-0 z-[60] h-[62px] font-ramp text-[#111111]`}>
         <div
           className={`absolute inset-0 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
             open ? "border-[rgba(33,33,33,0.05)] bg-white backdrop-blur-[25px]" : clear ? "border-transparent bg-transparent" : "border-[rgba(33,33,33,0.05)] bg-white/75 backdrop-blur-[25px]"
@@ -156,7 +156,7 @@ export default function RampHeader({
           <Link
             href={homeHref}
             aria-label="JobWatch home"
-            className="flex h-5 shrink-0 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a0a0a]"
+            className="flex h-5 shrink-0 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#111111]"
           >
             <LogoMark size={30} className="-my-1.5" />
             <span className="text-[19px] font-medium leading-none tracking-[-0.02em]">JobWatch</span>
@@ -170,7 +170,7 @@ export default function RampHeader({
                     <Link
                       href={l.href}
                       aria-current={activeHref === l.href ? "page" : undefined}
-                      className="rh-trigger inline-flex h-11 w-max items-center justify-center rounded-md px-3 text-sm leading-[14px] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#0a0a0a]"
+                      className="rh-trigger inline-flex h-11 w-max items-center justify-center rounded-md px-3 text-sm leading-[14px] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#111111]"
                     >
                       {l.label}
                     </Link>
@@ -203,7 +203,7 @@ export default function RampHeader({
         id="rh-menu"
         aria-hidden={!open}
         inert={!open}
-        className={`rh-sheet fixed inset-x-0 bottom-0 top-[62px] z-[55] flex flex-col bg-white px-4 pb-6 font-ramp text-[#0a0a0a] min-[992px]:hidden ${
+        className={`rh-sheet fixed inset-x-0 bottom-0 top-[62px] z-[55] flex flex-col bg-white px-4 pb-6 font-ramp text-[#111111] min-[992px]:hidden ${
           open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
