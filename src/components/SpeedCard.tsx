@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import type { FirestoreDate } from "../types";
+import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CHART, ChartCard, ChartTooltip, Legend } from "./charts/ChartKit";
 
 // The stage clock (functions/lib/stageClock.cjs): minutes from a job being
 // published to the application being submitted, by stage, per board.
@@ -74,13 +76,12 @@ function toDate(value: FirestoreDate | undefined): Date | null {
   return new Date(value);
 }
 
-// The four steps, in plain words, each with its own colour (the bar, the list
-// and the legend all use it).
-const STEPS: { id: StageId; label: string; detail: string; color: string }[] = [
-  { id: "seen", label: "Finding the job", detail: "from posted to spotted by JobWatch", color: "bg-indigo-600" },
-  { id: "scored", label: "Scoring it", detail: "matching it against your resume", color: "bg-sky-500" },
-  { id: "started", label: "Opening the form", detail: "from scored to the application opened", color: "bg-amber-500" },
-  { id: "submitted", label: "Filling and submitting", detail: "from form opened to submitted", color: "bg-emerald-500" },
+// The four steps, in plain words, each with its own colour.
+const STEPS: { id: StageId; label: string; color: string }[] = [
+  { id: "seen", label: "Finding the job", color: "#6366f1" },
+  { id: "scored", label: "Scoring it", color: "#0ea5e9" },
+  { id: "started", label: "Opening the form", color: "#f59e0b" },
+  { id: "submitted", label: "Filling and submitting", color: "#10b981" },
 ];
 
 interface SpeedProps {
@@ -88,123 +89,29 @@ interface SpeedProps {
   nowMs: number;
 }
 
-const cardCls = "rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200";
-const cardTitleCls = "text-sm font-semibold text-gray-900";
-const cardHintCls = "mt-0.5 text-xs text-gray-500";
-
-/** The headline number, and where a typical application's minutes go, step by step. */
-function Summary({ all }: { all: BoardStats }) {
-  const steps = STEPS.map((st) => ({ ...st, stat: all[st.id] })).filter((st): st is typeof st & { stat: StageStat } => known(st.stat));
-  const sum = steps.reduce((n, st) => n + st.stat.p50, 0);
-  const slowest = steps.length ? steps.reduce((a, b) => (b.stat.p50 > a.stat.p50 ? b : a)).id : null;
-  return (
-    <div className={cardCls}>
-      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
-        <div>
-          <p className="text-xs font-medium text-gray-500">Typical time from posted to submitted</p>
-          <p className="mt-1 text-5xl font-bold tracking-tight text-gray-900 tabular-nums">{known(all.total) ? mins(all.total.p50) : "n/a"}</p>
-        </div>
-        <dl className="flex gap-8 text-sm">
-          {known(all.total) && (
-            <div>
-              <dt className="text-xs text-gray-500">9 out of 10 are done within</dt>
-              <dd className="mt-0.5 text-lg font-semibold text-gray-900 tabular-nums">{mins(all.total.p90)}</dd>
-            </div>
-          )}
-          <div>
-            <dt className="text-xs text-gray-500">Applications counted</dt>
-            <dd className="mt-0.5 text-lg font-semibold text-gray-900 tabular-nums">{(all.n ?? 0).toLocaleString()}</dd>
-          </div>
-        </dl>
-      </div>
-
-      {steps.length > 0 && (
-        <div className="mt-8">
-          <p className={cardTitleCls}>Where the time goes</p>
-          <p className={cardHintCls}>The typical minutes each step takes, in order.</p>
-          <div className="mt-4 flex h-3 w-full gap-0.5 overflow-hidden rounded-full" role="img" aria-label={steps.map((st) => `${st.label}: ${mins(st.stat.p50)}`).join(", ")}>
-            {steps.map((st) => <div key={st.id} className={st.color} style={{ width: `${(st.stat.p50 / sum) * 100}%` }} />)}
-          </div>
-          <ol className="mt-5 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-            {steps.map((st, i) => (
-              <li key={st.id} className="flex gap-3">
-                <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${st.color}`} aria-hidden />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-900">
-                    <span className="text-gray-400">{i + 1}.</span> {st.label}
-                    {st.id === slowest && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">Slowest</span>}
-                  </p>
-                  <p className="mt-0.5 text-lg font-semibold text-gray-900 tabular-nums">{mins(st.stat.p50)}</p>
-                  <p className="text-xs text-gray-500">{st.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** One row per job board: a bar for its typical time, so the fast and slow ones stand out. */
-function ByBoard({ last7 }: { last7: BoardTimings }) {
-  const rows = BOARDS.filter(([id]) => id !== "all").map(([id, label]) => ({ id, label, s: last7[id] })).filter((r) => r.s);
-  const max = Math.max(0, ...rows.map((r) => (known(r.s?.total) ? r.s.total.p50 : 0)));
-  if (rows.length === 0) return null;
-  return (
-    <div className={cardCls}>
-      <p className={cardTitleCls}>By job board</p>
-      <p className={cardHintCls}>Typical time from posted to submitted on each board. Shorter is better.</p>
-      <ul className="mt-5 space-y-4">
-        {rows.map(({ id, label, s }) => {
-          const total = known(s?.total) ? s.total.p50 : null;
-          return (
-            <li key={id} className="grid grid-cols-[6.5rem_1fr_13rem] items-center gap-4 text-sm">
-              <span className="font-medium text-gray-900">{label}</span>
-              <div className="h-2.5 rounded-full bg-gray-100">
-                {total !== null && max > 0 && <div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.max(2, (total / max) * 100)}%` }} />}
-              </div>
-              <span className="whitespace-nowrap text-right tabular-nums">
-                {total !== null ? <span className="font-semibold text-gray-900">{mins(total)}</span> : <span className="text-gray-400">Not enough data</span>}
-                <span className="ml-2 text-xs text-gray-500">{(s?.n ?? 0).toLocaleString()} {(s?.n ?? 0) === 1 ? "application" : "applications"}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-/** The last seven days as seven labelled bars. A day with nothing keeps its place. */
-function ByDay({ days, dayKeys }: { days: StageClockData["days"]; dayKeys: string[] }) {
-  const values: (number | null)[] = dayKeys.map((k) => { const t = days?.[k]?.all?.total; return known(t) ? t.p50 : null; });
-  const max = Math.max(0, ...values.filter((v): v is number => v !== null));
-  if (!max) return null;
-  return (
-    <div className={cardCls}>
-      <p className={cardTitleCls}>Day by day</p>
-      <p className={cardHintCls}>Typical time from posted to submitted, each of the last 7 days.</p>
-      <ol className="mt-5 grid grid-cols-7 gap-2 sm:gap-4">
-        {values.map((v, i) => (
-          <li key={dayKeys[i]} className="flex flex-col items-center">
-            <span className="text-xs font-semibold text-gray-900 tabular-nums">{v === null ? "–" : mins(v)}</span>
-            <div className="mt-1.5 flex h-24 w-full max-w-12 items-end rounded-md bg-gray-50">
-              {v !== null && <div className="w-full rounded-md bg-indigo-600" style={{ height: `${Math.max(6, (v / max) * 100)}%` }} />}
-            </div>
-            <span className="mt-2 text-xs font-medium text-gray-700">{weekday(dayKeys[i])}</span>
-            <span className="text-[11px] text-gray-400">{shortDay(dayKeys[i])}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
+const axis = { tick: CHART.tick, axisLine: false, tickLine: false } as const;
+const minutesTick = (v: number) => `${v}m`;
 
 export function SpeedSection({ data, nowMs }: SpeedProps) {
   const all = data?.last7?.all;
   const updated = toDate(data?.updatedAt);
   const late = all?.late || 0;
+  const dayKeys = lastSevenDays(nowMs);
+  const boards = BOARDS.filter(([id]) => id !== "all" && data?.last7?.[id]);
+
+  // One point per day: the typical total, its 9-in-10 time, each step, and each board's total.
+  const points = dayKeys.map((k) => {
+    const d = data?.days?.[k];
+    const stat = (s: StageStat | undefined, key: "p50" | "p90" = "p50") => (known(s) ? Number(s[key].toFixed(1)) : null);
+    return {
+      label: `${weekday(k)} ${shortDay(k)}`,
+      typical: stat(d?.all?.total),
+      most: stat(d?.all?.total, "p90"),
+      ...Object.fromEntries(STEPS.map((st) => [st.id, stat(d?.all?.[st.id]) ?? 0])),
+      ...Object.fromEntries(boards.map(([id]) => [`b_${id}`, stat(d?.[id]?.total)])),
+    };
+  });
+
   return (
     <div>
       <div className="mb-6">
@@ -212,18 +119,96 @@ export function SpeedSection({ data, nowMs }: SpeedProps) {
         <p className="mt-1 text-sm text-gray-500">From the moment a job is posted to the moment your application is submitted. Last 7 days.</p>
       </div>
       {!data?.last7 || !all ? (
-        <div className={`${cardCls} p-12 text-center text-gray-400`}>No timings yet</div>
+        <div className="rounded-2xl bg-white p-12 text-center text-gray-400 shadow-sm ring-1 ring-gray-200">No timings yet</div>
       ) : (
         <div className="space-y-4">
-          <Summary all={all} />
+          <ChartCard
+            label="Time to apply"
+            value={known(all.total) ? mins(all.total.p50) : "n/a"}
+            hint="typical time from posted to submitted"
+            aside={
+              <dl className="flex gap-6 text-right">
+                {known(all.total) && (
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-widest text-gray-400">9 in 10 within</dt>
+                    <dd className="text-sm font-bold tabular-nums text-gray-900">{mins(all.total.p90)}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Applications</dt>
+                  <dd className="text-sm font-bold tabular-nums text-gray-900">{(all.n ?? 0).toLocaleString()}</dd>
+                </div>
+              </dl>
+            }
+          >
+            <ResponsiveContainer width="100%" height={220}>
+              <AreaChart data={points} margin={{ top: 5, right: 5, left: -16, bottom: 5 }}>
+                <defs>
+                  <linearGradient id="speedTypical" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={CHART.indigo} stopOpacity={0.2} />
+                    <stop offset="95%" stopColor={CHART.indigo} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+                <XAxis dataKey="label" {...axis} />
+                <YAxis {...axis} tickFormatter={minutesTick} />
+                <Tooltip content={<ChartTooltip format={mins} />} />
+                <Area type="monotone" dataKey="typical" name="Typical" stroke={CHART.indigo} strokeWidth={2} fill="url(#speedTypical)" connectNulls dot={{ r: 3, fill: "#fff", stroke: CHART.indigo, strokeWidth: 2 }} activeDot={{ r: 5 }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ByBoard last7={data.last7} />
-            <ByDay days={data.days} dayKeys={lastSevenDays(nowMs)} />
+            <ChartCard
+              label="Where the time goes"
+              hint="typical minutes per step, stacked, day by day"
+              aside={<Legend items={STEPS.filter((st) => known(all[st.id])).map((st) => ({ name: st.label, color: st.color, value: mins(all[st.id]!.p50) }))} />}
+            >
+              <ResponsiveContainer width="100%" height={220}>
+                {/* Days with no applications are left out here: a stack cannot show "no data". */}
+                <AreaChart data={points.filter((p) => p.typical !== null)} margin={{ top: 5, right: 5, left: -16, bottom: 5 }}>
+                  <defs>
+                    {STEPS.map((st) => (
+                      <linearGradient key={st.id} id={`step-${st.id}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor={st.color} stopOpacity={0.45} />
+                        <stop offset="95%" stopColor={st.color} stopOpacity={0.08} />
+                      </linearGradient>
+                    ))}
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+                  <XAxis dataKey="label" {...axis} />
+                  <YAxis {...axis} tickFormatter={minutesTick} />
+                  <Tooltip content={<ChartTooltip format={mins} total />} />
+                  {STEPS.map((st) => (
+                    <Area key={st.id} type="monotone" stackId="steps" dataKey={st.id} name={st.label} stroke={st.color} strokeWidth={2} fill={`url(#step-${st.id})`} />
+                  ))}
+                </AreaChart>
+              </ResponsiveContainer>
+            </ChartCard>
+
+            <ChartCard
+              label="By job board"
+              hint="typical time from posted to submitted on each board"
+              aside={<Legend items={boards.map(([id, label]) => ({ name: label, color: CHART.boards[id] || CHART.other, value: known(data.last7?.[id]?.total) ? mins(data.last7![id]!.total!.p50) : "n/a" }))} />}
+            >
+              <ResponsiveContainer width="100%" height={220}>
+                <LineChart data={points} margin={{ top: 5, right: 5, left: -16, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
+                  <XAxis dataKey="label" {...axis} />
+                  <YAxis {...axis} tickFormatter={minutesTick} />
+                  <Tooltip content={<ChartTooltip format={mins} />} />
+                  {boards.map(([id, label]) => (
+                    <Line key={id} type="monotone" dataKey={`b_${id}`} name={label} stroke={CHART.boards[id] || CHART.other} strokeWidth={2} connectNulls dot={{ r: 2.5, fill: "#fff", strokeWidth: 2 }} activeDot={{ r: 5 }} />
+                  ))}
+                </LineChart>
+              </ResponsiveContainer>
+            </ChartCard>
           </div>
+
           <p className="text-xs text-gray-400">
             &ldquo;Typical&rdquo; is the middle application: half were faster, half slower.
             {late > 0 && ` ${late.toLocaleString()} that took over 24 hours are left out.`}
-            {updated && ` Updated ${updated.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`}
+            {updated && ` Last change ${updated.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`}
           </p>
         </div>
       )}
@@ -234,7 +219,12 @@ export function SpeedSection({ data, nowMs }: SpeedProps) {
 /** Shown once the timings exist; with showEmpty, also before that. */
 export default function SpeedCard({ uid, showEmpty = false }: { uid: string | null | undefined; showEmpty?: boolean }) {
   const [state, setState] = useState<{ loaded: boolean; data: StageClockData | null }>({ loaded: false, data: null });
-  const [nowMs] = useState(() => Date.now());
+  // The window of days follows the clock, so the chart rolls over at midnight without a reload.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => {
     if (!uid) return undefined;
     return onSnapshot(
