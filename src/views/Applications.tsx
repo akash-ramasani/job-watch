@@ -10,7 +10,7 @@
 // page-header, a segmented tab control, and one white ring panel with a caps
 // header strip and hover rows.
 import React, { useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot, doc, updateDoc, setDoc } from "firebase/firestore";
+import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import { db } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
@@ -216,12 +216,6 @@ export default function Applications({ user }: { user: AuthUser }) {
     return onSnapshot(doc(db, "users", user.uid), (snap) => setSince(toDate(snap.data()?.applicationsSince as FirestoreDate | undefined)?.getTime() || 0), () => setSince(0));
   }, [user?.uid]);
   const shown = useMemo(() => (rows || []).filter((a) => when(a).getTime() >= since), [rows, since]);
-  async function startFresh() {
-    if (!window.confirm("Start this page fresh? Applications so far are hidden here (they still stop JobWatch from applying to the same job twice).")) return;
-    try { await setDoc(doc(db, "users", user.uid), { applicationsSince: new Date().toISOString() }, { merge: true }); showToast("Starting fresh from now", "success"); }
-    catch (e) { console.error(e); showToast("Could not start fresh", "error"); }
-  }
-
   // Submitted per day (this browser's time zone), from DAILY_FROM on, newest
   // first, each split by board.
   const daily = useMemo(() => {
@@ -454,10 +448,11 @@ export default function Applications({ user }: { user: AuthUser }) {
         <div>
           <h1>Applications</h1>
           <p>Every form the extension touched. Rows that need you list exactly what is left to do.</p>
-          <p className="mt-1 text-xs text-gray-500">
-            {since ? `Showing activity since ${new Date(since).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. ` : ""}
-            <button type="button" onClick={startFresh} className="font-semibold text-indigo-600 hover:text-indigo-800">Start fresh</button>
-          </p>
+          {since > 0 && (
+            <p className="mt-1 text-xs text-gray-500">
+              Showing activity since {new Date(since).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.
+            </p>
+          )}
         </div>
 
         <div className="flex justify-center w-full md:w-auto overflow-hidden">
