@@ -281,3 +281,18 @@ a[role="button"]:active,
 @media (prefers-reduced-motion: reduce) {
   .rh-list .rh-trigger, .rh-burger, .rh-line, .rh-line2::after, .rh-sheet { transition-duration: 0s; transition-delay: 0s; }
 }
+
+/* ── The page container, after ramp.com (measured 2026-12-06 at 390–1920px) ──
+   Ramp's header, ticker and content share one box: 16px sides on phones,
+   32 from 768px, 48 from 992px, 64 from 1280px, and the content never wider
+   than 1312px (centred). Its header uses 24px instead of 48 between 992 and
+   1280px. Every page, the header, the footer and the ticker use this. */
+.ramp-container {
+  width: 100%;
+  max-width: 1440px; /* 1312px of content inside 64px sides */
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+@media (min-width: 768px) { .ramp-container { padding-inline: 32px; } }
+@media (min-width: 992px) { .ramp-container { padding-inline: 48px; } .ramp-container--header { padding-inline: 24px; } }
+@media (min-width: 1280px) { .ramp-container, .ramp-container--header { padding-inline: 64px; } }

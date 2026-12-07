@@ -5,7 +5,7 @@ export default function Footer() {
 
   return (
     <footer className="border-t border-gray-100 bg-gray-50/50 mt-auto">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="ramp-container">
 
         <div className="py-10 grid grid-cols-1 gap-8 sm:grid-cols-3">
           {/* Brand */}

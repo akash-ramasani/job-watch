@@ -689,7 +689,7 @@ export default function LandingPage() {
           }
         `}</style>
 
-        <div className="relative z-10 w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <div className="relative z-10 w-full ramp-container py-8 sm:py-12">
           <div className="text-center max-w-3xl mx-auto">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -785,13 +785,13 @@ export default function LandingPage() {
       </section>
 
       {/* Live numbers from the map, pinned to the bottom of the window until this spot scrolls into view (after ramp.com). */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="ramp-container">
         <AtWorkTicker />
       </div>
 
       {/* ═══ HOW IT WORKS (3-step strip) ═══ */}
       <section id="how-it-works" aria-labelledby="how-it-works-heading" className="relative py-20 bg-white border-y border-gray-100">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <div className="text-center mb-12">
             <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
               How It Works
@@ -827,7 +827,7 @@ export default function LandingPage() {
 
       {/* ═══ TRUSTED COMPANIES (Marquee) ═══ */}
       <section aria-labelledby="companies-heading" className="relative py-24 bg-gray-50/50 overflow-hidden">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
@@ -902,7 +902,7 @@ export default function LandingPage() {
 
       {/* ═══ FEATURES ═══ */}
       <section id="features" aria-labelledby="features-heading" className="py-24 bg-gray-50/50">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <div className="text-center mb-16">
             <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
               Features
@@ -939,7 +939,7 @@ export default function LandingPage() {
 
       {/* ═══ HOW IT WORKS ═══ */}
       <section aria-labelledby="steps-heading" className="py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <div className="text-center mb-16">
             <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
               How It Works
@@ -976,7 +976,7 @@ export default function LandingPage() {
         {/* Subtle background glow */}
         <div aria-hidden="true" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-indigo-50/50 blur-[120px] rounded-full pointer-events-none" />
 
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10">
+        <div className="ramp-container relative z-10">
           <div className="text-center mb-16">
             <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
               Under the Hood
@@ -1068,7 +1068,7 @@ export default function LandingPage() {
 
       {/* ═══ LIVE CHART DEMO ═══ */}
       <section aria-labelledby="analytics-heading" className="py-24 bg-gray-50/50">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <div className="text-center mb-12">
             <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
               Live Analytics
@@ -1121,7 +1121,7 @@ export default function LandingPage() {
 
       {/* ═══ PRICING ═══ */}
       <section id="pricing" aria-labelledby="pricing-heading" className="py-24 bg-gray-50/50">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <div className="text-center mb-16">
             <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 mb-3">
               Pricing
@@ -1219,7 +1219,7 @@ export default function LandingPage() {
 
       {/* ═══ CTA ═══ */}
       <section aria-labelledby="cta-heading" className="py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -1263,7 +1263,7 @@ export default function LandingPage() {
 
       {/* ═══ FOOTER ═══ */}
       <footer className="border-t border-gray-100 bg-gray-50/50">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="ramp-container">
           <div className="py-10 grid grid-cols-1 gap-8 sm:grid-cols-3">
             <div>
               <div className="flex items-center gap-2 mb-3">

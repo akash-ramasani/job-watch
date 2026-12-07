@@ -307,7 +307,7 @@ export default function AtWorkTicker({ user, userMeta }: { user?: AuthUser | nul
     <section aria-label="JobWatch at work today" ref={slotRef} className="relative mb-8" style={{ height }}>
       {/* One tree pinned or not, so the strip and the numbers keep running through the switch. */}
       <div className={pinned ? `fixed inset-x-0 bottom-0 z-40 border-t ${HAIRLINE} bg-white` : "relative"}>
-        <div className={pinned ? "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8" : undefined}>{row}</div>
+        <div className={pinned ? "ramp-container" : undefined}>{row}</div>
       </div>
     </section>
   );

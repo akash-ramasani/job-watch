@@ -91,7 +91,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
         />
       </AnimatePresence>
 
-      <div className="relative h-full w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 pb-16 sm:pb-14 flex flex-col gap-4">
+      <div className="relative h-full w-full ramp-container pt-20 pb-16 sm:pb-14 flex flex-col gap-4">
 
         {/* ── MIDDLE FLEX SPACE (kept for vertical layout) ───── */}
         <div className="flex-1" />
