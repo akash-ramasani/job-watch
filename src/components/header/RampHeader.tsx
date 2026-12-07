@@ -11,7 +11,9 @@ import { ChevronRight } from "lucide-react";
 //
 // Desktop (992px and up)
 //   Fixed to the top, 62px. The bar is white at 50% over a 25px backdrop blur
-//   with a 5% hairline below. Logo 20px tall, 16px before the first link.
+//   with a 5% hairline below. Its content sits on the page's own container
+//   (max-w-7xl, as AppShell), so the logo lines up with the page below, as
+//   Ramp's does with its own (wider, 1536px) container. Logo 20px tall, 16px before the first link.
 //   Links: 14px regular, line-height 14px, 44px tall with 12px sides, all
 //   in the primary ink. While the list is hovered or holds focus, every link
 //   fades to the "hushed" ink (60%) except the one hovered, focused or current:
@@ -137,7 +139,7 @@ export default function RampHeader({
             open ? "bg-white" : "bg-white/50"
           }`}
         />
-        <div className="relative mx-auto flex size-full max-w-screen-2xl items-center px-4 md:px-8 lg:px-6 xl:px-16">
+        <div className="relative mx-auto flex size-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
           <Link
             href={homeHref}
             aria-label="JobWatch home"
