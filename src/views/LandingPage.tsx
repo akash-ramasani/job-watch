@@ -313,7 +313,27 @@ function MagneticButton(props: ComponentProps<typeof SharedMagneticButton>) {
 
 /* ── Component ─────────────────────────────────────────────── */
 
+const NAV_SECTIONS = ["features", "pricing", "how-it-works"];
+
 export default function LandingPage() {
+  // The section in the middle of the window is the header's current link
+  // (as on runnsmart.com).
+  const [activeSection, setActiveSection] = useState("");
+  useEffect(() => {
+    const observers: IntersectionObserver[] = [];
+    for (const id of NAV_SECTIONS) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const obs = new IntersectionObserver(
+        ([entry]) => { if (entry.isIntersecting) setActiveSection(id); },
+        { rootMargin: "-40% 0px -55% 0px" },
+      );
+      obs.observe(el);
+      observers.push(obs);
+    }
+    return () => observers.forEach((o) => o.disconnect());
+  }, []);
+
   // The company logos (about 57 images from logo.dev) are requested only when
   // the strip comes near the screen, not on every page load.
   const logoStripRef = useRef<HTMLDivElement>(null);
@@ -333,6 +353,7 @@ export default function LandingPage() {
 
       {/* ═══ PUBLIC NAVBAR ═══ (the same header as signed in: header/RampHeader) */}
       <RampHeader
+        activeHref={activeSection ? `#${activeSection}` : undefined}
         links={[
           { href: "#features", label: "Features" },
           { href: "#pricing", label: "Pricing" },

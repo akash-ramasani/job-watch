@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "./UserAvatar";
@@ -29,6 +30,7 @@ const NAV: (HeaderLink & { adminOnly?: boolean })[] = [
 
 export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBarProps) {
   const { showToast } = useToast();
+  const pathname = usePathname();
   const isAdmin = user?.uid === ADMIN_UID;
   const links = NAV.filter((n) => !n.adminOnly || isAdmin);
 
@@ -40,6 +42,7 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
   return (
     <RampHeader
       links={links}
+      activeHref={pathname}
       actions={
         <>
           <ExtensionDot installed={extInstalled} />
