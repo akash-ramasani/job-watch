@@ -298,6 +298,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         github: fromGithubSlug(formData.github),
         fullName: `${formData.firstName} ${formData.lastName}`.trim(),
         applicationEducation,
+        // Only a U.S. citizen can hold a U.S. clearance; anyone else is saved as None (the field is hidden for them).
+        ...(isUsCitizenship(formData.citizenshipCountry) ? {} : { clearanceStatus: "None", clearanceLevel: "None" }),
         certifications: formData.certifications.split("\n").map((c) => c.trim()).filter(Boolean),
         updatedAt: serverTimestamp(),
         // Forms ask "University" on its own: the first school above.
@@ -455,26 +457,57 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     track("resume_downloaded", { format, renderer });
   }
 
-  const yesNoQuestions = [
+  // Work authorization and visa: one place, in the order a person thinks about it.
+  const statusQuestions = [
     { key: "workAuthorized", label: "Are you legally authorized to work in the US?" },
     { key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" },
     { key: "usPersonExportControl", label: "Are you a U.S. Person for export control purposes? (U.S. citizen, LPR, asylee, or refugee)" },
+    { key: "onStudentVisa", label: "Are you working on an F-1 student visa (OPT / STEM OPT)?" },
+    { key: "currentlyH1B", label: "Do you currently hold an H-1B visa?" },
+  ] satisfies { key: ProfileTextField; label: string }[];
+  // Everything else forms ask with a Yes or No.
+  const commonQuestions = [
     { key: "willingToRelocate", label: "Are you willing to relocate?" },
     { key: "willingToWorkHybrid", label: "Are you open to hybrid / in-office work arrangements?" },
-    { key: "smsConsent", label: "Do you consent to receive SMS/text messages about your application?" },
-    { key: "driversLicense", label: "Do you have a valid U.S. driver's license?" },
     { key: "willingToTravel", label: "Are you willing to travel for work?" },
+    { key: "driversLicense", label: "Do you have a valid U.S. driver's license?" },
     { key: "employmentAgreements", label: "Are you bound by a non-compete, non-solicit or similar agreement?" },
     { key: "priorGovernmentEmployment", label: "Have you worked for a government (federal, state or local) in the last 5 years?" },
     { key: "outsideActivities", label: "Do you sit on a company board, own a business, or have a second job?" },
     { key: "everTerminated", label: "Have you ever been fired or asked to resign?" },
     { key: "criminalHistory", label: "Have you ever been convicted of a felony or other crime, or are you under indictment?" },
+    { key: "smsConsent", label: "Do you consent to receive SMS/text messages about your application?" },
     { key: "aiUsageDisclosure", label: "Did you use AI to write or complete your applications?" },
-    { key: "onStudentVisa", label: "Are you working on an F-1 student visa (OPT / STEM OPT)?" },
-    { key: "currentlyH1B", label: "Do you currently hold an H-1B visa?" },
     { key: "aiConsent", label: "May companies use AI tools to review your application?" },
     { key: "futureRolesConsent", label: "May companies consider you for other or future roles?" },
   ] satisfies { key: ProfileTextField; label: string }[];
+  // Only a U.S. citizen can hold a U.S. security clearance: the question is not shown to anyone else.
+  const usCitizen = isUsCitizenship(formData.citizenshipCountry);
+  const yesNoRows = (list: { key: ProfileTextField; label: string }[]) => (
+    <div className={cn("col-span-full divide-y", cardDividerCls)}>
+      {list.map(({ key, label }) => (
+        <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+          <span className="flex-1 text-sm/6 text-gray-900">{label}</span>
+          <div role="group" aria-label={label} className="inline-flex shrink-0 rounded-xl bg-gray-900/[0.04] p-0.5">
+            {["Yes", "No"].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                aria-pressed={formData[key] === opt}
+                onClick={() => setFormData((f) => ({ ...f, [key]: opt }))}
+                className={cn(
+                  "rounded-lg px-3.5 py-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900",
+                  formData[key] === opt ? "bg-neutral-900 text-white" : "text-gray-500 hover:text-gray-900",
+                )}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   const aiOn = isAdmin || aiScoringEnabled;
   let card = 0;
@@ -551,42 +584,56 @@ export default function Profile({ user, userMeta }: ProfileProps) {
           </FormCard>
         </Reveal>
 
+        {/* ═══ WORK AUTHORIZATION AND VISA ═══ */}
+        <Reveal index={card++}>
+          <FormCard
+            onSubmit={handleSave}
+            title="Work authorization and visa"
+            description="Your citizenship, status and sponsorship, answered the same way on every form."
+            footer={<SubmitButton loading={busy} label="Save work authorization" />}
+          >
+            <FormField id="citizenshipCountry" label="Citizenship" span="sm:col-span-3">
+              <TextInput id="citizenshipCountry" name="citizenshipCountry" type="text" value={formData.citizenshipCountry} onChange={handleChange} placeholder="India" />
+            </FormField>
+            <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
+              <TextInput id="visaType" name="visaType" type="text" value={formData.visaType} onChange={handleChange} placeholder="H-1B" />
+            </FormField>
+            {yesNoRows(statusQuestions)}
+            {formData.onStudentVisa === "Yes" && (
+              <FormField id="optStage" label="Which OPT are you on now?" span="sm:col-span-3">
+                <Select
+                  id="optStage" name="optStage"
+                  value={formData.optStage} onChange={handleChange}
+                  placeholder="Not set"
+                  options={["Initial OPT", "STEM OPT"]}
+                />
+              </FormField>
+            )}
+            {usCitizen && (
+              <>
+                <FormField id="clearanceStatus" label="Security clearance status" span="sm:col-span-3">
+                  <Select id="clearanceStatus" name="clearanceStatus" value={formData.clearanceStatus} onChange={handleChange}>
+                    {optionEls(["None", "Active", "Inactive / Expired", "Eligible"])}
+                  </Select>
+                </FormField>
+                <FormField id="clearanceLevel" label="Clearance level" span="sm:col-span-3">
+                  <Select id="clearanceLevel" name="clearanceLevel" value={formData.clearanceLevel} onChange={handleChange} disabled={formData.clearanceStatus === "None"}>
+                    {optionEls(["None", "Confidential", "Secret", "Top Secret (TS)", "TS/SCI", "TS/SCI with CI Poly", "TS/SCI with Full Poly", "Other"])}
+                  </Select>
+                </FormField>
+              </>
+            )}
+          </FormCard>
+        </Reveal>
+
         {/* ═══ APPLICATION DEFAULTS ═══ */}
         <Reveal index={card++}>
           <FormCard
             onSubmit={handleSave}
             title="Application defaults"
-            description="What application forms ask on every job site, filled from here."
+            description="Links, pay, start date and the Yes/No questions forms ask on every job site."
             footer={<SubmitButton loading={busy} label="Save defaults" />}
           >
-            <FormField id="pronouns" label="Pronouns" span="sm:col-span-3">
-              <Select
-                id="pronouns" name="pronouns"
-                value={formData.pronouns} onChange={handleChange}
-                options={["He/Him", "She/Her", "They/Them", "He/They", "She/They", "Ze/Zir", "Prefer not to say"]}
-              />
-            </FormField>
-            <FormField id="namePronunciation" label="Name pronunciation" span="sm:col-span-3">
-              <div className="flex gap-2">
-                <TextInput
-                  id="namePronunciation" name="namePronunciation" type="text"
-                  value={formData.namePronunciation} onChange={handleChange}
-                  className="min-w-0 flex-1"
-                  placeholder="e.g. Ah-kash Rah-mah-sah-nee"
-                />
-                <ActionButton
-                  variant="secondary"
-                  onClick={handleGeneratePronunciation}
-                  loading={generatingPronunciation}
-                  loadingLabel="Generating…"
-                  icon={<Sparkles className="size-4 shrink-0" aria-hidden />}
-                  className="h-[38px] shrink-0 whitespace-nowrap"
-                >
-                  Generate
-                </ActionButton>
-              </div>
-            </FormField>
-
             <FormField id="linkedin" label="LinkedIn URL" span="sm:col-span-2">
               <TextInput id="linkedin" name="linkedin" type="text" value={formData.linkedin}
                 onChange={(e) => setFormData((f) => ({ ...f, linkedin: toLinkedInSlug(e.target.value) }))}
@@ -610,91 +657,52 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             <FormField id="salaryExpectation" label="Salary expectation" span="sm:col-span-3">
               <TextInput id="salaryExpectation" name="salaryExpectation" type="text" value={formData.salaryExpectation} onChange={handleChange} placeholder="120,000 USD base, flexible" />
             </FormField>
-            <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
-              <TextInput id="visaType" name="visaType" type="text" value={formData.visaType} onChange={handleChange} placeholder="H-1B" />
-            </FormField>
-            <FormField id="citizenshipCountry" label="Citizenship" span="sm:col-span-3">
-              <TextInput id="citizenshipCountry" name="citizenshipCountry" type="text" value={formData.citizenshipCountry} onChange={handleChange} placeholder="India" />
-            </FormField>
             <FormField id="startupCompanies" label="Startups you worked at" span="sm:col-span-3">
               <TextInput id="startupCompanies" name="startupCompanies" type="text" value={formData.startupCompanies} onChange={handleChange} placeholder="Runn Technologies" />
             </FormField>
 
-            {/* Yes/No questions: one row each, hairlines between. */}
-            <GroupHeader title="Common questions" description="Answered the same way on every application form." />
-            <div className={cn("col-span-full -mt-2 divide-y", cardDividerCls)}>
-              {yesNoQuestions.map(({ key, label }) => (
-                <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-                  <span className="flex-1 text-sm/6 text-gray-900">{label}</span>
-                  <div role="group" aria-label={label} className="inline-flex shrink-0 rounded-xl bg-gray-900/[0.04] p-0.5">
-                    {["Yes", "No"].map((opt) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        aria-pressed={formData[key] === opt}
-                        onClick={() => setFormData((f) => ({ ...f, [key]: opt }))}
-                        className={cn(
-                          "rounded-lg px-3.5 py-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900",
-                          formData[key] === opt ? "bg-neutral-900 text-white" : "text-gray-500 hover:text-gray-900",
-                        )}
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {formData.onStudentVisa === "Yes" && (
-              <FormField id="optStage" label="Which OPT are you on now?" span="sm:col-span-3">
-                <Select
-                  id="optStage" name="optStage"
-                  value={formData.optStage} onChange={handleChange}
-                  placeholder="Not set"
-                  options={["Initial OPT", "STEM OPT"]}
+            <FormField id="namePronunciation" label="Name pronunciation" span="sm:col-span-3">
+              <div className="flex gap-2">
+                <TextInput
+                  id="namePronunciation" name="namePronunciation" type="text"
+                  value={formData.namePronunciation} onChange={handleChange}
+                  className="min-w-0 flex-1"
+                  placeholder="e.g. Ah-kash Rah-mah-sah-nee"
                 />
-              </FormField>
-            )}
+                <ActionButton
+                  variant="secondary"
+                  onClick={handleGeneratePronunciation}
+                  loading={generatingPronunciation}
+                  loadingLabel="Generating…"
+                  icon={<Sparkles className="size-4 shrink-0" aria-hidden />}
+                  className="h-[38px] shrink-0 whitespace-nowrap"
+                >
+                  Generate
+                </ActionButton>
+              </div>
+            </FormField>
 
             <FormField id="otherNames" label="Other names you have used" hint="Leave empty if none.">
               <TextInput id="otherNames" name="otherNames" value={formData.otherNames} onChange={handleChange} type="text" placeholder="For example a maiden name" />
             </FormField>
 
-            {/* High school results: some forms (Canonical) rank each subject and
-                ask for evidence. Answered only from here, never guessed. */}
-            <GroupHeader title="High school results" description="Some forms rank each subject and ask for evidence. Answered only from here, never guessed." />
-            {([["hsMath", "Mathematics"], ["hsLanguage", "Native language"]] as const).map(([key, label]) => (
-              <FormField key={key} id={key} label={label} span="sm:col-span-3">
-                <Select
-                  id={key} name={key}
-                  value={formData[key]} onChange={handleChange}
-                  placeholder="Not set"
-                  options={["Top 0.01% in the region", "Top 0.1% in the region", "Top 1% in the region", "Top 5% at school", "Top 10% at school", "Top 20% at school", "Top 50% at school", "Not a strength"]}
-                />
-              </FormField>
-            ))}
-            <FormField id="hsEvidence" label="Evidence, in your own words" hint="Marks, board, ranks, entrance exams.">
-              <Textarea id="hsEvidence" name="hsEvidence" rows={3} value={formData.hsEvidence} onChange={handleChange} placeholder="For example: 12th grade, Board of Intermediate Education: 96%, 75/75 in mathematics. EAMCET rank 4,512 of about 200,000." />
-            </FormField>
+            <GroupHeader title="Common questions" description="Answered the same way on every application form." />
+            {yesNoRows(commonQuestions)}
+          </FormCard>
+        </Reveal>
 
-            {/* Security Clearance */}
-            <GroupHeader title="Security clearance" />
-            <FormField id="clearanceStatus" label="Security clearance status" span="sm:col-span-3">
-              <Select id="clearanceStatus" name="clearanceStatus" value={formData.clearanceStatus} onChange={handleChange}>
-                {optionEls(["None", "Active", "Inactive / Expired", "Eligible"])}
-              </Select>
-            </FormField>
-            <FormField id="clearanceLevel" label="Clearance level" span="sm:col-span-3">
-              <Select id="clearanceLevel" name="clearanceLevel" value={formData.clearanceLevel} onChange={handleChange} disabled={formData.clearanceStatus === "None"}>
-                {optionEls(["None", "Confidential", "Secret", "Top Secret (TS)", "TS/SCI", "TS/SCI with CI Poly", "TS/SCI with Full Poly", "Other"])}
-              </Select>
-            </FormField>
-
+        {/* ═══ EDUCATION ═══ */}
+        <Reveal index={card++}>
+          <FormCard
+            onSubmit={handleSave}
+            title="Education"
+            description="Schools as application forms ask for them, with dates and GPA, and your test scores."
+            footer={<SubmitButton loading={busy} label="Save education" />}
+          >
             {/* Education + Certifications, as forms ask for them (with dates). */}
             <GroupHeader
-              title="Education"
-              description="Schools as application forms ask for them, with dates and GPA."
+              title="Schools"
+              description="Newest first."
               action={
                 <ActionButton
                   variant="link"
@@ -755,8 +763,39 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <Textarea id="certifications" name="certifications" rows={3} value={formData.certifications} onChange={handleChange} placeholder="e.g. AWS Certified Solutions Architect – Associate" />
             </FormField>
 
-            {/* EEO Survey Defaults */}
-            <GroupHeader title="EEO survey defaults" description="Your answers to the voluntary equal-opportunity questions." />
+            <GroupHeader title="High school results" description="Some forms rank each subject and ask for evidence. Answered only from here, never guessed." />
+            {([["hsMath", "Mathematics"], ["hsLanguage", "Native language"]] as const).map(([key, label]) => (
+              <FormField key={key} id={key} label={label} span="sm:col-span-3">
+                <Select
+                  id={key} name={key}
+                  value={formData[key]} onChange={handleChange}
+                  placeholder="Not set"
+                  options={["Top 0.01% in the region", "Top 0.1% in the region", "Top 1% in the region", "Top 5% at school", "Top 10% at school", "Top 20% at school", "Top 50% at school", "Not a strength"]}
+                />
+              </FormField>
+            ))}
+            <FormField id="hsEvidence" label="Evidence, in your own words" hint="Marks, board, ranks, entrance exams.">
+              <Textarea id="hsEvidence" name="hsEvidence" rows={3} value={formData.hsEvidence} onChange={handleChange} placeholder="For example: 12th grade, Board of Intermediate Education: 96%, 75/75 in mathematics. EAMCET rank 4,512 of about 200,000." />
+            </FormField>
+
+          </FormCard>
+        </Reveal>
+
+        {/* ═══ VOLUNTARY SELF-IDENTIFICATION ═══ */}
+        <Reveal index={card++}>
+          <FormCard
+            onSubmit={handleSave}
+            title="Voluntary self-identification"
+            description="Pronouns and your answers to the voluntary equal-opportunity questions."
+            footer={<SubmitButton loading={busy} label="Save self-identification" />}
+          >
+            <FormField id="pronouns" label="Pronouns" span="sm:col-span-3">
+              <Select
+                id="pronouns" name="pronouns"
+                value={formData.pronouns} onChange={handleChange}
+                options={["He/Him", "She/Her", "They/Them", "He/They", "She/They", "Ze/Zir", "Prefer not to say"]}
+              />
+            </FormField>
             <FormField id="eeoGender" label="Gender identity" span="sm:col-span-3">
               <Select id="eeoGender" name="eeoGender" value={formData.eeoGender} onChange={handleChange}>
                 {optionEls(["Male", "Female", "Non-binary / third gender", "Prefer to self-describe", "Decline to self-identify"])}
@@ -1006,9 +1045,14 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 
 // ─── Small pieces ──────────────────────────────────────────────────────────────
 // A titled group inside a FormCard: a hairline above, never a box.
+/** "United States", "USA", "U.S.", "US", "American": a U.S. citizen. */
+function isUsCitizenship(v: string): boolean {
+  return /^\s*(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)\s*$/i.test(String(v || ""));
+}
+
 function GroupHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className={cn("col-span-full flex items-start justify-between gap-4 border-t pt-8", cardDividerCls)}>
+    <div className={cn("col-span-full flex items-start justify-between gap-4 border-t pt-8 first:border-t-0 first:pt-0", cardDividerCls)}>
       <div className="min-w-0">
         <h3 className={groupTitleCls}>{title}</h3>
         {description && <p className={groupDescriptionCls}>{description}</p>}

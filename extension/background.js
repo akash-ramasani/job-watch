@@ -1894,7 +1894,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 // (applicationRecords/{uid}/...), linked from the application. Passwords,
 // tokens, files and the emailed code never go in.
 const REC_TYPES = new Set(["GET_FILL_DATA", "GET_GH_FILL_DATA", "GET_ASHBY_FILL_DATA", "GET_ASHBY_SCHEMA", "GET_LEVER_FILL_DATA", "GET_GENERIC_FILL_DATA",
-  "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RIPPLING", "EXEC_RESCUE", "FILL_THIS_PAGE", "APPLICATION_EVENT", "APPLICATION_DONE",
+  "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RIPPLING", "EXEC_RESCUE", "APPLICATION_EVENT", "APPLICATION_DONE",
   "AUTO_JOB", "AUTO_RESULT", "AUTO_SUBMITTING", "REVIEW_FORM", "RESCUE_FIELD", "LEARN_ANSWERS", "GET_GH_CODE",
   "WORKDAY_TRACE", "WORKDAY_ACCOUNT", "WORKDAY_VERIFY_LINK", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
 // Only these start a record in a tab auto-apply does not run: the person asked
@@ -2161,28 +2161,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       // ── Workday account: the password only goes to an auto-apply tab on Workday.
+      // The Workday sign-in email is the connected Gmail's: Workday's verification and reset emails are read from
+      // that inbox, so any other address could not be verified. Without Gmail, the Profile's email.
       if (message.type === "WORKDAY_STATUS") {
         const w = await workdayState();
+        const gmail = (await gmailState()).email || "";
         const { jwCachedUserDoc } = await chrome.storage.local.get("jwCachedUserDoc");
-        if (!w.email && !jwCachedUserDoc?.email) {
-          try { const { idToken, uid } = await getFreshToken(); const e = String((await fsGet(`users/${uid}`, idToken))?.email || "").trim(); if (e) { w.email = e; await chrome.storage.local.set({ jwWorkday: { ...w } }); } } catch (_) { /* popup shows it empty */ }
-        }
-        sendResponse({ ok: true, set: !!w.password, email: w.email || "", profileEmail: jwCachedUserDoc?.email || "", gmailEmail: (await gmailState()).email || "", accounts: Object.keys(w.tenants || {}).length });
+        // The popup is the person's own: it shows the saved password so they can read and change it.
+        sendResponse({ ok: true, set: !!w.password, password: w.password || "", email: gmail || jwCachedUserDoc?.email || w.email || "", gmailEmail: gmail, accounts: Object.keys(w.tenants || {}).length });
         return;
       }
       if (message.type === "WORKDAY_SET") {
         const password = String(message.password || "");
-        const email = String(message.email ?? "").trim().toLowerCase();
-        if (email && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) { sendResponse({ ok: false, error: "That email does not look right." }); return; }
-        // 12 at least: Citi asks for 12 (2026-11-10); one password serves every company.
         // 16 at least: Comcast asks for 16, Citi for 12 (2026-11-10); one password serves every company.
-        if (password && (password.length < 16 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password))) {
+        if (!password || password.length < 16 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
           sendResponse({ ok: false, error: "Use at least 16 characters (Comcast asks for 16) with an upper-case letter, a lower-case letter, a number and a symbol." });
           return;
         }
         const w = await workdayState();
-        await chrome.storage.local.set({ jwWorkday: { ...w, ...(password ? { password } : {}), ...(email ? { email } : {}) } });
-        if (password) { dropQueue(); autoTick(); }
+        await chrome.storage.local.set({ jwWorkday: { ...w, password } });
+        dropQueue(); autoTick();
         sendResponse({ ok: true });
         return;
       }
@@ -2192,7 +2190,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (!job || job.source !== "workday" || !tenant) { sendResponse({ ok: false, error: "not an auto-apply Workday tab" }); return; }
         const w = await workdayState();
         const { jwCachedUserDoc } = await chrome.storage.local.get("jwCachedUserDoc");
-        let email = String(w.email || jwCachedUserDoc?.email || "").trim();
+        let email = String((await gmailState()).email || jwCachedUserDoc?.email || w.email || "").trim();
         if (!email) {
           // The cached profile can lack the email (2026-11-10): read it from the account, and keep it.
           try {
@@ -2201,7 +2199,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (email) await chrome.storage.local.set({ jwWorkday: { ...w, email } });
           } catch (_) { /* reported below */ }
         }
-        if (!w.password || !email) { sendResponse({ ok: false, error: !w.password ? "no Workday password saved in the JobWatch popup" : "no Workday email saved in the JobWatch popup" }); return; }
+        if (!w.password || !email) { sendResponse({ ok: false, error: !w.password ? "no Workday password saved in the JobWatch popup" : "no email: connect Gmail in the JobWatch popup" }); return; }
         sendResponse({ ok: true, email, password: w.password, hasAccount: !!w.tenants?.[tenant] });
         return;
       }
@@ -2714,21 +2712,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           .then((results) => sendResponse({ ok: true, result: results?.[0]?.result }))
           .catch((err) => sendResponse({ ok: false, error: err.message }));
         return true;
-      }
-
-      // ── Popup: fill the form in the active tab, whatever the site ────────
-      if (message.type === "FILL_THIS_PAGE") {
-        try {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-          if (!tab?.id || !/^https?:/i.test(tab.url || "")) throw new Error("Open a job application page first.");
-          const target = { tabId: tab.id, allFrames: true };
-          await chrome.scripting.executeScript({ target, func: () => { window.__jwManualStart = true; } });
-          await chrome.scripting.executeScript({ target, files: ["content/wake.js", "content/highlight.js", "content/notify.js", "lib/rescue-dom.js", "content/rescue.js", "content/universal.js"] });
-          sendResponse({ ok: true });
-        } catch (err) {
-          sendResponse({ ok: false, error: err.message });
-        }
-        return;
       }
 
       // ── Ashby: run a lib/ashby-dom.js helper in the page's MAIN world ─────

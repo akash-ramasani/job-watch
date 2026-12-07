@@ -219,21 +219,6 @@ function startAuthValidityCheck() {
   }, 10_000); // check every 10 seconds
 }
 
-// ── Fill this page: run the universal filler in the active tab ───────────────
-$("btn-fill-page").addEventListener("click", () => {
-  const status = $("fill-status");
-  status.style.color = "#6b7280";
-  status.textContent = "Starting…";
-  chrome.runtime.sendMessage({ type: "FILL_THIS_PAGE" }, (res) => {
-    if (chrome.runtime.lastError || !res?.ok) {
-      status.style.color = "#dc2626";
-      status.textContent = chrome.runtime.lastError?.message || res?.error || "Could not start on this page.";
-      return;
-    }
-    status.style.color = "#065f46";
-    status.textContent = "Filling the form…";
-  });
-});
 
 // ── Auto-apply: start / stop and live status ─────────────────────────────────
 function renderAuto(st) {
@@ -297,7 +282,8 @@ function renderGmail(res) {
     // Connected: just the pill and Reconnect (the saved client ID stays in the hidden input).
     $("gmail-setup").style.display = res.connected ? "none" : "";
     $("gmail-status").style.color = mismatch ? "#525700" : "";
-    $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
+    // Which inbox is connected, always shown once it is.
+    $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : res.connected && res.email ? `Connected as ${res.email}` : "";
     $("btn-gmail").textContent = res.connected ? "Reconnect" : "Connect Gmail";
     $("btn-gmail").className = `btn ${res.connected ? "btn-secondary" : "btn-primary"}`;
 }
@@ -323,15 +309,12 @@ refreshGmail();
 function renderWorkday(res) {
     $("wd-pill").textContent = res.set ? "On" : "Off";
     $("wd-pill").className = `auto-pill${res.set ? " on" : ""}`;
-    $("wd-password").placeholder = res.set ? "Saved · type a new one to change" : "Password (16+ characters)";
-    const email = res.email || res.profileEmail;
-    if (!$("wd-email").value && document.activeElement !== $("wd-email")) $("wd-email").value = email;
+    // The saved password, shown so it can be read and changed; not while the person is typing a new one.
+    if (document.activeElement !== $("wd-password") && !$("wd-password").dataset.edited) $("wd-password").value = res.password || "";
+    $("wd-email").textContent = res.gmailEmail ? `Signs in as ${res.gmailEmail}` : res.email ? `Signs in as ${res.email} · connect Gmail so Workday's emails can be read` : "Connect Gmail above first";
     if ($("wd-status").dataset.msg) return;
-    // Workday's verification and reset emails are read from the connected Gmail.
-    const other = res.gmailEmail && email && res.gmailEmail.toLowerCase() !== email.toLowerCase();
-    $("wd-status").style.color = other ? "#525700" : "";
-    $("wd-status").textContent = other ? `Gmail is connected to ${res.gmailEmail}, but Workday uses ${email}: its verification and reset emails would not be found. Use the same address for both.`
-      : res.set && res.accounts ? `${res.accounts} account${res.accounts === 1 ? "" : "s"} in use` : "";
+    $("wd-status").style.color = "";
+    $("wd-status").textContent = res.set && res.accounts ? `${res.accounts} account${res.accounts === 1 ? "" : "s"} in use` : "";
 }
 function refreshWorkday() {
   chrome.runtime.sendMessage({ type: "WORKDAY_STATUS" }, (res) => {
@@ -341,16 +324,22 @@ function refreshWorkday() {
     saveCache({ workday: res });
   });
 }
+$("wd-password").addEventListener("input", () => { $("wd-password").dataset.edited = "1"; });
+$("wd-show").addEventListener("click", () => {
+  const shown = $("wd-password").type === "text";
+  $("wd-password").type = shown ? "password" : "text";
+  $("wd-show").textContent = shown ? "Show" : "Hide";
+  $("wd-show").setAttribute("aria-label", shown ? "Show password" : "Hide password");
+});
 $("btn-wd-save").addEventListener("click", () => {
   const password = $("wd-password").value;
-  const email = $("wd-email").value.trim();
-  if (!password && !email) return;
-  chrome.runtime.sendMessage({ type: "WORKDAY_SET", password, email }, (res) => {
+  if (!password) return;
+  chrome.runtime.sendMessage({ type: "WORKDAY_SET", password }, (res) => {
     const st = $("wd-status");
     st.dataset.msg = "1";
-    st.style.color = res?.ok ? "#065f46" : "#dc2626";
+    st.style.color = res?.ok ? "#15803d" : "#dc2626";
     st.textContent = res?.ok ? "Saved" : (res?.error || chrome.runtime.lastError?.message || "Could not save.");
-    if (res?.ok) $("wd-password").value = "";
+    if (res?.ok) delete $("wd-password").dataset.edited;
     setTimeout(() => { delete st.dataset.msg; st.style.color = ""; refreshWorkday(); }, 4000);
   });
 });

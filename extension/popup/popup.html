@@ -58,7 +58,7 @@
     /* A card's heading: one size, one weight. */
     .section-label { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; }
     .section-hint { font-size: 12px; line-height: 18px; color: var(--muted); margin-bottom: 8px; }
-    #gmail-status:empty, #wd-status:empty, #fill-status:empty { display: none; }
+    #gmail-status:empty, #wd-status:empty, #wd-email:empty { display: none; }
 
     /* ── Status chips ── */
     .auto-pill {
@@ -90,6 +90,16 @@
     /* What it is doing right now: one line, the rest on hover. */
     .status-line { font-size: 12px; line-height: 18px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .status-line:empty { display: none; }
+
+    /* A card whose "?" is open sits above the cards after it (each card is its own layer while it animates in). */
+    .auto-box { position: relative; }
+    .auto-box:has(.info:hover), .auto-box:has(.info:focus-visible) { z-index: 20; }
+    .pw-wrap { position: relative; }
+    .pw-wrap .auto-input { padding-right: 64px; }
+    .pw-show { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); height: 28px; padding: 0 10px; border: 0; border-radius: 8px;
+      background: transparent; color: var(--muted); font: 600 12px inherit; font-family: inherit; cursor: pointer; }
+    .pw-show:hover { background: rgba(17,24,39,0.05); color: var(--text); }
+    .pw-show:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
     /* ── "?": the explanation, only when asked for (as in NamePaste Helper) ── */
     .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; border-radius: 50%;
@@ -246,17 +256,14 @@
     </div>
 
     <div class="auto-box anim-slide">
-      <div class="auto-head"><span class="section-label">Workday<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">One email and one password for every company's Workday account. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from Gmail. Saved only in this browser. Without it, Workday jobs are skipped.</span></span></span><span id="wd-pill" class="auto-pill">Off</span></div>
-      <input id="wd-email" class="auto-input" type="email" placeholder="Workday email" autocomplete="off" spellcheck="false" style="margin:12px 0 8px;" />
-      <input id="wd-password" class="auto-input" type="password" placeholder="Password (16+ characters)" autocomplete="new-password" spellcheck="false" />
+      <div class="auto-head"><span class="section-label">Workday<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">One password for every company's Workday account, signed in with your connected Gmail address. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from that inbox. Saved only in this browser. Without it, Workday jobs are skipped.</span></span></span><span id="wd-pill" class="auto-pill">Off</span></div>
+      <p id="wd-email" class="section-hint" style="margin:10px 0 8px;"></p>
+      <div class="pw-wrap">
+        <input id="wd-password" class="auto-input" type="password" placeholder="Password (16+ characters)" autocomplete="new-password" spellcheck="false" />
+        <button id="wd-show" class="pw-show" type="button" aria-label="Show password">Show</button>
+      </div>
       <button class="btn btn-secondary" id="btn-wd-save" style="margin-top:12px;">Save</button>
       <p id="wd-status" class="section-hint" style="margin:8px 0 0;"></p>
-    </div>
-
-    <div class="auto-box anim-slide">
-      <div class="auto-head"><span class="section-label">This page<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">On Ashby, Greenhouse, Lever, Workday, Rippling and most job boards, press Autofill on the page itself. Use this button on a company's own careers site.</span></span></span></div>
-      <button class="btn btn-secondary" id="btn-fill-page" style="margin-top:12px;">Fill this page</button>
-      <p id="fill-status" class="section-hint" style="margin:8px 0 0;"></p>
     </div>
 
     <p id="member-note" class="foot-note" style="display:none; margin: 4px 0 8px;">Job feeds are managed by the admin.</p>
