@@ -177,25 +177,52 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
       {steps.length > 0 && (
         <div className="relative mt-10 border-t border-white/10 pt-8">
           <p className={`${eyebrow} text-white/50`}>One application&rsquo;s journey</p>
-          {/* The track and its words share their columns: each step's words sit exactly under its own stretch of
-              the line, starting where the stretch starts. On wide screens a stretch is as long as the step takes
-              (never narrower than its words) and a light runs along the line; on small screens the steps pair up. */}
-          <div className="relative mt-5">
-            <ol className="grid grid-cols-2 gap-x-1 gap-y-9 lg:flex">
-              {steps.map((st, i) => (
-                <li key={st.id} className="min-w-0 lg:min-w-[10.5rem]" style={{ flexGrow: Math.max(st.stat.p50, 0.01), flexBasis: 0 }}>
-                  <div className="h-2 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
-                  <div className="mt-6 pr-5">
-                    <p className="whitespace-nowrap text-xs text-white/50">{st.from} <span aria-hidden>→</span> {st.to}</p>
-                    <p className="mt-1.5 text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
-                    <p className="mt-1 text-sm text-white/70">{i + 1}. {st.label}</p>
-                    {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
-                  </div>
-                </li>
-              ))}
+          {/* The journey as a line with a named node at each moment (Posted, Found, Scored, Form open, Submitted).
+              Between two nodes sits that stretch's time and what happens in it, centred on the stretch. On wide
+              screens a stretch is as long as the step takes (never narrower than its words) and a light runs along
+              the line; on small screens the same line runs downwards. */}
+          <div className="relative mt-5 hidden lg:block">
+            <ol className="flex pt-8">
+              {steps.map((st, i) => {
+                const first = i === 0, last = i === steps.length - 1;
+                return (
+                  <li key={st.id} className="relative min-w-[10.5rem]" style={{ flexGrow: Math.max(st.stat.p50, 0.01), flexBasis: 0 }}>
+                    <span className={`absolute left-0 top-[-2rem] whitespace-nowrap text-xs font-medium text-white/70 ${first ? "" : "-translate-x-1/2"}`}>{st.from}</span>
+                    {last && <span className="absolute right-0 top-[-2rem] whitespace-nowrap text-xs font-medium text-white/70">{st.to}</span>}
+                    <div className={`h-1.5 ${first ? "rounded-l-full" : ""} ${last ? "rounded-r-full" : ""}`} style={{ backgroundColor: st.color }} aria-hidden />
+                    <span aria-hidden className={`absolute left-0 top-[3px] size-3.5 -translate-y-1/2 rounded-full border-[3px] border-[#0a0a0a] bg-white ${first ? "" : "-translate-x-1/2"}`} />
+                    {last && <span aria-hidden className="absolute right-0 top-[3px] size-3.5 -translate-y-1/2 rounded-full border-[3px] border-[#0a0a0a] bg-white" />}
+                    <div className="mt-6 px-3 text-center">
+                      <p className="text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
+                      <p className="mt-1 text-sm text-white/70">{st.label}</p>
+                      {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
-            <span aria-hidden className="speed-runner pointer-events-none absolute top-1 hidden size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)] lg:block" />
+            <span aria-hidden className="speed-runner pointer-events-none absolute top-[calc(2rem+3px)] size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)]" />
           </div>
+          <ol className="mt-6 lg:hidden">
+            {steps.map((st, i) => (
+              <li key={st.id} className="relative pl-8">
+                <span aria-hidden className={`absolute left-[5px] top-2 w-1 rounded-full ${i === steps.length - 1 ? "bottom-2" : "bottom-0"}`} style={{ backgroundColor: st.color }} />
+                <span aria-hidden className="absolute left-0 top-[3px] size-3.5 rounded-full border-[3px] border-[#0a0a0a] bg-white" />
+                <p className="text-xs font-medium text-white/70">{st.from}</p>
+                <div className="py-5">
+                  <p className="text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
+                  <p className="mt-1 text-sm text-white/70">{st.label}</p>
+                  {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
+                </div>
+                {i === steps.length - 1 && (
+                  <>
+                    <span aria-hidden className="absolute bottom-[3px] left-0 size-3.5 rounded-full border-[3px] border-[#0a0a0a] bg-white" />
+                    <p className="text-xs font-medium text-white/70">{st.to}</p>
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </div>
