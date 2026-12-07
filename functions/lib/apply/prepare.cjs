@@ -7,7 +7,7 @@
 const { buildProfileForJob, parsePlace, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
 const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = require("../eligibility.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
-const { aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
+const { storedJobText, aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
 
 const GH_BASE = "https://boards-api.greenhouse.io/v1/boards";
 const DEFAULT_FETCH = (...a) => fetch(...a);
@@ -70,6 +70,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
   // 3. AI free text (two-pass so the engine stays sync), one question per call,
   //    four in flight. Optional boxes too: an empty "anything else" reads as
   //    low effort. The reason an answer was withheld goes to the review list.
+  job.jdText = await storedJobText(deps.sharedJobs, id, /greenhouse/i); // the job without company text, when the job is held
   const ctx = aiContext(profileForJob, resume, job);
   const firstPass = mapForm(questions, profileForJob, null);
   const needAi = firstPass.answers.filter((a) => a.answers.length === 0 && /free-text/i.test(a.note));

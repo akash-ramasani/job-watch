@@ -325,6 +325,8 @@ const CLAUDE_SCORER_EFFORT = process.env.CLAUDE_SCORER_EFFORT || "low";
  * it is marked as a prompt-cache prefix (system + profile ≈ 2.5k tokens, well
  * over the 512-token minimum); only the job text is billed at full price.
  */
+// The job field is two thirds the size of a full posting, so a longer cut still sends less on average and cuts off fewer requirements.
+const JD_CHARS = 8000;
 async function requestAssessment({ client, model, system, candidate, job, maxTokens, timeoutMs }) {
   if (isClaudeClient(client)) {
     // Claude 5 models reject non-default temperature/top_p and assistant
@@ -366,10 +368,11 @@ async function requestAssessment({ client, model, system, candidate, job, maxTok
   return { text: completion.choices?.[0]?.message?.content || "", usage: completion.usage || null };
 }
 
-async function assessJobFit({ client, model, profileText, jobTitle, jobDescription, candidateYears = null, softwareCandidate = true, candidateTitles = [], timeoutMs = 45000 }) {
+/** `jobJd` is the job field (lib/jdExtract.cjs aiJobText): the job without company text, so more of it fits. Without it the full description is read. */
+async function assessJobFit({ client, model, profileText, jobTitle, jobDescription, jobJd = null, candidateYears = null, softwareCandidate = true, candidateTitles = [], timeoutMs = 45000 }) {
   const titles = (candidateTitles || []).filter(Boolean).slice(0, 3).join("; ");
   const candidate = `${titles ? `## CANDIDATE'S RECENT TITLES: ${titles}\n\n` : ""}## PROFILE${candidateYears != null ? ` (total professional experience: about ${candidateYears} years)` : ""}\n${profileText}\n\n`;
-  const job = `## JOB: ${jobTitle || ""}\n${String(jobDescription || "").slice(0, 6000)}`;
+  const job = `## JOB: ${jobTitle || ""}\n${jobJd ? String(jobJd).slice(0, JD_CHARS) : String(jobDescription || "").slice(0, 6000)}`;
   const { text } = await requestAssessment({ client, model, system: SYSTEM_PROMPT, candidate, job, maxTokens: 900, timeoutMs });
   let raw;
   try {

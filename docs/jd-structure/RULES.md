@@ -229,7 +229,12 @@ Company store (stored once for Redwood, referenced by this job):
 - `functions/lib/jdExtract.cjs` is the extractor; `functions/test/jdExtract.test.cjs` tests it on the Redwood postings.
 - The sync builds the fields for every job it writes whose board gives HTML (all boards except Eightfold):
   `jd`, `pay` (`text`, and `min`/`max`/`currency`/`period` when there is exactly one range),
-  `jdEligibility`, `companyBlocks`, `jdFallback`. `fullDescription` is unchanged, and the scorer still reads it.
+  `jdEligibility`, `companyBlocks`, `jdFallback`. `fullDescription` is unchanged.
+- The scorer, the resume tailor and the application answers read the job field (`aiJobText`: `jd` plus any
+  who-can-apply sentence that sat in company text), cut at 8,000 characters for scoring and tailoring and 4,000 for
+  answers. A job without the field is read as before (full description, 6,000). Measured on the download: 22% less
+  text per scored job, and jobs cut off before their end fall from 45.2% to 2.8% (Greenhouse) and 29.5% to 2.2% (Ashby).
+  The job-type and visa checks still read the full description.
 - `users/{uid}/companyText/{feedId}`: the company's text, `blocks` is a JSON string of `{ key: { kind, heading, text } }`.
 - `users/{uid}/jdProfiles/{feedId}`: the counts. The sync reads only a board's new postings, so the counts are
   kept between runs: for each paragraph, in how many distinct titles it was seen (a title is counted once).

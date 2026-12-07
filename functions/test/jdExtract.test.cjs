@@ -85,3 +85,45 @@ test("the board's own parts: a company part is marked, a qualifications part is 
   assert.match(r.fields.jd, /## Qualifications\n- Steady hands/);
   assert.equal(Object.values(r.blocks)[0].kind, "company");
 });
+
+test("what the AI reads: the job field, plus who-can-apply sentences that sat in company text", () => {
+  const job = { jd: "## Role\n" + "You will build things. ".repeat(12), jdEligibility: [{ kind: "sponsorship", sentence: "We do not sponsor visas." }, { kind: "sponsorship", sentence: "We do not sponsor visas." }] };
+  const t = jd.aiJobText(job);
+  assert.ok(t.startsWith(job.jd));
+  assert.match(t, /## Who can apply\n- We do not sponsor visas\.$/);
+  assert.equal(jd.aiJobText({ jd: job.jd + " We do not sponsor visas.", jdEligibility: job.jdEligibility }), job.jd + " We do not sponsor visas.");
+  assert.equal(jd.aiJobText({ jd: "short" }), null);
+  assert.equal(jd.aiJobText({ fullDescription: "x".repeat(900) }), null);
+});
+
+test("a posting not held: pay and legal wording out, the job word for word", () => {
+  const t = jd.aiTextFromHtml(posts[0].parts[0].html);
+  assert.match(t, /Responsibilities will include/);
+  assert.doesNotMatch(t, /We collect personal information/);
+  assert.doesNotMatch(t, /\$125,000/);
+  assert.equal(jd.aiTextFromHtml(""), null);
+});
+
+test("application answers are given the job field, not the whole posting", () => {
+  const { aiContext } = require("../lib/apply/ai-text.cjs");
+  const base = { title: "T", companyName: "C", descriptionHtml: posts[0].parts[0].html };
+  const stored = aiContext({ fullName: "A" }, {}, { ...base, jdText: "## Role\nOnly the job." });
+  assert.equal(stored.jobDescription, "## Role\nOnly the job.");
+  const fresh = aiContext({ fullName: "A" }, {}, base);
+  assert.match(fresh.jobDescription, /Desired Qualifications/);
+  assert.doesNotMatch(fresh.jobDescription, /We collect personal information/);
+});
+
+test("the scorer reads the job field when given one", async () => {
+  const { assessJobFit } = require("../lib/jobFit.cjs");
+  let sent = null;
+  const client = { chat: { completions: { create: async (req) => { sent = JSON.stringify(req); return { choices: [{ message: { content: "{}" } }] }; } } } };
+  await assessJobFit({ client, model: "m", profileText: "p", jobTitle: "T", jobDescription: "FULL-POSTING", jobJd: "JOB-FIELD" });
+  assert.ok(sent.includes("JOB-FIELD") && !sent.includes("FULL-POSTING"));
+  await assessJobFit({ client, model: "m", profileText: "p", jobTitle: "T", jobDescription: "FULL-POSTING" });
+  assert.ok(sent.includes("FULL-POSTING"));
+});
+
+test("a state lie-detector notice is legal wording", () => {
+  assert.equal(jd.legalStrict("It is unlawful in Massachusetts to require or administer a lie detector test as a condition of employment or continued employment. An employer who violates this law shall be subject to criminal penalties and civil liability."), true);
+});

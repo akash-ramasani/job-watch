@@ -94,7 +94,7 @@ const LEGAL = /\b(equal[- ]opportunity|equal employment|affirmative action|witho
 
 // Strict legal test, for a paragraph the company does NOT repeat: only hard legal phrases count (not "apply even if you
 // don't meet every requirement"), most of the paragraph must be legal sentences, and it must not also say something about the job or pay.
-const LEGAL_HARD = /\b(equal[- ]opportunity|equal employment|affirmative action|without regard to|protected (veteran|characteristic|class|status)|reasonable accommodations?|request an? accommodation|e-?verify|fair chance|arrest and conviction|privacy (notice|policy|statement)|we (collect|process|use|retain) (your )?(personal|pi\b)|collect personal information|recruit(ment|ing) (fraud|scam)|fraudulent (job|offer|recruit)|never ask (for|you)|unsolicited (resumes?|cvs?|applications|approaches)|third[- ]party (recruit|agenc)|staffing agenc|search firms?|do(es)? not discriminate|prohibits? discrimination|all qualified applicants|qualified applicants will receive|know your rights|eeo is the law)\b/i;
+const LEGAL_HARD = /\b(equal[- ]opportunity|equal employment|affirmative action|without regard to|protected (veteran|characteristic|class|status)|reasonable accommodations?|request an? accommodation|e-?verify|fair chance|arrest and conviction|privacy (notice|policy|statement)|we (collect|process|use|retain) (your )?(personal|pi\b)|collect personal information|recruit(ment|ing) (fraud|scam)|fraudulent (job|offer|recruit)|never ask (for|you)|unsolicited (resumes?|cvs?|applications|approaches)|third[- ]party (recruit|agenc)|staffing agenc|search firms?|do(es)? not discriminate|prohibits? discrimination|all qualified applicants|qualified applicants will receive|know your rights|eeo is the law|lie detector|polygraph)\b/i;
 const JOB_SIGNAL = /(\$|£|€)\s?\d|\b(we are (looking|seeking|hiring)|looking to hire|is required|are required|you will|you'll|responsibilit|years? of experience|experience (in|with)|portfolio|this role|the role|reports? to|on-target|ote\b|pay range|salary|per hour|report(s|ing) (directly )?to|the mission of|applicants? (should|must) submit|to apply|letter of (interest|application)|curriculum vitae|cover letter|resume|transcripts?|references|work address|location:|position|duties|schedule|shift)\b/i;
 function legalStrict(t) {
   if (JOB_SIGNAL.test(t)) return false;
@@ -272,4 +272,18 @@ function mergeBlocks(stored, blocksIn) {
   return added;
 }
 
-module.exports = { structure, loadState, saveState, observe, profileOf, mergeBlocks, payNumbers, extract, buildProfile, blocks, decode, isHeading, hash, baseTitle, classify, eligibility, isPayPara, legalStrict };
+// ---------------------------------------------------------------- what the AI is given
+/** The job as the scorer, the resume tailor and the application answers read it: the job field, plus any who-can-apply sentence that sat in company text. Null when the job has no job field. */
+function aiJobText(job) {
+  const jdText = String(job?.jd || "");
+  if (jdText.length < 200) return null;
+  const extra = (Array.isArray(job.jdEligibility) ? job.jdEligibility : []).map((e) => String(e?.sentence || "")).filter((s) => s && !jdText.includes(s));
+  return extra.length ? `${jdText}\n\n## Who can apply\n${[...new Set(extra)].map((s) => `- ${s}`).join("\n")}` : jdText;
+}
+/** The same from a posting's HTML when nothing is stored for it: pay and legal wording out, the rest word for word. */
+function aiTextFromHtml(html) {
+  const h = String(html || ""); if (!h.trim()) return null;
+  try { const r = structure({ title: "", parts: [{ html: /<[a-z]/i.test(h) ? h : decode(h) }] }, loadState(null)); return r.fields ? aiJobText(r.fields) || r.fields.jd : null; } catch { return null; }
+}
+
+module.exports = { aiJobText, aiTextFromHtml, structure, loadState, saveState, observe, profileOf, mergeBlocks, payNumbers, extract, buildProfile, blocks, decode, isHeading, hash, baseTitle, classify, eligibility, isPayPara, legalStrict };

@@ -1258,7 +1258,7 @@ exports.rescoreJobs = onRequest(
       if (Date.now() > deadlineMs) return { id: j.jobDocId, title: j.title, company: j.companyName, old: j.relevanceScore ?? null, new: null, reason: "skipped (time)" };
       try {
         const fit = j.fullDescription
-          ? await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears: candidateYearsOf(profile), softwareCandidate: isSoftwareCandidate(profile), candidateTitles: recentTitlesOf(profile), jobTitle: j.title, jobDescription: j.fullDescription })
+          ? await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears: candidateYearsOf(profile), softwareCandidate: isSoftwareCandidate(profile), candidateTitles: recentTitlesOf(profile), jobTitle: j.title, jobDescription: j.fullDescription, jobJd: jdExtract.aiJobText(j) })
           : null;
         return {
           id: j.jobDocId, title: j.title, company: j.companyName, old: j.relevanceScore ?? null,
@@ -3263,7 +3263,10 @@ function normalizeJobFields(rawJob, ctx) {
       externalId: externalId || jobUrl,
     });
 
-    const rawDesc = rawJob.content || rawJob.description || "";
+    // Greenhouse sends the posting's HTML escaped (&lt;p&gt;). Unescape it first: stripping tags from the escaped
+    // text removed none, so the stored description was half markup and was cut off at 12,000 characters of it.
+    const escDesc = String(rawJob.content || rawJob.description || "");
+    const rawDesc = /<[a-z]/i.test(escDesc) ? escDesc : jdExtract.decode(escDesc);
     const fullDescription = stripHtml(rawDesc);
 
     return {
@@ -3925,7 +3928,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
       if (fit.version === FIT_VERSION && (!fit.screened || fit.targetsKey === tk)) return;
       if (fit.version === RULE_FIT_VERSION && fit.targetsKey === tk && !fit.aiPending) return;
     }
-    todo.push({ ...job, title: jobData.title || "", companyKey: jobData.companyKey || "", fullDescription: job.fullDescription || jobData.fullDescription || null, el: Array.isArray(jobData.el) ? jobData.el : null, existingFit: fit || null });
+    todo.push({ ...job, title: jobData.title || "", companyKey: jobData.companyKey || "", fullDescription: job.fullDescription || jobData.fullDescription || null, el: Array.isArray(jobData.el) ? jobData.el : null, aiText: jdExtract.aiJobText(jobData), existingFit: fit || null });
   });
   if (todo.length === 0) return 0;
   // When each job first got a score for this user (kept as fit.firstScoredAt).
@@ -4102,7 +4105,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
       let jobFault = false;
       for (let attempt = 1; attempt <= 4 && !fit; attempt++) {
         try {
-          fit = await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears, softwareCandidate, candidateTitles, jobTitle: job.title, jobDescription: description });
+          fit = await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears, softwareCandidate, candidateTitles, jobTitle: job.title, jobDescription: description, jobJd: job.aiText || null });
           if (!fit) {
             jobFault = true;
             // An unparsable answer comes back the same way: two tries, not four.
@@ -4231,6 +4234,7 @@ async function getOrAssessFit({ uid, jobId, job, profile }) {
     candidateTitles: recentTitlesOf(profile),
     jobTitle: job.title,
     jobDescription: description,
+    jobJd: jdExtract.aiJobText(job),
   });
   if (!fit) return null;
   const stored = { ...fit, profileStamp, scoredAt: admin.firestore.Timestamp.now() };
@@ -4898,7 +4902,8 @@ exports.generateTailoredResume = onCall(
       }
     }
 
-    const jobDesc = (job.fullDescription || job.title || "").slice(0, 6000);
+    // The job field when the job has one: the role, responsibilities and requirements without company text.
+    const jobDesc = (jdExtract.aiJobText(job) || "").slice(0, 8000) || (job.fullDescription || job.title || "").slice(0, 6000);
     const companyName = job.companyName || "the company";
     const jobTitle = job.title || "the role";
 
@@ -5690,7 +5695,7 @@ exports.prepareGreenhouseApplication = onCall(
     try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareGreenhouseApplication: no OpenAI client, free text will park:", e.message); }
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
     const t0 = Date.now();
-    const out = await prepareGreenhouseApplication(uid, String(token), String(id), { db, openai, model: OPENAI_FAST_MODEL, auto: !!auto });
+    const out = await prepareGreenhouseApplication(uid, String(token), String(id), { db, openai, model: OPENAI_FAST_MODEL, auto: !!auto, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") });
     if (out.notEligible && auto) { logger.info(`prepareGreenhouseApplication: uid=${uid} ${formKey} not eligible: ${out.notEligible}`); return { ...out, formKey }; }
     logger.info(`prepareGreenhouseApplication: uid=${uid} token=${token} fields=${out.total} answered=${out.answered} ready=${out.ready} review=${out.review.length} ms=${Date.now() - t0}`);
     if (out.parked?.length) logger.info(`prepareGreenhouseApplication parked: ${out.parked.slice(0, 20).join(" | ")}`);
@@ -5715,7 +5720,7 @@ exports.prepareAshbyApplication = onCall(
     try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareAshbyApplication: no OpenAI client, free text will park:", e.message); }
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
     const t0 = Date.now();
-    const out = await prepareAshbyApplication(uid, String(org), String(id), { db, openai, model: OPENAI_FAST_MODEL }, {
+    const out = await prepareAshbyApplication(uid, String(org), String(id), { db, openai, model: OPENAI_FAST_MODEL, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") }, {
       domFields: Array.isArray(domFields) ? domFields.slice(0, 80) : [], jobTitle, companyName, jobLocationName, auto: !!auto,
     });
     if (out.notEligible && auto) { logger.info(`prepareAshbyApplication: uid=${uid} ${formKey} not eligible: ${out.notEligible}`); return { ...out, formKey }; }

@@ -17,7 +17,7 @@ const { applicationResume } = require("./applicationResume.cjs");
 const { METROS } = require("../resumeLocation.cjs");
 const { candidateYearsOf, buildProfileText } = require("../jobFit.cjs");
 const { renderCoverLetterPdf, contactLine } = require("./coverPdf.cjs");
-const { aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, leadInFor } = require("./ai-text.cjs");
+const { storedJobText, aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, leadInFor } = require("./ai-text.cjs");
 
 const GQL = "https://jobs.ashbyhq.com/api/non-user-graphql";
 const DEFAULT_FETCH = (...a) => fetch(...a);
@@ -578,6 +578,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
 
   // 4. AI free text (two-pass so the engine stays sync). Optional boxes too:
   //    an empty "anything else you want to share" reads as low effort.
+  job.jdText = await storedJobText(deps.sharedJobs, jobPostingId, /ashby/i); // the job without company text, when the job is held
   const ctx = aiContext(profile, resume, job);
   const firstPass = mapForm(questions, profile, null);
   const needAi = firstPass.answers.map((a, i) => ({ a, q: questions[i] })).filter(({ a }) => a.answers.length === 0 && /free-text/i.test(a.note));
