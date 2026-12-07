@@ -12,6 +12,7 @@ export function FormCard({
   footer,
   onSubmit,
   className,
+  background,
 }: {
   title: string;
   description?: string;
@@ -20,6 +21,8 @@ export function FormCard({
   footer?: ReactNode;
   onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
   className?: string;
+  /** Drawn behind the card's content (see SectionCard). */
+  background?: ReactNode;
 }) {
   return (
     <SectionCard
@@ -27,6 +30,7 @@ export function FormCard({
       description={description}
       footer={footer}
       className={className}
+      background={background}
       bodyClassName="grid max-w-2xl grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6"
       onSubmit={onSubmit ?? ((e) => e.preventDefault())}
     >

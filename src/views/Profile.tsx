@@ -1,5 +1,6 @@
 "use client";
 
+import AddressMap from "../components/AddressMap";
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { doc, getDoc, serverTimestamp, setDoc, collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
 import { getIdToken, linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
@@ -526,6 +527,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             onSubmit={handleSave}
             title="Personal information"
             description="These details help us tailor job recommendations to your background."
+            background={<AddressMap address={[formData.addressLine1, formData.city, formData.region, formData.postalCode, formData.country].filter((x) => String(x || "").trim()).join(", ")} />}
             footer={<SubmitButton loading={busy} label="Save personal info" />}
           >
             <FormField id="firstName" label="First name" span="sm:col-span-2">
@@ -561,10 +563,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <TextInput id="phone" name="phone" type="tel" disabled={!!user?.phoneNumber} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })} autoComplete="tel" placeholder="+1 (555) 000-0000" />
             </FormField>
 
-            <FormField id="country" label="Country" span="sm:col-span-3">
-              <TextInput id="country" name="country" type="text" value={formData.country} onChange={handleChange} autoComplete="country-name" placeholder="United States" />
-            </FormField>
-
             <FormField id="addressLine1" label="Address line 1" span="sm:col-span-3 sm:col-start-1">
               <TextInput id="addressLine1" name="addressLine1" type="text" value={formData.addressLine1} onChange={handleChange} autoComplete="address-line1" placeholder="123 Main St" />
             </FormField>
@@ -577,6 +575,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             </FormField>
             <FormField id="region" label="State / province" span="sm:col-span-2">
               <TextInput id="region" name="region" type="text" value={formData.region} onChange={handleChange} />
+            </FormField>
+            <FormField id="country" label="Country" span="sm:col-span-2">
+              <TextInput id="country" name="country" type="text" value={formData.country} onChange={handleChange} autoComplete="country-name" placeholder="United States" />
             </FormField>
             <FormField id="postalCode" label="ZIP code" span="sm:col-span-2">
               <TextInput id="postalCode" name="postalCode" type="text" value={formData.postalCode} onChange={handleChange} />
