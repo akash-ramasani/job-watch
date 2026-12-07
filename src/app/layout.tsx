@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { Analytics as VercelAnalytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { SITE_URL } from "@/lib/constants";
@@ -24,6 +24,15 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   style: ["normal", "italic"],
   display: "swap",
   variable: "--font-plus-jakarta",
+});
+
+// The top bar and the dashboard ticker use a neo-grotesk at regular weight,
+// after ramp.com's header (Lausanne there; Inter is the closest free face).
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  display: "swap",
+  variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
@@ -85,7 +94,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} h-full bg-white`}>
+    <html lang="en" className={`${plusJakartaSans.variable} ${inter.variable} h-full bg-white`}>
       <body className="h-full">
         {/* Before #root is parsed: keeps the visitor page from flashing for a signed-in browser. */}
         <script dangerouslySetInnerHTML={{ __html: RESTORING_SCRIPT }} />

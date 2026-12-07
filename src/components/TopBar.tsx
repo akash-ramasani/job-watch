@@ -1,26 +1,20 @@
 "use client";
 
-import { useState, type ComponentType, type ReactNode, type SVGProps } from "react";
+import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  HomeIcon,
-  BriefcaseIcon,
-  ClockIcon,
-  RssIcon,
-  UsersIcon,
-  ArrowRightOnRectangleIcon,
-  Bars3Icon,
-  XMarkIcon,
-  ClipboardDocumentCheckIcon,
-} from "@heroicons/react/24/outline";
+import { Menu, X } from "lucide-react";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "./UserAvatar";
 import type { AuthUser, UserMeta } from "../types";
 
-type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
+// The signed-in top bar, after ramp.com's header (measured 2026-12-06):
+//   62px tall, white at 50% over a 25px backdrop blur, a 5% hairline below;
+//   16px side padding, 32 on tablets, 64 on wide screens;
+//   links 14px regular, 44px hit area, colour change over 240ms, no icons;
+//   buttons 34px tall, 12/16 padding, 14px regular, 6px corners.
 
 interface TopBarProps {
   user: AuthUser;
@@ -30,21 +24,31 @@ interface TopBarProps {
   extInstalled: boolean;
 }
 
-interface NavButtonProps {
-  active: boolean;
-  children: ReactNode;
+interface NavItem {
   href: string;
-  icon?: IconComponent;
+  label: string;
+  adminOnly?: boolean;
 }
 
-interface MobileNavButtonProps extends NavButtonProps {
-  onClick?: () => void;
-}
+const NAV: NavItem[] = [
+  { href: "/", label: "Dashboard" },
+  { href: "/feeds", label: "Feeds", adminOnly: true },
+  { href: "/users", label: "Users", adminOnly: true },
+  { href: "/jobs", label: "Jobs" },
+  { href: "/applications", label: "Applications" },
+  { href: "/history", label: "History", adminOnly: true },
+];
+
+const INK = "text-[#0a0a0a]";
+const buttonBase =
+  "items-center justify-center whitespace-nowrap rounded-md px-4 py-3 text-sm leading-[.8rem] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a0a0a]";
 
 export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBarProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
   const { showToast } = useToast();
+  const isAdmin = user?.uid === ADMIN_UID;
+  const items = NAV.filter((n) => !n.adminOnly || isAdmin);
 
   const handleLogoutClick = () => {
     onLogout();
@@ -52,103 +56,61 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
   };
 
   return (
-    <nav className="sticky top-0 z-50 w-full bg-transparent backdrop-blur-md backdrop-saturate-150">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between">
-          <Link
-            href="/"
-            className="group flex items-center gap-2 transition-opacity hover:opacity-90"
-          >
-            <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center shadow-md shadow-indigo-200 transition-all duration-300 ease-out group-hover:scale-110 group-hover:rotate-[-6deg] group-hover:shadow-lg group-hover:shadow-indigo-300">
-              <span className="text-white font-bold text-lg">J</span>
-            </div>
-            <span className="text-xl font-bold tracking-tight text-gray-900 transition-colors group-hover:text-indigo-600">JobWatch</span>
+    <nav className={`sticky top-0 z-50 w-full font-ramp ${INK}`}>
+      <div className="h-[62px] border-b border-[rgba(33,33,33,0.05)] bg-white/50 backdrop-blur-[25px] transition-colors duration-100">
+        <div className="relative mx-auto flex size-full max-w-screen-2xl items-center px-4 md:px-8 lg:px-6 xl:px-16">
+          <Link href="/" className="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0a0a0a]" aria-label="JobWatch home">
+            <span className="flex size-[22px] items-center justify-center rounded-[5px] bg-indigo-600 text-[13px] font-medium leading-none text-white">J</span>
+            <span className="text-[19px] font-medium leading-none tracking-[-0.02em]">JobWatch</span>
           </Link>
 
           {user && (
-            <div className="hidden md:flex items-center gap-2">
-              <NavButton active={pathname === "/"} href="/" icon={HomeIcon}>Dashboard</NavButton>
-              {user.uid === ADMIN_UID && (
-                <>
-                  <NavButton active={pathname === "/feeds"} href="/feeds" icon={RssIcon}>Feeds</NavButton>
-                  <NavButton active={pathname === "/users"} href="/users" icon={UsersIcon}>Users</NavButton>
-                </>
-              )}
-              <NavButton active={pathname === "/jobs"} href="/jobs" icon={BriefcaseIcon}>Jobs</NavButton>
-              <NavButton active={pathname === "/applications"} href="/applications" icon={ClipboardDocumentCheckIcon}>Applications</NavButton>
-              {user.uid === ADMIN_UID && (
-                <NavButton active={pathname === "/history"} href="/history" icon={ClockIcon}>History</NavButton>
-              )}
+            <div className="ml-7 hidden items-center md:flex">
+              {items.map((n) => (
+                <NavLink key={n.href} href={n.href} active={pathname === n.href}>{n.label}</NavLink>
+              ))}
             </div>
           )}
 
-          <div className="flex items-center gap-4">
-            {user ? (
-              <div className="flex items-center gap-6">
-                {/* Extension status — iOS-style camera-access dot */}
-                <div className="hidden md:flex items-center">
-                  {extInstalled ? (
-                    <span
-                      title="JobWatch extension is connected"
-                      className="relative inline-flex h-2.5 w-2.5"
-                    >
-                      <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
-                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]" />
-                    </span>
-                  ) : (
-                    <a
-                      href="https://github.com/akash-ramasani/job-watch"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Install the JobWatch extension to use Auto Apply"
-                      className="relative inline-flex h-2.5 w-2.5"
-                    >
-                      <span className="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping" />
-                      <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.7)]" />
-                    </a>
-                  )}
-                </div>
+          {user && (
+            <div className="ml-auto flex items-center gap-4">
+              <ExtensionDot installed={extInstalled} />
 
-                <Link
-                  href="/profile"
-                  title="Profile"
-                  className="hidden md:inline-flex rounded-lg ring-1 ring-gray-200 hover:ring-indigo-300 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <UserAvatar
-                    uid={user.uid}
-                    avatarUrl={userMeta?.avatarUrl}
-                    name={userMeta?.fullName}
-                    email={user.email}
-                    size="md"
-                    className="rounded-lg"
-                  />
-                </Link>
+              <Link
+                href="/profile"
+                title="Profile"
+                className={`${buttonBase} hidden gap-2 bg-white/5 py-0 pl-1.5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-[rgba(33,33,33,0.05)] md:inline-flex h-[34px]`}
+              >
+                <UserAvatar
+                  uid={user.uid}
+                  avatarUrl={userMeta?.avatarUrl}
+                  name={userMeta?.fullName}
+                  email={user.email}
+                  size="xs"
+                  className="rounded-[4px]"
+                />
+                Profile
+              </Link>
 
-                <button
-                  onClick={handleLogoutClick}
-                  className="group hidden md:inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-200 hover:bg-indigo-700 hover:shadow-lg hover:shadow-indigo-300 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] transition-all duration-200 ease-out"
-                >
-                  <ArrowRightOnRectangleIcon className="h-4 w-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
-                  Sign Out
-                </button>
+              <button
+                type="button"
+                onClick={handleLogoutClick}
+                className={`${buttonBase} hidden bg-[#161616] text-white hover:bg-[#2b2b2b] md:inline-flex`}
+              >
+                Sign out
+              </button>
 
-                <Link href="/profile" className="md:hidden transition-transform duration-200 ease-out active:scale-95">
-                  <UserAvatar
-                    uid={user.uid}
-                    avatarUrl={userMeta?.avatarUrl}
-                    name={userMeta?.fullName}
-                    email={user.email}
-                    size="sm"
-                    className="rounded-lg"
-                  />
-                </Link>
-
-                <button className="md:hidden p-2 text-gray-500 hover:text-gray-700 transition-all duration-200 ease-out active:scale-90" onClick={() => setIsMenuOpen(!isMenuOpen)} aria-label="Toggle menu">
-                  {isMenuOpen ? <XMarkIcon className="h-6 w-6" /> : <Bars3Icon className="h-6 w-6" />}
-                </button>
-              </div>
-            ) : null}
-          </div>
+              <button
+                type="button"
+                className="inline-flex size-11 items-center justify-center rounded-md md:hidden"
+                onClick={() => setIsMenuOpen(!isMenuOpen)}
+                aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+                aria-expanded={isMenuOpen}
+              >
+                {isMenuOpen ? <X className="size-5" aria-hidden /> : <Menu className="size-5" aria-hidden />}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -158,30 +120,29 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="md:hidden border-t border-gray-100 bg-white"
+            transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+            className="overflow-hidden border-b border-[rgba(33,33,33,0.05)] bg-white md:hidden"
           >
-            <div className="space-y-1 px-4 py-4">
-              <MobileNavButton active={pathname === "/"} href="/" icon={HomeIcon} onClick={() => setIsMenuOpen(false)}>Dashboard</MobileNavButton>
-              {user.uid === ADMIN_UID && (
-                <>
-                  <MobileNavButton active={pathname === "/feeds"} href="/feeds" icon={RssIcon} onClick={() => setIsMenuOpen(false)}>Feeds</MobileNavButton>
-                  <MobileNavButton active={pathname === "/users"} href="/users" icon={UsersIcon} onClick={() => setIsMenuOpen(false)}>Users</MobileNavButton>
-                </>
-              )}
-              <MobileNavButton active={pathname === "/jobs"} href="/jobs" icon={BriefcaseIcon} onClick={() => setIsMenuOpen(false)}>Jobs</MobileNavButton>
-              <MobileNavButton active={pathname === "/applications"} href="/applications" icon={ClipboardDocumentCheckIcon} onClick={() => setIsMenuOpen(false)}>Applications</MobileNavButton>
-              {user.uid === ADMIN_UID && (
-                <MobileNavButton active={pathname === "/history"} href="/history" icon={ClockIcon} onClick={() => setIsMenuOpen(false)}>History</MobileNavButton>
-              )}
+            <div className="flex flex-col px-4 py-3">
+              {items.map((n) => (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  onClick={() => setIsMenuOpen(false)}
+                  className={`flex h-11 items-center rounded-md px-3 text-base ${pathname === n.href ? "bg-[rgba(33,33,33,0.05)]" : "hover:bg-[rgba(33,33,33,0.03)]"}`}
+                >
+                  {n.label}
+                </Link>
+              ))}
+              <Link href="/profile" onClick={() => setIsMenuOpen(false)} className={`flex h-11 items-center rounded-md px-3 text-base ${pathname === "/profile" ? "bg-[rgba(33,33,33,0.05)]" : "hover:bg-[rgba(33,33,33,0.03)]"}`}>
+                Profile
+              </Link>
               <button
-                onClick={() => {
-                  handleLogoutClick();
-                  setIsMenuOpen(false);
-                }}
-                className="group w-full mt-4 flex items-center gap-2 rounded-lg bg-gray-50 px-4 py-3 text-left text-sm font-semibold text-red-600 hover:bg-red-50 transition-all duration-200 ease-out active:scale-[0.98]"
+                type="button"
+                onClick={() => { handleLogoutClick(); setIsMenuOpen(false); }}
+                className={`${buttonBase} mt-3 flex h-11 w-full bg-[#161616] text-white hover:bg-[#2b2b2b]`}
               >
-                <ArrowRightOnRectangleIcon className="h-5 w-5 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
-                Sign Out
+                Sign out
               </button>
             </div>
           </motion.div>
@@ -191,47 +152,40 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
   );
 }
 
-function NavButton({ active, children, href, icon: Icon }: NavButtonProps) {
+function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
   return (
     <Link
       href={href}
-      className={`group relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200 ease-out hover:-translate-y-0.5 ${
-        active
-          ? "bg-indigo-50 text-indigo-600 shadow-sm shadow-indigo-100"
-          : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+      aria-current={active ? "page" : undefined}
+      className={`inline-flex h-11 items-center justify-center rounded-md px-3 text-sm leading-none transition-colors duration-[240ms] ease-[cubic-bezier(0.45,0.05,0.55,0.95)] hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-[#0a0a0a] ${
+        active ? "underline decoration-[#0a0a0a] underline-offset-4" : ""
       }`}
     >
-      {Icon && (
-        <Icon
-          className={`h-4 w-4 transition-transform duration-200 ease-out group-hover:scale-110 group-hover:rotate-[-4deg] ${
-            active ? "text-indigo-600" : "text-gray-400 group-hover:text-gray-700"
-          }`}
-        />
-      )}
-      <span className="relative">
-        {children}
-        <span
-          className={`absolute -bottom-0.5 left-0 h-0.5 rounded-full bg-indigo-500 transition-all duration-300 ease-out ${
-            active ? "w-full opacity-0" : "w-0 group-hover:w-full opacity-70"
-          }`}
-        />
-      </span>
+      {children}
     </Link>
   );
 }
 
-function MobileNavButton({ active, children, onClick, href, icon: Icon }: MobileNavButtonProps) {
-  return (
-    <Link
-      href={href}
-      onClick={onClick}
-      className={`group flex items-center gap-3 w-full rounded-lg px-4 py-3 text-left text-base font-medium transition-all duration-200 ease-out active:scale-[0.98] ${active ? "bg-indigo-50 text-indigo-700" : "text-gray-600 hover:bg-gray-50 hover:translate-x-1"
-        }`}
+/** A small dot: green when the Chrome extension is on this page, amber (a link to install it) when not. */
+function ExtensionDot({ installed }: { installed: boolean }) {
+  const dot = (
+    <span className={`block size-2 rounded-full ${installed ? "bg-emerald-500" : "bg-amber-500"}`} />
+  );
+  return installed ? (
+    <span title="JobWatch extension is connected" className="hidden items-center md:flex">
+      <span className="sr-only">Extension connected</span>
+      {dot}
+    </span>
+  ) : (
+    <a
+      href="https://github.com/akash-ramasani/job-watch"
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Install the JobWatch extension to use Auto Apply"
+      className="hidden size-6 items-center justify-center md:flex"
     >
-      {Icon && (
-        <Icon className={`h-5 w-5 transition-transform duration-200 ease-out group-hover:scale-110 ${active ? "text-indigo-600" : "text-gray-400"}`} />
-      )}
-      {children}
-    </Link>
+      <span className="sr-only">Install the extension</span>
+      {dot}
+    </a>
   );
 }

@@ -187,7 +187,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+    <div className="fixed bottom-[calc(1.5rem+var(--bottom-bar-h,0px))] right-6 z-50 flex flex-col items-end transition-[bottom] duration-200">
       <AnimatePresence>
         {isOpen && (
           <motion.div

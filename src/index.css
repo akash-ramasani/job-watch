@@ -7,6 +7,7 @@
 /* --font-plus-jakarta is set on <html> by next/font (src/app/layout.tsx).   */
 @theme inline {
   --font-sans: var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ramp: var(--font-inter), 'Inter', Arial, ui-sans-serif, sans-serif;
 }
 
 :root {

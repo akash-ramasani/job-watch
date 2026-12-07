@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { doc, onSnapshot } from "firebase/firestore";
-import { useDataCache } from "../contexts/DataCacheContext";
 import { db } from "../firebase";
 import { ADMIN_UID } from "../lib/constants";
 import { isRelatedJob, useJobTypes, needsSponsorship } from "../lib/jobRelevance";
@@ -19,37 +18,6 @@ function timeOfDayClass(hour: number): string {
   if (hour >= 11 && hour < 17) return "hero-tint-day";
   if (hour >= 17 && hour < 21) return "hero-tint-sunset";
   return "hero-tint-night";
-}
-
-/* ── Animated tickering number ────────────────────────────── */
-
-interface TickerProps {
-  value: number;
-  /** Length of the count animation in milliseconds. */
-  duration?: number;
-}
-
-function Ticker({ value, duration = 1200 }: TickerProps) {
-  const [display, setDisplay] = useState(0);
-  const fromRef = useRef(0);
-
-  useEffect(() => {
-    const from = fromRef.current;
-    const to = value || 0;
-    const start = performance.now();
-    let raf: number;
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(Math.round(from + (to - from) * eased));
-      if (t < 1) raf = requestAnimationFrame(step);
-      else fromRef.current = to;
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value, duration]);
-
-  return <span>{display.toLocaleString()}</span>;
 }
 
 /* ── Hero Overlays — all floating glass cards over the map ── */
@@ -100,24 +68,6 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
     );
   }, [user?.uid]);
 
-  // Live totals for the counter strip: companies with open roles and open
-  // postings, from the shared rollups every signed-in user can read.
-  const { getCompanyStats, getMapClusters } = useDataCache();
-  const [live, setLive] = useState({ companies: 0, jobs: 0 });
-  useEffect(() => {
-    let cancelled = false;
-    // Through the shared cache: the Jobs page and the map ask for the same two
-    // documents, so one read serves them all.
-    Promise.all([getCompanyStats(), getMapClusters()]).then(([companies, clusters]) => {
-      if (cancelled) return;
-      setLive({
-        companies: Number(companies?.totalCompanies) || 0,
-        jobs: Number(clusters?.totalJobs) || 0,
-      });
-    }).catch((err) => console.warn("HeroOverlays: live totals failed", err));
-    return () => { cancelled = true; };
-  }, [getCompanyStats, getMapClusters]);
-
   const recentJobs = useMemo(
     () => (jobTypes === null ? [] : allRecent.filter((j) => isRelatedJob(j, myScores[j.id], jobTypes, { needsSponsorship: needsSponsorship(userMeta) })).slice(0, 20)),
     [allRecent, myScores, jobTypes, userMeta]
@@ -141,7 +91,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
         />
       </AnimatePresence>
 
-      <div className="relative h-full w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 pb-12 sm:pb-10 flex flex-col gap-4">
+      <div className="relative h-full w-full mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-20 pb-16 sm:pb-14 flex flex-col gap-4">
 
         {/* ── MIDDLE FLEX SPACE (kept for vertical layout) ───── */}
         <div className="flex-1" />
@@ -189,25 +139,6 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
           </div>
         </div>
 
-        {/* ── Live counter strip (very bottom, subtle) ─────── */}
-        <div className="absolute left-0 right-0 bottom-3 flex justify-center pointer-events-none">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.6 }}
-            className="rounded-full bg-white/40 backdrop-blur-md border border-white/40 px-4 py-1 text-[10px] font-semibold text-gray-500 tracking-wide"
-          >
-            <span className="text-emerald-600">●</span> Right now monitoring{" "}
-            <span className="text-gray-900 font-bold">
-              <Ticker value={live.companies} />
-            </span>{" "}
-            companies with open roles ·{" "}
-            <span className="text-gray-900 font-bold">
-              <Ticker value={live.jobs} />
-            </span>{" "}
-            open postings
-          </motion.div>
-        </div>
       </div>
 
       <style>{`
