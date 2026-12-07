@@ -58,13 +58,6 @@ service cloud.firestore {
       // Write is handled by Cloud Functions or user-specific rules
     }
     
-    // Nothing writes here any more (the landing form is gone); it was open to
-    // anyone, unauthenticated, with no limits.
-    match /interestedUsers/{docId} {
-      allow create: if false;
-      allow read: if request.auth != null && (request.auth.uid == "7Tojjo8l5PZIYctPmdwncf7PC133");
-    }
-
     // Invite codes are unguessable 8-char bearer tokens. Anyone holding the
     // code can fetch the invite by ID (needed during /signup before the user
     // has authenticated). Listing the collection is admin-only so we don't
