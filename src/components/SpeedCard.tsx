@@ -77,7 +77,7 @@ function toDate(value: FirestoreDate | undefined): Date | null {
 
 // The four steps, in plain words, each with its own colour.
 const STEPS: { id: StageId; label: string; from: string; to: string; color: string }[] = [
-  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#fbbf24" },
+  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#f5f5f5" },
   { id: "scored", label: "Scoring it", from: "Found", to: "Scored", color: "#38bdf8" },
   { id: "started", label: "Opening the form", from: "Scored", to: "Form open", color: "#fbbf24" },
   { id: "submitted", label: "Filling and submitting", from: "Form open", to: "Submitted", color: "#34d399" },
@@ -177,24 +177,25 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
       {steps.length > 0 && (
         <div className="relative mt-10 border-t border-white/10 pt-8">
           <p className={`${eyebrow} text-white/50`}>One application&rsquo;s journey</p>
-          {/* the track: each stretch as long as the step takes; a light runs along it */}
-          <div className="relative mt-5 flex h-2 w-full items-center gap-1">
-            {steps.map((st) => <div key={st.id} className="h-full min-w-6 rounded-full" style={{ flexGrow: st.stat.p50, flexBasis: 0, backgroundColor: st.color }} />)}
-            <span aria-hidden className="speed-runner pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)]" />
+          {/* The track and its words share their columns: each step's words sit exactly under its own stretch of
+              the line, starting where the stretch starts. On wide screens a stretch is as long as the step takes
+              (never narrower than its words) and a light runs along the line; on small screens the steps pair up. */}
+          <div className="relative mt-5">
+            <ol className="grid grid-cols-2 gap-x-1 gap-y-9 lg:flex">
+              {steps.map((st, i) => (
+                <li key={st.id} className="min-w-0 lg:min-w-[10.5rem]" style={{ flexGrow: Math.max(st.stat.p50, 0.01), flexBasis: 0 }}>
+                  <div className="h-2 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
+                  <div className="mt-6 pr-5">
+                    <p className="whitespace-nowrap text-xs text-white/50">{st.from} <span aria-hidden>→</span> {st.to}</p>
+                    <p className="mt-1.5 text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
+                    <p className="mt-1 text-sm text-white/70">{i + 1}. {st.label}</p>
+                    {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <span aria-hidden className="speed-runner pointer-events-none absolute top-1 hidden size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)] lg:block" />
           </div>
-          <ol className="mt-8 grid grid-cols-2 gap-x-6 gap-y-9 lg:grid-cols-4">
-            {steps.map((st, i) => (
-              <li key={st.id}>
-                <p className="flex items-center gap-2 whitespace-nowrap text-xs text-white/50">
-                  <span className="size-2 rounded-full" style={{ backgroundColor: st.color }} aria-hidden />
-                  {st.from} <span aria-hidden>→</span> {st.to}
-                </p>
-                <p className="mt-1.5 text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
-                <p className="mt-1 text-sm text-white/70">{i + 1}. {st.label}</p>
-                {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
-              </li>
-            ))}
-          </ol>
         </div>
       )}
     </div>
