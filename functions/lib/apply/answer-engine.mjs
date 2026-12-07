@@ -203,6 +203,7 @@ function classify(label, kind = "") {
   const prose = text && /^(please )?(describe|tell (us|me)|explain|share|walk (us|me)|talk about|give (us )?an example|name (a|an|one|your favou?rite)|how (do|did|would|have) you|what (experience|is your approach|are your thoughts|do you think)|which .{0,40}\bhave you (built|used|worked|done|shipped|designed|integrated))\b/.test(l);
   // Status, sponsorship, citizenship and export-control wording: never a
   // place question ("Are you able to work in the US without sponsorship?").
+  const asksSponsorship = /\b(will|would|do) you\b.{0,60}\b(require|need)\b.{0,60}\bsponsor/.test(l);
   const statusWords = /sponsor|\bvisa\b|citizen|authori[sz]|restrict|permanent|indefinite|\bitar\b|export|clearance|\bcleared\b|\bu\.?s\.? persons?\b|any employer|green card|immigration|\bh-?1b\b|\bopt\b/.test(l);
   // Profile questions the person answers once (Profile > Application
   // questions, 2026-11-10), asked on Workday in many wordings:
@@ -338,7 +339,15 @@ function classify(label, kind = "") {
   if (choice && /highest (level|degree) of education|highest education|level of education (you have )?(completed|attained)|education level/.test(l)) return "educationLevel";
   if (choice && /(comfortable|willing|able|open|flexible)( to| with| for)? ?(work|working|collaborat\w+|meet\w*|calls?|join\w*|tak\w+|be available|hours|schedules?)?.{0,60}(early|late|evenings?|weekends?|nights?|holidays?|off.?hours|outside (of )?(standard|normal|regular|core|business) (hours|business|working)|different time ?zones?|time ?zones?|asia|europe|india|\bshifts?\b|on.?call|24\/7)/.test(l)) return "scheduleFlexibility";
   if (choice && /reside in the country (this|the) (role|job|position) is (listed|located|based)|located in the country (of )?(this|the) (role|job)/.test(l)) return "livesInJobCountry";
-  if (choice && /which (best|of the following best) describes your (primary |main )?(day.to.day )?(engineering |technical )?(focus|expertise|background|specialty|specialization|discipline|role)|which .{0,30}(competenc|skills?|areas?) .{0,30}(do you have|have you)|primary (engineering |technical )?(focus|discipline)/.test(l)) return "bestByResume";
+  // "Which of the following best describes your 'U.S. person' status?" (Snowflake, 2026-12-07): a status question
+  // the Profile answers. It read as "which best describes" and the option whose words the resume used was picked:
+  // "I am a U.S. person" went out on two applications for someone who is not one.
+  // A question that asks whether you will need sponsorship is a sponsorship question even when a note under it
+  // mentions ITAR or U.S. person status (Relativity Space: "No" went out on three applications for someone who needs it).
+  if (choice && asksSponsorship) return "requiresSponsorship";
+  if (choice && /\b(u\.?s\.?|united states) persons?\b/.test(l)) return "usPersonExportControl";
+  // Status, citizenship, visa and export-control questions are never answered by matching options to the resume.
+  if (choice && !statusWords && /which (best|of the following best) describes your (primary |main )?(day.to.day )?(engineering |technical )?(focus|expertise|background|specialty|specialization|discipline|role)|which .{0,30}(competenc|skills?|areas?) .{0,30}(do you have|have you)|primary (engineering |technical )?(focus|discipline)/.test(l)) return "bestByResume";
   if (choice && /did (an?|any|a current) (employee|someone|team member) refer you|referred by an? (current |former )?(employee|team member)/.test(l)) return "referredYesNo";
   if (/where did you (first )?(see|find|hear|learn)/.test(l)) return "heardAboutUs";
   if (choice && /which (onsite |on-site |office )?locations? (would you|do you|are you) .{0,20}(apply|prefer|like|interested)|preferred work location|which office|((^|\b(select|indicate|choose|state|give|enter) )your (work )?location preference|^what is your (work )?location preference|^location preference)(?!.{0,30}(in relation|requirement))/.test(l)) return "preferredOffice";
@@ -352,14 +361,14 @@ function classify(label, kind = "") {
   if (choice && /(able|willing) to be in (the )?office|in the office .{0,25}(days|monday|tuesday|wednesday|thursday|friday)/.test(l)) return "willingToWorkHybrid";
   if (/non-?competition/.test(l)) return "employmentAgreements";
   if (/^(ai|artificial intelligence|generative ai) (usage |use )?policy/.test(l)) return "ownWorkStatement";
-  if (choice && /\bitar\b|\bear\b (compliance|status)|export (regulations?|compliance|control)/.test(l)) return "usPersonExportControl";
+  if (choice && !asksSponsorship && /\bitar\b|\bear\b (compliance|status)|export (regulations?|compliance|control)/.test(l)) return "usPersonExportControl";
   if (choice && /how active (are you|is your) .{0,20}(job )?search|job search (status|stage|timeline)|where are you in your (job )?search/.test(l)) return "jobSearchActivity";
   if (choice && /^(please select your )?citizenship status/.test(l)) return "usCitizen";
   // Shift and attendance statements answered "Yes, I can meet these requirements".
   if (choice && /(can|able to) (you )?meet (these|this|the) requirements?|24\/7|shifts? (for this role|are assigned|may include)|availability to work (weekends?|evenings?|nights?|holidays?)/.test(l)) return "scheduleFlexibility";
   if (choice && /requires? in.?person attendance|in.?person attendance is required/.test(l)) return "willingToWorkHybrid";
   if (choice && /in which languages?|languages? ?\(s\)|fluent \((written|spoken)\)/.test(l)) return "languageProficiency";
-  if (choice && /which of the following (best )?(describes?|reflects?|applies|matches)|which (of the following )?.{0,45}(competenc|skills?|areas?|technolog) .{0,40}(do you have|have you)/.test(l)) return "bestByResume";
+  if (choice && !statusWords && /which of the following (best )?(describes?|reflects?|applies|matches)|which (of the following )?.{0,45}(competenc|skills?|areas?|technolog) .{0,40}(do you have|have you)/.test(l)) return "bestByResume";
   // Statements that the answers are the applicant's own work park on purpose.
   if (/(reflect|are|is|represent) (my|your) own (work|words|answers|writing)|without (the )?(use|assistance|help) of (ai|generative|an? (llm|language model))|not (use|used|using) (ai|generative)/.test(l)) return "ownWorkStatement";
   if (text && /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l) && !/password/.test(l)) return "typeToken";
@@ -2130,6 +2139,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // "Which best describes your primary engineering focus?" / "Which of these
   // competencies do you have?": the option(s) whose words the resume uses most.
   if (key === "bestByResume" && isSelect) {
+    // Options that state a legal status are the person's to answer, never a resume word match.
+    if ((primary.values || []).some((o) => /\b(u\.?s\.? person|citizen|permanent resident|visa|asylee|refugee|sponsorship|authori[sz]ed to work)\b/.test(norm(o.label)))) return unanswered("Only you can answer: the options state a legal status");
     const rt = norm(profile.resumeText || "");
     const score = (o) => { const words = norm(o.label).split(/[^a-z0-9+#]+/).filter((w) => w.length >= 4 && !EXPERIENCE_STOP.has(w)); return words.length ? words.filter((w) => rt.includes(w)).length / words.length : 0; };
     const ranked = (primary.values || []).map((o) => ({ o, s: score(o) })).filter((x) => x.s > 0 && !/^none\b|none of the above|^other\b/.test(norm(x.o.label))).sort((a, b) => b.s - a.s);

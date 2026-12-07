@@ -594,3 +594,32 @@ test("cover letter: a posting's 'include the word' instruction reaches the lette
   const text = await coverLetter(ctx, { openai, sanitizeBlock: (t) => t, STYLE_PROMPT: "" });
   assert.match(text, /purple/);
 });
+
+// Snowflake, 2026-12-07: "I am a U.S. person" went out on two applications for someone whose Profile says No.
+// The question read as "which of the following best describes" and the option was picked by resume words.
+test("U.S. person status with category options: the Profile decides, never the resume", () => {
+  const Q = "A “U.S. person” is a citizen, legal permanent resident, or legal temporary resident (i.e., a refugee or asylee) of the United States. Which of the following best describes your “U.S. person” status?";
+  const options = ["I am a U.S. person", "I am a citizen of Cuba, Iran, North Korea, or Syria AND I am NOT a U.S. person", "None of the above; I am a citizen of a different country"];
+  assert.equal(answer(F(Q, "ValueSelect", { options })), "None of the above; I am a citizen of a different country");
+  const yes = buildProfileForJob({ ...USER, usPersonExportControl: "Yes" }, { ...RESUME, summary: "A person who ships." }, job(), { now: NOW });
+  assert.equal(answer(F(Q, "ValueSelect", { options }), { profile: yes }), "I am a U.S. person");
+});
+
+test("a 'which best describes' question whose options state a legal status is not answered from the resume", () => {
+  const a = answer(F("Which of the following best describes you?", "ValueSelect", { options: ["I am a citizen and a person who ships Python", "I hold a visa", "Neither"] }));
+  assert.match(a, /^PARKED:/);
+  // The ordinary kind still is.
+  assert.equal(answer(F("Which best describes your primary engineering focus?", "ValueSelect", { options: ["Backend (Python, AWS)", "Mobile (Swift)", "Hardware"] })), "Backend (Python, AWS)");
+});
+
+// Found on submitted applications, 2026-12-07.
+test("U.S. person and sponsorship questions seen on submitted forms", () => {
+  // Okta: Yes went out six times.
+  assert.equal(answer(F("Are you a U.S. Person (U.S. Citizen, National, Lawful Permanent Resident, Refugee, or Asylee), and can you provide documentation establishing U.S. Person status upon hire? Please note: Candidates who require visa sponsorship (e.g. H-1B, F-1, O-1, L-1, etc.) are not U.S. Persons.", "Boolean")), "No");
+  // Relativity Space: No went out three times; the note about ITAR made it an export-control question.
+  assert.equal(answer(F("Will you now or in the future require employment visa sponsorship (e.g., H-1B, H-4, TN, OPT, CPT etc.)? **If you are currently on OPT, CPT, H-4 Visa you do NOT qualify as a U.S Person status as defined by ITAR**", "Boolean")), "Yes");
+  // General Matter: "US Citizen" went out seven times. With no option for anyone else, it is the person's to answer.
+  const GM = "This job requires access to export-controlled information, a condition of which, absent certain exceptions, is US person status. Please confirm whether you are a (1) US Citizen, (2) Lawful Permanent Resident, or (3) Qualifying Asylee.";
+  assert.match(answer(F(GM, "ValueSelect", { options: ["US Citizen", "Lawful Permanent Resident", "Qualifying Asylee"] })), /^PARKED:/);
+  assert.equal(answer(F(GM, "ValueSelect", { options: ["US Citizen", "Lawful Permanent Resident", "Qualifying Asylee", "None of the above"] })), "None of the above");
+});
