@@ -54,3 +54,10 @@ test("pronunciation asked with the preferred name, or of the first name only", a
   assert.equal(a("Name Pronunciation / Preferred Name"), "Akash (Ah-kash Rah-mah-sah-nee)");
   assert.equal(a("Please share a phonetic spelling or pronunciation of your first name"), "Ah-kash");
 });
+
+test("a non-veteran is never 'a veteran, but I am not a protected veteran' (Travelers on Workday, 2026-12-08)", () => {
+  const opts = ["a veteran, but I am not a protected veteran", "I identify as one or more of the classifications of protected veteran", "I am not a veteran", "I do not wish to self-identify"];
+  assert.equal(pick("Veteran Status:", opts), "I am not a veteran");
+  assert.equal(pick("Veteran Status:", opts.filter((o) => o !== "I am not a veteran")), null);
+  assert.equal(pick("Veteran Status:", ["I am a veteran, but I am not a protected veteran", "I am not a protected veteran", "I decline"]), "I am not a protected veteran");
+});

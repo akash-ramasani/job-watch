@@ -83,9 +83,10 @@ function eeoPick(kind, options, profile, label = "") {
     const protectedNo = /\b(not|do not|don't)\b.{0,40}\bprotected\b|do not fall into|not a protected|none of the above (categories|classifications)/;
     // Never served: never an option that says the person is a veteran ("I identify as a veteran, just not a protected
     // veteran", "I previously served ... but none of the above apply").
-    const served = /\b(i am|i'm|identify as) an? (u\.?s\.? )?veteran\b|previously served|\bi (have )?served\b|veteran,? (just |but )?not a protected|^yes\b/;
+    // Travelers on Workday (2026-12-08): "a veteran, but I am not a protected veteran" was picked for "I am not a veteran".
+    const served = /\b(i am|i'm|identify as) an? (u\.?s\.? )?veteran\b|^an? (u\.?s\.? )?veteran\b|previously served|\bi (have )?served\b|veteran,? (just |but )?((i am|i'm) )?not a protected|^yes\b/;
     if (/^i am not a veteran|^not a veteran|^never served/.test(v))
-      return only(labels.filter((o) => !served.test(nrm(o))), [/^no\b|\b(not|never)\b.{0,15}\b(a )?(veteran|served|member)|no military service|have not served/, protectedNo]);
+      return only(labels.filter((o) => !served.test(nrm(o))), [/^no\b|\b(not|never)\b(?:(?!protected).){0,15}\b(a )?(veteran|served|member)|no military service|have not served/, protectedNo]);
     // "Have you served?" / "Are you a veteran or active member?" (not about protected status): a veteran says Yes.
     const general = label && !/protected/.test(nrm(label));
     if (/^i am a veteran/.test(v)) return only(labels, general ? [/^yes\b/, /\bi (am a|identify as a) veteran\b/] : [protectedNo]);
