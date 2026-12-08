@@ -423,7 +423,10 @@ function classify(label, kind = "") {
   if (text && /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l) && !/password/.test(l)) return "typeToken";
   if (text && /what('s| is) (\d+)\s*(\+|plus|-|minus|\*|x|times|multiplied by)\s*(\d+)/.test(l)) return "arithmetic";
   if (/(did|have|do) you use(d)? (any |an |generative |gen )?(ai|llms?|chatgpt|language models?|ai tools?)\b.{0,80}\b(application|answers?|responses?|apply|form|fill|complete|writ|prepare)|(was|were) (this|these|your|the) (application|answers?|responses?) (written|generated|completed|filled|prepared|drafted) (with|by|using)\b|\b(ai|chatgpt|an? llm)\b.{0,40}\bto (write|complete|fill|prepare|draft) (this|your|the) (application|answers?|responses?)/.test(l)) return "aiUsageDisclosure";
-  if (any("pronoun")) return "pronouns";
+  // "How do you pronounce your name?", "phonetic spelling of your name": Profile > Name pronunciation. Never
+  // "pronouns": "pronounce" contains "pronoun" and 11 such questions got "He/Him" (2026-12-07).
+  if (/\bpronounc|phonetic|how (do|should) (you|we|i) (say|pronounce)\b.{0,20}\bname\b|name pronunciation/.test(l)) return "namePronunciation";
+  if (/\bpronouns?\b/.test(l)) return "pronouns";
   if (has("preferred", "first name")) return "preferredFirstName";
   if (has("preferred", "last name")) return "preferredLastName";
   if (/^(legal )?(first|given) name/.test(l)) return "legalFirstName";
@@ -633,7 +636,10 @@ function classify(label, kind = "") {
   if (has("legal", "name") && !l.includes("first") && !l.includes("last")) return "legalFullName";
   if (/18\+|18 or older|at least 18|over (the age of )?18|18 years of age|(16|18) years (of age )?or older/.test(l) && !/younger|under (the age of )?18/.test(l)) return "age18";
   if (has("preferred", "name") || has("name", "prefer")) return "preferredName";
-  if (any("pronoun")) return "pronouns";
+  // "How do you pronounce your name?", "phonetic spelling of your name": Profile > Name pronunciation. Never
+  // "pronouns": "pronounce" contains "pronoun" and 11 such questions got "He/Him" (2026-12-07).
+  if (/\bpronounc|phonetic|how (do|should) (you|we|i) (say|pronounce)\b.{0,20}\bname\b|name pronunciation/.test(l)) return "namePronunciation";
+  if (/\bpronouns?\b/.test(l)) return "pronouns";
   // "Please select your sex." / "What is your Sex?" (Ohio State, Comcast, RTX).
   if (has("gender") || l.includes("gender identity") || (choice && /\bsex\b/.test(l) && !/sexual|sex offender/.test(l))) return "eeoGender";
   // Whole words, and never prose: "embrace", "trace", "grace" and "race
@@ -1898,6 +1904,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
 
   // ── Anti-automation checks: answer as the person would ──────────────────
+  if (key === "namePronunciation") {
+    const ll = norm(label), said = String(profile.namePronunciation || "").trim();
+    // Asked with a preferred name ("Name Pronunciation / Preferred Name"): both, "Akash (Ah-kash Rah-mah-sah-nee)".
+    // Of the first name only: its first word.
+    const nick = String(profile.preferredName || profile.firstName || "").trim();
+    const v = !said ? "" : /preferred name|nickname|go by/.test(ll) && nick ? `${nick} (${said})` : /first name/.test(ll) ? said.split(/\s+/)[0] : said;
+    return v && !isSelect ? out([{ name, value: v }], SOURCE.PROFILE, 1, "Profile: name pronunciation") : unanswered("Only you can answer: how your name is pronounced (Profile > Name pronunciation)");
+  }
   if (key === "humanCheck") {
     const asksRobot = /\b(robot|bot|an? ai)\b/.test(norm(label)) && !/human|real person/.test(norm(label));
     if (isSelect) {
