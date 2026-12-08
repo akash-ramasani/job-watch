@@ -262,6 +262,8 @@ export interface Application {
   attentionResolvedAt?: FirestoreDate;
   /** When the job was posted (ISO), copied from the job at the first attempt. */
   postedAt?: FirestoreDate;
+  /** postedAt is a day only (Workday's posting date), shown as Workday shows it. */
+  postedDayOnly?: boolean;
   /** The job JobWatch held (its tailored resume is keyed by it). */
   jobId?: string;
   postingId?: string;

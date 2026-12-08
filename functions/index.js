@@ -5957,14 +5957,29 @@ exports.saveApplicationRecord = onCall({ region: REGION, maxInstances: 10, memor
 // start -> filled -> submitted (or error / dismiss). A "start" on a form that
 // was already submitted returns duplicate=true and writes nothing, which is
 // how the extension refuses to apply twice.
-/** When a held job was posted (ISO), the board's first date or when JobWatch first saw it, whichever is earlier; "" when unknown. */
-async function jobPostedAt(jobId) {
-  const snap = await db.collection("users").doc(ADMIN_UID).collection("jobs").doc(jobId).get();
-  if (!snap.exists) return "";
-  const j = snap.data() || {};
+/** The held job for an application: by its id, else by the board's posting id. null when JobWatch no longer holds it. */
+async function heldJobFor(jobId, source, postingId) {
+  const jobs = db.collection("users").doc(ADMIN_UID).collection("jobs");
+  if (jobId) { const snap = await jobs.doc(String(jobId)).get(); if (snap.exists) return snap; }
+  if (!postingId) return null;
+  const want = String(source || "").toLowerCase() === "ashby" ? ["ashby", "ashbyhq"] : [String(source || "").toLowerCase()];
+  const snap = await jobs.where("externalId", "==", String(postingId)).limit(5).get();
+  return snap.docs.find((x) => want.includes(String(x.data()?.source || "").toLowerCase())) || null;
+}
+
+/**
+ * When a held job was posted, for the Applications page: { postedAt } (ISO),
+ * the board's first date or when JobWatch first saw it, whichever is earlier.
+ * Workday gives only the day ("Posted Today"): { postedAt: that day at UTC
+ * midnight, postedDayOnly: true }, so the page says it as Workday does.
+ */
+function jobPosted(j) {
+  if (!j) return null;
+  const iso = String(j.sourceUpdatedIso || "");
+  if (String(j.source || "").toLowerCase() === "workday" && /T00:00:00(\.000)?Z$/.test(iso)) return { postedAt: iso, postedDayOnly: true };
   const ms = (v) => (v?.toMillis ? v.toMillis() : Date.parse(v) || 0);
   const t = Math.min(...[ms(j.firstSourceUpdatedTs) || ms(j.sourceUpdatedTs), ms(j.firstSeenAt)].filter((x) => x > 0));
-  return Number.isFinite(t) ? new Date(t).toISOString() : "";
+  return Number.isFinite(t) ? { postedAt: new Date(t).toISOString() } : null;
 }
 
 exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (request) => {
@@ -5992,9 +6007,7 @@ exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (
       await (async () => {
         const appRef = db.collection("users").doc(uid).collection("applications").doc(r.docId);
         if ((await appRef.get()).data()?.jobId) return;
-        const want = String(source || "").toLowerCase() === "ashby" ? ["ashby", "ashbyhq"] : [String(source || "").toLowerCase()];
-        const snap = await db.collection("users").doc(ADMIN_UID).collection("jobs").where("externalId", "==", String(postingId)).limit(5).get();
-        const hit = snap.docs.find((x) => want.includes(String(x.data()?.source || "").toLowerCase()));
+        const hit = await heldJobFor("", source, postingId);
         if (!hit) return;
         const at = new Date().toISOString();
         await Promise.all([
@@ -6003,9 +6016,9 @@ exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (
         ]);
       })().catch((e) => logger.warn("recordApplication job link:", e.message));
     }
-    if (event === "start" && d.jobId && r.docId && !r.duplicate) {
-      await jobPostedAt(String(d.jobId))
-        .then((postedAt) => postedAt && db.collection("users").doc(uid).collection("applications").doc(r.docId).set({ postedAt }, { merge: true }))
+    if (event === "start" && r.docId && !r.duplicate) {
+      await heldJobFor(d.jobId, source, postingId)
+        .then((snap) => { const p = snap && jobPosted(snap.data()); return p && db.collection("users").doc(uid).collection("applications").doc(r.docId).set(p, { merge: true }); })
         .catch((e) => logger.warn("recordApplication postedAt:", e.message));
     }
     // Why a form needed the person, and how its resume went: labels and the

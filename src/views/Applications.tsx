@@ -98,6 +98,20 @@ function fmtAgo(v: FirestoreDate | null | undefined): string {
   return "just now";
 }
 
+/** When the job was posted: "Posted 3h ago"; Workday gives only the day, so as Workday says it ("Posted Today", "Posted 3 Days Ago"). */
+function postedLabel(a: ApplicationRow): string {
+  const d = toDate(a.postedAt);
+  if (!d || Number.isNaN(d.getTime())) return "";
+  if (!a.postedDayOnly) return `Posted ${fmtAgo(a.postedAt)}`;
+  // The board's day (stored as UTC midnight) against today's date here.
+  const day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const now = new Date();
+  const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - day) / 86400000);
+  if (days <= 0) return "Posted Today";
+  if (days === 1) return "Posted Yesterday";
+  return days > 30 ? "Posted 30+ Days Ago" : `Posted ${days} Days Ago`;
+}
+
 
 // ── Submitted per day ────────────────────────────────────────────────────────
 // A smooth stacked area, one layer per job board, a point per day from the
@@ -290,8 +304,8 @@ export default function Applications({ user }: { user: AuthUser }) {
             </p>
             <h3 className="mt-1 truncate text-base/6 font-medium text-gray-900">{a.jobTitle || "Untitled role"}</h3>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
-              <Badge tone={st.tone}>{st.label}</Badge>
-              {toDate(a.postedAt) && <span>Posted {fmtAgo(a.postedAt)}</span>}
+              {(tab === "all" || tab === "attention") && <Badge tone={st.tone}>{st.label}</Badge>}
+              {postedLabel(a) && <span>{postedLabel(a)}</span>}
               <span>{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
               {Number.isFinite(a.filledCount) && <span>{a.filledCount}{a.totalFields ? ` of ${a.totalFields}` : ""} filled</span>}
               {open_.length > 0 && <span className="font-medium text-red-700">{open_.length} need{open_.length === 1 ? "s" : ""} you</span>}
@@ -314,7 +328,7 @@ export default function Applications({ user }: { user: AuthUser }) {
                 {/* When: posted, started, filled, submitted. */}
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-gray-900/10 pt-6 sm:grid-cols-4">
                   {([
-                    ["Job posted", fmt(a.postedAt)],
+                    ["Job posted", a.postedDayOnly ? postedLabel(a).replace(/^Posted /, "") : fmt(a.postedAt)],
                     ["Started", fmt(a.startedAt)],
                     ["Filled", fmt(a.filledAt)],
                     [a.status === "dismissed" ? "Dismissed" : "Submitted", fmt(a.status === "dismissed" ? a.dismissedAt : a.submittedAt)],
@@ -479,10 +493,33 @@ function formItems(a: ApplicationRow): FormItem[] {
   const openKeys = new Set(needs.flatMap((n) => [n.key, n.label.toLowerCase()]));
   const all = [...filled.filter((f) => !openKeys.has(f.key) && !openKeys.has(f.label.toLowerCase())), ...needs];
   const ordered = all.every((x) => Number.isFinite(x.order));
-  return all
+  const sorted = all
     .map((x, i) => ({ x, r: ordered ? Number(x.order) : x.needs && !Number.isFinite(x.order) ? 5e12 + i : fallbackRank(x.key, x.label), i }))
     .sort((p, q) => p.r - q.r || p.i - q.i)
     .map(({ x }) => x);
+  // What the person knows about themselves (name, email, phone) and the
+  // voluntary self-identification questions are left out; anything still open is always shown.
+  const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label)));
+  return groupAddress(shown);
+}
+
+const PERSONAL = /^(legal |preferred |full |given |family )?(first |last |middle )?name\b(?!.*\b(school|company|employer|university|reference)\b)|^(e-?mail|email address|confirm email)\b|^(phone|mobile|cell)( number| device type| type| extension)?\b|^(country )?phone code\b|^(preferred name|surname)\b/i;
+const SELF_ID = /\b(gender|race\b|ethnicit|hispanic|latin[oax]\b|veteran|disabilit|sexual orientation|transgender|pronoun|how do you identify)/i;
+
+// The address boxes (Workday asks line 1, line 2, city, state, postal code in
+// turn) as one "Address" line where the first of them was.
+const ADDRESS_PART = /^(address( line)? ?(1|2|one|two)?|street( address)?|city|town|state|province|region|postal code|zip( code)?|postcode|county)$/i;
+function groupAddress(items: FormItem[]): FormItem[] {
+  const parts = items.filter((x) => !x.needs && ADDRESS_PART.test(x.label.trim()));
+  if (!parts.some((x) => /^(address|street)/i.test(x.label.trim())) || parts.length < 2) return items;
+  const pick = (re: RegExp) => parts.filter((x) => re.test(x.label.trim())).map((x) => x.answer.trim()).filter(Boolean);
+  const state = pick(/^(state|province|region)$/i)[0] || "";
+  const zip = pick(/^(postal code|zip( code)?|postcode)$/i)[0] || "";
+  const line = [...pick(/^(address|street)/i), ...pick(/^(city|town)$/i), [state, zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const first = items.indexOf(parts[0]);
+  const rest = items.filter((x) => !parts.includes(x));
+  rest.splice(Math.min(first, rest.length), 0, { key: "address", label: "Address", answer: line, type: "text", needs: false, note: "" });
+  return rest;
 }
 
 // Links in an answer open in a new tab.
