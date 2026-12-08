@@ -1,7 +1,5 @@
 "use client";
 
-import BootSplash from "./BootSplash";
-import { useBootTask } from "../../lib/bootGate";
 import { Suspense, useEffect, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -72,9 +70,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
     if (!loading) liftRestoringCover();
   }, [loading]);
 
-  // The boot splash waits for the account's record (the page under it reads it).
-  useBootTask("account", !!user && !userMeta);
-
   // ── Single-session enforcement ──
   const { ejected, ejectedDeviceInfo, handleEjectedSignOut } = useSessionGuard(user);
 
@@ -114,9 +109,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
           )}
         </>
       )}
-
-      {/* After sign-in or a reload: the globe until the first page and its data are in (lib/bootGate). */}
-      {user && <BootSplash ready={!loading} />}
 
       {/* Single-session enforcement modal — shown when ejected by another login */}
       <SessionEjectedModal

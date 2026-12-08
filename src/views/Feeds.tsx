@@ -1,6 +1,5 @@
 "use client";
 
-import { useBootTask } from "../lib/bootGate";
 import { FeedsSkeleton } from "../components/skeletons/PageSkeletons";
 import { useEffect, useMemo, useState, useRef, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
@@ -437,7 +436,6 @@ export default function Feeds({ user }: { user: AuthUser }) {
   const [endpointCheck, setEndpointCheck] = useState<EndpointCheck>({ status: "idle", jobCount: 0 });
   const [feeds, setFeeds] = useState<Feed[]>([]);
   const [feedsLoaded, setFeedsLoaded] = useState(false);
-  useBootTask("feeds", !feedsLoaded);
   // How the sync is reading Greenhouse under its request budget (functions/lib/hostBudget.cjs).
   const [ghStatus, setGhStatus] = useState<GreenhouseSyncState | null>(null);
   useEffect(() => onSnapshot(doc(db, "users", ADMIN_UID, "syncState", "greenhouse"), (d) => setGhStatus(d.exists() ? (d.data() as GreenhouseSyncState) : null), () => setGhStatus(null)), []);

@@ -1,6 +1,5 @@
 "use client";
 
-import { useBootTask } from "../lib/bootGate";
 import { Skeleton } from "./kit";
 import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
@@ -361,7 +360,6 @@ export default function SpeedCard({ uid, showEmpty = false }: { uid: string | nu
       () => setState({ loaded: true, data: null }),
     );
   }, [uid]);
-  useBootTask("speed", !!uid && !state.loaded);
   if (!uid) return null;
   // Loading: the section's shape (its heading, the journey panel, the two panels under it).
   if (!state.loaded) return (

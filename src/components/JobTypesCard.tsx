@@ -5,7 +5,6 @@
 // only jobs of the types picked here are scored against this user's resume.
 // Defaults come from the resume (settings/scoring.autoJobTypes, written by the
 // scorer); a custom pick is saved to settings/preferences.jobTypes.
-import { useBootTask } from "../lib/bootGate";
 import { CardSkeleton, Skeleton } from "./kit";
 import { useEffect, useMemo, useState } from "react";
 import { deleteField, doc, getDoc, setDoc } from "firebase/firestore";
@@ -69,7 +68,6 @@ export default function JobTypesCard({ user }: { user: Pick<AuthUser, "uid"> }) 
     }
   };
 
-  useBootTask("job types", auto === null);
   // Loading: the card's shape (title, line, a row of job-type chips), not nothing then a card popping in.
   if (auto === null) return (
     <CardSkeleton footer={false}>

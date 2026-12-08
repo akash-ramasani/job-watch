@@ -9,7 +9,7 @@
 // Layout follows the other signed-in pages (Jobs, History): page-wrapper +
 // page-header, a segmented tab control, and one white ring panel with a caps
 // header strip and hover rows.
-import { useBootTask } from "../lib/bootGate";
+import { JobRowSkeleton } from "../components/kit";
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
@@ -195,7 +195,6 @@ function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
 
 export default function Applications({ user }: { user: AuthUser }) {
   const [rows, setRows] = useState<ApplicationRow[] | null>(null);
-  useBootTask("applications", rows === null);
   const [tab, setTab] = useState<TabKey>("attention");
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -503,13 +502,8 @@ export default function Applications({ user }: { user: AuthUser }) {
 
         {rows === null ? (
           <div className="flex-grow divide-y divide-gray-100">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="px-6 py-5 animate-pulse">
-                <div className="h-3 w-24 bg-gray-100 rounded mb-2.5" />
-                <div className="h-4 w-2/3 bg-gray-100 rounded mb-2.5" />
-                <div className="h-3 w-40 bg-gray-100 rounded" />
-              </div>
-            ))}
+            {/* Rows as renderRow draws them (company line, title, status and times; its buttons on the right). */}
+            {Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={2} />)}
           </div>
         ) : list.length === 0 ? (
           <div className="flex-grow flex flex-col items-center justify-center py-32 text-center bg-gray-50/10">

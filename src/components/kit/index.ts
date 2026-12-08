@@ -20,3 +20,4 @@ export { DateField } from "./DateField";
 export { YesNoList, type YesNoItem } from "./YesNoList";
 export { Badge } from "./Badge";
 export { Skeleton, PageHeaderSkeleton, FieldSkeleton, YesNoSkeleton, GroupSkeleton, CardSkeleton, RowSkeleton, ListCardSkeleton } from "./Skeleton";
+export { JobRowSkeleton } from "./Skeleton";

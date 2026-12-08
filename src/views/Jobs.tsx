@@ -1,6 +1,6 @@
 "use client";
 
-import { useBootTask } from "../lib/bootGate";
+import { JobRowSkeleton } from "../components/kit";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -448,7 +448,6 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   const aiOn = preferences?.aiScoringEnabled !== false && userMeta?.aiAccess !== false;
   // Wait for the user's job types too, so unrelated jobs never flash in.
   const listLoading = loading || jobTypes === null;
-  useBootTask("jobs", listLoading);
 
   const renderJobItem = (job: JobRow) => {
     const updatedShort = job._updatedShort || "N/A";
@@ -561,13 +560,8 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
     );
   };
 
-  const renderSkeleton = () => (
-    <div className="px-6 py-8 border-b border-gray-100 animate-pulse">
-      <div className="h-3 w-24 bg-gray-200 rounded mb-3" />
-      <div className="h-6 w-3/4 bg-gray-200 rounded mb-3" />
-      <div className="h-3 w-40 bg-gray-100 rounded" />
-    </div>
-  );
+  // A row as renderJobItem draws it (company line, title, tags; the buttons on the right).
+  const renderSkeleton = () => <div className="border-b border-gray-100"><JobRowSkeleton right={1} /></div>;
 
   return (
     <div className="page-wrapper">

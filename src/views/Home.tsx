@@ -3,11 +3,9 @@
 import { useState, useSyncExternalStore } from "react";
 import { ADMIN_UID } from "../lib/constants";
 import dynamic from "next/dynamic";
-import { BootHold } from "../components/auth/guards";
 
 // Leaflet reads `window` when imported, so the map loads in the browser only.
-// Until its code is in, the boot splash waits for it too (BootHold).
-const HeroUSMap = dynamic(() => import("../components/HeroUSMap"), { ssr: false, loading: () => <BootHold name="map code" /> });
+const HeroUSMap = dynamic(() => import("../components/HeroUSMap"), { ssr: false });
 import HeroOverlays from "../components/HeroOverlays";
 import SpeedCard from "../components/SpeedCard";
 import AtWorkTicker from "../components/AtWorkTicker";

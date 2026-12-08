@@ -1,6 +1,5 @@
 "use client";
 
-import { useBootTask } from "../lib/bootGate";
 import { UsersSkeleton } from "../components/skeletons/PageSkeletons";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
@@ -402,7 +401,6 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
   const [usersList, setUsersList] = useState<AdminUserListRow[]>([]);
   const [invitesList, setInvitesList] = useState<Invite[]>([]);
   const [loading, setLoading] = useState(true);
-  useBootTask("users", loading);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [inviteToDelete, setInviteToDelete] = useState<Invite | null>(null);

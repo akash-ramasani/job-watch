@@ -1,6 +1,5 @@
 "use client";
 
-import { useBootTask } from "../lib/bootGate";
 import { ProfileSkeleton } from "../components/skeletons/PageSkeletons";
 import AddressMap from "../components/AddressMap";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
@@ -520,7 +519,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     <YesNoList items={list} value={(k) => String(formData[k as ProfileTextField] ?? "")} onChange={(k, a) => setFormData((f) => ({ ...f, [k]: a }))} />
   );
 
-  useBootTask("login history", !sessionsLoaded);
   const aiOn = isAdmin || aiScoringEnabled;
   let card = 0;
 
@@ -1029,7 +1027,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             }
           >
             {!sessionsLoaded ? (
-              <div className={cn("-my-4 divide-y", cardDividerCls)}>{[0, 1, 2].map((i) => <div key={i} className="-mx-6"><RowSkeleton tile="size-10" right={1} /></div>)}</div>
+              <div className={cn("-my-4 divide-y", cardDividerCls)}>{[0, 1, 2].map((i) => <RowSkeleton key={i} tile="size-10" right={1} className="py-4" />)}</div>
             ) : sessions.length === 0 ? (
               <p className="text-sm/6 text-gray-500">No session history available.</p>
             ) : (

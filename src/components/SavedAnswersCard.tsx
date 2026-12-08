@@ -12,7 +12,6 @@
 // (users/{uid}.missingAnswers) piled up as duplicates, and a learned phone put
 // "5109356846+1" in every phone box. Forms no longer use them; the button
 // below deletes what is left of them.
-import { useBootTask } from "../lib/bootGate";
 import { useEffect, useState } from "react";
 import { doc, onSnapshot, updateDoc, deleteField, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
@@ -60,7 +59,6 @@ export default function SavedAnswersCard({ uid, notify }: SavedAnswersCardProps)
     });
   }, [uid]);
 
-  useBootTask("answers", facts === null);
 
   async function save() {
     setSaving(true);

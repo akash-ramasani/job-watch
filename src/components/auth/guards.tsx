@@ -1,6 +1,5 @@
 "use client";
-import { useBootTask } from "../../lib/bootGate";
-import { AsciiSphere } from "../landing/optimus";
+import { Skeleton } from "../kit";
 import { GenericPageSkeleton } from "../skeletons/PageSkeletons";
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
@@ -19,24 +18,22 @@ export interface SignedInAuth {
 }
 
 /** Full-screen placeholder while Firebase restores the session. */
-/** While a returning account is restored: the landing page's globe, turning in the middle of the page. */
+/** While a returning account is restored: the signed-in layout's skeleton (no splash: pages have skeletons). */
 export function AuthLoading() {
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background" role="status" aria-label="Loading JobWatch">
-      <div className="size-[min(62vmin,520px)]"><AsciiSphere /></div>
+    <div className="min-h-screen bg-background" role="status" aria-label="Loading JobWatch">
+      <div className="mx-auto flex h-20 max-w-[1400px] items-center justify-between px-6 lg:px-8">
+        <Skeleton className="h-7 w-32" />
+        <div className="hidden items-center gap-12 md:flex">{[20, 12, 28].map((w, i) => <Skeleton key={i} className="h-4" style={{ width: `${w * 4}px` }} />)}</div>
+        <div className="flex items-center gap-4"><Skeleton className="h-4 w-14" /><Skeleton className="h-8 w-24 rounded-full" /></div>
+      </div>
+      <div className="ramp-container"><GenericPageSkeleton /></div>
     </div>
   );
 }
 
 /** Fallback shown while a lazily-loaded route chunk is fetched. */
-/** Holds the boot splash while it is mounted (a part whose code is still loading). Renders nothing. */
-export function BootHold({ name }: { name: string }) {
-  useBootTask(name, true);
-  return null;
-}
-
 export function PageFallback() {
-  useBootTask("route", true);
   return <GenericPageSkeleton />;
 }
 
