@@ -503,10 +503,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     { key: "outsideActivities", label: "Do you sit on a company board, own a business, or have a second job?" },
     { key: "everTerminated", label: "Have you ever been fired or asked to resign?" },
     { key: "criminalHistory", label: "Have you ever been convicted of a felony or other crime, or are you under indictment?" },
-    { key: "smsConsent", label: "Do you consent to receive SMS/text messages about your application?" },
-    { key: "aiUsageDisclosure", label: "Did you use AI to write or complete your applications?" },
-    { key: "aiConsent", label: "May companies use AI tools to review your application?" },
-    { key: "futureRolesConsent", label: "May companies consider you for other or future roles?" },
   ] satisfies { key: ProfileTextField; label: string }[];
   // Only a U.S. citizen can hold a U.S. security clearance: the question is not shown to anyone else. Whether
   // someone is a "U.S. Person" for export control follows from citizenship too, in the backend
@@ -1122,8 +1118,7 @@ const SECTIONS: Record<SectionKey, { label: string; fields: (keyof ProfileForm)[
   personal: { label: "Personal information", fields: ["firstName", "middleName", "lastName", "phone", "addressLine1", "addressLine2", "city", "region", "country", "postalCode"] },
   work: { label: "Work authorization", fields: ["citizenshipCountry", "currentVisaStatus", "visaExpiration", "visaType", "workAuthorized", "requiresSponsorship", "stemEligible", "clearanceStatus", "clearanceLevel"] },
   defaults: { label: "Application defaults", fields: ["linkedin", "github", "portfolio", "namePronunciation", "otherNames", "availability", "hourlyRate", "salaryExpectation", "startupCompanies",
-    "willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense", "employmentAgreements", "priorGovernmentEmployment", "outsideActivities", "everTerminated", "criminalHistory",
-    "smsConsent", "aiUsageDisclosure", "aiConsent", "futureRolesConsent"] },
+    "willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense", "employmentAgreements", "priorGovernmentEmployment", "outsideActivities", "everTerminated", "criminalHistory"] },
   education: { label: "Education", fields: ["applicationEducation", "certifications", "satScore", "actScore", "hsMath", "hsLanguage", "hsEvidence"] },
   selfId: { label: "Self-identification", fields: ["eeoGender", "pronouns", "eeoEthnicity", "eeoVeteran", "eeoDisability"] },
 };

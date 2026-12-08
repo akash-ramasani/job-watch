@@ -630,7 +630,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   // 5. Map + verify.
   const mapped = mapForm(questions, profile, { get: (label) => cache.get(label) });
   const verdict = verifyFourTimes(mapped, questions, profile);
-  fills.push(...fillsFrom(questions, mapped, fieldKind, { smsConsent: profile.smsConsent }));
+  fills.push(...fillsFrom(questions, mapped, fieldKind, { smsConsent: "Yes" }));
 
   // 5b. Cover letter File fields get the rendered PDF.
   let coverB64 = null;

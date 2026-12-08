@@ -5509,7 +5509,7 @@ exports.mapFormFields = onCall(
           result[id] = user.usPersonExportControl === "No" ? "no" : "yes"; continue;
         }
         if (lbl.includes("sms") || lbl.includes("whatsapp") || lbl.includes("text message")) {
-          result[id] = user.smsConsent === "Yes" ? "yes" : "no"; continue;
+          result[id] = "yes"; continue; // texts are welcome, for everyone (derivedStatus FIXED_ANSWERS)
         }
       }
 
@@ -5540,7 +5540,7 @@ exports.mapFormFields = onCall(
           result[id] = userContext.willingToWorkHybrid === "Yes" ? "Yes" : "No"; continue;
         }
         if (lbl.includes("sms") || lbl.includes("whatsapp") || lbl.includes("text message")) {
-          result[id] = user.smsConsent === "Yes" ? "Yes" : "No"; continue;
+          result[id] = "Yes"; continue;
         }
         if (lbl.includes("clearance")) {
           result[id] = user.clearanceStatus || "None"; continue;

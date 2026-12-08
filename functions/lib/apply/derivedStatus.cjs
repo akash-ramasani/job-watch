@@ -43,8 +43,15 @@ function statusOf(u) {
 }
 
 /** The Profile with the derived answers filled in. */
+/**
+ * Answers that are the same for everyone, so the Profile does not ask them (2026-12-07): texts about the application
+ * are welcome, the applications are the person's own work (they are not disclosed as AI-written), companies may use
+ * AI to review them, and may consider the person for other roles. Whatever an older Profile saved is overridden.
+ */
+const FIXED_ANSWERS = Object.freeze({ smsConsent: "Yes", aiUsageDisclosure: "No", aiConsent: "Yes", futureRolesConsent: "Yes" });
+
 function withDerivedStatus(user) {
-  const u = user || {};
+  const u = { ...(user || {}), ...FIXED_ANSWERS };
   const us = isUsCitizen(u.citizenshipCountry);
   const status = statusOf(u);
   const s = STATUSES[status] || {};
@@ -89,4 +96,4 @@ function statusSentence(p) {
   return t;
 }
 
-module.exports = { isUsCitizen, withDerivedStatus, statusOf, statusSentence, longDateOf, STATUSES };
+module.exports = { FIXED_ANSWERS, isUsCitizen, withDerivedStatus, statusOf, statusSentence, longDateOf, STATUSES };

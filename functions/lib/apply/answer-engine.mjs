@@ -13,7 +13,7 @@ import { fieldKind } from "./fieldkind.mjs";
 import statusGuard from "./statusGuard.cjs";
 import derivedStatus from "./derivedStatus.cjs";
 import eeoLib from "./eeo.cjs";
-const { STATUSES, statusSentence, longDateOf } = derivedStatus;
+const { STATUSES, statusSentence, longDateOf, FIXED_ANSWERS } = derivedStatus;
 /** The Profile's current status by name; from the F-1 flags when the profile predates it. */
 const statusName = (p) => p.currentVisaStatus || (p.visaStatus?.student ? (p.visaStatus.stemOpt === true ? "F-1 STEM OPT" : "F-1 OPT") : "");
 
@@ -1208,7 +1208,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       .map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "",
     addressLine2: profile.addressLine2,
     heardAboutUs: profile.heardAboutUs,
-    smsConsent: profile.smsConsent,
+    smsConsent: FIXED_ANSWERS.smsConsent,
     linkedin: profile.linkedin,
     github: profile.github,
     portfolio: profile.portfolio,
@@ -1950,11 +1950,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     }
     return unanswered("could not parse the arithmetic");
   }
-  // "Did you use AI to complete this application?" is the person's call. Only
-  // profile.aiUsageDisclosure answers it; otherwise it parks, by design.
+  // "Did you use AI to complete this application?": the same answer for everyone (derivedStatus FIXED_ANSWERS).
   if (key === "aiUsageDisclosure") {
-    const v = profile.aiUsageDisclosure;
-    if (!v) return unanswered("AI-use disclosure: answer this yourself (or set profile.aiUsageDisclosure)");
+    const v = FIXED_ANSWERS.aiUsageDisclosure;
     if (isSelect) {
       const m = matchOption(primary, v) || (/^(yes|no)\b/i.test(v) && findOnly(primary, [new RegExp("^" + norm(v).split(/\W/)[0] + "\\b")]));
       return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1) : unanswered("AI-use disclosure option not matched");
@@ -2220,8 +2218,6 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     }
     key = "salaryExpectation";
   }
-  // WhatsApp / text-message opt-ins with no saved choice: not opted in.
-  if (key === "smsConsent" && !profile.smsConsent && isSelect) return pickYesNo("No", "no messaging opt-in on file");
   // "Choose your proficiency level in AutoCAD": from the resume, never "Expert".
   if (key === "skillLevel" && isSelect) {
     const ll = norm(label).replace(/[:?*]+\s*$/, "");
@@ -2500,7 +2496,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // the AI picks (terminated: No, the answer on every site so far).
   const PROFILE_YESNO = { aiConsent: "aiConsent", futureRolesConsent: "futureRolesConsent", willingToTravel: "willingToTravel", terminatedBefore: "everTerminated", outsideActivities: "outsideActivities" };
   if (PROFILE_YESNO[key]) {
-    const raw = profile[PROFILE_YESNO[key]];
+    const raw = FIXED_ANSWERS[PROFILE_YESNO[key]] ?? profile[PROFILE_YESNO[key]];
     let v = raw === true || /^y/i.test(String(raw ?? "")) ? "Yes" : raw === false || /^n/i.test(String(raw ?? "")) ? "No" : ({ terminatedBefore: "No", futureRolesConsent: "Yes" })[key] || null;
     if (!v) return unanswered(`${key}: not answered in the Profile`);
     if (!isSelect) return out([{ name, value: v }], SOURCE.PROFILE, 1);
