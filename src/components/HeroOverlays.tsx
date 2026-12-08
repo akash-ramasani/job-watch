@@ -12,14 +12,6 @@ import type { BubblePosition, BubblePositions, CompanyStatsDoc, MapClustersDoc, 
 
 /* ── Utility helpers ──────────────────────────────────────── */
 
-function timeOfDayClass(hour: number): string {
-  // Returns a subtle backdrop gradient tint based on hour of day
-  if (hour >= 5 && hour < 11) return "hero-tint-morning";
-  if (hour >= 11 && hour < 17) return "hero-tint-day";
-  if (hour >= 17 && hour < 21) return "hero-tint-sunset";
-  return "hero-tint-night";
-}
-
 /* ── Hero Overlays — all floating glass cards over the map ── */
 
 export interface HeroOverlaysProps {
@@ -31,14 +23,6 @@ export interface HeroOverlaysProps {
 
 // Stable default, so the memo that reads the positions is not reset on every render.
 export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
-
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const hour = now.getHours();
 
   /* ── Live job feed (most recent 20 related to this user) ── */
   // Reads the shared recentJobs list (one document, newest first) and keeps
@@ -79,7 +63,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
   const isEmpty = recentJobs.length === 0;
 
   return (
-    <div className={`hero-overlays pointer-events-none absolute inset-0 z-20 ${timeOfDayClass(hour)}`}>
+    <div className="hero-overlays pointer-events-none absolute inset-0 z-20">
       {/* Flash on new job */}
       <AnimatePresence>
         <motion.div
@@ -87,7 +71,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
           initial={{ opacity: 0.35 }}
           animate={{ opacity: 0 }}
           transition={{ duration: 1.2 }}
-          className="absolute inset-0 bg-emerald-200/30 pointer-events-none"
+          className="absolute inset-0 bg-foreground/[0.03] pointer-events-none"
         />
       </AnimatePresence>
 
@@ -105,10 +89,9 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.3 }}
-                className="pointer-events-auto rounded-sm bg-white/80 backdrop-blur-xl border border-neutral-200 shadow-lg px-4 py-2 text-xs font-bold text-neutral-900 flex items-center gap-2"
+                className="pointer-events-auto border border-foreground/10 bg-background/80 backdrop-blur-xl px-4 py-2 font-mono text-sm text-foreground flex items-center gap-2"
               >
-                <span>👋</span>
-                <Link href="/feeds" className="hover:text-neutral-600">
+                <Link href="/feeds" className="hover:underline underline-offset-4">
                   Add your first company in 30 seconds →
                 </Link>
               </motion.div>

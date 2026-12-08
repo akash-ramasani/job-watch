@@ -176,8 +176,9 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
     >
       <defs>
         <radialGradient id="bubbleGrad" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#e4f222" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#cfdc1a" stopOpacity="0.95" />
+          {/* Ink, as the rest of the site (v0-optimus-delta.vercel.app's foreground), 2026-12-08. */}
+          <stop offset="0%" stopColor="#080503" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="#3b342e" stopOpacity="0.9" />
         </radialGradient>
       </defs>
       {merged.map((c, idx) => {
@@ -213,7 +214,7 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
             <circle
               r={isHovered ? r * 1.25 : r}
               fill="url(#bubbleGrad)"
-              stroke="#1a1919"
+              stroke="#fafaf9"
               strokeWidth={isHovered ? 2 : 1.5}
               opacity="0.95"
               style={{ transition: "r 0.2s ease-out, stroke-width 0.2s ease-out" }}
@@ -360,7 +361,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
             <GeoJSON
               key="underlay"
               data={geo}
-              style={() => ({ stroke: false, fillColor: "#ffffff", fillOpacity: 1 })}
+              style={() => ({ stroke: false, fillColor: "#fafaf9", fillOpacity: 1 })}
               interactive={false}
             />
           )}
@@ -369,12 +370,12 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
               key="states"
               data={geo}
               style={() => ({
-                // Ramp's Spring blue: its light tint for the land, the blue itself for the state lines; Solar dots ringed in black.
-                color: "#5683d2",
+                // The site's ink: land at 4%, state lines at 12%, the job bubbles in ink (flat, as its panels).
+                color: "#080503",
                 weight: 1,
-                opacity: 0.45,
-                fillColor: "#e4ebf6",
-                fillOpacity: 0.9,
+                opacity: 0.12,
+                fillColor: "#080503",
+                fillOpacity: 0.04,
               })}
               interactive={false}
             />
@@ -409,16 +410,11 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
         .hero-us-map-inner {
           position: absolute;
           inset: 0;
-          transform: rotateX(10deg) scale(1.04);
-          transform-origin: center 65%;
-          border-radius: 32px;
+          transform: none;
         }
         @media (max-width: 640px) {
           .hero-us-map-wrap { perspective: 900px; }
-          .hero-us-map-inner {
-            transform: rotateX(6deg) scale(1.08);
-            border-radius: 20px;
-          }
+          .hero-us-map-inner { transform: none; }
           .hero-us-map-fade-l,
           .hero-us-map-fade-r { width: 8%; }
         }
@@ -427,14 +423,14 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           outline: none;
         }
         .hero-bubble-ring {
-          fill: #e4f222;
-          fill-opacity: 0.35;
+          fill: #080503;
+          fill-opacity: 0.14;
           transform-box: fill-box;
           transform-origin: center;
           animation: hero-bubble-pulse 2.4s ease-out infinite;
         }
         .hero-bubble-ring-2 {
-          fill-opacity: 0.18;
+          fill-opacity: 0.07;
           animation-duration: 3s;
         }
         @keyframes hero-bubble-pulse {
@@ -453,11 +449,11 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
         }
         .hero-us-map-fade-l {
           left: 0;
-          background: linear-gradient(to right, #ffffff 0%, rgba(255,255,255,0) 100%);
+          background: linear-gradient(to right, #fafaf9 0%, rgba(250,250,249,0) 100%);
         }
         .hero-us-map-fade-r {
           right: 0;
-          background: linear-gradient(to left, #ffffff 0%, rgba(255,255,255,0) 100%);
+          background: linear-gradient(to left, #fafaf9 0%, rgba(250,250,249,0) 100%);
         }
         .hero-us-map-fade-b {
           position: absolute;
@@ -467,7 +463,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           height: 30%;
           pointer-events: none;
           z-index: 2;
-          background: linear-gradient(to top, #ffffff 0%, rgba(255,255,255,0) 100%);
+          background: linear-gradient(to top, #fafaf9 0%, rgba(250,250,249,0) 100%);
         }
       `}</style>
     </div>
