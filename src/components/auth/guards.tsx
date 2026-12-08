@@ -1,4 +1,5 @@
 "use client";
+import { useBootTask } from "../../lib/bootGate";
 import { AsciiSphere } from "../landing/optimus";
 import { GenericPageSkeleton } from "../skeletons/PageSkeletons";
 
@@ -28,7 +29,14 @@ export function AuthLoading() {
 }
 
 /** Fallback shown while a lazily-loaded route chunk is fetched. */
+/** Holds the boot splash while it is mounted (a part whose code is still loading). Renders nothing. */
+export function BootHold({ name }: { name: string }) {
+  useBootTask(name, true);
+  return null;
+}
+
 export function PageFallback() {
+  useBootTask("route", true);
   return <GenericPageSkeleton />;
 }
 

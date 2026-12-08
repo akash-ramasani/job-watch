@@ -1,5 +1,6 @@
 "use client";
 
+import { useBootTask } from "../lib/bootGate";
 import { RowSkeleton } from "../components/kit";
 import { useEffect, useMemo, useState } from "react";
 import { db } from "../firebase";
@@ -81,6 +82,7 @@ function CustomTooltip({ active, payload, label }: ChartTooltipProps) {
 export default function FetchHistory({ user }: { user: AuthUser }) {
   const [runs, setRuns] = useState<FetchRun[]>([]);
   const [runsLoaded, setRunsLoaded] = useState(false);
+  useBootTask("history", !runsLoaded);
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {

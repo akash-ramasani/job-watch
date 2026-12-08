@@ -9,6 +9,7 @@
 // Layout follows the other signed-in pages (Jobs, History): page-wrapper +
 // page-header, a segmented tab control, and one white ring panel with a caps
 // header strip and hover rows.
+import { useBootTask } from "../lib/bootGate";
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
@@ -194,6 +195,7 @@ function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
 
 export default function Applications({ user }: { user: AuthUser }) {
   const [rows, setRows] = useState<ApplicationRow[] | null>(null);
+  useBootTask("applications", rows === null);
   const [tab, setTab] = useState<TabKey>("attention");
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState("");

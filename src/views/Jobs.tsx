@@ -1,5 +1,6 @@
 "use client";
 
+import { useBootTask } from "../lib/bootGate";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -447,6 +448,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   const aiOn = preferences?.aiScoringEnabled !== false && userMeta?.aiAccess !== false;
   // Wait for the user's job types too, so unrelated jobs never flash in.
   const listLoading = loading || jobTypes === null;
+  useBootTask("jobs", listLoading);
 
   const renderJobItem = (job: JobRow) => {
     const updatedShort = job._updatedShort || "N/A";

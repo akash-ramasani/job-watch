@@ -1,5 +1,6 @@
 "use client";
 
+import { useBootTask } from "../lib/bootGate";
 import { ProfileSkeleton } from "../components/skeletons/PageSkeletons";
 import AddressMap from "../components/AddressMap";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
@@ -519,6 +520,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     <YesNoList items={list} value={(k) => String(formData[k as ProfileTextField] ?? "")} onChange={(k, a) => setFormData((f) => ({ ...f, [k]: a }))} />
   );
 
+  useBootTask("login history", !sessionsLoaded);
   const aiOn = isAdmin || aiScoringEnabled;
   let card = 0;
 

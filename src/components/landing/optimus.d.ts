@@ -2,7 +2,8 @@
 import type { FC } from "react";
 
 type Link = { name: string; href: string; badge?: string };
-export const HeroSection: FC;
+/** The buttons default to sign-up and "See how it works"; the signed-in dashboard points them at its pages. */
+export const HeroSection: FC<{ primaryHref?: string; primaryLabel?: string; secondaryHref?: string; secondaryLabel?: string }>;
 export const FeaturesSection: FC;
 export const HowItWorksSection: FC;
 export const InfrastructureSection: FC;

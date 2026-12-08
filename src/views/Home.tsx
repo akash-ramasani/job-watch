@@ -3,15 +3,18 @@
 import { useState } from "react";
 import { ADMIN_UID } from "../lib/constants";
 import dynamic from "next/dynamic";
+import { BootHold } from "../components/auth/guards";
 
 // Leaflet reads `window` when imported, so the map loads in the browser only.
-const HeroUSMap = dynamic(() => import("../components/HeroUSMap"), { ssr: false });
+// Until its code is in, the boot splash waits for it too (BootHold).
+const HeroUSMap = dynamic(() => import("../components/HeroUSMap"), { ssr: false, loading: () => <BootHold name="map code" /> });
 import HeroOverlays from "../components/HeroOverlays";
 import SpeedCard from "../components/SpeedCard";
 import AtWorkTicker from "../components/AtWorkTicker";
 import type { AuthUser, UserMeta } from "../types";
 import type { BubblePositions } from "../types/landing";
 import DotField from "../components/DotField";
+import { HeroSection } from "../components/landing/optimus";
 
 interface HomeProps {
   user: AuthUser | null;
@@ -27,8 +30,14 @@ export default function Home({ user, userMeta }: HomeProps) {
 
   return (
     <>
-      {/* ═══ HERO SECTION ═══ (sibling of page-wrapper so it can extend behind the nav cleanly) */}
-      <section className="relative overflow-hidden -mt-20 pt-20 left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen min-h-[100svh] sm:min-h-screen flex items-center">
+      {/* ═══ HERO ═══ the landing page's (its globe, rotating word, numbers), full width and under the header as
+          there; its buttons go to this person's jobs and applications. */}
+      <div className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] -mt-20 w-screen bg-background text-foreground">
+        <HeroSection primaryHref="/jobs" primaryLabel="See your jobs" secondaryHref="/applications" secondaryLabel="Your applications" />
+      </div>
+
+      {/* ═══ MAP ═══ the live US map with its overlays, as it was, under the hero. */}
+      <section className="relative overflow-hidden left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen min-h-[100svh] sm:min-h-screen flex items-center">
         <DotField />
 
         {/* Full-bleed real-time animated US map backdrop */}

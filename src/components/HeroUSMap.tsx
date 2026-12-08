@@ -1,5 +1,6 @@
 "use client";
 
+import { useBootTask } from "../lib/bootGate";
 import { useEffect, useMemo, useState } from "react";
 import { MapContainer, GeoJSON } from "react-leaflet";
 import { useRouter } from "next/navigation";
@@ -262,6 +263,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
   const [geo, setGeo] = useState<FeatureCollection | null>(null);
   const [clusters, setClusters] = useState<MapCluster[]>(FALLBACK_CITIES);
   const [map, setMap] = useState<LeafletMap | null>(null);
+  useBootTask("map", !map);
 
   // Load US states outline
   useEffect(() => {
