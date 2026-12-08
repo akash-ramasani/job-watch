@@ -1,7 +1,7 @@
 "use client";
 
 import AddressMap from "../components/AddressMap";
-import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { doc, getDoc, serverTimestamp, setDoc, collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
 import { getIdToken, linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
 import { db, messaging, auth } from "../firebase";
@@ -135,7 +135,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     applicationEducation: [], certifications: "",
   });
   const [generatingPronunciation, setGeneratingPronunciation] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Each section saves on its own: its own button spinner, only its own fields written.
+  const [saving, setSaving] = useState<Partial<Record<SectionKey, boolean>>>({});
+  const savedSnap = useRef<Partial<Record<SectionKey, string>>>({});
+  const formRef = useRef(formData);
+  const autoTimers = useRef<Partial<Record<SectionKey, ReturnType<typeof setTimeout>>>>({});
 
   const [pushStatus, setPushStatus] = useState<NotificationPermission | "unsupported">(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
 
@@ -200,8 +204,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       const legacyVisa = userMeta.visaStatus;
       const legacyStudent = typeof legacyVisa === "object" && legacyVisa !== null && !!legacyVisa.student;
       const educationSource: EducationSource[] = meta.applicationEducation?.length ? meta.applicationEducation : (savedResumeFull?.education || []);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the form is filled from the user document once it loads
-      setFormData({
+      const loaded: ProfileForm = {
         firstName: meta.firstName || "",
         lastName: meta.lastName || "",
         middleName: meta.middleName || "",
@@ -266,7 +269,19 @@ export default function Profile({ user, userMeta }: ProfileProps) {
           // GPA is per school now; the old single GPA belongs to the latest (first) school.
           .map((e, i): ApplicationEducation => ({ institution: e.institution || e.school || "", degree: e.degree || "", field: e.field || e.major || "", startDate: e.startDate || "", endDate: e.endDate || "", gpa: e.gpa || (i === 0 ? meta.gpa || "" : "") })),
         certifications: (meta.certifications?.length ? meta.certifications : (savedResumeFull?.certifications || [])).join("\n"),
-      });
+      };
+      // The profile reloads after every save. A section with unsaved edits keeps them: another section saving
+      // must not wipe what the person is typing here (its autosave is still on the way).
+      const merged: ProfileForm = { ...loaded };
+      if (Object.keys(savedSnap.current).length) {
+        const now = snapshots(formRef.current);
+        for (const k of Object.keys(SECTIONS) as SectionKey[])
+          if (now[k] !== savedSnap.current[k]) for (const field of SECTIONS[k].fields) (merged as unknown as Record<string, unknown>)[field] = formRef.current[field];
+      }
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the form is filled from the user document once it loads
+      setFormData(merged);
+      // What is saved now, per section: a section whose fields differ from it has unsaved changes (autosave).
+      savedSnap.current = snapshots(loaded);
     }
   }, [userMeta, user?.phoneNumber, savedResumeFull]);
 
@@ -295,38 +310,39 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const setField = (key: ProfileTextField) => (value: string) => setFormData((f) => ({ ...f, [key]: value }));
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
-  async function handleSave(e?: FormEvent<HTMLFormElement>) {
-    if (e) e.preventDefault();
-    setBusy(true);
+  async function saveSection(section: SectionKey, { auto = false } = {}) {
+    if (!user?.uid) return;
+    clearTimeout(autoTimers.current[section]);
+    const form = formRef.current;
+    const label = SECTIONS[section].label;
+    setSaving((x) => ({ ...x, [section]: true }));
     try {
-      const applicationEducation = formData.applicationEducation
-        .map((e): Record<string, string> => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, String(v || "").trim()])))
-        .filter((e) => e.institution || e.degree);
-      const saveData = {
-        ...formData,
-        linkedin: fromLinkedInSlug(formData.linkedin),
-        github: fromGithubSlug(formData.github),
-        fullName: `${formData.firstName} ${formData.lastName}`.trim(),
-        applicationEducation,
-        // Only a U.S. citizen can hold a U.S. clearance; anyone else is saved as None (the field is hidden for them).
-        ...(isUsCitizenship(formData.citizenshipCountry) ? {} : { clearanceStatus: "None", clearanceLevel: "None" }),
-        // The older answers follow from the status (the backend reads it the same way: lib/apply/derivedStatus.cjs).
-        ...statusFields(formData),
-        certifications: formData.certifications.split("\n").map((c) => c.trim()).filter(Boolean),
-        updatedAt: serverTimestamp(),
-        // Forms ask "University" on its own: the first school above.
-        university: applicationEducation[0]?.institution || userMeta?.university || "",
-        // "GPA" asked on its own: the latest school's (forms and older code read profile.gpa).
-        gpa: applicationEducation[0]?.gpa || "",
-      };
-      await setDoc(doc(db, "users", user.uid), saveData, { merge: true });
-      showToast("Profile updated successfully", "success");
+      await setDoc(doc(db, "users", user.uid), { ...sectionData(section, form, userMeta?.university || ""), updatedAt: serverTimestamp() }, { merge: true });
+      savedSnap.current[section] = snapshots(form)[section];
+      showToast(auto ? `${label} saved automatically` : `${label} saved`, "success");
     } catch {
-      showToast("Failed to update profile", "error");
+      showToast(`Couldn't save ${label.toLowerCase()}. Please try again.`, "error");
     } finally {
-      setBusy(false);
+      setSaving((x) => ({ ...x, [section]: false }));
     }
   }
+  // The latest saveSection, for the autosave timers.
+  const saveRef = useRef(saveSection);
+  useEffect(() => { saveRef.current = saveSection; });
+  const submitFor = (section: SectionKey) => (e?: FormEvent<HTMLFormElement>) => { e?.preventDefault(); void saveSection(section); };
+
+  // Autosave: a section with unsaved changes saves itself AUTOSAVE_MS after the last edit in it.
+  useEffect(() => {
+    formRef.current = formData;
+    if (!Object.keys(savedSnap.current).length) return;
+    const now = snapshots(formData);
+    for (const section of Object.keys(SECTIONS) as SectionKey[]) {
+      clearTimeout(autoTimers.current[section]);
+      if (now[section] !== savedSnap.current[section]) autoTimers.current[section] = setTimeout(() => void saveRef.current(section, { auto: true }), AUTOSAVE_MS);
+    }
+  }, [formData]);
+  useEffect(() => () => { for (const t of Object.values(autoTimers.current)) clearTimeout(t); }, []);
+
 
   async function handleEnablePush() {
     if (typeof Notification === "undefined") { showToast("Not supported.", "error"); return; }
@@ -540,11 +556,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         {/* ═══ PERSONAL INFORMATION ═══ */}
         <Reveal index={card++}>
           <FormCard
-            onSubmit={handleSave}
+            onSubmit={submitFor("personal")}
             title="Personal information"
             description="These details help us tailor job recommendations to your background."
             background={<AddressMap address={{ postalCode: formData.postalCode, city: formData.city, region: formData.region, country: formData.country }} />}
-            footer={<SubmitButton loading={busy} label="Save personal info" />}
+            footer={<SubmitButton loading={!!saving.personal} label="Save personal info" />}
           >
             <FormField id="firstName" label="First name" span="sm:col-span-2">
               <TextInput id="firstName" name="firstName" type="text" value={formData.firstName} onChange={handleChange} autoComplete="given-name" placeholder="Jane" />
@@ -604,10 +620,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         {/* ═══ WORK AUTHORIZATION AND VISA ═══ */}
         <Reveal index={card++}>
           <FormCard
-            onSubmit={handleSave}
+            onSubmit={submitFor("work")}
             title="Work authorization and visa"
             description="Your citizenship, status and sponsorship, answered the same way on every form."
-            footer={<SubmitButton loading={busy} label="Save work authorization" />}
+            footer={<SubmitButton loading={!!saving.work} label="Save work authorization" />}
           >
             <FormField id="citizenshipCountry" label="Citizenship" span="sm:col-span-3">
               <Dropdown
@@ -664,10 +680,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         {/* ═══ APPLICATION DEFAULTS ═══ */}
         <Reveal index={card++}>
           <FormCard
-            onSubmit={handleSave}
+            onSubmit={submitFor("defaults")}
             title="Application defaults"
             description="Links, pay, start date and the Yes/No questions forms ask on every job site."
-            footer={<SubmitButton loading={busy} label="Save defaults" />}
+            footer={<SubmitButton loading={!!saving.defaults} label="Save defaults" />}
           >
             <FormField id="linkedin" label="LinkedIn URL" span="sm:col-span-2">
               <TextInput id="linkedin" name="linkedin" type="text" value={formData.linkedin}
@@ -729,10 +745,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         {/* ═══ EDUCATION ═══ */}
         <Reveal index={card++}>
           <FormCard
-            onSubmit={handleSave}
+            onSubmit={submitFor("education")}
             title="Education"
             description="Schools as application forms ask for them, with dates and GPA, and your test scores."
-            footer={<SubmitButton loading={busy} label="Save education" />}
+            footer={<SubmitButton loading={!!saving.education} label="Save education" />}
           >
             {/* Education + Certifications, as forms ask for them (with dates). */}
             <GroupHeader
@@ -819,29 +835,31 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         {/* ═══ VOLUNTARY SELF-IDENTIFICATION ═══ */}
         <Reveal index={card++}>
           <FormCard
-            onSubmit={handleSave}
+            onSubmit={submitFor("selfId")}
             title="Voluntary self-identification"
             description="Pronouns and your answers to the voluntary equal-opportunity questions."
-            footer={<SubmitButton loading={busy} label="Save self-identification" />}
+            footer={<SubmitButton loading={!!saving.selfId} label="Save self-identification" />}
           >
-            <FormField id="pronouns" label="Pronouns" span="sm:col-span-3">
-              <Dropdown
-                id="pronouns"
-                value={formData.pronouns} onChange={setField("pronouns")}
-                options={plain(["He/Him", "She/Her", "They/Them", "He/They", "She/They", "Ze/Zir", "Prefer not to say"])}
-              />
-            </FormField>
             <FormField id="eeoGender" label="Gender identity" span="sm:col-span-3">
-              <Dropdown id="eeoGender" value={formData.eeoGender} onChange={setField("eeoGender")} options={plain(["Male", "Female", "Non-binary / third gender", "Prefer to self-describe", "Decline to self-identify"])} />
+              <Dropdown id="eeoGender" value={formData.eeoGender} onChange={setField("eeoGender")} placeholder="Not set" options={GENDERS} />
+            </FormField>
+            <FormField id="pronouns" label="Pronouns" span="sm:col-span-3">
+              <Dropdown id="pronouns" value={formData.pronouns} onChange={setField("pronouns")} placeholder="Not set" options={PRONOUNS} />
             </FormField>
             <FormField id="eeoEthnicity" label="Race / ethnicity" span="sm:col-span-3">
-              <Dropdown id="eeoEthnicity" value={formData.eeoEthnicity} onChange={setField("eeoEthnicity")} options={plain(["Hispanic or Latino", "White (Not Hispanic or Latino)", "Black or African American", "Asian", "Native Hawaiian or Other Pacific Islander", "American Indian or Alaska Native", "Two or More Races", "Decline to self-identify"])} />
+              <Dropdown id="eeoEthnicity" value={formData.eeoEthnicity} onChange={setField("eeoEthnicity")} placeholder="Not set" options={RACES} />
             </FormField>
             <FormField id="eeoVeteran" label="Veteran status" span="sm:col-span-3">
-              <Dropdown id="eeoVeteran" value={formData.eeoVeteran} onChange={setField("eeoVeteran")} options={plain(["I am a protected veteran", "I am not a protected veteran", "Decline to self-identify"])} />
+              <Dropdown
+                id="eeoVeteran"
+                value={formData.eeoVeteran} onChange={setField("eeoVeteran")}
+                placeholder="Not set"
+                // Saved before "I am not a veteran" existed: still shown, so the field is not blank.
+                options={formData.eeoVeteran === "I am not a protected veteran" ? [...VETERANS, { value: "I am not a protected veteran", mark: "🪖" }] : VETERANS}
+              />
             </FormField>
             <FormField id="eeoDisability" label="Disability status" span="sm:col-span-3">
-              <Dropdown id="eeoDisability" value={formData.eeoDisability} onChange={setField("eeoDisability")} options={plain(["Yes, I have a disability (or previously had one)", "No, I don't have a disability", "Decline to self-identify"])} />
+              <Dropdown id="eeoDisability" value={formData.eeoDisability} onChange={setField("eeoDisability")} placeholder="Not set" options={DISABILITIES} />
             </FormField>
           </FormCard>
         </Reveal>
@@ -1076,6 +1094,87 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 const CITIZENSHIPS = ["India", "China", "South Korea", "Nepal", "Pakistan", "United States"];
 const FLAGS: Record<string, string> = { India: "🇮🇳", China: "🇨🇳", "South Korea": "🇰🇷", Nepal: "🇳🇵", Pakistan: "🇵🇰", "United States": "🇺🇸" };
 // The work visas an employer can sponsor after OPT / STEM OPT (H-1B1: Chile, Singapore; E-3: Australia; TN: Canada, Mexico).
+// ── Voluntary self-identification: what forms ask, each with a mark ─────────
+// Sub-groups of Asian too: many forms offer only East / South / Southeast Asian (lib/apply/eeo.cjs).
+const GENDERS: DropdownOption[] = [
+  { value: "Male", mark: "👨" }, { value: "Female", mark: "👩" }, { value: "Non-binary / third gender", mark: "🧑" },
+  { value: "Prefer to self-describe", mark: "✍️" }, { value: "Decline to self-identify", mark: "🤐" },
+];
+const PRONOUNS: DropdownOption[] = [
+  { value: "He/Him", mark: "👨" }, { value: "She/Her", mark: "👩" }, { value: "They/Them", mark: "🧑" }, { value: "He/They", mark: "🧑" },
+  { value: "She/They", mark: "🧑" }, { value: "Ze/Zir", mark: "🧑" }, { value: "Prefer not to say", mark: "🤐" },
+];
+const RACES: DropdownOption[] = [
+  { value: "Asian", mark: "🌏" },
+  { value: "Asian (East Asian)", mark: "🌏", hint: "China, Japan, Korea, Taiwan" },
+  { value: "Asian (South Asian)", mark: "🌏", hint: "India, Pakistan, Nepal, Bangladesh, Sri Lanka" },
+  { value: "Asian (Southeast Asian)", mark: "🌏", hint: "Vietnam, Philippines, Thailand" },
+  { value: "Black or African American", mark: "🌍" },
+  { value: "Hispanic or Latino", mark: "🌎" },
+  { value: "White (Not Hispanic or Latino)", mark: "🌍" },
+  { value: "Native Hawaiian or Other Pacific Islander", mark: "🏝️" },
+  { value: "American Indian or Alaska Native", mark: "🌎" },
+  { value: "Two or More Races", mark: "🤝" },
+  { value: "Decline to self-identify", mark: "🤐" },
+];
+const VETERANS: DropdownOption[] = [
+  { value: "I am not a veteran", mark: "👤", hint: "Never served" },
+  { value: "I am a veteran, but not a protected veteran", mark: "🪖" },
+  { value: "I am a protected veteran", mark: "🎖️" },
+  { value: "Decline to self-identify", mark: "🤐" },
+];
+const DISABILITIES: DropdownOption[] = [
+  { value: "No, I don't have a disability", mark: "👤" },
+  { value: "Yes, I have a disability (or previously had one)", mark: "♿" },
+  { value: "Decline to self-identify", mark: "🤐" },
+];
+
+// ── Sections: each card saves only its own fields ───────────────────────────
+type SectionKey = "personal" | "work" | "defaults" | "education" | "selfId";
+const AUTOSAVE_MS = 3000;
+const SECTIONS: Record<SectionKey, { label: string; fields: (keyof ProfileForm)[] }> = {
+  personal: { label: "Personal information", fields: ["firstName", "middleName", "lastName", "phone", "addressLine1", "addressLine2", "city", "region", "country", "postalCode"] },
+  work: { label: "Work authorization", fields: ["citizenshipCountry", "currentVisaStatus", "visaExpiration", "visaType", "workAuthorized", "requiresSponsorship", "stemEligible", "clearanceStatus", "clearanceLevel"] },
+  defaults: { label: "Application defaults", fields: ["linkedin", "github", "portfolio", "namePronunciation", "otherNames", "availability", "hourlyRate", "salaryExpectation", "startupCompanies",
+    "willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense", "employmentAgreements", "priorGovernmentEmployment", "outsideActivities", "everTerminated", "criminalHistory",
+    "smsConsent", "aiUsageDisclosure", "aiConsent", "futureRolesConsent"] },
+  education: { label: "Education", fields: ["applicationEducation", "certifications", "satScore", "actScore", "hsMath", "hsLanguage", "hsEvidence"] },
+  selfId: { label: "Self-identification", fields: ["eeoGender", "pronouns", "eeoEthnicity", "eeoVeteran", "eeoDisability"] },
+};
+
+/** Each section's fields as text, to tell a section with unsaved changes. */
+function snapshots(f: ProfileForm): Record<SectionKey, string> {
+  return Object.fromEntries((Object.keys(SECTIONS) as SectionKey[]).map((k) => [k, JSON.stringify(SECTIONS[k].fields.map((x) => f[x]))])) as Record<SectionKey, string>;
+}
+
+/** What one section writes: its own fields, and the values that follow from them. */
+function sectionData(section: SectionKey, f: ProfileForm, savedUniversity: string): Record<string, unknown> {
+  const own = Object.fromEntries(SECTIONS[section].fields.map((k) => [k, f[k]]));
+  if (section === "personal") return { ...own, fullName: `${f.firstName} ${f.lastName}`.trim() };
+  if (section === "work") return {
+    ...own,
+    // Only a U.S. citizen can hold a U.S. clearance; anyone else is saved as None (the field is hidden for them).
+    ...(isUsCitizenship(f.citizenshipCountry) ? {} : { clearanceStatus: "None", clearanceLevel: "None" }),
+    // The older answers follow from the status (the backend reads it the same way: lib/apply/derivedStatus.cjs).
+    ...statusFields(f),
+  };
+  if (section === "defaults") return { ...own, linkedin: fromLinkedInSlug(f.linkedin), github: fromGithubSlug(f.github) };
+  if (section === "education") {
+    const applicationEducation = f.applicationEducation
+      .map((e): Record<string, string> => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, String(v || "").trim()])))
+      .filter((e) => e.institution || e.degree);
+    return {
+      ...own,
+      applicationEducation,
+      certifications: f.certifications.split("\n").map((c) => c.trim()).filter(Boolean),
+      // Forms ask "University" on its own: the first school above; "GPA" on its own: the latest school's.
+      university: applicationEducation[0]?.institution || savedUniversity,
+      gpa: applicationEducation[0]?.gpa || "",
+    };
+  }
+  return own;
+}
+
 // The status the person holds now. Every visa answer on a form follows from it (lib/apply/derivedStatus.cjs).
 const CURRENT_STATUSES: DropdownOption[] = [
   { value: "F-1 OPT", mark: "🎓", hint: "12 months" },
