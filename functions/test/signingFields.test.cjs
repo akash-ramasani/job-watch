@@ -36,7 +36,8 @@ test("one-box Legal Address gets the whole address; with City/ZIP boxes only the
   const withParts = [addr, { label: "City", required: true, fields: [{ name: "question_21", type: "input_text" }] }, { label: "Zip Code", required: true, fields: [{ name: "question_22", type: "input_text" }] }];
   assert.equal(engine.mapForm(withParts, p, null).answers[0].answers[0].value, "1025 Sutter St");
   const street = { label: "Street Address", required: true, fields: [{ name: "question_23", type: "input_text" }] };
-  assert.equal(engine.mapForm([street], p, null).answers[0].answers[0].value, "1025 Sutter St");
+  // A lone "Street Address" box is the whole address too (2026-12-07: it got only "1025 Sutter St").
+  assert.equal(engine.mapForm([street], p, null).answers[0].answers[0].value, "1025 Sutter St, San Francisco, CA 94109");
 });
 
 test("a saved Phone answer never overrides the Profile phone, and phone is not learned", () => {

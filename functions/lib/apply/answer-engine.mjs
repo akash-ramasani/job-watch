@@ -441,7 +441,7 @@ function classify(label, kind = "") {
   if (text && /universit|college|school.{0,25}attend|alma mater/.test(l) && !/degree|graduat|relocat/.test(l)) return "university";
   if (/\b(us|u\.s\.|united states)\b.{0,15}(or equivalent )?time ?zone|time ?zone.{0,20}\b(us|u\.s\.)\b/.test(l)) return "usTimezone";
   // "If located in the US, in what city and state do you reside?" asks for the place.
-  if (text && /\b(what|which) city\b|city and state|city\/state|city, state/.test(l)) return /\bstate\b/.test(l) ? "cityState" : "city";
+  if (text && !asksWholeAddress(l) && /\b(what|which) city\b|city and state|city\/state|city, state/.test(l)) return /\bstate\b/.test(l) ? "cityState" : "city";
   if (/(based|located|residing|reside|living|live) (in|within) the (us|u\.s\.?a?|united states)\b/.test(l) && !/authori|sponsor|work/.test(l)) return "inUS";
   if (/notice period/.test(l)) return "noticePeriod";
   if (/record(ing|ed)\b.{0,60}(consent|interview)|interview recording|notetak|ai note|transcri(be|bing|ption)/.test(l)) return "recordingConsent";
@@ -608,20 +608,22 @@ function classify(label, kind = "") {
   // or "state machine" question ("What state management library ...?" got
   // "California", 2026-12-05 review).
   const techState = /\bstate(ful|less)?\b.{0,3}\b(management|machines?|store|transitions?|of the art|space|sync|hydration|containers?)\b|\b(react|redux|app|application|global|local|component|shared|ui) state\b/.test(l);
+  // The whole address in one box (see asksWholeAddress).
+  if (asksWholeAddress(l)) return "fullAddress";
   if (!prose && /\bcity\b/.test(l) && /\bstate\b/.test(l) && !l.includes("citizen") && !techState) return "cityState";
   if (!prose && /\bcity\b/.test(l) && !l.includes("citizen") && !/relocat|office|\bhq\b|headquarter|days (per|a) week|\b(visit|favou?rite|dream)\b/.test(l)) return "city";
   if (!prose && (/\bstate\b|\bprovince\b/.test(l)) && !l.includes("united states") && !l.includes("status") && !/state.?owned/.test(l) && !techState) return "region";
   if (any("postal", "zip", "pincode", "pin code")) return "postalCode";
   // Word-bounded: "unit"/"apt" as substrings misfire on "opportunity"/"aptitude"
   // (this once routed "How did you hear about this opportunity?" to Apt 20).
-  if (has("address", "line 2") || /\bapartment\b|\bapt\.?\b|\bunit\b|\bsuite\b/.test(l)) return "addressLine2";
+  if (has("address", "line 2") || /\b(?:second|2nd) line of (?:your |the )?address|address line (?:two|2)\b/.test(l) || /\bapartment\b|\bapt\.?\b|\bunit\b|\bsuite\b/.test(l)) return "addressLine2";
   // One box for the whole address ("Legal Address", "Home address", "Address"):
   // street, city, state and ZIP. A form with its own City/ZIP boxes gets the
   // street line only (mapForm turns this back into addressLine1 there).
   if (/^(?:(?:legal|home|mailing|current|residential|permanent|full|physical|primary|your)\s+)*address(?:\s*\([^)]*\))?\??$/.test(l.trim())) return "fullAddress";
   // "Home Address Country" is the country, not the street (Greenhouse got "1025 Sutter St", 2026-12).
   if (/\baddress\b.{0,20}\bcountry\??$|^country of (home |mailing |residential )?address\b/.test(l)) return "country";
-  if (any("address line 1", "street address") || (l.includes("address") && !l.includes("email") && !l.includes("ip"))) return "addressLine1";
+  if (any("address line 1", "street address") || (l.includes("address") && !l.includes("email") && !l.includes("ip") && !ADDRESS_VERB.test(l))) return "addressLine1";
   // "Hear about" only as the source of the application: "We would love to
   // hear about why you are interested" (Scale AI) is a motivation question.
   if (any("how did you hear", "how you hear", "referral source") || (/\bhear about (us|this|the|our|scale|[a-z]+ (role|job|position|opening|opportunity))\b/.test(l) && !/\bwhy\b/.test(l))) return "heardAboutUs";
@@ -910,6 +912,19 @@ export function aiTrapIn(text) {
  *  Returns { question, answers: [{name,value}], source, confidence, note }.
  *  confidence: 1 = certain (verbatim profile), 0.9 = deterministic rule,
  *  0.7 = AI free-text, 0 = unanswered (review). */
+/** One box asking for the whole address: "What is your mailing address? (Street address, City, State/Province,
+ *  Postal/Zip Code, etc)" got "San Francisco, California" (Boomi, 2026-12-07); "Street address" alone got only
+ *  "1025 Sutter St". Both get street, unit, city, state and ZIP; a form with its own City / State / ZIP boxes gets
+ *  the street line (mapForm). "Address line 1/2", "... address country" and "address a conflict" are not it. */
+const ADDRESS_VERB = /\baddress(?:ed|ing)? (?:a|an|the|this|that|these|those|any|issues?|conflicts?|concerns?|problems?|challenges?|feedback|questions?|you|them|it)\b/;
+function asksWholeAddress(l) {
+  // One part of it: "Home Address - City", "Address State", "the zip code of your address", "first/second line of
+  // your address", "street name and number", "Home Address CEP (Brazil Only)".
+  if (/\baddress\s*[-–:]?\s*(?:city|state|province|zip|postal|cep)\b|^(?:please (?:provide|enter|share) )?(?:the |your )?(?:zip|postal|city|state|province)\b.{0,20}\bof\b|\b(?:first|second|1st|2nd) line\b|line (?:one|two)\b|street (?:name )?and number|\(\w+ only\)/.test(l)) return false;
+  return !ADDRESS_VERB.test(l) && !/e-?mail|\bip address|web ?address|\burl\b|line ?[12]\b|\bcountry\??$|^(?:which|what|in which) (?:city|state|province|zip|postal)/.test(l)
+    && (/\b(?:mailing|home|current|residential|permanent|full|complete|physical|street|postal|legal|primary|residence|your) address\b/.test(l) || /^address\b/.test(l));
+}
+
 export function classifyQuestion(q) {
   const fields = q.fields || [];
   const primary = fields[0] || {};
@@ -2653,7 +2668,7 @@ export function mapForm(questions, profile, ai, { given = null } = {}) {
   let prev = null;
   let prevQ = null;
   // Separate City / State / ZIP boxes: then an "Address" box is the street line.
-  const formHasAddressParts = questions.some((x) => ["city", "cityState", "postalCode", "addressLine2"].includes(classifyQuestion(x)));
+  const formHasAddressParts = questions.some((x) => ["city", "cityState", "region", "postalCode", "addressLine2"].includes(classifyQuestion(x)));
   for (const q of questions) {
     // Already answered on the page (Workday shows "If yes, please explain"
     // only after Yes is picked, and reads the page again): that answer is the
