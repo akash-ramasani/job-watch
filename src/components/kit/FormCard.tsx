@@ -31,7 +31,7 @@ export function FormCard({
       footer={footer}
       className={className}
       background={background}
-      bodyClassName="grid max-w-4xl grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6"
+      bodyClassName="grid max-w-3xl grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6"
       onSubmit={onSubmit ?? ((e) => e.preventDefault())}
     >
       {children}

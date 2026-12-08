@@ -22,7 +22,7 @@ const HIGHWAY = "#93a09c";
 const BORDER = "#2b2b2b";
 const STEP = 2; // degrees per data file
 const ZOOM = 9.2; // the city and the land around it (web-mercator zoom)
-// Where the dot sits across the card: right of the form, which ends near 80% of the card on a wide screen. Below
+// Where the dot sits across the card: right of the form, which ends near 70% of the card on a wide screen. Below
 // xl the form reaches it, so the dot is not drawn there.
 const DOT_X = 0.88;
 
@@ -122,7 +122,7 @@ export default function AddressMap({ address }: { address: AddressParts }) {
 
   const paths = useMemo(() => {
     if (!place || !cells || !size.w) return null;
-    // The place sits in the space right of the form (it is max-w-4xl, about 896px).
+    // The place sits in the space right of the form (it is max-w-3xl, about 768px).
     const ox = px(place.lng) - size.w * DOT_X, oy = py(place.lat) - size.h / 2;
     // One path per data file for areas: files overlap a little at their edges, and inside one even-odd path the overlap
     // would cancel out and show as a seam. Lines can share a path.
