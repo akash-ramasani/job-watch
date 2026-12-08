@@ -127,7 +127,7 @@ const { chooseResumeLocation } = require("./lib/resumeLocation.cjs");
 const { FIT_VERSION, assessJobFit, buildProfileText, profileStampOf, candidateYearsOf, screenedFit, isSoftwareCandidate, recentTitlesOf, PROMPT_VERSION } = require("./lib/jobFit.cjs");
 const { familiesForProfile, shouldAssess, targetsKey, FAMILY_IDS } = require("./lib/jobFamilies.cjs");
 const { ruleAssessJob, profileSkills, RULE_VERSION } = require("./lib/ruleScore.cjs");
-const { eligibilityOf, blockedReason, needsSponsorship } = require("./lib/eligibility.cjs");
+const { eligibilityOf, blockedReason, needsSponsorship, standingOf, restricted } = require("./lib/eligibility.cjs");
 const { prepareGreenhouseApplication } = require("./lib/apply/prepare.cjs");
 const ledger = require("./lib/apply/ledger.cjs");
 const { prepareAshbyApplication } = require("./lib/apply/ashby.cjs");
@@ -3847,6 +3847,9 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
     logger.warn(`scoreNewJobsForUser: could not read user doc for userId=${userId}: ${err?.message}`);
   }
   const needsVisa = needsSponsorship(userData);
+  // Citizenship, U.S.-person status and sponsorship need: which posting flags rule a job out for this user.
+  const standing = standingOf(userData);
+  const limited = restricted(standing);
   // aiJobScoring === false on the user doc: this user's jobs get the free rule
   // score as final and never the AI assessment. Their other AI features
   // (tailored resume, assistant) are unaffected.
@@ -3956,7 +3959,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
   // written back, so a clearance line the old patterns missed still rules
   // the job out for everyone who needs sponsorship.
   const eligibilityBlock = (job, description) => {
-    if (!needsVisa) return null;
+    if (!limited) return null;
     let flags = Array.isArray(job.el) && job.el.length ? job.el : null;
     if (!flags && description) {
       // The title counts too: "Software Engineer - Reliability (US Citizen)".
@@ -3966,9 +3969,9 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
         db.collection("users").doc(ADMIN_UID).collection("jobs").doc(job.jobDocId).set({ el: flags }, { merge: true }).catch(() => {});
       }
     }
-    return blockedReason(flags || [], true);
+    return blockedReason(flags || [], standing);
   };
-  if (needsVisa) {
+  if (limited) {
     todo = todo.filter((job) => {
       const why = eligibilityBlock(job, job.fullDescription);
       if (!why) return true;
@@ -4072,7 +4075,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
       }
 
       if (!job.sig) job.sig = jobSignature({ ...job, fullDescription: description });
-      if (!job.fullDescription && needsVisa) {
+      if (!job.fullDescription && limited) {
         // Description fetched just now: check eligibility before scoring.
         const why = eligibilityBlock({ ...job, el: null }, description);
         if (why) { results.push({ jobId: job.jobDocId, score: 0, reason: why, fit: blockedFit(job, why) }); return; }

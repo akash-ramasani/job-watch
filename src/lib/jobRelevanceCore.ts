@@ -2,9 +2,26 @@
 
 import type { Job, JobScoreEntry } from "../types";
 
+/** Who the user is for the posting flags (functions/lib/eligibility.cjs standingOf). */
+export interface Standing {
+  needsSponsorship: boolean;
+  usCitizen: boolean;
+  /** Citizen, green-card holder, asylee or refugee (ITAR). */
+  usPerson: boolean;
+}
+
 export interface RelevanceOptions {
-  /** From the user's profile: hide jobs that can't sponsor a visa. */
-  needsSponsorship?: boolean;
+  /** From the user's profile: true = hide every flagged job (needs sponsorship), or the user's standing. */
+  needsSponsorship?: boolean | Standing;
+}
+
+/** Does a posting flag rule the job out for this user? Citizenship and clearance: not a U.S. citizen; ITAR: not a
+ *  U.S. person; "no sponsorship": needs it. A flag this code does not know counts as citizenship. */
+export function flagsBlock(flags: string[], who: boolean | Standing): boolean {
+  if (!flags.length) return false;
+  if (typeof who === "boolean") return who;
+  const bars: Record<string, boolean> = { citizen: !who.usCitizen, clearance: !who.usCitizen, us_person: !who.usPerson, no_sponsorship: who.needsSponsorship };
+  return flags.some((f) => (f in bars ? bars[f] : who.needsSponsorship || !who.usCitizen));
 }
 
 /**
@@ -21,7 +38,7 @@ export function isRelatedJob(
 ): boolean {
   // Needs visa sponsorship: jobs that require US citizenship or a security
   // clearance, or say they won't sponsor (flags `el`, see functions/lib/eligibility.cjs).
-  if (needsSponsorship && Array.isArray(job?.el) && job.el.length) return false;
+  if (Array.isArray(job?.el) && flagsBlock(job.el, needsSponsorship)) return false;
   if (score?.o) return false;
   if (score && score.t !== undefined && score.m !== "r") return false; // skipped as another type
   if (score?.k) return true; // scored by the current AI or rule method: judged related

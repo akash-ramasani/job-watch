@@ -5,7 +5,7 @@ import NumberFlow from "@number-flow/react";
 import { collection, doc, getCountFromServer, onSnapshot, query, Timestamp, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { ADMIN_UID } from "../lib/constants";
-import { isRelatedJob, needsSponsorship, useJobTypes } from "../lib/jobRelevance";
+import { isRelatedJob, standingFor, useJobTypes } from "../lib/jobRelevance";
 import { useDataCache } from "../contexts/DataCacheContext";
 import { timestampMillis } from "../types/admin";
 import type { AuthUser, JobScoreEntry, UserMeta } from "../types";
@@ -128,7 +128,7 @@ function useWorkStats(user: AuthUser | null | undefined, userMeta: UserMeta | nu
   const matches = useMemo(() => {
     if (jobTypes === null) return { value: 0, floor: false };
     const seen = (j: RecentJob) => timestampMillis((j as { firstSeenAt?: unknown }).firstSeenAt) ?? 0;
-    const sponsor = needsSponsorship(userMeta);
+    const sponsor = standingFor(userMeta);
     const value = recent.filter((j) => seen(j) >= day && isRelatedJob(j, scores[j.id], jobTypes, { needsSponsorship: sponsor })).length;
     // The list holds the newest 500. If its oldest job is from today, there may be more.
     const oldest = recent.length ? Math.min(...recent.map(seen)) : 0;

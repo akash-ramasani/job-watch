@@ -125,11 +125,14 @@ const SOFT_BY_KIND = {
   no_sponsorship: /\b((?:cpt|opt|f-?1)\b[^.;]{0,25}\b(?:is |are )?(?:accepted|welcome|eligible|ok)|no (?:visa |immigration )?sponsorship (?:is )?(?:required|needed) for|we (?:do|can|will|are able to) (?:offer|provide|sponsor|support)|(?<!no (?:visa |immigration )?)sponsorship (?:is )?(?:available|offered|provided)(?! for this)|visa sponsorship: ?yes|open to sponsor|will consider sponsor|sponsored programs?|sponsor(?:ed|s)? (?:events?|programs?|research|projects?|by)|corporate sponsor|executive sponsor)\b/i,
 };
 // A citizenship line that also accepts visa holders doesn't rule them out.
-// Export-control rules that allow "or be eligible to obtain the required authorizations" (an export license) aren't a bar either.
-const VISA_ALTERNATIVE = /\b(or|and)\b[^.;]{0,80}\b(visa|f-?1|opt|cpt|h-?1b|work authori[sz]ation|authorized to work|eligible to work|employment authori[sz]ation|valid work|lawfully authorized|authorized non-?(?:us |u\.s\. )?citizens?)\b|\bor be eligible to obtain the required (?:export )?authori[sz]ations?\b|\bexport(?:[- ]control)? licen[sc]es?\b/i;
-// "A U.S. person or able to obtain an export authorization": another way in, for a U.S. person rule only.
-const PERSON_ALTERNATIVE = /\b(?:us|u\.s\.|united states)[- ]persons?\b.*\bor (?:be )?(?:otherwise )?(?:be )?(?:able|eligible) (?:to|for) [^.;]{0,50}\b(?:licen[sc]es?|authori[sz]ations?)\b/i;
-const otherWayIn = (s) => VISA_ALTERNATIVE.test(s) || PERSON_ALTERNATIVE.test(s);
+// "Or be eligible to obtain the required authorizations from the U.S. Department of State" (an export licence) is
+// NOT a way in: employers do not get one to hire someone on a visa, and SpaceX's 3,373 postings all carry that
+// clause (the person's call, 2026-12-07: anyone who is not a U.S. citizen cannot meet ITAR or a clearance).
+const VISA_ALTERNATIVE = /\b(or|and)\b[^.;]{0,80}\b(visa|f-?1|opt|cpt|h-?1b|work authori[sz]ation|authorized to work|eligible to work|employment authori[sz]ation|valid work|lawfully authorized|authorized non-?(?:us |u\.s\. )?citizens?)\b/i;
+const otherWayIn = (s) => VISA_ALTERNATIVE.test(s);
+// A rule that also admits green-card holders, asylees or refugees, or says "U.S. person" (ITAR/EAR): a bar for
+// someone who is none of these, not for a permanent resident.
+const US_PERSON_RULE = /permanent residen|green card|\basyl|\brefugee|protected (?:person|individual)|\b(?:us|u\.s\.|united states)[- ]persons?\b|\bitar\b|export (?:control|regulation)/i;
 // Export rules that name the only citizenships allowed ("you may be
 // ineligible for this role if you do not hold citizenship of Australia,
 // Japan, ... or a country that is part of NATO", Rocket Lab ITAR): a bar for
@@ -150,7 +153,7 @@ function sentencesOf(description) {
 
 /**
  * @returns {{ flags: string[], evidence: Record<string,string> }}
- *   flags ⊆ ["citizen", "clearance", "no_sponsorship"]; evidence = the sentence that matched.
+ *   flags ⊆ ["citizen", "clearance", "us_person", "no_sponsorship"]; evidence = the sentence that matched.
  */
 function eligibilityOf(description) {
   const evidence = {};
@@ -177,24 +180,55 @@ function eligibilityOf(description) {
       evidence[flag] = sentence.slice(0, 300);
     }
   }
+  // An export-control or permanent-resident list is a U.S.-person rule, not citizenship only.
+  if (evidence.citizen && US_PERSON_RULE.test(evidence.citizen) && !NATIONALITY_ONLY.test(evidence.citizen)) {
+    evidence.us_person = evidence.citizen;
+    delete evidence.citizen;
+  }
   return { flags: Object.keys(evidence), evidence };
 }
 
 const REASONS = {
   citizen: "Requires US citizenship",
   clearance: "Requires a security clearance",
+  us_person: "Requires U.S. person status (ITAR / export control)",
   no_sponsorship: "No visa sponsorship",
 };
 
-/** For a user who needs sponsorship: the reason this job is ruled out, or null. */
-function blockedReason(flags, needsSponsorship) {
-  if (!needsSponsorship || !Array.isArray(flags) || !flags.length) return null;
-  const first = ["citizen", "clearance", "no_sponsorship"].find((f) => flags.includes(f));
-  return first ? REASONS[first] : null;
-}
-
 /** Does this user need sponsorship? From the Profile form (users/{uid}.requiresSponsorship). */
 const needsSponsorship = (userDoc) => /^y(es)?$/i.test(String(userDoc?.requiresSponsorship || "").trim());
+
+/**
+ * Who the person is, for these rules: a U.S. citizen (citizenship or clearance), a U.S. person (citizen, green
+ * card, asylee or refugee: ITAR), and whether they need sponsorship. With no citizenship saved, citizenship and
+ * U.S.-person rules bar exactly those who need sponsorship (as before).
+ */
+function standingOf(userDoc) {
+  const { withDerivedStatus, isUsCitizen } = require("./apply/derivedStatus.cjs");
+  const u = userDoc || {};
+  const needs = needsSponsorship(u);
+  if (!String(u.citizenshipCountry || "").trim() && !u.currentVisaStatus) return { needsSponsorship: needs, usCitizen: !needs, usPerson: !needs };
+  const usCitizen = isUsCitizen(u.citizenshipCountry);
+  return { needsSponsorship: needs, usCitizen, usPerson: usCitizen || withDerivedStatus(u).usPersonExportControl === "Yes" };
+}
+
+/**
+ * The reason this job is ruled out for the person, or null. `who` is standingOf(user), or (older callers) a
+ * boolean "needs sponsorship". Citizenship and clearance bar anyone who is not a U.S. citizen; a U.S.-person rule
+ * anyone who is not a U.S. person; "no sponsorship" anyone who needs it.
+ */
+function blockedReason(flags, who) {
+  if (!Array.isArray(flags) || !flags.length || !who) return null;
+  const st = typeof who === "object" ? who : { needsSponsorship: true, usCitizen: false, usPerson: false };
+  const bars = { citizen: !st.usCitizen, clearance: !st.usCitizen, us_person: !st.usPerson, no_sponsorship: !!st.needsSponsorship };
+  const first = ["citizen", "clearance", "us_person", "no_sponsorship"].find((f) => flags.includes(f) && bars[f]);
+  if (first) return REASONS[first];
+  // A flag this code does not know (an older name): treated as citizenship, never ignored.
+  const unknown = flags.find((f) => !(f in bars));
+  return unknown && (st.needsSponsorship || !st.usCitizen) ? REASONS.citizen : null;
+}
+/** Can any flag bar this person at all? (Not for a U.S. citizen who needs no sponsorship.) */
+const restricted = (st) => !!st && (st.needsSponsorship || !st.usCitizen);
 
 // A form's own required question can say it when the posting does not:
 // "This job requires a US Q security clearance—a minimum requirement of which
@@ -220,4 +254,4 @@ function formEligibility(questions) {
   return [];
 }
 
-module.exports = { eligibilityOf, formEligibility, blockedReason, needsSponsorship, sentencesOf, REASONS };
+module.exports = { eligibilityOf, formEligibility, blockedReason, needsSponsorship, standingOf, restricted, sentencesOf, REASONS };

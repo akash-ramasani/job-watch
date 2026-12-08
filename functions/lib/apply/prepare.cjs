@@ -6,7 +6,7 @@
 
 const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { buildProfileForJob, parsePlace, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
-const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = require("../eligibility.cjs");
+const { eligibilityOf, formEligibility, blockedReason, standingOf } = require("../eligibility.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { storedJobText, aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
 
@@ -66,7 +66,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
   // clearance, or says it won't sponsor: auto-apply stops here, before any AI
   // (General Matter's "Currently a US Citizen…" was filled and held, 2026-11-12).
   // A manual Autofill still fills, with the reason shown.
-  const notEligible = blockedReason([...eligibilityOf(`${job.title}. ${job.descriptionHtml}`).flags, ...formEligibility(questions)], needsSponsorship(profile));
+  const notEligible = blockedReason([...eligibilityOf(`${job.title}. ${job.descriptionHtml}`).flags, ...formEligibility(questions)], standingOf(profile));
   if (notEligible && deps.auto) return { notEligible, ready: false, reasons: [notEligible], review: [], fills: [], answered: 0, total: questions.length, parked: [] };
 
   // 3. AI free text (two-pass so the engine stays sync), one question per call,

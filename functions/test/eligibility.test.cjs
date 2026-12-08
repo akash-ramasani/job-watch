@@ -49,7 +49,10 @@ test("citizenship requirements are caught, including US-person rules", () => {
     "Ability to obtain and maintain a DOE Q clearance.",
     "US Citizen",
     "Therefore, we will ask you as part of the application process to identify whether you are a U.S. Citizen or green card holder, or have asylum/refugee status in the U.S.",
-  ]) assert.ok(flagsOf(s).includes("citizen"), s);
+  ]) assert.ok(flagsOf(s).includes("citizen") || flagsOf(s).includes("us_person"), s);
+  // Citizenship only vs. a list that admits green-card holders too (2026-12-07).
+  assert.deepEqual(flagsOf("MUST be a US Citizen"), ["citizen"]);
+  assert.deepEqual(flagsOf("Position Restriction: This position is restricted to US citizens or lawful permanent residents"), ["us_person"]);
 });
 
 test("clearance requirements are caught", () => {
@@ -102,7 +105,6 @@ test("legitimate jobs are never flagged", () => {
     "Will you now or in the future require sponsorship for employment visa status?",
     // visa holders welcome, or "not considered" about something else
     "We sponsor and take over sponsorship of employment visas for this role.",
-    "To conform to US Government export regulations, applicant must be a (i) US citizen or national, (ii) US lawful, permanent resident (aka green card holder), (iii) Refugee under 8 U.S.C. § 1157, or (iv) Asylee under 8 U.S.C. § 1158, or be eligible to obtain the required authorizations from the U.S. Department of State.",
     "Allstate generally does not sponsor individuals for employment-based visas for this position.",
     "Candidates on F-1 OPT, CPT or H-1B visas will be considered for this role.",
     "We welcome H-1B transfers; applicants requiring sponsorship will be considered.",
@@ -112,7 +114,23 @@ test("legitimate jobs are never flagged", () => {
   ]) assert.deepEqual(flagsOf(s), [], s);
 });
 
-test("only users who need sponsorship are affected", () => {
+test("citizenship and clearance bar any non-citizen; a U.S.-person rule anyone who is not one; no sponsorship those who need it", () => {
+  const { standingOf } = require("../lib/eligibility.cjs");
+  const f1 = standingOf({ citizenshipCountry: "India", requiresSponsorship: "Yes", currentVisaStatus: "F-1 OPT" });
+  const gc = standingOf({ citizenshipCountry: "India", requiresSponsorship: "No", currentVisaStatus: "Green card" });
+  const us = standingOf({ citizenshipCountry: "United States" });
+  assert.equal(blockedReason(["us_person"], f1), "Requires U.S. person status (ITAR / export control)");
+  assert.equal(blockedReason(["clearance"], f1), "Requires a security clearance");
+  assert.equal(blockedReason(["us_person"], gc), null);
+  assert.equal(blockedReason(["clearance"], gc), "Requires a security clearance");
+  assert.equal(blockedReason(["citizen"], gc), "Requires US citizenship");
+  assert.equal(blockedReason(["no_sponsorship"], gc), null);
+  for (const f of ["citizen", "clearance", "us_person", "no_sponsorship"]) assert.equal(blockedReason([f], us), null, f);
+  // Not a U.S. citizen and needs no sponsorship, without a status: still barred from a clearance.
+  assert.equal(blockedReason(["clearance"], standingOf({ citizenshipCountry: "Canada", requiresSponsorship: "No" })), "Requires a security clearance");
+});
+
+test("only users who need sponsorship are affected (older callers pass a boolean)", () => {
   assert.equal(blockedReason(["citizen"], true), "Requires US citizenship");
   assert.equal(blockedReason(["no_sponsorship", "clearance"], true), "Requires a security clearance");
   assert.equal(blockedReason(["citizen"], false), null);
@@ -185,12 +203,17 @@ test("citizen, green card or protected person, and U.S. Person rules, are a bar 
     "US Person status, since this role requires access to export-controlled data.",
     "Are a US person.",
     "To conform to export regulations you must be a U.S. citizen, lawful permanent resident of the U.S., protected individual as defined by 8 U.S.C. 1324b(a)(3), or eligible to obtain the required authorizations from the U.S. Department of State.",
-    "U.S. citizenship required; eligibility for security clearance preferred.",
-  ]) assert.deepEqual(flagsOf(s), ["citizen"], s);
+  ]) assert.deepEqual(flagsOf(s), ["us_person"], s);
+  assert.deepEqual(flagsOf("U.S. citizenship required; eligibility for security clearance preferred."), ["citizen"]);
+  // An export licence is no way in (2026-12-07: SpaceX's 3,373 postings, "or be eligible to obtain the required
+  // authorizations from the U.S. Department of State").
   for (const s of [
+    "To conform to US Government export regulations, applicant must be a (i) US citizen or national, (ii) US lawful, permanent resident (aka green card holder), (iii) Refugee under 8 U.S.C. § 1157, or (iv) Asylee under 8 U.S.C. § 1158, or be eligible to obtain the required authorizations from the U.S. Department of State.",
     "The person hired for this role must therefore either be a “U.S. person” as defined by 22 C.F.R. § 120.15 or otherwise eligible for a federally issued export control license.",
     "Must be a U.S. person or able to obtain an export authorization.",
     "All applicants must be U.S. Persons within the meaning of the ITAR and EAR, or eligible to obtain all required authorizations from the U.S. Department of State.",
+  ]) assert.deepEqual(flagsOf(s), ["us_person"], s);
+  for (const s of [
     "A U.S. citizen; A permanent resident who does not work for a foreign company, a foreign government, or a foreign governmental agency/organization; A political asylee; A part of the US government",
     "US citizenship or lawful permanent residence status is required for tenure.",
     "Being a U.S. person is not required.",

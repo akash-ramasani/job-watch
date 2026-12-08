@@ -11,10 +11,22 @@
 import { useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
-import { isRelatedJob } from "./jobRelevanceCore";
+import { isRelatedJob, type Standing } from "./jobRelevanceCore";
 import type { UserMeta } from "../types";
 
 export { isRelatedJob };
+
+/** Citizenship, U.S.-person status and sponsorship need: which posting flags hide a job (same as the backend's
+ *  standingOf in functions/lib/eligibility.cjs). */
+export function standingFor(userMeta: Pick<UserMeta, "requiresSponsorship" | "citizenshipCountry" | "currentVisaStatus" | "usPersonExportControl"> | null | undefined): Standing {
+  const needs = needsSponsorship(userMeta);
+  const citizenship = String(userMeta?.citizenshipCountry || "").trim();
+  const status = String(userMeta?.currentVisaStatus || "");
+  if (!citizenship && !status) return { needsSponsorship: needs, usCitizen: !needs, usPerson: !needs };
+  const usCitizen = /^(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)$/i.test(citizenship);
+  const usPerson = usCitizen || ["Green card", "Asylee or refugee"].includes(status) || (!status && /^y/i.test(String(userMeta?.usPersonExportControl || "")));
+  return { needsSponsorship: needs, usCitizen, usPerson };
+}
 
 /** Does this user need visa sponsorship? (Profile form: requiresSponsorship.) */
 export const needsSponsorship = (userMeta: Pick<UserMeta, "requiresSponsorship"> | null | undefined): boolean => /^y(es)?$/i.test(String(userMeta?.requiresSponsorship || "").trim());

@@ -240,6 +240,8 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     (typeof apps.select === "function" ? apps.select(...APP_FIELDS) : apps).get(),
     ctx.scores(), ctx.jobTypes(), ctx.sponsorship(), ctx.prefs(),
   ]);
+  // Citizenship, U.S.-person status and sponsorship need, for the posting flags (eligibility.cjs).
+  const standing = ctx.standing ? await ctx.standing() : null;
   const feedList = feedListSnap.exists ? feedListSnap.data() : null;
   const feedRows = feedList?.feeds && Array.isArray(feedList.archived)
     ? [...Object.entries(feedList.feeds).map(([id, f]) => [id, f]), ...feedList.archived.map((id) => [id, { archivedAt: true }])]
@@ -334,7 +336,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     // ("-REMOTE, BULGARIA-" passed on its bare "REMOTE") are left out.
     if (typeof locationOk === "function" && j.locationName && !locationOk(j.locationName, j.title)) return no("location");
     const fam = Array.isArray(j.fam) ? j.fam : classifyTitle(j.title);
-    if (!test && !isRelatedJob({ ...j, fam }, scores[j.id], jobTypes, { needsSponsorship: sponsorship })) return no("not related");
+    if (!test && !isRelatedJob({ ...j, fam }, scores[j.id], jobTypes, { needsSponsorship: sponsorship, standing })) return no("not related");
     // Not scored yet (the AI is behind or down): only titles wholly in the
     // person's job types. "GTM Systems Engineer" is software and sales;
     // "Test & Launch Operations Engineer" is operations (2026-11-03).
@@ -408,7 +410,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
       const lj = a.jobId ? listed.get(String(a.jobId)) : null;
       // The US filter on a retry too ("Senior QA Engineer - Europe", 2026-11-23).
       if (typeof locationOk === "function" && !locationOk((lj && lj.locationName) || "Remote", a.jobTitle || (lj && lj.title) || "")) continue;
-      if (lj && !isRelatedJob({ ...lj, fam: Array.isArray(lj.fam) ? lj.fam : classifyTitle(lj.title) }, scores[lj.id], jobTypes, { needsSponsorship: sponsorship })) continue;
+      if (lj && !isRelatedJob({ ...lj, fam: Array.isArray(lj.fam) ? lj.fam : classifyTitle(lj.title) }, scores[lj.id], jobTypes, { needsSponsorship: sponsorship, standing })) continue;
       if (queued.has(jobId) || applied.ids.has(jobId)) continue;
       const rk = ledger.roleKeyFor(a);
       if (rk && applied.roles.has(rk)) continue;

@@ -546,8 +546,8 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   // Needs sponsorship and the posting or a required question of its form
   // rules that out (US citizenship, a clearance, no sponsorship): auto-apply
   // stops here, before any AI; a manual Autofill still fills (as Greenhouse).
-  const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = require("../eligibility.cjs");
-  const notEligible = blockedReason([...eligibilityOf(`${job.title || ""}. ${job.descriptionHtml || ""}`).flags, ...formEligibility(all)], needsSponsorship(user));
+  const { eligibilityOf, formEligibility, blockedReason, standingOf } = require("../eligibility.cjs");
+  const notEligible = blockedReason([...eligibilityOf(`${job.title || ""}. ${job.descriptionHtml || ""}`).flags, ...formEligibility(all)], standingOf(user));
   if (notEligible && opts.auto) return { notEligible, ready: false, reasons: [notEligible], review: [], fills: [], answered: 0, total: all.length, parked: [], jobTitle: job.title || "", companyName: job.companyName || "" };
   const SYSTEM = new Set(["_systemfield_name", "_systemfield_email", "_systemfield_resume", "_systemfield_location"]);
   const questions = all.filter((q) => !SYSTEM.has(q.path) && q.ashbyType !== "Location");

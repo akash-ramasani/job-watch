@@ -13,7 +13,7 @@ import { useDataCache } from "../contexts/DataCacheContext";
 import { track } from "../lib/analytics";
 import { contactFromUser, downloadResumePdf, downloadResumeTex } from "../lib/resumeDownloads";
 import TailoredResumeModal from "../components/Resume/TailoredResumeModal";
-import { isRelatedJob, useJobTypes, needsSponsorship } from "../lib/jobRelevance";
+import { isRelatedJob, useJobTypes, standingFor } from "../lib/jobRelevance";
 import { titleCase } from "../lib/titleCase";
 import { companyExcluder } from "../lib/companyExclude";
 import type { AuthUser, Preferences, UserMeta } from "../types";
@@ -128,7 +128,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   const [hasResume, setHasResume] = useState<boolean | null>(null); // null = not known yet
   // Only jobs related to this user are listed (see lib/jobRelevance.js).
   const jobTypes = useJobTypes(user?.uid);
-  const relevance = useMemo(() => ({ needsSponsorship: needsSponsorship(userMeta) }), [userMeta]);
+  const relevance = useMemo(() => ({ needsSponsorship: standingFor(userMeta) }), [userMeta]);
   const [loading, setLoading] = useState(true);
 
   const [titleSearch, setTitleSearch] = useState(() => searchParams.get("title") || "");

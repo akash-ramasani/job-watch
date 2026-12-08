@@ -25,7 +25,7 @@
 // apply-top-matches.mjs and retry-stuck.mjs, 2026-11-13.)
 
 const { workdayPostingApi } = require("./generic.cjs");
-const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = require("../eligibility.cjs");
+const { eligibilityOf, formEligibility, blockedReason, needsSponsorship, standingOf } = require("../eligibility.cjs");
 const { ruleAssessJob, profileSkills } = require("../ruleScore.cjs");
 const ledger = require("./ledger.cjs");
 
@@ -181,6 +181,7 @@ async function sweepApplications(deps) {
   const prefs = prefsSnap.exists ? prefsSnap.data() : {};
   const minScore = Number.isFinite(Number(deps.minScore ?? prefs.autoApplyRetryMinScore)) ? Number(deps.minScore ?? prefs.autoApplyRetryMinScore) : 60;
   const sponsorship = needsSponsorship(userSnap.exists ? userSnap.data() : {});
+  const standing = standingOf(userSnap.exists ? userSnap.data() : {});
   const profile = resumeSnap.exists ? resumeSnap.data() : {};
   const mine = profileSkills(profile);
   const jobTypes = Array.isArray(prefs.jobTypes) && prefs.jobTypes.length ? prefs.jobTypes : null;
@@ -223,7 +224,7 @@ async function sweepApplications(deps) {
     const p = await postingStatus(a, a.id, fetchFn, cache);
     if (p.open === false) { dismiss(a, "posting closed", "closed"); continue; }
     if (p.open === null) { outcomes.unknown++; continue; } // the board did not answer: next sweep
-    const blocked = blockedReason([...eligibilityOf(`${a.jobTitle || ""}. ${p.desc || ""}`).flags, ...(p.formCitizen ? ["citizen"] : [])], sponsorship);
+    const blocked = blockedReason([...eligibilityOf(`${a.jobTitle || ""}. ${p.desc || ""}`).flags, ...(p.formCitizen ? ["citizen"] : [])], standing);
     if (blocked) { dismiss(a, `not eligible: ${blocked}`, "notEligible"); continue; }
     let score = await storedScore(a);
     if (score == null && p.desc) {

@@ -18,7 +18,7 @@
 
 const { classifyTitle, familiesForProfile, familyLabel, FAMILY_IDS } = require("./jobFamilies.cjs");
 const { CITY_COORDS, CITY_CANONICAL, STATE_TO_ABBR } = require("./locationNormalizer.cjs");
-const { needsSponsorship } = require("./eligibility.cjs");
+const { needsSponsorship, standingOf, blockedReason } = require("./eligibility.cjs");
 const { recentTitlesOf, candidateYearsOf } = require("./jobFit.cjs");
 
 const ADMIN_UID = "7Tojjo8l5PZIYctPmdwncf7PC133";
@@ -130,8 +130,10 @@ function locationMatches(job, cities) {
 }
 
 /** Same rule as src/lib/jobRelevanceCore.js: is this job one the user would want to see? */
-function isRelatedJob(job, score, jobTypes, { needsSponsorship: sponsorship = false } = {}) {
-  if (sponsorship && Array.isArray(job?.el) && job.el.length) return false;
+function isRelatedJob(job, score, jobTypes, { needsSponsorship: sponsorship = false, standing = null } = {}) {
+  // The posting's citizenship / clearance / ITAR / no-sponsorship flags against who the user is (eligibility.cjs);
+  // older callers pass only "needs sponsorship".
+  if (Array.isArray(job?.el) && job.el.length && (standing ? blockedReason(job.el, standing) : sponsorship)) return false;
   if (score?.o) return false;
   if (score && score.t !== undefined && score.m !== "r") return false;
   if (score?.k) return true;
@@ -321,8 +323,12 @@ function createAssistantContext(db, userId, { adminUid = ADMIN_UID, now = () => 
   async function sponsorship() {
     return needsSponsorship(await userDoc());
   }
+  /** Citizenship, U.S.-person status and sponsorship need, for the posting flags (eligibility.cjs standingOf). */
+  async function standing() {
+    return standingOf(await userDoc());
+  }
 
-  return { db, userId, adminUid, now, userDoc, profile, prefs, scores, memory, jobTypes, sponsorship, _cache: cache };
+  return { db, userId, adminUid, now, userDoc, profile, prefs, scores, memory, jobTypes, sponsorship, standing, _cache: cache };
 }
 
 /* ------------------------------------------------------------------ */
@@ -378,6 +384,7 @@ async function loadMatchingJobs(ctx, args) {
   const onlyRelevant = args.onlyRelevantToMe !== false;
 
   const wantRemoteCount = (queryStates.length || cityQ.cities.length) && remote !== true;
+  const st = await ctx.standing();
   const [{ jobs: raw }, scores, jobTypes, sponsorship, remoteInWindow] = await Promise.all([
     fetchJobsInWindow(ctx, cutoff, queryStates),
     ctx.scores(), ctx.jobTypes(), ctx.sponsorship(),
@@ -397,7 +404,7 @@ async function loadMatchingJobs(ctx, args) {
     const fam = classifyTitle(j.title);
     if (wantTypes.length && !fam.some((f) => wantTypes.includes(f))) continue;
     const score = scores[j.id] || null;
-    const related = isRelatedJob({ ...j, fam }, score, jobTypes, { needsSponsorship: sponsorship });
+    const related = isRelatedJob({ ...j, fam }, score, jobTypes, { needsSponsorship: sponsorship, standing: st });
     all.push({ ...j, fam, posted, score, related });
   }
 
@@ -553,7 +560,7 @@ async function getJobDetails(ctx, args = {}) {
     };
   }
   if (Array.isArray(j.el) && j.el.length) {
-    out.visaNote = `This posting mentions: ${j.el.join(", ")}.` + ((await ctx.sponsorship()) ? " The user needs sponsorship, so this job is normally hidden from them." : "");
+    out.visaNote = `This posting mentions: ${j.el.join(", ")}.` + ((blockedReason(j.el, await ctx.standing())) ? ` It is hidden from this user: ${blockedReason(j.el, await ctx.standing())}.` : "");
   }
   return out;
 }

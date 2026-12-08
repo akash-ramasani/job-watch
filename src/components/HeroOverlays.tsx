@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { ADMIN_UID } from "../lib/constants";
-import { isRelatedJob, useJobTypes, needsSponsorship } from "../lib/jobRelevance";
+import { isRelatedJob, useJobTypes, standingFor } from "../lib/jobRelevance";
 import type { AuthUser, FirestoreDate, JobScoreEntry, UserMeta } from "../types";
 import type { BubblePosition, BubblePositions, CompanyStatsDoc, MapClustersDoc, RecentJob, RecentJobsDoc } from "../types/landing";
 
@@ -69,7 +69,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
   }, [user?.uid]);
 
   const recentJobs = useMemo(
-    () => (jobTypes === null ? [] : allRecent.filter((j) => isRelatedJob(j, myScores[j.id], jobTypes, { needsSponsorship: needsSponsorship(userMeta) })).slice(0, 20)),
+    () => (jobTypes === null ? [] : allRecent.filter((j) => isRelatedJob(j, myScores[j.id], jobTypes, { needsSponsorship: standingFor(userMeta) })).slice(0, 20)),
     [allRecent, myScores, jobTypes, userMeta]
   );
 
