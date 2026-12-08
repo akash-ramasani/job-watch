@@ -74,9 +74,8 @@ test("Profile-only answers: criminal history, AI use, H-1B; unanswered ones are 
   assert.equal(val(sel("Are you under indictment or information in any court for a felony, or any other crime?", YN), p), "No");
   assert.equal(val(sel("Did you use AI to complete this application?", YN), p), "No");
   assert.equal(val(sel("Do you currently hold an H-1B visa?", YN), p), "No");
-  const r = ae.answerQuestion(sel("Have you ever been convicted of a felony?", YN), P, null);
-  assert.equal(r.answers.length, 0);
-  assert.match(r.note, /^Only you can answer/);
+  // No for everyone (derivedStatus FIXED_ANSWERS), even with nothing in the Profile.
+  assert.equal(val(sel("Have you ever been convicted of a felony?", YN), P), "No");
   // A background-check consent is not a criminal-history question.
   assert.notEqual(ae.classifyQuestion(sel("Do you consent to a criminal background check?", YN)), "criminalHistory");
 });

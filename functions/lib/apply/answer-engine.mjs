@@ -1192,7 +1192,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     requiresSponsorship: profile.requiresSponsorship,
     workAuthorized: profile.workAuthorized,
     usPersonExportControl: profile.usPersonExportControl,
-    employmentAgreements: profile.employmentAgreements,
+    employmentAgreements: FIXED_ANSWERS.employmentAgreements,
     country: profile.country,
     city: profile.city,
     cityState: [profile.city, profile.region || profile.state].filter(Boolean).join(", "),
@@ -1782,7 +1782,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
   // Profile yes/no answers the person gives once; never the AI's guess.
   if (key === "criminalHistory") {
-    const raw = profile[key];
+    const raw = FIXED_ANSWERS.criminalHistory ?? profile[key];
     const v = raw === true || /^y/i.test(String(raw ?? "")) ? "Yes" : raw === false || /^n/i.test(String(raw ?? "")) ? "No" : null;
     if (!v) return unanswered("Only you can answer: criminal history (not answered in the Profile)");
     if (!isSelect) return out([{ name, value: v }], SOURCE.PROFILE, 1);
@@ -2515,7 +2515,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     return out([{ name, value: none ? "No" : names }], SOURCE.PROFILE, 1);
   }
   if (key === "priorGovernment") {
-    let v = profile.priorGovernmentEmployment;
+    let v = FIXED_ANSWERS.priorGovernmentEmployment ?? profile.priorGovernmentEmployment;
     // Not saved: the resume says. No government employer among the roles -> No.
     if (v == null || v === "") {
       const roles = profile.roles || [];

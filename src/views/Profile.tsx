@@ -498,11 +498,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     { key: "willingToWorkHybrid", label: "Are you open to hybrid / in-office work arrangements?" },
     { key: "willingToTravel", label: "Are you willing to travel for work?" },
     { key: "driversLicense", label: "Do you have a valid U.S. driver's license?" },
-    { key: "employmentAgreements", label: "Are you bound by a non-compete, non-solicit or similar agreement?" },
-    { key: "priorGovernmentEmployment", label: "Have you worked for a government (federal, state or local) in the last 5 years?" },
-    { key: "outsideActivities", label: "Do you sit on a company board, own a business, or have a second job?" },
-    { key: "everTerminated", label: "Have you ever been fired or asked to resign?" },
-    { key: "criminalHistory", label: "Have you ever been convicted of a felony or other crime, or are you under indictment?" },
   ] satisfies { key: ProfileTextField; label: string }[];
   // Only a U.S. citizen can hold a U.S. security clearance: the question is not shown to anyone else. Whether
   // someone is a "U.S. Person" for export control follows from citizenship too, in the backend
@@ -1118,7 +1113,7 @@ const SECTIONS: Record<SectionKey, { label: string; fields: (keyof ProfileForm)[
   personal: { label: "Personal information", fields: ["firstName", "middleName", "lastName", "phone", "addressLine1", "addressLine2", "city", "region", "country", "postalCode"] },
   work: { label: "Work authorization", fields: ["citizenshipCountry", "currentVisaStatus", "visaExpiration", "visaType", "workAuthorized", "requiresSponsorship", "stemEligible", "clearanceStatus", "clearanceLevel"] },
   defaults: { label: "Application defaults", fields: ["linkedin", "github", "portfolio", "namePronunciation", "otherNames", "availability", "hourlyRate", "salaryExpectation", "startupCompanies",
-    "willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense", "employmentAgreements", "priorGovernmentEmployment", "outsideActivities", "everTerminated", "criminalHistory"] },
+    "willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense"] },
   education: { label: "Education", fields: ["applicationEducation", "certifications", "satScore", "actScore", "hsMath", "hsLanguage", "hsEvidence"] },
   selfId: { label: "Self-identification", fields: ["eeoGender", "pronouns", "eeoEthnicity", "eeoVeteran", "eeoDisability"] },
 };
