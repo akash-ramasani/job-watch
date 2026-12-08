@@ -89,3 +89,11 @@ test("misreads: SMS opt-in, Box vs Dropbox, skills 'worked with', office policy"
   assert.notEqual(ae.classifyQuestion(txt("Please summarize your employment history")), "workedHereBefore");
   assert.equal(val(sel("Are you comfortable with our in-office policy of 3 days a week?", YN), p), "Yes");
 });
+
+test("discipline: the field in other words (InterSystems, 2026-12-08)", () => {
+  const { bestDiscipline } = require("../lib/apply/prepare.cjs");
+  const items = [{ text: "Computer Engineering" }, { text: "Computer and Information Science" }, { text: "Computer Graphics" }, { text: "Science" }];
+  assert.equal(bestDiscipline(items, "Computer Science")?.text, "Computer and Information Science");
+  assert.equal(bestDiscipline([{ text: "Computer Science" }, ...items], "Computer Science")?.text, "Computer Science");
+  assert.equal(bestDiscipline(items, "Data Science"), null);
+});

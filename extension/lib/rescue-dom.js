@@ -130,6 +130,12 @@
       opts.slice(40, -20).forEach((o) => o.remove());
       sel.setAttribute("data-options-shown", `first 40 and last 20 of ${opts.length}`);
     }
+    // A long open list inside the field (Greenhouse's 333 disciplines) is cut to its first 10, as the note under
+    // the HTML says: whole, it filled the 12,000 characters and hid the rest.
+    for (const lb of clone.querySelectorAll("[role=listbox]")) {
+      const opts = [...lb.querySelectorAll("[role=option]")];
+      if (opts.length > 10) opts.slice(10).forEach((o) => o.remove());
+    }
     // Current values, which live in properties rather than attributes.
     const live = root.querySelectorAll("input, select, textarea");
     clone.querySelectorAll("input, select, textarea").forEach((n, i) => {
@@ -150,20 +156,24 @@
    *  options", 2026-11-13): clear the typed search and open it, so the AI
    *  sees the real options and their format. */
   async function openList(block) {
-    if (shownOptions(block).length) return;
+    if (shownOptions(block).length) return "";
     const box = block.querySelector("input[role=combobox], [role=combobox] input, input[aria-autocomplete], [aria-haspopup=listbox], button[aria-haspopup]");
-    if (!box) return;
-    if (box.tagName === "INPUT" && box.value) setNative(box, "");
+    if (!box) return "";
+    // What was typed and found nothing: the AI is told, so it narrows or picks the closest option instead of
+    // typing the same thing every round (InterSystems' Discipline had no "Computer Science", 2026-12-08).
+    const missed = box.tagName === "INPUT" ? box.value.trim() : "";
+    if (missed) setNative(box, "");
     box.focus();
     realClick(box);
     for (let i = 0; i < 10 && !shownOptions(block).length; i++) await new Promise((r) => setTimeout(r, 100));
     if (!shownOptions(block).length && box.tagName === "INPUT") { press(box, "ArrowDown"); await new Promise((r) => setTimeout(r, 400)); }
+    return missed;
   }
 
   async function snapshot(question) {
     const block = findBlock(question);
     if (!block) return { ok: false, error: "field not found on the page" };
-    await openList(block).catch(() => {});
+    const missed = await openList(block).catch(() => "");
     document.querySelectorAll("[data-jw-ref]").forEach((e) => e.removeAttribute("data-jw-ref"));
     let n = 0;
     const tag = (el) => { if (!el.hasAttribute("data-jw-ref")) el.setAttribute("data-jw-ref", `r${n++}`); };
@@ -183,6 +193,7 @@
       const before = prevQuestionText(block);
       if (before) html = `<!-- the question just before this one on the form, with its answer: ${before.replace(/--/g, "-")} -->\n${html}`;
     }
+    if (missed) html += `\n<!-- typing "${missed.replace(/--/g, "-").slice(0, 120)}" in this box found no option: the list has no such entry. Type one shorter word of it (for example its first word) to see what the list does have, then click the closest one -->`;
     if (open.length) html += `\n<!-- open dropdown options: ${all.length > 10 ? `the first 10 of ${all.length}; this is their format. To pick one not shown, type part of it in the box to narrow the list, then click it` : `all ${all.length}; pick the one that fits, as written`} -->\n<ul>${open.map((o) => `<li data-jw-ref="${o.getAttribute("data-jw-ref")}">${o.textContent.replace(/\s+/g, " ").trim().slice(0, 140)}</li>`).join("")}</ul>`;
     return { ok: true, html: html.slice(0, 12000), required: requiredOf(block, question), filled: filledOf(block), refs: n };
   }

@@ -232,12 +232,22 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
 
 const normText = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-async function ghItems(url) {
+/** Every item of a board's education list: it comes 100 to a page (InterSystems has 333 disciplines; only the
+ *  first 100, A to C, were read, 2026-12-08). At most 10 pages. */
+async function ghItems(url, maxPages = 10) {
+  const out = [];
   try {
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    return (await res.json()).items || [];
-  } catch (_) { return []; }
+    for (let page = 1; page <= maxPages; page++) {
+      const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}page=${page}`);
+      if (!res.ok) break;
+      const body = await res.json();
+      const items = body.items || [];
+      out.push(...items);
+      const total = Number(body.meta?.total_count) || 0;
+      if (!items.length || !total || out.length >= total) break;
+    }
+  } catch (_) { /* what was read so far */ }
+  return out;
 }
 
 const SCHOOL_GENERIC = new Set(["university", "college", "of", "the", "at", "and", "state", "institute", "school", "campus", "polytechnic"]);
@@ -299,7 +309,15 @@ function bestDiscipline(items, field) {
   // "Computer Science") is not the field.
   const best = inside.find((i) => normText(i.text).split(" ").length > 1 || want.split(" ").length === 1);
   if (best) return best;
-  return items.find((i) => normText(i.text).startsWith(want)) || null;
+  const starts = items.find((i) => normText(i.text).startsWith(want));
+  if (starts) return starts;
+  // The field in other words: an entry carrying every word of it ("Computer Science" is InterSystems' "Computer and
+  // Information Science", 2026-12-08), the shortest first.
+  const SMALL = new Set(["and", "of", "the", "in", "for", "&"]);
+  const words = want.split(" ").filter((w) => w && !SMALL.has(w));
+  if (words.length < 2) return null;
+  return items.filter((i) => { const n = ` ${normText(i.text)} `; return words.every((w) => n.includes(` ${w} `)); })
+    .sort((a, b) => a.text.length - b.text.length)[0] || null;
 }
 
 async function educationFills(token, form, resume) {
@@ -314,8 +332,8 @@ async function educationFills(token, form, resume) {
   // every distinctive word ("east", "bay"), not just most words: "California
   // State University - Monterey Bay" scored 4 of 5 and was picked (IMC, 2026-11-11).
   if (ed.institution) {
-    const pick = bestSchool(ed.institution, async (term) => ghItems(`${GH_BASE}/${token}/education/schools?term=${encodeURIComponent(term)}`));
-    const best = await pick || await otherSchool(async (term) => ghItems(`${GH_BASE}/${token}/education/schools?term=${encodeURIComponent(term)}`));
+    const pick = bestSchool(ed.institution, async (term) => ghItems(`${GH_BASE}/${token}/education/schools?term=${encodeURIComponent(term)}`, 1));
+    const best = await pick || await otherSchool(async (term) => ghItems(`${GH_BASE}/${token}/education/schools?term=${encodeURIComponent(term)}`, 1));
     if (best) out.push({ label: "School", kind: "select", value: best.text });
   }
 
