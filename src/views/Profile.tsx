@@ -26,6 +26,7 @@ import {
   groupTitleCls,
   hintCls,
   labelCls,
+  DateField,
   Dropdown,
   type DropdownOption,
 } from "../components/kit";
@@ -638,7 +639,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                   span="sm:col-span-3 sm:col-start-1"
                   hint={formData.currentVisaStatus.startsWith("F-1") ? "The end date on your EAD card." : undefined}
                 >
-                  <TextInput id="visaExpiration" name="visaExpiration" type="date" value={formData.visaExpiration} onChange={handleChange} />
+                  <DateField id="visaExpiration" value={formData.visaExpiration} onChange={setField("visaExpiration")} placeholder="Not set" />
                 </FormField>
                 <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
                   <Dropdown id="visaType" value={formData.visaType} onChange={(v) => setFormData((f) => ({ ...f, visaType: v }))} placeholder="Not set" options={VISAS} />
