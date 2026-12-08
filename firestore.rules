@@ -13,7 +13,12 @@ service cloud.firestore {
       // A person edits their own profile, but not the fields the admin
       // controls: AI access (spends the admin's AI budget), account type and
       // trial dates. They may only deactivate themselves (trial end, App.jsx).
-      allow update: if isAdmin() || (isOwner(userId) && ownerUpdateOk());
+      // Signing in starts the record (the session guard writes activeSession the moment the account exists), so
+      // the sign-up page's own write can land as an update: the owner may then complete it once, with the same
+      // invite checks as a create, while the record has no invite yet. Without this the account was left with no
+      // name, email or status, missing from the Users page, and sign-up said the code was "already used"
+      // (2026-12-07).
+      allow update: if isAdmin() || (isOwner(userId) && (ownerUpdateOk() || (!('inviteCode' in resource.data) && createWithInvite())));
       // Admin only: a person who deleted their own record could make it
       // again with their old invite, active and with no trial end (review,
       // 2026-12-05). Nothing in the app deletes it.

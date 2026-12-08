@@ -57,6 +57,8 @@ export default function Signup() {
     e.preventDefault();
     setErr("");
     setBusy(true);
+    // Which step failed: a refusal on the invite is about the code; one after the account exists is not.
+    let step: "invite" | "account" | "profile" = "invite";
     try {
       // Validate invite code BEFORE creating auth user
       const inviteRef = doc(db, "invites", inviteCode.trim().toUpperCase());
@@ -85,7 +87,9 @@ export default function Signup() {
         throw new Error("This invite code is linked to a different email address.");
       }
 
+      step = "account";
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      step = "invite";
 
       // Mark invite as used
       await setDoc(inviteRef, {
@@ -103,6 +107,7 @@ export default function Signup() {
 
       // trial → trial status; paid → active status (both are active right away)
       const accountStatus: AccountStatus = accountType === "paid" ? "active" : "trial";
+      step = "profile";
 
       await setDoc(doc(db, "users", cred.user.uid), {
         email: cred.user.email,
@@ -144,7 +149,9 @@ export default function Signup() {
       const code = info.code;
       let errorMessage = info.message || "Signup failed";
       if (code === "permission-denied" || /insufficient permissions/i.test(errorMessage)) {
-        errorMessage = "This invite code is invalid, expired, or already used.";
+        errorMessage = step === "profile"
+          ? "Your account was created, but its profile could not be saved. Sign in again, or ask the admin to finish it."
+          : "This invite code is invalid, expired, or already used.";
       }
       track("signup_failed", { reason: code || "unknown" });
       setErr(errorMessage);

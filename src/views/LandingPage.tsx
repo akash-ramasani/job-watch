@@ -26,7 +26,7 @@ export default function LandingPage() {
         links={[
           { href: "#features", label: "Features" },
           { href: "#how-it-works", label: "How it works" },
-          { href: "#integrations", label: "Job boards" },
+          { href: "#integrations", label: "Companies" },
           { href: "#pricing", label: "Pricing" },
         ]}
         actions={
