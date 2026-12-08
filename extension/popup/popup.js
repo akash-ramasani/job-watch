@@ -277,8 +277,16 @@ setInterval(refreshAuto, 3000);
 function renderGmail(res) {
     $("gmail-redirect").textContent = res.redirectUrl;
     if (res.clientId && !$("gmail-client").value) $("gmail-client").value = res.clientId;
-    $("gmail-pill").textContent = res.connected ? "Connected" : "Not connected";
-    $("gmail-pill").className = `auto-pill${res.connected ? " on" : ""}`;
+    // Connected: the inbox shows on hover (or focus) over the badge, so the card stays short.
+    const pill = $("gmail-pill");
+    pill.textContent = res.connected ? "Connected" : "Not connected";
+    pill.className = `auto-pill${res.connected ? " on has-tip" : ""}`;
+    if (res.connected && res.email) {
+      const tip = document.createElement("span");
+      tip.className = "pill-tip"; tip.setAttribute("role", "tooltip"); tip.textContent = res.email;
+      pill.appendChild(tip);
+      pill.tabIndex = 0; pill.setAttribute("aria-label", `Connected: ${res.email}`);
+    } else { pill.removeAttribute("tabindex"); pill.removeAttribute("aria-label"); }
     const mismatch = res.connected && res.profileEmail && res.profileEmail.toLowerCase() !== res.email.toLowerCase();
     // Connected: just the pill and Reconnect (the saved client ID stays in the hidden input).
     $("gmail-setup").style.display = res.connected ? "none" : "";

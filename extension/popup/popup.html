@@ -15,8 +15,9 @@
     *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --ink: #1a1919; --ink-hover: #32302f; --text: #111827; --muted: #6b7280; --faint: #9ca3af;
-      --line: #e9e5e2; --page: #fcfbfa; --amber: #e4f222;
+      /* The site's palette (src/index.css): warm grays, near-black ink, solar for attention. */
+      --ink: #1a1919; --ink-hover: #3f3c3a; --text: #1a1919; --body: #3f3c3a; --muted: #6e6a68; --faint: #a8a4a1;
+      --line: #e9e5e2; --field: #d2cecb; --page: #fcfbfa; --amber: #e4f222;
     }
     body {
       width: 360px;
@@ -43,67 +44,59 @@
       padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line);
       display: flex; align-items: center; gap: 10px;
     }
-    .logo { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: block; }
+    .logo { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; display: block; }
     .header-text { flex: 1; min-width: 0; }
-    .header-title { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
-    .header-sub   { font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-title { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+    .header-sub   { font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* ── The one card surface ── */
     .body { padding: 14px; display: none; }
     .auto-box {
       background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px;
-      box-shadow: 0 0 0 1px var(--line), 0 12px 28px -12px rgba(26,25,25,0.10);
+      box-shadow: 0 0 0 1px var(--line), 0 25px 50px -12px rgba(26,25,25,0.07);
     }
-    .auto-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .auto-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
     /* A card's heading: one size, one weight. */
-    .section-label { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; }
-    .section-hint { font-size: 12px; line-height: 18px; color: var(--muted); margin-bottom: 8px; }
+    .section-label { font-size: 16px; line-height: 28px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; }
+    .section-hint { font-size: 13px; line-height: 20px; color: var(--muted); margin-bottom: 8px; }
     #gmail-status:empty, #wd-status:empty, #wd-email:empty { display: none; }
 
     /* ── Status chips ── */
-    .auto-pill {
-      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
-      font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-      background: #fcfbfa; color: #4b5563; box-shadow: inset 0 0 0 1px var(--line);
+    /* The site's Badge (kit/Badge.tsx): 20px tall, 6px corners (corners by height), a tint and no outline. */
+    .auto-pill, .chip {
+      display: inline-flex; align-items: center; white-space: nowrap; flex-shrink: 0;
+      font-size: 12px; line-height: 16px; font-weight: 500; padding: 2px 8px; border-radius: 6px;
+      background: rgba(26,25,25,0.05); color: var(--body); font-variant-numeric: tabular-nums; cursor: default;
     }
-    .auto-pill::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #d1d5db; }
-    .auto-pill.on { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,0.2); }
-    .auto-pill.on::before { background: #22c55e; }
-    .auto-pill.warn { background: #fcfeef; color: #525700; box-shadow: inset 0 0 0 1px rgba(207,220,26,0.2); }
-    .auto-pill.warn::before { background: var(--amber); }
+    .auto-pill.on, .chip.clear { background: #ecfdf5; color: #047857; }
+    .auto-pill.warn, .chip.amber { background: #fcfeef; color: #525700; }
+    .chip.red { background: #fef2f2; color: #b91c1c; }
 
     /* ── Counts: one number that matters, and a chip for each thing that is not zero ── */
     .auto-stats { display: flex; align-items: center; gap: 14px; margin: 14px 0; }
     .hero { flex-shrink: 0; display: flex; align-items: baseline; gap: 6px; }
     .hero b { font-size: 30px; line-height: 32px; font-weight: 600; letter-spacing: -0.03em; color: var(--text); font-variant-numeric: tabular-nums; }
-    .hero span { font-size: 11px; line-height: 14px; color: var(--muted); }
+    .hero span { font-size: 13px; line-height: 18px; color: var(--muted); }
     .chips { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-    .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 16px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; cursor: default;
-      background: #fcfbfa; color: #4b5563; box-shadow: inset 0 0 0 1px var(--line); font-variant-numeric: tabular-nums; }
-    .chip::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #9ca3af; }
-    .chip.amber { background: #fcfeef; color: #525700; box-shadow: inset 0 0 0 1px rgba(207,220,26,0.2); }
-    .chip.amber::before { background: var(--amber); }
-    .chip.red { background: #fef2f2; color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(220,38,38,0.2); }
-    .chip.red::before { background: #ef4444; }
-    .chip.clear { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,0.2); }
-    .chip.clear::before { background: #22c55e; }
     /* What it is doing right now: one line, the rest on hover. */
-    .status-line { font-size: 12px; line-height: 18px; color: var(--muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status-line { font-size: 13px; line-height: 20px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .status-line:empty { display: none; }
 
     /* A card whose "?" is open sits above the cards after it (each card is its own layer while it animates in). */
     .auto-box { position: relative; }
     .auto-box:has(.info:hover), .auto-box:has(.info:focus-visible) { z-index: 20; }
-    .pw-wrap { position: relative; }
-    .pw-wrap .auto-input { padding-right: 64px; }
+    /* Every card's content starts 12px under its head, whatever line above it is empty. */
+    .pw-wrap { position: relative; margin-top: 12px; }
+    #wd-email:not(:empty) + .pw-wrap { margin-top: 0; }
+    .pw-wrap .auto-input { padding-right: 68px; }
     .pw-show { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); height: 28px; padding: 0 10px; border: 0; border-radius: 8px;
-      background: transparent; color: var(--muted); font: 600 12px inherit; font-family: inherit; cursor: pointer; }
-    .pw-show:hover { background: rgba(17,24,39,0.05); color: var(--text); }
+      background: transparent; color: var(--muted); font: 600 13px inherit; font-family: inherit; cursor: pointer; }
+    .pw-show:hover { background: rgba(26,25,25,0.05); color: var(--text); }
     .pw-show:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
     /* ── "?": the explanation, only when asked for (as in NamePaste Helper) ── */
     .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; border-radius: 50%;
-      background: #f4f2f0; color: #6b7280; font-size: 10px; line-height: 1; font-weight: 700; cursor: help; vertical-align: 1px; transition: background-color .15s, color .15s; outline: none; }
+      background: #f4f2f0; color: var(--muted); font-size: 10px; line-height: 1; font-weight: 700; cursor: help; vertical-align: 1px; transition: background-color .15s, color .15s; outline: none; }
     .info:hover, .info:focus-visible { background: var(--ink); color: #fff; }
     .info .tip { visibility: hidden; opacity: 0; position: absolute; z-index: 100; top: calc(100% + 8px); left: -14px; width: 250px;
       background: #1a1919; color: #fff; text-align: left; border-radius: 10px; padding: 9px 12px; font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: normal;
@@ -112,44 +105,56 @@
     .info:hover .tip, .info:focus-visible .tip { visibility: visible; opacity: 1; transform: none; }
     @media (prefers-reduced-motion: reduce) { .info .tip { transition: none; } }
 
+    /* The connected inbox, on hover over Gmail's "Connected" badge: the "?" tip's look, opening to the left. */
+    .auto-pill.has-tip { position: relative; cursor: help; outline: none; }
+    .auto-pill.has-tip:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+    .pill-tip { visibility: hidden; opacity: 0; position: absolute; z-index: 100; top: calc(100% + 8px); right: 0; white-space: nowrap;
+      background: #1a1919; color: #fff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 16px; font-weight: 500;
+      box-shadow: 0 12px 24px -8px rgba(0,0,0,0.3); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
+    .pill-tip::after { content: ""; position: absolute; bottom: 100%; right: 16px; border: 5px solid transparent; border-bottom-color: #1a1919; }
+    .auto-pill.has-tip:hover .pill-tip, .auto-pill.has-tip:focus-visible .pill-tip { visibility: visible; opacity: 1; transform: none; }
+    .auto-box:has(.has-tip:hover), .auto-box:has(.has-tip:focus-visible) { z-index: 20; }
+    @media (prefers-reduced-motion: reduce) { .pill-tip { transition: none; } }
+
     /* ── Stop for 1H / 2H / 4H / 8H: secondary buttons ── */
-    .auto-pause { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .auto-pause { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
     .auto-pause > span { margin-right: 4px; white-space: nowrap; }
     .auto-pause button {
-      flex: 1; height: 32px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: #374151;
-      font: 600 12px inherit; font-family: inherit; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.04); transition: background-color .15s, border-color .15s;
+      flex: 1; height: 32px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--body);
+      font: 600 13px inherit; font-family: inherit; cursor: pointer; box-shadow: 0 1px 2px rgba(26,25,25,0.05); transition: background-color .15s, border-color .15s;
     }
-    .auto-pause button:hover { background: rgba(17,24,39,0.03); border-color: #d1d5db; }
+    .auto-pause button:hover { background: rgba(26,25,25,0.03); }
     .auto-pause button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
     /* ── The one input ── */
     .auto-input, .field input {
-      display: block; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: 12px; background: #fff;
-      font: 13px inherit; font-family: inherit; color: var(--text);
-      outline: 1px solid #d1d5db; outline-offset: -1px; transition: box-shadow .15s, outline-color .15s;
+      display: block; width: 100%; height: 38px; padding: 0 14px; border: 0; border-radius: 12px; background: #fff;
+      font: 14px inherit; font-family: inherit; color: var(--text);
+      outline: 1px solid var(--field); outline-offset: -1px; transition: box-shadow .15s, outline-color .15s;
     }
     .auto-input::placeholder, .field input::placeholder { color: var(--faint); }
-    .auto-input:focus, .field input:focus { outline: 2px solid var(--ink); outline-offset: -2px; box-shadow: 0 0 0 4px rgba(26,25,25,0.08); }
-    .auto-code { font-size: 10.5px; word-break: break-all; background: #f4f2f0; padding: 1px 5px; border-radius: 5px; user-select: all; color: #374151; }
+    .auto-input:focus, .field input:focus { outline: 2px solid var(--ink); outline-offset: -2px; box-shadow: 0 0 0 4px rgba(26,25,25,0.1); }
+    .auto-code { font-size: 11px; word-break: break-all; background: #f4f2f0; padding: 1px 5px; border-radius: 4px; user-select: all; color: var(--body); }
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
 
     /* ── The one button ── */
     .btn {
       width: 100%; height: 40px; padding: 0 16px; border-radius: 12px; border: 0;
-      font-size: 13px; font-weight: 600; font-family: inherit; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; gap: 8px;
+      font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
       transition: background-color .15s, box-shadow .15s, transform .1s;
     }
     .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     .btn:active:not(:disabled) { transform: scale(0.98); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary { background: var(--ink); color: #fff; box-shadow: 0 4px 10px -2px rgba(26,25,25,0.2); }
+    .btn-primary { background: var(--ink); color: #fff; box-shadow: 0 4px 6px -1px rgba(26,25,25,0.2), 0 2px 4px -2px rgba(26,25,25,0.2); }
     .btn-primary:hover:not(:disabled) { background: var(--ink-hover); box-shadow: 0 8px 16px -4px rgba(26,25,25,0.3); }
-    .btn-secondary, .btn-ghost { background: #fff; color: #374151; border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
-    .btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: rgba(17,24,39,0.03); }
-    .btn-go { background: #fff; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,0.3); }
-    .btn-go:hover:not(:disabled) { background: #f0fdf4; }
+    .btn-secondary, .btn-ghost { background: #fff; color: var(--body); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(26,25,25,0.05); }
+    .btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: rgba(26,25,25,0.03); }
+    /* Resume: the header's Profile button (ramp.com's "See a demo"): solar, lighter on hover. */
+    .btn-go { background: #e4f222; color: #0c0a08; transition: background-color .3s cubic-bezier(.4,0,.2,1); }
+    .btn-go:hover:not(:disabled) { background: #f5ff78; }
     .btn-stop { background: #dc2626 !important; box-shadow: none !important; }
     .btn img { width: 16px; height: 16px; border-radius: 4px; }
     /* Waiting for the sign-in on the site. */
@@ -158,18 +163,18 @@
 
     /* ── Messages ── */
     .error-box {
-      background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,0.2);
-      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; line-height: 18px; color: #b91c1c; display: none;
+      background: #fef2f2;
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; line-height: 20px; color: #b91c1c; display: none;
     }
-    .update-bar { margin: 12px 14px 0; padding: 12px; border-radius: 12px; background: #fcfeef; box-shadow: inset 0 0 0 1px rgba(207,220,26,0.25); font-size: 12px; line-height: 18px; color: #454900; }
-    .update-bar .btn { height: 34px; margin-top: 8px; }
-    .foot-note { font-size: 11px; line-height: 16px; color: var(--faint); text-align: center; }
+    .update-bar { margin: 12px 14px 0; padding: 12px; border-radius: 12px; background: #fcfeef; font-size: 13px; line-height: 20px; color: #454900; }
+    .update-bar .btn { height: 36px; border-radius: 10px; margin-top: 8px; }
+    .foot-note { font-size: 12px; line-height: 16px; color: var(--faint); text-align: center; }
 
     /* ── Signed out ── */
     .signin { text-align: center; padding: 22px 16px 18px; }
-    .signin img { width: 48px; height: 48px; border-radius: 13px; display: block; margin: 0 auto 12px; box-shadow: 0 8px 18px -6px rgba(26,25,25,0.35); }
-    .signin h2 { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--text); }
-    .signin p { font-size: 12px; line-height: 18px; color: var(--muted); margin-top: 4px; }
+    .signin img { width: 48px; height: 48px; border-radius: 14px; display: block; margin: 0 auto 12px; box-shadow: 0 8px 18px -6px rgba(26,25,25,0.35); }
+    .signin h2 { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text); }
+    .signin p { font-size: 13px; line-height: 20px; color: var(--muted); margin-top: 4px; }
     .signin strong { color: var(--text); font-weight: 600; }
 
     /* ── Avatar ── */

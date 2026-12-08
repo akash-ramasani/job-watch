@@ -1403,8 +1403,12 @@ async function autoTick() {
           // Look again in a minute: new jobs start the moment the list changes.
           st.nextAt = Math.min(Date.now() + AUTO_POLL_MS, ...retryAts.map((t) => Math.max(t, Date.now() + 60000)));
           if (!st.idle) {
-            const n = Object.values(st.results).filter((r) => r.status === "submitted").length;
-            notify("Auto-apply is waiting for new jobs", `Every job so far is done (${n} submitted). A new job starts within a minute of appearing on your Jobs page.`);
+            // "Sent today" as the popup, the chart and the ticker count it (the server's applications since local
+            // midnight). This run's own list said 88 against their 98: it keeps only this browser's auto-apply
+            // submissions, for a rolling 24 hours, without the ones sent by hand (2026-12-07).
+            const lc = await ledgerCountsNow().catch(() => null);
+            const n = lc ? (lc.submittedToday ?? lc.submitted24h) : Object.values(st.results).filter((r) => r.status === "submitted").length;
+            notify("Auto-apply is waiting for new jobs", `Every job so far is done (${n} sent today). A new job starts within a minute of appearing on your Jobs page.`);
           }
           st.idle = true;
           await saveAuto(st);

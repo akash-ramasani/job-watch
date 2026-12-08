@@ -29,8 +29,8 @@
     .card {
       position: fixed; right: 24px; bottom: 24px; z-index: 2147483647; width: 352px; max-width: calc(100vw - 48px);
       box-sizing: border-box; font-family: 'JobWatch Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-font-smoothing: antialiased; background: #fff; color: #111827; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
-      box-shadow: 0 0 0 1px #e9e5e2, 0 20px 40px -8px rgba(17,24,39,.22), 0 8px 16px -6px rgba(17,24,39,.12);
+      -webkit-font-smoothing: antialiased; background: #fff; color: #1a1919; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
+      box-shadow: 0 0 0 1px #e9e5e2, 0 20px 40px -8px rgba(26,25,25,.22), 0 8px 16px -6px rgba(26,25,25,.12);
       transform: translateY(20px); opacity: 0; transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
     }
     .card.on { transform: translateY(0); opacity: 1; }
@@ -40,14 +40,15 @@
     .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
       background: #1a1919; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
     .logo img { width: 100%; height: 100%; display: block; }
-    .title { flex: 1; font-size: 14px; font-weight: 600; color: #111827; letter-spacing: -0.01em; }
-    .pill { display: inline-flex; align-items: center; font-size: 11px; line-height: 16px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-      background: #fcfbfa; color: #4b5563; box-shadow: inset 0 0 0 1px #e9e5e2; white-space: nowrap; }
-    .card.success .pill { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.2); }
-    .card.warning .pill { background: #fcfeef; color: #525700; box-shadow: inset 0 0 0 1px rgba(207,220,26,.2); }
-    .card.error .pill { background: #fef2f2; color: #b91c1c; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
-    .x { border: 0; background: transparent; color: #9ca3af; cursor: pointer; padding: 4px; border-radius: 6px; display: flex; }
-    .x:hover { color: #4b5563; background: #f4f2f0; }
+    .title { flex: 1; font-size: 14px; font-weight: 600; color: #1a1919; letter-spacing: -0.01em; }
+    /* The site's Badge (kit/Badge.tsx): 20px, 6px corners, a tint and no outline. */
+    .pill { display: inline-flex; align-items: center; font-size: 12px; line-height: 16px; font-weight: 500; padding: 2px 8px; border-radius: 6px;
+      background: rgba(26,25,25,.05); color: #3f3c3a; white-space: nowrap; }
+    .card.success .pill { background: #ecfdf5; color: #047857; }
+    .card.warning .pill { background: #fcfeef; color: #525700; }
+    .card.error .pill { background: #fef2f2; color: #b91c1c; }
+    .x { border: 0; background: transparent; color: #a8a4a1; cursor: pointer; padding: 4px; border-radius: 8px; display: flex; }
+    .x:hover { color: #57534f; background: #f4f2f0; }
     .x svg { width: 16px; height: 16px; }
     .body { padding: 10px 16px 16px; }
     .row { display: flex; gap: 10px; align-items: flex-start; }
@@ -57,22 +58,23 @@
     .card.success .ico { color: #16a34a; } .card.warning .ico { color: #cfdc1a; } .card.error .ico { color: #dc2626; }
     .spin { animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .msg { flex: 1; font-size: 13px; line-height: 1.55; color: #374151; margin: 0; word-break: break-word; }
+    .msg { flex: 1; font-size: 13px; line-height: 1.55; color: #3f3c3a; margin: 0; word-break: break-word; }
     .items { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 168px; overflow: auto; scrollbar-width: none; }
     .items::-webkit-scrollbar { display: none; }
-    .items li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #374151;
+    .items li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #3f3c3a;
       background: #fcfeef; border-radius: 8px; padding: 6px 10px; box-shadow: inset 0 0 0 1px rgba(207,220,26,.2); }
     .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #e4f222; flex-shrink: 0; margin-top: 6px; }
     .card.error .items li { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
     .card.error .items li::before { background: #ef4444; }
     .btn { margin-top: 14px; width: 100%; min-height: 40px; border: 0; border-radius: 12px; padding: 9px 14px; cursor: pointer;
-      font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; color: #fff; background: #1a1919;
-      box-shadow: 0 4px 10px -2px rgba(26,25,25,.2); transition: background-color .15s, opacity .15s;
+      font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; color: #fff; background: #1a1919;
+      box-shadow: 0 4px 6px -1px rgba(26,25,25,.2), 0 2px 4px -2px rgba(26,25,25,.2); transition: background-color .15s, opacity .15s;
       display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .btn:hover:not(:disabled) { background: #32302f; }
+    .btn:hover:not(:disabled) { background: #3f3c3a; }
     .btn:focus-visible { outline: 2px solid #1a1919; outline-offset: 2px; }
     .btn:disabled { opacity: .5; cursor: default; }
-    .btn.green { background: #16a34a; } .btn.green:hover:not(:disabled) { background: #22c55e; }
+    /* Submit: the header's Profile button (ramp.com's "See a demo"): solar, lighter on hover. */
+    .btn.green { background: #e4f222; color: #0c0a08; box-shadow: none; } .btn.green:hover:not(:disabled) { background: #f5ff78; }
     .btn svg { width: 16px; height: 16px; }
     .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #fcfbfa; display: none; }
     /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
@@ -89,7 +91,7 @@
     /* The emailed security code (otp). */
     .otp { display: flex; gap: 6px; margin: 14px 0 2px; justify-content: center; }
     .cell { width: 34px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #111827; background: #fcfbfa;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #1a1919; background: #fcfbfa;
       box-shadow: inset 0 0 0 1px #e9e5e2; transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
     .otp.waiting .cell { background: linear-gradient(90deg, #f4f2f0 0%, #fcfbfa 50%, #f4f2f0 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
     .otp.waiting .cell:nth-child(2) { animation-delay: .08s; } .otp.waiting .cell:nth-child(3) { animation-delay: .16s; } .otp.waiting .cell:nth-child(4) { animation-delay: .24s; }
@@ -103,7 +105,7 @@
     @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
     .otp.failed { animation: shake .4s ease; } .otp.failed .cell { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.35); color: #b91c1c; }
     @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
-    .timer { font-size: 12px; color: #6b7280; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    .timer { font-size: 12px; color: #6e6a68; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
     @media (prefers-reduced-motion: reduce) {
       .otp.waiting .cell, .cell .ch, .otp.done .cell, .otp.failed, .card, .progress::after { animation: none !important; transition: none !important; }
     }

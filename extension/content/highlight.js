@@ -58,19 +58,19 @@
     }
     #jw-hl-tag {
       position: absolute; right: 10px; top: -12px; max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-      padding: 3px 9px; border-radius: 999px; background: #cfdc1a; color: #fff;
+      padding: 3px 9px; border-radius: 6px; background: #e4f222; color: #0c0a08;
       font: 700 10px/16px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 0.04em; text-transform: uppercase;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); transition: background-color 0.35s ease;
     }
-    #jw-hl.jw-hl-ok #jw-hl-tag { background: #059669; }
-    #jw-hl.jw-hl-bad #jw-hl-tag { background: #cfdc1a; }
+    #jw-hl.jw-hl-ok #jw-hl-tag { background: #047857; color: #fff; }
+    #jw-hl.jw-hl-bad #jw-hl-tag { background: #e4f222; color: #0c0a08; }
     #jw-hl.jw-hl-red {
       border-color: rgba(220, 38, 38, 0.95); background: rgba(220, 38, 38, 0.05);
       box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.16), 0 12px 32px rgba(220, 38, 38, 0.16);
     }
-    #jw-hl.jw-hl-red #jw-hl-tag { background: #dc2626; }
+    #jw-hl.jw-hl-red #jw-hl-tag { background: #dc2626; color: #fff; }
     #jw-hl.jw-hl-skip { border-color: rgba(107, 114, 128, 0.7); background: rgba(107, 114, 128, 0.03); box-shadow: 0 0 0 3px rgba(107, 114, 128, 0.12); }
-    #jw-hl.jw-hl-skip #jw-hl-tag { background: #6b7280; }
+    #jw-hl.jw-hl-skip #jw-hl-tag { background: #6e6a68; color: #fff; }
     /* The check before Submit: a soft breathing glow while a field is read. */
     #jw-hl.jw-hl-check::after { animation: jw-hl-pulse 0.9s ease-in-out infinite; }
     /* A field with a problem: its heading turns amber (needs the person) or red (empty or invalid). One that passed is left alone. */
