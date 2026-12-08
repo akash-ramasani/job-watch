@@ -204,7 +204,9 @@ function wordToNumber(s) {
 export function minYearsIn(label) {
   const l = norm(label);
   const m = l.match(/(?:minimum of|at least|more than|over|\bmin\.?)\s*(\d+(?:\.\d+)?|[a-z]+)\+?\s*(?:years?|yrs)/)
-    || l.match(/\b(\d+(?:\.\d+)?)\s*\+?\s*(?:or more\s*)?(?:years?|yrs)\b/);
+    // "5 or greater years", "5 or more years", "5 years or more", "5+ years" (Appian's "5 or greater years" read as
+    // no number and got No for 5.8 years, 2026-12-08).
+    || l.match(/\b(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\s*\+?\s*(?:or (?:more|greater|above|longer)\s*)?(?:years?|yrs)\b/);
   return m ? wordToNumber(m[1]) : null;
 }
 

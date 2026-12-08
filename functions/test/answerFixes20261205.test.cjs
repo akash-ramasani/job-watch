@@ -260,3 +260,12 @@ test("verify: citizenship, green card and clearance answers from the AI fail the
   const mapped = { answers: [{ label: "Are you a lawful permanent resident?", required: true, source: "ai", answers: [{ name: "q", value: "No" }] }] };
   assert.ok(vf.verifyFourTimes(mapped, questions, P).failures.some((f) => /compliance/.test(f)));
 });
+
+test("'5 or greater years' is a minimum of 5 (Appian, 2026-12-08: 5.8 years answered No)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  assert.equal(eng.minYearsIn("Do you have 5 or greater years of experience?"), 5);
+  assert.equal(eng.minYearsIn("Do you have five or more years of experience?"), 5);
+  const q = { label: "Do you have 5 or greater years of experience?", required: true, fields: [{ name: "q", type: "multi_value_single_select", values: [{ label: "Yes", value: 1 }, { label: "No", value: 2 }] }] };
+  assert.equal(eng.answerQuestion(q, { yearsOfExperience: 5.8, resumeText: "Senior Software Engineer" }, null).answers[0].value, 1);
+  assert.equal(eng.answerQuestion(q, { yearsOfExperience: 4, resumeText: "Senior Software Engineer" }, null).answers[0].value, 2);
+});
