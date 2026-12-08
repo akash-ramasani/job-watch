@@ -625,3 +625,25 @@ test("U.S. person and sponsorship questions seen on submitted forms", () => {
   assert.match(answer(F(GM, "ValueSelect", { options: ["US Citizen", "Lawful Permanent Resident", "Qualifying Asylee"] })), /^PARKED:/);
   assert.equal(answer(F(GM, "ValueSelect", { options: ["US Citizen", "Lawful Permanent Resident", "Qualifying Asylee", "None of the above"] })), "None of the above");
 });
+
+test("parsePlace finds the city behind office names, brackets, stores and street addresses", () => {
+  const city = (l, pref) => { const p = parsePlace(l, pref); return p ? `${p.city}, ${p.abbr}` : null; };
+  // Agility Robotics, 2026-12-07: "Any Office (Fremont" was typed into the location box.
+  assert.equal(city("Hybrid- Any Office (Fremont, CA, Salem, OR, or Pittsburgh, PA)"), "Fremont, CA");
+  assert.equal(city("Any of our offices (Austin, TX or Seattle, WA)"), "Austin, TX");
+  assert.equal(city("Robot Ranch (Austin, TX)"), "Austin, TX");
+  assert.equal(city("Houston TX (On-site, full-time)"), "Houston, TX");
+  assert.equal(city("(Hybrid) San Diego, CA, USA"), "San Diego, CA");
+  assert.equal(city("Hybrid Boston, MA "), "Boston, MA");
+  assert.equal(city("New York City (NYC), New York, United States"), "New York, NY");
+  assert.equal(city("Store1611 Baton Rouge LA"), "Baton Rouge, LA");
+  assert.equal(city("USA - TX - Houston - 7207 North Gessner Drive"), "Houston, TX");
+  assert.equal(city("Meridian, ID 83642"), "Meridian, ID");
+  assert.equal(city("2460 Broadway, New York, NY 10025"), "New York, NY");
+  assert.equal(city("3100 14th St NW,Ste 201 Washington,DC 20010-2444"), "Washington, DC");
+  // Unchanged: an office named after its city, the country, a state's own city.
+  assert.equal(city("San Francisco Office (Mission Bay)"), "San Francisco, CA");
+  assert.equal(city("United States - Texas - Houston"), "Houston, TX");
+  assert.equal(city("Stennis Space Center, MS"), "Stennis Space Center, MS");
+  assert.equal(city("United States"), null);
+});

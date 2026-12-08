@@ -206,6 +206,20 @@ function cleanSegment(seg, company = "") {
   s = s.replace(/^[^(]*?\b(?:hq|headquarters|head office|main office|satellite office)\b\s*(?:-\s+|:\s*|(?=\())/i, "");
   s = s.replace(/^(?:hq|headquarters|head office|main office|office|hub)\s*[-:|,]\s*/i, "");
   s = s.replace(new RegExp(`^(?:${MODE}[\\s,/&]*)+(?:-|:|\\bin\\b)\\s*`, "i"), "");
+  // "Any Office (Fremont, CA, Salem, OR, or Pittsburgh, PA)", "One of our hubs (Austin, TX or Denver, CO)": a
+  // phrase that is no place, with the places in brackets. Agility Robotics' "Hybrid- Any Office (Fremont, ..."
+  // was read as a city called "Any Office (Fremont" and typed into the location box (2026-12-07).
+  const listed = s.match(/^([^(),]+?)\s*\(([^()]+)\)$/);
+  if (listed && /^(any|all|our|one of|multiple|several|various|flexible|select(ed)?|eligible)\b/i.test(listed[1])) s = listed[2];
+  // A site's name with its place in brackets: "Robot Ranch (Austin, TX)", "FHSU Main Campus (Hays, Kansas)".
+  else if (listed && !/\bremote\b/i.test(listed[1]) && /,\s*([A-Za-z]{2}|[A-Za-z ]{4,20})$/.test(listed[2]) && isState(listed[2].split(",").pop().trim())) s = listed[2];
+  // Words about the job, not the place, in brackets: "Houston TX (On-site, full-time)".
+  s = s.replace(/\s*\((?=[^()]*\b(on-?site|in-?office|full-?time|part-?time|contract)\b)[^()]*\)/gi, "");
+  // "(Hybrid) San Diego, CA", "Hybrid Boston, MA": the work mode before the city.
+  s = s.replace(new RegExp(`^\\(?${MODE}\\)?\\s+(?=[A-Z])`, "i"), "");
+  // A store number, a street address after the city, a zip code: "Store1611 Baton Rouge LA",
+  // "Houston - 7207 North Gessner Drive", "New York, NY 10025".
+  s = s.replace(/^store\s?\d+\s+/i, "").replace(/\s+-\s+\d[^;|]*$/, "").replace(/\b([A-Z]{2})\s+\d{5}(?:-\d{4})?\b/g, "$1");
   // "(Brooklyn, NY)" left on its own.
   const whole = s.match(/^\(([^()]+)\)$/); if (whole) s = whole[1];
   // "US California (Redwood City) - Office", "IN Tamil Nadu (Chennai) - Office".
@@ -244,6 +258,8 @@ function placeOf(text) {
     .replace(new RegExp(`^\\s*${MODE}\\s*(?:[-:|]|\\bin\\b)\\s*`, "i"), "")
     .replace(new RegExp(`\\s*(?:\\(\\s*${MODE}\\s*\\)|[-|]\\s*${MODE})\\s*$`, "i"), "")
     .replace(/\s*\((?:[^)]*)\)\s*$/, "")
+    // A note in brackets inside the place: "New York City (NYC), New York", "Hoboken (HQ), NJ", "Cambridge (US)".
+    .replace(/\s*\([^()]*\)(?=\s*,)/g, "")
     // An office named after its city is the city: "San Francisco Office"
     // (TypeSafe AI), "NYC HQ", "Headquarters - Austin", "Seattle Hub, WA".
     .replace(/^(?:hq|headquarters|head office|main office|office|hub)\s*[-:|]\s*(?=\S)/i, "")
@@ -305,7 +321,11 @@ function parsePlaces(locationName, company = "") {
     if (!seg) continue;
     for (const s2 of seg.split(/\s*(?:\||\bor\b|\band\b|&|\/)\s*/).filter(Boolean)) {
       // A comma list of cities ("San Francisco, Seattle, New York") or "City, ST, City, ST".
-      const parts = cleanSegment(s2, company).split(",").map((x) => x.trim()).filter(Boolean);
+      // A street address or suite before the city is no part of the place ("2460 Broadway, New York, NY").
+      const raw = cleanSegment(s2, company).split(",").map((x) => x.trim().replace(/^(?:ste|suite|unit|apt)\.?\s+\w+\s+|^#\w+\s+/i, "")).filter(Boolean);
+      // ...but only when a city follows it ("New York, NY" is a city, then its state): "240 Buckland St Manchester, CT"
+      // keeps its one part.
+      const parts = raw.filter((x, i) => !/^\d/.test(x) || !raw[i + 1] || isState(raw[i + 1]) && !(raw[i + 2] && isState(raw[i + 2])));
       const pieces = [];
       for (let k = 0; k < parts.length; k++) {
         if (k + 1 < parts.length && (isState(parts[k + 1]) || COUNTRY_RE.test(parts[k + 1]) && !COUNTRY_RE.test(parts[k]))) { pieces.push(`${parts[k]}, ${parts[k + 1]}`); k++; }
