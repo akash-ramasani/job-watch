@@ -159,8 +159,10 @@ function TickerItem({ stat }: { stat: Stat }) {
   return (
     <div className={`group flex shrink-0 items-center gap-2 border-r ${HAIRLINE} px-3`}>
       <span className="text-[10px] leading-none tracking-[0.18px] uppercase text-[rgba(26,25,25,0.55)] whitespace-nowrap">{stat.label}:</span>
-      <span className="rounded-md bg-[rgba(26,25,25,0.05)] px-1.5 py-1.5 text-[10px] leading-none tracking-[0.18px] uppercase tabular-nums text-[#1a1919] transition-colors duration-300 group-hover:bg-[rgba(26,25,25,0.1)]">
-        <NumberFlow value={stat.value} suffix={stat.suffix} className="tabular-nums" />
+      {/* 19px tall, as ramp.com's chip (measured 2026-12-07): its 10px text is trimmed to 7px plus 6px above and
+          below. NumberFlow sets a full line box, which made ours 26px and the row 42px against Ramp's 38px. */}
+      <span className="inline-flex h-[19px] items-center overflow-hidden rounded-md bg-[rgba(26,25,25,0.05)] px-1.5 text-[10px] leading-none tracking-[0.18px] uppercase tabular-nums text-[#1a1919] transition-colors duration-300 group-hover:bg-[rgba(26,25,25,0.1)]">
+        <NumberFlow value={stat.value} suffix={stat.suffix} className="tabular-nums leading-none" />
       </span>
     </div>
   );
