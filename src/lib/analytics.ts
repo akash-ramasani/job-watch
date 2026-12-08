@@ -5,131 +5,139 @@
 //   • PostHog                    — if VITE_POSTHOG_KEY is set
 //
 // Design notes:
-//   • Firebase Analytics initializes asynchronously. We queue events fired
-//     before init completes and flush once it's ready, so early signals
-//     (signup, first page_view) are never dropped.
+//   • Neither SDK is part of the page's own JavaScript. Both are downloaded
+//     once the page has loaded and the browser is idle (whenIdle below), so
+//     they never compete with the page for the first paint: together they are
+//     about 330 KB compressed (PostHog 165, Google's tag 163), and until
+//     2026-12-09 every page downloaded and started them before it could be used.
+//   • Events fired before an SDK is ready are queued and sent once it is, in
+//     order, so early signals (signup, first page_view) are never dropped.
 //   • Every call is wrapped in a try/catch — analytics MUST NEVER break the
 //     app. Failures are logged once and swallowed.
 //   • PII (emails, names, raw resume text, job descriptions) must never be
 //     passed as event parameters. Identifiers should be opaque UIDs.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { logEvent as fbLogEvent, setUserId as fbSetUserId, setUserProperties as fbSetUserProperties } from "firebase/analytics";
-import posthog from "posthog-js";
-import { analytics as firebaseAnalyticsPromiseSlot } from "../firebase";
+import type { Analytics } from "firebase/analytics";
+import type { PostHog } from "posthog-js";
+import { app } from "../firebase";
+import { whenIdle } from "./whenIdle";
 
-let firebaseReady = false;
 /** Flat event parameters: analytics events never carry nested objects. */
 export type AnalyticsParams = Record<string, string | number | boolean>;
 
-let posthogReady = false;
-const pendingEvents: { name: string; params: AnalyticsParams }[] = [];
-const pendingIdentify: { uid: string | null; props: AnalyticsParams | null } = { uid: null, props: null };
+type FirebaseAnalyticsSdk = typeof import("firebase/analytics");
 
-// Firebase Analytics is initialized via a promise inside firebase.js that sets
-// the exported `analytics` variable when ready. Poll for it on first use so
-// we don't have to refactor firebase.js to expose the promise.
-function tryFlushFirebase(): boolean {
-  if (firebaseReady) return true;
-  // Read the live binding from firebase.js — it updates from null to the
-  // analytics instance once the async support check resolves.
-  const fa = firebaseAnalyticsPromiseSlot;
-  if (!fa) return false;
-  firebaseReady = true;
-  if (pendingIdentify.uid) {
-    try { fbSetUserId(fa, pendingIdentify.uid); } catch { /* noop */ }
+/** What a caller asked for while an SDK was still loading, in the order asked. */
+type Pending =
+  | { kind: "event"; name: string; params: AnalyticsParams }
+  | { kind: "identify"; uid: string; props: AnalyticsParams }
+  | { kind: "reset" };
+
+// At most this many calls wait for an SDK that is slow (or blocked) to arrive.
+const MAX_PENDING = 200;
+
+// ── Firebase Analytics (GA4) ──────────────────────────────────────────────────
+let firebase: { sdk: FirebaseAnalyticsSdk; analytics: Analytics } | null = null;
+let firebaseOff = false; // not supported in this browser, or failed to load
+const firebasePending: Pending[] = [];
+
+function toFirebase(call: Pending): void {
+  if (firebaseOff) return;
+  if (!firebase) {
+    if (firebasePending.length < MAX_PENDING) firebasePending.push(call);
+    return;
   }
-  if (pendingIdentify.props) {
-    try { fbSetUserProperties(fa, pendingIdentify.props); } catch { /* noop */ }
-  }
-  for (const { name, params } of pendingEvents.splice(0)) {
-    try { fbLogEvent(fa, name, params); } catch { /* noop */ }
-  }
-  return true;
+  const { sdk, analytics } = firebase;
+  try {
+    if (call.kind === "event") sdk.logEvent(analytics, call.name, call.params);
+    else if (call.kind === "identify") {
+      sdk.setUserId(analytics, call.uid);
+      if (Object.keys(call.props).length) sdk.setUserProperties(analytics, call.props);
+    } else sdk.setUserId(analytics, null); // Firebase Analytics has no real "reset" — clear the userId.
+  } catch { /* noop */ }
 }
 
-// Poll a few times on startup — Firebase Analytics support check usually
-// resolves within a few hundred ms.
-if (typeof window !== "undefined") {
-  let attempts = 0;
-  const id = setInterval(() => {
-    attempts += 1;
-    if (tryFlushFirebase() || attempts > 20) clearInterval(id);
-  }, 250);
-}
-
-// ── PostHog init ──────────────────────────────────────────────────────────────
+// ── PostHog ───────────────────────────────────────────────────────────────────
 const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
-if (POSTHOG_KEY && typeof window !== "undefined") {
-  try {
-    posthog.init(POSTHOG_KEY, {
-      api_host: POSTHOG_HOST,
-      // Capture pageviews manually via trackPageView() so SPA route changes
-      // are recorded (PostHog's auto-capture only fires on hard nav).
-      capture_pageview: false,
-      capture_pageleave: true,
-      person_profiles: "identified_only",
-      // Mask all input fields in session recordings by default. We only need
-      // the visual flow, not what users type.
-      session_recording: {
-        maskAllInputs: true,
-      },
-      loaded: () => { posthogReady = true; },
-    });
-  } catch (err) {
-    console.warn("[analytics] PostHog init failed:", (err as Error)?.message);
+let posthog: PostHog | null = null;
+let posthogOff = !POSTHOG_KEY;
+const posthogPending: Pending[] = [];
+
+function toPosthog(call: Pending): void {
+  if (posthogOff) return;
+  if (!posthog) {
+    if (posthogPending.length < MAX_PENDING) posthogPending.push(call);
+    return;
   }
+  try {
+    if (call.kind === "event") posthog.capture(call.name, call.params);
+    else if (call.kind === "identify") posthog.identify(call.uid, call.props);
+    else posthog.reset();
+  } catch { /* noop */ }
+}
+
+// ── Start: once the page has loaded and the browser is idle ───────────────────
+if (typeof window !== "undefined") {
+  whenIdle(() => {
+    import("firebase/analytics")
+      .then(async (sdk) => {
+        if (!(await sdk.isSupported())) { firebaseOff = true; firebasePending.length = 0; return; }
+        firebase = { sdk, analytics: sdk.getAnalytics(app) };
+        for (const call of firebasePending.splice(0)) toFirebase(call);
+      })
+      .catch(() => { firebaseOff = true; firebasePending.length = 0; });
+
+    if (POSTHOG_KEY) {
+      import("posthog-js")
+        .then(({ default: sdk }) => {
+          sdk.init(POSTHOG_KEY, {
+            api_host: POSTHOG_HOST,
+            // Capture pageviews manually via trackPageView() so SPA route changes
+            // are recorded (PostHog's auto-capture only fires on hard nav).
+            capture_pageview: false,
+            capture_pageleave: true,
+            person_profiles: "identified_only",
+            // Mask all input fields in session recordings by default. We only need
+            // the visual flow, not what users type.
+            session_recording: {
+              maskAllInputs: true,
+            },
+            loaded: () => {
+              posthog = sdk;
+              for (const call of posthogPending.splice(0)) toPosthog(call);
+            },
+          });
+        })
+        .catch((err) => {
+          posthogOff = true;
+          posthogPending.length = 0;
+          console.warn("[analytics] PostHog init failed:", (err as Error)?.message);
+        });
+    }
+  });
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
 export function track(eventName: string, params: Record<string, unknown> = {}): void {
   if (!eventName) return;
-  const safeParams = sanitize(params);
-  // Firebase
-  tryFlushFirebase();
-  if (firebaseReady && firebaseAnalyticsPromiseSlot) {
-    try { fbLogEvent(firebaseAnalyticsPromiseSlot, eventName, safeParams); }
-    catch { /* noop */ }
-  } else {
-    pendingEvents.push({ name: eventName, params: safeParams });
-  }
-  // PostHog
-  if (posthogReady) {
-    try { posthog.capture(eventName, safeParams); } catch { /* noop */ }
-  }
+  const call: Pending = { kind: "event", name: eventName, params: sanitize(params) };
+  toFirebase(call);
+  toPosthog(call);
 }
 
 export function identify(uid: string | null | undefined, properties: Record<string, unknown> = {}): void {
   if (!uid) return;
-  const safeProps = sanitize(properties);
-  // Firebase
-  tryFlushFirebase();
-  if (firebaseReady && firebaseAnalyticsPromiseSlot) {
-    try {
-      fbSetUserId(firebaseAnalyticsPromiseSlot, uid);
-      if (Object.keys(safeProps).length) fbSetUserProperties(firebaseAnalyticsPromiseSlot, safeProps);
-    } catch { /* noop */ }
-  } else {
-    pendingIdentify.uid = uid;
-    pendingIdentify.props = safeProps;
-  }
-  // PostHog
-  if (posthogReady) {
-    try { posthog.identify(uid, safeProps); } catch { /* noop */ }
-  }
+  const call: Pending = { kind: "identify", uid, props: sanitize(properties) };
+  toFirebase(call);
+  toPosthog(call);
 }
 
 export function reset(): void {
-  if (posthogReady) {
-    try { posthog.reset(); } catch { /* noop */ }
-  }
-  // Firebase Analytics has no real "reset" — clear the userId.
-  tryFlushFirebase();
-  if (firebaseReady && firebaseAnalyticsPromiseSlot) {
-    try { fbSetUserId(firebaseAnalyticsPromiseSlot, null); } catch { /* noop */ }
-  }
+  toFirebase({ kind: "reset" });
+  toPosthog({ kind: "reset" });
 }
 
 export function trackPageView(path: string, title?: string): void {

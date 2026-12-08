@@ -14,6 +14,7 @@ export const DevelopersSection: FC;
 export const TestimonialsSection: FC;
 export const PricingSection: FC;
 export const CtaSection: FC;
-/** columns: the link columns (heading -> links); tagline: the line under the wordmark. Both default to the landing page's. */
-export const FooterSection: FC<{ columns?: Record<string, Link[]>; tagline?: string }>;
+/** columns: the link columns (heading -> links); tagline: the line under the wordmark. Both default to the landing page's.
+ *  still: the wave behind the footer is drawn once and does not move. */
+export const FooterSection: FC<{ columns?: Record<string, Link[]>; tagline?: string; still?: boolean }>;
 export const AsciiSphere: FC;

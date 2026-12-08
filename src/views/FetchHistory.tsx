@@ -2,7 +2,7 @@
 
 import { RowSkeleton } from "../components/kit";
 import { useEffect, useMemo, useState } from "react";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import { ADMIN_UID } from "../lib/constants";

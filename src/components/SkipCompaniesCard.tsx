@@ -6,7 +6,7 @@
 // Matched by name as typed: "CVS" covers "CVS Health" (lib/companyExclude.js).
 import { useEffect, useState, type FormEvent } from "react";
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { useToast } from "./Toast/ToastProvider";
 import { track } from "../lib/analytics";
 import type { AuthUser } from "../types";

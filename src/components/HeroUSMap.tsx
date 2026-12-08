@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import L, { type Map as LeafletMap } from "leaflet";
 import type { Feature, FeatureCollection } from "geojson";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { ADMIN_UID } from "../lib/constants";
 import "leaflet/dist/leaflet.css";
 import type { BubblePositions, MapCluster, MapClustersDoc, MergedBubble } from "../types/landing";

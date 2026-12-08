@@ -7,7 +7,7 @@
 /* Instrument Sans is the default sans font (it was Inter until 2026-12-07). */
 /* This overrides Preflight's reset and applies the font to every element */
 /* that inherits from body — all pages, components, inputs, buttons.      */
-/* --font-inter is set on <html> by next/font/local (src/app/layout.tsx).    */
+/* --font-instrument and --font-jetbrains are set on <html> by next/font/local (src/app/layout.tsx). */
 /* ── Colour: ramp.com's own palette (read from its stylesheets, 2026-12-07) ──
    White and Ramp's warm greys (#F4F2F0 surfaces, #D2CECB borders, #6E6A68 muted text) are the 60; Ramp's black
    (#1A1919, text #0C0A08) the 30: text, buttons, dark panels, the logo tile; no yellow accent (the Solar names are warm greys); Spring blue (#5683D2, light #E4EBF6) the map and second chart colour.
@@ -145,7 +145,8 @@ a[role="button"],
     color 0.2s ease-out,
     border-color 0.2s ease-out,
     opacity 0.2s ease-out;
-  will-change: transform;
+  /* (No will-change here: it gave every button on the page a compositor layer of its own, 181 of them on the Jobs
+     list, which the browser re-sorted on every frame of a scroll. Measured 2026-12-09.) */
 }
 button:hover:not(:disabled):not([aria-disabled="true"]),
 a[role="button"]:hover,
@@ -351,6 +352,13 @@ a[role="button"]:active,
   .rh-list .rh-trigger, .rh-burger, .rh-line, .rh-line2::after, .rh-sheet { transition-duration: 0s; transition-delay: 0s; }
 }
 
+/* ── The page transition (components/shell/AppShell.tsx): each page after the first fades in and rises 10px over
+   0.2s, with the ease-in-out curve Framer Motion gave it. The animation only says where the page comes from, so
+   nothing of it is left on the page once it has run. */
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+.page-in { animation: page-in .2s cubic-bezier(.42,0,.58,1) backwards; }
+@media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }
+
 /* ── The page container, after ramp.com (measured 2026-12-06 at 390–1920px) ──
    Ramp's header, ticker and content share one box: 16px sides on phones,
    32 from 768px, 48 from 992px, 64 from 1280px, and the content never wider
@@ -380,10 +388,12 @@ a[role="button"]:active,
   }
 }
 
-/* The light that runs along "One application's journey" on the dashboard. */
-.speed-runner { left: 0; animation: speed-run 4.5s cubic-bezier(.45,.05,.55,.95) infinite; }
-@keyframes speed-run { 0% { left: 0; opacity: 0; } 6% { opacity: 1; } 92% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .speed-runner { animation: none; left: 100%; } }
+/* The light that runs along "One application's journey" on the dashboard. .speed-runner is a track as wide as the
+   line, with the light at its left end; the track slides its own width (a transform, which costs no layout: moving
+   the light's `left` laid the page out again on every frame). */
+.speed-runner { animation: speed-run 4.5s cubic-bezier(.45,.05,.55,.95) infinite; }
+@keyframes speed-run { 0% { transform: translateX(0); opacity: 0; } 6% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .speed-runner { animation: none; transform: translateX(100%); } }
 
 /* v0-optimus-delta.vercel.app's buttons are pills: every solid ink button or button-link in the app (Sign in, Save,
    Apply ...) gets its full round, whatever corner its classes set. Panels and tiles in ink are not buttons. */
@@ -397,20 +407,38 @@ a:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gray-900
 @keyframes marquee-reverse { 0% { transform: translate(-50%); } to { transform: translate(0); } }
 .marquee { animation: 30s linear infinite marquee; }
 .marquee-reverse { animation: 25s linear infinite marquee-reverse; }
-@keyframes char-in { 0% { opacity: 0; filter: blur(40px); transform: translateY(100%); } to { opacity: 1; filter: blur(0); transform: translateY(0); } }
-.animate-char-in { opacity: 0; filter: blur(40px); animation: .5s cubic-bezier(.22,1,.36,1) forwards char-in; transform: translateY(100%); }
+/* The letter-by-letter reveals (the hero's word, the two code samples) look as the reference's, but are written the
+   other way round: the letter's own style is its final look and the animation only describes where it comes from
+   (`backwards`, a `from` keyframe). Written as there (hidden by its own style, held at the last keyframe with
+   `forwards`), a finished animation never lets go: every letter kept a compositor layer of its own for as long as
+   the page was open, 128 of the page's 171 (measured 2026-12-09). */
+@keyframes char-in { from { opacity: 0; filter: blur(40px); transform: translateY(100%); } }
+.animate-char-in { animation: .5s cubic-bezier(.22,1,.36,1) backwards char-in; }
 .text-stroke { -webkit-text-stroke: 1.5px currentColor; -webkit-text-fill-color: transparent; }
+/* The grain over the page. As there, the SVG is drawn as wide as the page (`100% auto`); unlike there, the layer
+   that carries it is the size of the window and stays put (`fixed`), not the size of the whole page: that one was a
+   second 11,000px-tall layer, whose turbulence filter the browser had to compute again for every stretch of page
+   scrolled into view. */
 .noise-overlay { position: relative; }
-.noise-overlay::after { content: ""; opacity: .03; pointer-events: none; z-index: 1; position: absolute; inset: 0;
+.noise-overlay::after { content: ""; opacity: .03; pointer-events: none; z-index: 1; position: fixed; inset: 0; background-size: 100% auto;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"); }
-@keyframes progress { 0% { width: 0%; } to { width: 100%; } }
-.code-line-reveal.jsx-d0fb98a0b853be6f { opacity: 0; animation: .4s cubic-bezier(.22,1,.36,1) forwards lineReveal; transform: translate(-8px); }
-@keyframes lineReveal { to { opacity: 1; transform: translate(0); } }
-.code-char-reveal.jsx-d0fb98a0b853be6f { opacity: 0; filter: blur(8px); animation: .3s cubic-bezier(.22,1,.36,1) forwards charReveal; }
-@keyframes charReveal { to { opacity: 1; filter: blur(0); } }
-@media (prefers-reduced-motion: reduce) { .marquee, .marquee-reverse { animation: none; } }
-/* The splash screen (components/landing/Splash.tsx): the hero's globe is hidden while the splash globe moves onto it. */
-.jw-splash [data-hero-globe] { opacity: 0 !important; }
+/* The "How it works" progress line: a full-width bar scaled from its left end (its width, animated, laid the page
+   out again on every frame, 120 times a second). */
+@keyframes progress { 0% { transform: scaleX(0); } to { transform: scaleX(1); } }
+.code-line-reveal.jsx-d0fb98a0b853be6f { animation: .4s cubic-bezier(.22,1,.36,1) backwards lineReveal; }
+@keyframes lineReveal { from { opacity: 0; transform: translate(-8px); } }
+.code-char-reveal.jsx-d0fb98a0b853be6f { animation: .3s cubic-bezier(.22,1,.36,1) backwards charReveal; }
+@keyframes charReveal { from { opacity: 0; filter: blur(8px); } }
+/* The hero's entrance (its label, heading, paragraph, buttons and numbers): the reference's fades, with its
+   durations and delays, as CSS animations, so they start with the first paint of the server's HTML. There they
+   waited for the page's JavaScript to load, and the hero stayed empty until it had. */
+@keyframes hero-in { from { opacity: 0; transform: translateY(var(--hero-in-from, 1rem)); } }
+.hero-in { animation: .7s cubic-bezier(.4,0,.2,1) backwards hero-in; }
+.hero-in-heading { animation-duration: 1s; --hero-in-from: 2rem; }
+.hero-in-200 { animation-delay: .2s; }
+.hero-in-300 { animation-delay: .3s; }
+.hero-in-500 { animation-delay: .5s; --hero-in-from: 0px; }
+@media (prefers-reduced-motion: reduce) { .marquee, .marquee-reverse, .hero-in { animation: none; } }
 
 /* Saved passwords and addresses: the browser paints autofilled fields light blue (Chrome, Edge) or yellow (Firefox).
    They keep the field's own look: its transparent background held by an endless transition, its ink text. */

@@ -2,10 +2,9 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onIdTokenChanged } from "firebase/auth";
-import { doc, onSnapshot } from "firebase/firestore";
-import { auth, db } from "../firebase";
+import { auth } from "../firebase";
+import { loadFirestore } from "../lib/lazyFirestore";
 import { ADMIN_UID } from "../lib/constants";
-import { ensureUserAvatar } from "../utils/avatar";
 import { identify as analyticsIdentify, reset as analyticsReset } from "../lib/analytics";
 import { identifyUserForErrors, clearUserForErrors } from "../lib/errorTracking";
 import { SIGNED_IN_HINT_KEY } from "./signedInHint";
@@ -33,6 +32,16 @@ function setSignedInHint(signedIn: boolean) {
     else localStorage.removeItem(SIGNED_IN_HINT_KEY);
   } catch {
     /* storage unavailable: the hint is optional */
+  }
+}
+
+// A browser that was signed in last time will need Firestore as soon as its session is restored: its download
+// starts now, alongside that, not after it. (Other visitors never download it.)
+if (typeof window !== "undefined") {
+  try {
+    if (localStorage.getItem(SIGNED_IN_HINT_KEY) === "1") loadFirestore().catch(() => {});
+  } catch {
+    /* storage unavailable: it loads when the session is known */
   }
 }
 
@@ -123,26 +132,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPreferences(DEFAULT_PREFERENCES);
       return;
     }
-    const ref = doc(db, "users", user.uid);
-    const prefRef = doc(db, "users", user.uid, "settings", "preferences");
-
-    const unsubMeta = onSnapshot(ref, (snap) => {
-      const data = snap.exists() ? (snap.data() as UserMeta) : null;
-      setUserMeta(data);
-      // Backfill avatar for legacy users that signed up before avatars existed.
-      if (data && !data.avatarUrl) {
-        ensureUserAvatar(user.uid).catch(() => {});
-      }
-    });
-    const unsubPrefs = onSnapshot(prefRef, (snap) => {
-      // Keep the default when the doc exists but was only ever written with
-      // other fields (e.g. jobTypes): a missing aiScoringEnabled means on.
-      if (snap.exists()) setPreferences({ aiScoringEnabled: true, ...snap.data() });
-    });
+    // Firestore is downloaded here, once someone is signed in (see lib/lazyFirestore), so the two listeners start
+    // when it has arrived. `stopped` covers a sign-out (or another user) in between.
+    let stopped = false;
+    let unsubscribe: (() => void)[] = [];
+    const uid = user.uid;
+    loadFirestore()
+      .then(({ db, doc, onSnapshot }) => {
+        if (stopped) return;
+        const unsubMeta = onSnapshot(doc(db, "users", uid), (snap) => {
+          const data = snap.exists() ? (snap.data() as UserMeta) : null;
+          setUserMeta(data);
+          // Backfill avatar for legacy users that signed up before avatars existed.
+          // (The avatar code brings Firebase Storage with it, so it is loaded only for them.)
+          if (data && !data.avatarUrl) {
+            import("../utils/avatar").then((m) => m.ensureUserAvatar(uid)).catch(() => {});
+          }
+        });
+        const unsubPrefs = onSnapshot(doc(db, "users", uid, "settings", "preferences"), (snap) => {
+          // Keep the default when the doc exists but was only ever written with
+          // other fields (e.g. jobTypes): a missing aiScoringEnabled means on.
+          if (snap.exists()) setPreferences({ aiScoringEnabled: true, ...snap.data() });
+        });
+        unsubscribe = [unsubMeta, unsubPrefs];
+      })
+      .catch((err) => console.error("[JobWatch] Could not load the account:", (err as Error)?.message));
 
     return () => {
-      unsubMeta();
-      unsubPrefs();
+      stopped = true;
+      for (const stop of unsubscribe) stop();
     };
   }, [user]);
 

@@ -8,7 +8,7 @@
 import { CardSkeleton, Skeleton } from "./kit";
 import { useEffect, useMemo, useState } from "react";
 import { deleteField, doc, getDoc, setDoc } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { useToast } from "./Toast/ToastProvider";
 import { JOB_TYPES } from "../lib/jobTypes";
 import { track } from "../lib/analytics";

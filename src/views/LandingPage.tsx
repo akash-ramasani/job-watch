@@ -17,12 +17,15 @@ import {
   CtaSection,
   FooterSection,
 } from "../components/landing/optimus";
-import Splash from "../components/landing/Splash";
 
 // The landing page: v0-optimus-delta.vercel.app's page, section for section (components/landing/optimus.js), with
 // JobWatch's copy; its navigation is the site header (header/RampHeader), which is the same component.
+//
+// It has no splash screen (it had one until 2026-12-09): the cover was part of the server's HTML and stayed for two
+// seconds after the page's JavaScript had loaded, so the page a visitor waited for was already there, hidden: 2.7s
+// to the first sight of it on a fast computer, over 10s on a slow phone.
 export default function LandingPage() {
-  // Every load starts at the top, even after the splash has been shown (a reload mid-page put it back mid-page).
+  // Every load starts at the top (a reload mid-page would put it back mid-page).
   useEffect(() => {
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     if (!window.location.hash) window.scrollTo(0, 0);
@@ -31,7 +34,6 @@ export default function LandingPage() {
 
   return (
     <main className="noise-overlay relative min-h-screen overflow-x-hidden bg-background text-foreground">
-      <Splash />
       <RampHeader
         flush
         links={[

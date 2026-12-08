@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useContext, useRef, useCallback, type ReactNode } from "react";
-import { doc, getDoc, type DocumentData } from "firebase/firestore";
-import { db } from "../firebase";
+import type { DocumentData } from "firebase/firestore";
+import { loadFirestore } from "../lib/lazyFirestore";
 import { ADMIN_UID } from "../lib/constants";
 
 /** `users/{ADMIN_UID}/aggregations/mapClusters`: job counts per city for the US map. */
@@ -68,6 +68,8 @@ export function DataCacheProvider({ children }: { children: ReactNode }) {
     const cached = getCached<MapClustersData>("mapClusters");
     if (cached) return cached;
 
+    // (This provider wraps every page, so Firestore is fetched when a page first asks for data: lib/lazyFirestore.)
+    const { db, doc, getDoc } = await loadFirestore();
     const snap = await getDoc(doc(db, "users", ADMIN_UID, "aggregations", "mapClusters"));
     if (!snap.exists()) return { clusters: {}, totalJobs: 0 };
     const data = snap.data();
@@ -79,6 +81,7 @@ export function DataCacheProvider({ children }: { children: ReactNode }) {
     const cached = getCached<CompanyStatsData>("companyStats");
     if (cached) return cached;
 
+    const { db, doc, getDoc } = await loadFirestore();
     const snap = await getDoc(doc(db, "users", ADMIN_UID, "aggregations", "companyStats"));
     if (!snap.exists()) return { companies: {}, totalCompanies: 0 };
     const data = snap.data();

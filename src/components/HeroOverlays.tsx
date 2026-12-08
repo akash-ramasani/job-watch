@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { ADMIN_UID } from "../lib/constants";
 import { isRelatedJob, useJobTypes, standingFor } from "../lib/jobRelevance";
 import type { AuthUser, FirestoreDate, JobScoreEntry, UserMeta } from "../types";

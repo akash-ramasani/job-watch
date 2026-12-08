@@ -13,7 +13,7 @@ import { JobRowSkeleton } from "../components/kit";
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import type { AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";

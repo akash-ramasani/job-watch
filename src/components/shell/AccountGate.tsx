@@ -2,8 +2,8 @@
 
 import { useEffect, type ReactNode } from "react";
 import { signOut } from "firebase/auth";
-import { doc, updateDoc } from "firebase/firestore";
-import { auth, db } from "../../firebase";
+import { auth } from "../../firebase";
+import { loadFirestore } from "../../lib/lazyFirestore";
 import type { AuthUser, FirestoreDate, UserMeta } from "../../types";
 
 function toDate(value: FirestoreDate): Date {
@@ -26,7 +26,10 @@ function GateScreen({ tone, icon, title, children }: { tone: string; icon: React
 /** Marks an expired account deactivated. Fire-and-forget, like the screen it sits behind. */
 function DeactivateExpired({ uid }: { uid: string }) {
   useEffect(() => {
-    updateDoc(doc(db, "users", uid), { accountStatus: "deactivated", aiAccess: false }).catch(() => {});
+    // (The app shell is on every page, so Firestore comes through lib/lazyFirestore, not an import at the top.)
+    loadFirestore()
+      .then(({ db, doc, updateDoc }) => updateDoc(doc(db, "users", uid), { accountStatus: "deactivated", aiAccess: false }))
+      .catch(() => {});
   }, [uid]);
   return null;
 }

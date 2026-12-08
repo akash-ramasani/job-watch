@@ -23,9 +23,11 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { doc, onSnapshot, getDoc } from "firebase/firestore";
 import { signOut } from "firebase/auth";
-import { auth, db } from "../firebase";
+import { auth } from "../firebase";
+// (This hook runs in the app shell, on every page: Firestore comes through lib/lazyFirestore, once someone is
+// signed in, not from an import at the top, which would make every visitor download it.)
+import { loadFirestore } from "../lib/lazyFirestore";
 import type { AuthUser, SessionDeviceInfo, UserMeta } from "../types";
 
 export interface SessionGuard {
@@ -108,6 +110,7 @@ export function useSessionGuard(user: AuthUser | null): SessionGuard {
     console.log(`[SessionGuard] checkToken(${source}) — localToken: ${localToken.slice(0, 8)}…`);
 
     try {
+      const { db, doc, getDoc } = await loadFirestore();
       const snap = await getDoc(doc(db, "users", u.uid));
       if (!snap.exists()) return;
       const serverToken = (snap.data() as UserMeta | undefined)?.activeSession?.token;
@@ -224,46 +227,59 @@ export function useSessionGuard(user: AuthUser | null): SessionGuard {
     if (!user) return;
     if (snapshotUnsub.current) return; // already listening
 
-    snapshotUnsub.current = onSnapshot(
-      doc(db, "users", user.uid),
-      (snap) => {
-        if (!snap.exists() || ejectedRef.current || registeringRef.current) {
-          console.log(`[SessionGuard] snapshot skipped — exists:${snap.exists()} ejected:${ejectedRef.current} registering:${registeringRef.current}`);
-          return;
+    // Firestore may still be downloading. Until it has arrived, "stop listening" means "do not start": the
+    // function kept in snapshotUnsub says so, and is replaced by the listener's own once that exists.
+    const uid = user.uid;
+    let stopped = false;
+    snapshotUnsub.current = () => { stopped = true; };
+    const placeholder = snapshotUnsub.current;
+    loadFirestore().then(({ db, doc, onSnapshot }) => {
+      if (stopped) return;
+      snapshotUnsub.current = onSnapshot(
+        doc(db, "users", uid),
+        (snap) => {
+          if (!snap.exists() || ejectedRef.current || registeringRef.current) {
+            console.log(`[SessionGuard] snapshot skipped — exists:${snap.exists()} ejected:${ejectedRef.current} registering:${registeringRef.current}`);
+            return;
+          }
+
+          const serverToken = (snap.data() as UserMeta | undefined)?.activeSession?.token;
+          // ALWAYS prefer localStorage over memory to catch sibling tab updates
+          const localToken  = localStorage.getItem(SESSION_KEY) || tokenRef.current;
+
+          console.log(`[SessionGuard] snapshot — localToken:${localToken ? localToken.slice(0,8)+"…" : "NONE"} serverToken:${serverToken ? serverToken.slice(0,8)+"…" : "NONE"} match:${serverToken === localToken}`);
+
+          if (!localToken) return; // still initialising — skip
+
+          if (serverToken && serverToken === localToken) {
+             tokenRef.current = localToken;
+             registeredRef.current = true;
+          }
+
+          if (serverToken && serverToken !== localToken) {
+            console.warn("[SessionGuard] snapshot TOKEN MISMATCH — ejecting!");
+            const d = snap.data() as UserMeta;
+            ejectSession({
+              browser:    d.activeSession?.browser    || null,
+              os:         d.activeSession?.os         || null,
+              deviceType: d.activeSession?.deviceType || null,
+              ip:         d.activeSession?.ip
+                ? d.activeSession.ip.slice(0, 6) + "***"
+                : null,
+            });
+          }
+        },
+        (error) => {
+          // Transient errors (reconnecting after sleep/suspend) — ignore.
+          // A genuine auth failure will be caught by Firebase's own signOut.
+          console.warn("[SessionGuard] snapshot error, ignoring:", error.code);
         }
-
-        const serverToken = (snap.data() as UserMeta | undefined)?.activeSession?.token;
-        // ALWAYS prefer localStorage over memory to catch sibling tab updates
-        const localToken  = localStorage.getItem(SESSION_KEY) || tokenRef.current;
-
-        console.log(`[SessionGuard] snapshot — localToken:${localToken ? localToken.slice(0,8)+"…" : "NONE"} serverToken:${serverToken ? serverToken.slice(0,8)+"…" : "NONE"} match:${serverToken === localToken}`);
-
-        if (!localToken) return; // still initialising — skip
-
-        if (serverToken && serverToken === localToken) {
-           tokenRef.current = localToken;
-           registeredRef.current = true;
-        }
-
-        if (serverToken && serverToken !== localToken) {
-          console.warn("[SessionGuard] snapshot TOKEN MISMATCH — ejecting!");
-          const d = snap.data() as UserMeta;
-          ejectSession({
-            browser:    d.activeSession?.browser    || null,
-            os:         d.activeSession?.os         || null,
-            deviceType: d.activeSession?.deviceType || null,
-            ip:         d.activeSession?.ip
-              ? d.activeSession.ip.slice(0, 6) + "***"
-              : null,
-          });
-        }
-      },
-      (error) => {
-        // Transient errors (reconnecting after sleep/suspend) — ignore.
-        // A genuine auth failure will be caught by Firebase's own signOut.
-        console.warn("[SessionGuard] snapshot error, ignoring:", error.code);
-      }
-    );
+      );
+    }).catch((err) => {
+      // Firestore could not be downloaded (offline). Nothing is listening: say so, so a later sign-in starts over.
+      if (snapshotUnsub.current === placeholder) snapshotUnsub.current = null;
+      console.warn("[SessionGuard] could not start the listener:", (err as Error)?.message);
+    });
 
     return () => {
       if (snapshotUnsub.current) {

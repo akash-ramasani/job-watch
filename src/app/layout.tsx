@@ -16,21 +16,11 @@ import { RESTORING_SCRIPT } from "@/contexts/signedInHint";
 import Providers from "./providers";
 import "../index.css";
 
-// The one font: Inter, the closest free face to ramp.com's Lausanne, as a variable font (every weight in one file)
-// served from this site. The files are in src/app/fonts, cut to Latin (about 70 KB each): no request to Google, at
-// build time or in the browser. Exposed as --font-inter, which src/index.css makes Tailwind's --font-sans.
-const inter = localFont({
-  src: [
-    { path: "./fonts/InterVariable.woff2", weight: "100 900", style: "normal" },
-    { path: "./fonts/InterVariable-Italic.woff2", weight: "100 900", style: "italic" },
-  ],
-  display: "swap",
-  variable: "--font-inter",
-  fallback: ["ui-sans-serif", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-});
-
-// The header's faces (components/header/SiteHeader.tsx), as on v0-optimus-delta.vercel.app: Instrument Sans for its
-// words, JetBrains Mono for the small "TM". Both SIL Open Font License, Latin only, served from this site.
+// The site's faces, as on v0-optimus-delta.vercel.app: Instrument Sans for all text, JetBrains Mono for labels, tags
+// and the small "TM" (src/index.css makes them Tailwind's --font-sans and --font-mono). Both SIL Open Font License,
+// Latin only, served from this site: no request to Google, at build time or in the browser.
+// (Inter was the site's font until 2026-12-07. Its two files, 140 KB, were still preloaded on every page with
+// nothing set in them; they were removed on 2026-12-09.)
 const instrumentSans = localFont({
   src: [{ path: "./fonts/InstrumentSans-Latin.woff2", weight: "400 700", style: "normal" }],
   display: "swap",
@@ -103,7 +93,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${instrumentSans.variable} ${jetbrainsMono.variable} h-full bg-page`}>
+    <html lang="en" className={`${instrumentSans.variable} ${jetbrainsMono.variable} h-full bg-page`}>
       <body className="h-full">
         {/* Before #root is parsed: keeps the visitor page from flashing for a signed-in browser. */}
         <script dangerouslySetInnerHTML={{ __html: RESTORING_SCRIPT }} />

@@ -1,10 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { motion } from "framer-motion";
 import { auth } from "../../firebase";
 import { ADMIN_UID } from "../../lib/constants";
 import { trackPageView } from "../../lib/analytics";
@@ -13,12 +12,15 @@ import { liftRestoringCover } from "../../contexts/signedInHint";
 import { useSessionGuard } from "../../hooks/useSessionGuard";
 import TopBar from "../TopBar";
 import Footer from "../Footer";
-import SessionEjectedModal from "../SessionEjectedModal";
 import { PageFallback } from "../auth/guards";
 import { accountGate } from "./AccountGate";
 
+// This file is part of every page, so what it imports at the top is downloaded by every visitor. The two below are
+// loaded when they are first shown instead (each brings Framer Motion with it, about 40 KB compressed).
 // The assistant loads only for signed-in users who have it switched on.
 const ChatAssistant = dynamic(() => import("../ChatAssistant/ChatAssistant"), { ssr: false });
+// The "signed in somewhere else" window loads when another sign-in has taken the session over.
+const SessionEjectedModal = dynamic(() => import("../SessionEjectedModal"), { ssr: false });
 
 /**
  * Fire a page_view event whenever the route changes. Client-side navigation
@@ -40,19 +42,22 @@ function PageViewTracker() {
 // skips the entrance animation; every page after it animates.
 let firstPageShown = false;
 
-/** The page transition: each route fades and slides in. */
+/** The page transition: each route fades and slides in (10px up, over 0.2s: .page-in in src/index.css; a CSS
+ *  animation, where it was Framer Motion's until 2026-12-09, so that library is not part of every page). */
 function PageTransition({ className, children }: { className?: string; children: ReactNode }) {
   const pathname = usePathname();
+  return <PageIn key={pathname} className={className}>{children}</PageIn>;
+}
+
+/** One page of the transition, mounted afresh for each route. */
+function PageIn({ className, children }: { className?: string; children: ReactNode }) {
+  // Decided once, as this page mounts: the first page of a visit is not animated (see firstPageShown), and must not
+  // start to be when something above it renders again.
+  const [animated] = useState(firstPageShown);
   return (
-    <motion.div
-      key={pathname}
-      initial={firstPageShown ? { opacity: 0, y: 10 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className={className}
-    >
+    <div className={[className, animated ? "page-in" : ""].filter(Boolean).join(" ") || undefined}>
       <Suspense fallback={<PageFallback />}>{children}</Suspense>
-    </motion.div>
+    </div>
   );
 }
 
@@ -72,6 +77,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   // ── Single-session enforcement ──
   const { ejected, ejectedDeviceInfo, handleEjectedSignOut } = useSessionGuard(user);
+  // The modal's code is fetched the first time it is needed, and it then stays mounted, so it can fade out.
+  const [modalNeeded, setModalNeeded] = useState(false);
+  if (ejected && !modalNeeded) setModalNeeded(true);
 
   // ── Account status gate (skip for admin) ──
   const gate = user && user.uid !== ADMIN_UID && userMeta ? accountGate(user, userMeta) : null;
@@ -111,14 +119,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
       )}
 
       {/* Single-session enforcement modal — shown when ejected by another login */}
-      <SessionEjectedModal
-        open={ejected}
-        deviceInfo={ejectedDeviceInfo}
-        onSignInAgain={() => {
-          // Sign out first: /login sends a signed-in user back to `/`.
-          handleEjectedSignOut().finally(() => router.push("/login"));
-        }}
-      />
+      {modalNeeded && (
+        <SessionEjectedModal
+          open={ejected}
+          deviceInfo={ejectedDeviceInfo}
+          onSignInAgain={() => {
+            // Sign out first: /login sends a signed-in user back to `/`.
+            handleEjectedSignOut().finally(() => router.push("/login"));
+          }}
+        />
+      )}
     </div>
   );
 }

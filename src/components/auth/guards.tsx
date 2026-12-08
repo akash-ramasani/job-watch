@@ -1,5 +1,5 @@
 "use client";
-import { Skeleton } from "../kit";
+import { Skeleton } from "../kit/Skeleton";
 import { GenericPageSkeleton } from "../skeletons/PageSkeletons";
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";

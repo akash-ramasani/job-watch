@@ -13,11 +13,12 @@ import {
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import { BOARD_SOURCES, BOARD_RULES, parseBoardCareerUrl } from "../lib/jobBoards";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
+import { useShownCount } from "../hooks/useShownCount";
 import { RadioCardGroup, TextInput, labelCls } from "../components/kit";
 import type { AuthUser, Feed, FirestoreDate } from "../types";
 import {
@@ -455,6 +456,9 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
   const activeFeeds = useMemo(() => feeds.filter((f) => !f.archivedAt), [feeds]);
   const archivedFeeds = useMemo(() => feeds.filter((f) => !!f.archivedAt), [feeds]);
+  // The cards are drawn 60 at a time, more as the page is scrolled (hooks/useShownCount): there is one per board,
+  // thousands of them, each with a logo to fetch. The count above the grid is still of all of them.
+  const { count: shownFeeds, more: moreFeeds, sentinel: moreFeedsMarker } = useShownCount(activeFeeds.length);
   // Feeds whose last sync failed (the sync writes lastError only when a feed's
   // health changes, and clears it when the feed recovers).
   const failingFeeds = useMemo(
@@ -886,7 +890,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
         {!feedsLoaded ? <FeedsSkeleton cards={8} /> : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {activeFeeds.map((feed, idx) => {
+          {activeFeeds.slice(0, shownFeeds).map((feed, idx) => {
             const domain = getDomainFromFeed(feed);
             const logoUrl = `https://img.logo.dev/${domain}?token=${LOGO_KEY}&retina=true`;
             const source = feed.source || detectSourceFromUrl(feed.url);
@@ -972,6 +976,8 @@ export default function Feeds({ user }: { user: AuthUser }) {
               <p className="text-sm text-gray-400 italic">No active feeds. Add one above to start monitoring.</p>
             </div>
           )}
+          {/* Under the last card drawn: the next ones are added when this comes near the window. */}
+          {moreFeeds && <div ref={moreFeedsMarker} aria-hidden className="col-span-full h-px" />}
         </div>
         )}
 

@@ -7,7 +7,8 @@ import { useSearchParams } from "next/navigation";
 import { arrayRemove, arrayUnion, collection, doc, onSnapshot, query, setDoc, where, type Unsubscribe } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import { httpsCallable, type HttpsCallableOptions } from "firebase/functions";
-import { db, functions } from "../firebase";
+import { functions } from "../firebase";
+import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import { useDataCache } from "../contexts/DataCacheContext";
@@ -17,6 +18,7 @@ import TailoredResumeModal from "../components/Resume/TailoredResumeModal";
 import { isRelatedJob, useJobTypes, standingFor } from "../lib/jobRelevance";
 import { titleCase } from "../lib/titleCase";
 import { companyExcluder } from "../lib/companyExclude";
+import { useShownCount } from "../hooks/useShownCount";
 import type { AuthUser, Preferences, UserMeta } from "../types";
 import type { CompanyOption, CompanyStat, JobRow, JobScore, LocationToken, StoredJob } from "../types/jobs";
 import type { TailoredResumeData, TailoredResumeState } from "../types/profile";
@@ -138,18 +140,23 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   const [timeframe, setTimeframe] = useState(() => searchParams.get("t") || "1h");
   const [isFilterExpanded, setIsFilterExpanded] = useState(false);
 
-  // Keep the URL in sync with shareable filter state.
+  // Keep the URL in sync with shareable filter state, once the filters have been still for a moment. (Written on
+  // every change, it was rewritten on every key typed in the title box, and each rewrite is a route change to
+  // Next.js: the page rendered again and a page_view was sent to analytics for every letter.)
   useEffect(() => {
-    const next = new URLSearchParams();
-    if (selectedKeys.length) next.set("companies", selectedKeys.join(","));
-    if (titleSearch.trim()) next.set("title", titleSearch.trim());
-    if (stateFilter) next.set("state", stateFilter);
-    if (timeframe && timeframe !== "1h") next.set("t", timeframe);
-    // Next.js syncs history.replaceState into useSearchParams/usePathname without
-    // a server round trip (the old react-router setSearchParams(next, { replace: true })).
-    const qs = next.toString();
-    if (qs === window.location.search.replace(/^\?/, "")) return;
-    window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    const timer = setTimeout(() => {
+      const next = new URLSearchParams();
+      if (selectedKeys.length) next.set("companies", selectedKeys.join(","));
+      if (titleSearch.trim()) next.set("title", titleSearch.trim());
+      if (stateFilter) next.set("state", stateFilter);
+      if (timeframe && timeframe !== "1h") next.set("t", timeframe);
+      // Next.js syncs history.replaceState into useSearchParams/usePathname without
+      // a server round trip (the old react-router setSearchParams(next, { replace: true })).
+      const qs = next.toString();
+      if (qs === window.location.search.replace(/^\?/, "")) return;
+      window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    }, 400);
+    return () => clearTimeout(timer);
   }, [selectedKeys, titleSearch, stateFilter, timeframe]);
 
   // Tailored Resume State
@@ -444,6 +451,13 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
 
     return merged.sort((a, b) => (b.relevanceScore ?? -1) - (a.relevanceScore ?? -1));
   }, [jobs, myScores, titleSearch, stateFilter, selectedKeys, timeframe, jobTypes, relevance, hiddenCompanies, applied]);
+
+  // The list is drawn 60 rows at a time, more as the page is scrolled (hooks/useShownCount); it starts again from
+  // the top when a filter changes. The counts in the header are still of the whole list.
+  const { count: shownCount, more: moreRows, sentinel: moreRowsMarker } = useShownCount(
+    filteredJobs.length,
+    `${timeframe}|${titleSearch}|${stateFilter}|${selectedKeys.join(",")}`,
+  );
 
   const aiOn = preferences?.aiScoringEnabled !== false && userMeta?.aiAccess !== false;
   // Wait for the user's job types too, so unrelated jobs never flash in.
@@ -843,12 +857,14 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
           </div>
         ) : (
           <div className="flex-grow">
-            <ul className="divide-y divide-gray-100">{filteredJobs.map((job) => renderJobItem(job))}</ul>
+            <ul className="divide-y divide-gray-100">{filteredJobs.slice(0, shownCount).map((job) => renderJobItem(job))}</ul>
+            {/* Under the last row drawn: the next rows are added when this comes near the window. */}
+            {moreRows && <div ref={moreRowsMarker} aria-hidden className="h-px" />}
           </div>
         )}
 
         <div className="h-12 flex items-center justify-center border-t border-gray-50">
-          {!loading && jobs.length > 0 && (
+          {!loading && jobs.length > 0 && !moreRows && (
             <span className="text-[10px] font-black text-gray-200 uppercase tracking-widest">End of Feed</span>
           )}
         </div>

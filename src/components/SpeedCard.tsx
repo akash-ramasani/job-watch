@@ -3,7 +3,7 @@
 import { Skeleton } from "./kit";
 import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import type { FirestoreDate } from "../types";
 import { CHART, LiveDot } from "./charts/ChartKit";
 
@@ -205,7 +205,10 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
                 );
               })}
             </ol>
-            <span aria-hidden className="speed-runner pointer-events-none absolute top-[calc(2rem+3px)] size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)]" />
+            {/* The light: at the left end of a track as wide as the line, which slides its own width (index.css). */}
+            <span aria-hidden className="speed-runner pointer-events-none absolute inset-x-0 top-[calc(2rem+3px)] block h-0">
+              <span className="absolute left-0 top-0 block size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)]" />
+            </span>
           </div>
           <ol className="mt-6 lg:hidden">
             {steps.map((st, i) => (

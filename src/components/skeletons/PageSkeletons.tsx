@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { CardSkeleton, FieldSkeleton, GroupSkeleton, ListCardSkeleton, PageHeaderSkeleton, RowSkeleton, Skeleton, YesNoSkeleton, cardSurfaceCls, cn } from "../kit";
+// (From the kit's own files, not "../kit": this file is part of every page, and the kit as a whole brings the dropdown
+// and the entrance animation with it, and with them Headless UI and Framer Motion, about 80 KB compressed.)
+import { CardSkeleton, FieldSkeleton, GroupSkeleton, ListCardSkeleton, PageHeaderSkeleton, RowSkeleton, Skeleton, YesNoSkeleton } from "../kit/Skeleton";
+import { cardSurfaceCls, cn } from "../kit/tokens";
 
 // Each page's loading skeleton, laid out as the page is (its cards, fields and rows, in its order and widths), so
 // the page keeps its shape while its data arrives.

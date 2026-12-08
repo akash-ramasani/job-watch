@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import { isRelatedJob, type Standing } from "./jobRelevanceCore";
 import type { UserMeta } from "../types";
 

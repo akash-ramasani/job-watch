@@ -1,6 +1,7 @@
 import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { doc, setDoc } from "firebase/firestore";
-import { storage, db } from "../firebase";
+import { storage } from "../firebaseStorage";
+import { db } from "../firestore";
 
 const COLORS = ["c7d2fe", "ddd6fe", "fbcfe8", "bae6fd", "bbf7d0", "fde68a", "fecaca"];
 const HAIR_VARIANTS =

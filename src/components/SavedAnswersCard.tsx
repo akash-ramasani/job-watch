@@ -14,7 +14,7 @@
 // below deletes what is left of them.
 import { useEffect, useState } from "react";
 import { doc, onSnapshot, updateDoc, deleteField, serverTimestamp } from "firebase/firestore";
-import { db } from "../firebase";
+import { db } from "../firestore";
 import type { ApplicantAnswersDoc, Notify } from "../types/profile";
 import { ActionButton, FormField, SectionCard, Skeleton, SubmitButton, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls } from "./kit";
 

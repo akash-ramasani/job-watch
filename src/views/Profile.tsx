@@ -5,8 +5,8 @@ import AddressMap from "../components/AddressMap";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { doc, getDoc, serverTimestamp, setDoc, collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
 import { getIdToken, linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
-import { db, messaging, auth } from "../firebase";
-import { getToken } from "firebase/messaging";
+import { auth } from "../firebase";
+import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import { CheckCircle2, Copy, Globe, Monitor, Plus, Puzzle, Smartphone, Sparkles, Tablet, X } from "lucide-react";
 import {
@@ -15,7 +15,6 @@ import {
   FormField,
   PageHeader,
   PhoneInput,
-  Reveal,
   SectionCard,
   SubmitButton,
   TextInput,
@@ -28,12 +27,13 @@ import {
   hintCls,
   labelCls,
   DateField,
-  Dropdown,
-  type DropdownOption,
   YesNoList,
   Badge,
   RowSkeleton,
 } from "../components/kit";
+// (Not part of "../components/kit": see the note at the top of its index.ts.)
+import { Dropdown, type DropdownOption } from "../components/kit/Dropdown";
+import { Reveal } from "../components/kit/Reveal";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
 import ResumeProfileSection from "../components/Resume/ResumeProfileSection";
@@ -357,8 +357,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     try {
       const permission = await Notification.requestPermission();
       setPushStatus(permission);
-      if (permission === "granted" && messaging) {
-        const token = await getToken(messaging, { vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY });
+      if (permission === "granted") {
+        // Firebase Messaging is downloaded here, when the switch is used (null where the browser has no push).
+        const { getPushToken } = await import("../firebaseMessaging");
+        const token = await getPushToken(process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY);
         if (token) {
           await setDoc(doc(db, "users", user.uid), { fcmTokens: [token] }, { merge: true });
           showToast("Notifications enabled!", "success");

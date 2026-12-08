@@ -1,7 +1,8 @@
 import { FooterSection } from "./landing/optimus";
 
 // The signed-in footer: the landing page's (v0-optimus-delta.vercel.app's footer, components/landing/optimus.js),
-// with the pages this person can open, so both footers look the same.
+// with the pages this person can open, so both footers look the same. Its wave is drawn once and left (`still`):
+// these pages stay open for hours, and the moving wave redrew 900 characters a frame under every one of them.
 const PAGES = [
   { name: "Dashboard", href: "/" },
   { name: "Jobs", href: "/jobs" },
@@ -27,6 +28,7 @@ export default function Footer({ isAdmin = false }: { isAdmin?: boolean }) {
       <FooterSection
         columns={columns}
         tagline="Watches company job boards for new postings, matches each one to your resume and helps you apply first."
+        still
       />
     </div>
   );
