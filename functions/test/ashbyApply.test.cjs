@@ -407,8 +407,10 @@ test("salary and pronouns", () => {
   assert.equal(answer(F("What pronouns would you like our team to use when addressing you?", "ValueSelect", { required: false, options: ["He/Him", "She/Her", "They/Them", "Prefer not to say"] })), "He/Him");
 });
 
-test("EEO selects on the main form fall back to the decline option", () => {
-  assert.equal(answer(F("Gender", "ValueSelect", { required: false, options: ["Man", "Woman", "Non-binary", "Decline to self-identify"] })), "Decline to self-identify");
+test("EEO selects on the main form say the Profile's answer in the form's words, else decline", () => {
+  // "Male" in the Profile is "Man" here (this declined before lib/apply/eeo.cjs, 2026-12-07).
+  assert.equal(answer(F("Gender", "ValueSelect", { required: false, options: ["Man", "Woman", "Non-binary", "Decline to self-identify"] })), "Man");
+  assert.equal(answer(F("Gender", "ValueSelect", { required: false, options: ["Cisgender", "Transgender", "Decline to self-identify"] })), "Decline to self-identify");
   assert.equal(answer(F("Race", "ValueSelect", { required: false, options: ["Asian (Not Hispanic or Latino)", "White (Not Hispanic or Latino)", "Decline to self-identify"] })), "Asian (Not Hispanic or Latino)");
 });
 

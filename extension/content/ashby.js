@@ -1250,7 +1250,8 @@
     if (!survey) return;
     const map = {
       "_systemfield_eeoc_gender": userDoc.eeoGender,
-      "_systemfield_eeoc_race": userDoc.eeoEthnicity,
+      // Ashby's survey uses the standard EEOC list: "Asian (South Asian)" in the Profile is "Asian" there.
+      "_systemfield_eeoc_race": String(userDoc.eeoEthnicity || "").replace(/^Asian \((East|South|Southeast) Asian\)$/, "Asian"),
       "_systemfield_eeoc_veteran_status": userDoc.eeoVeteran,
       "_systemfield_eeoc_disability": userDoc.eeoDisability,
       "_systemfield_eeoc_disability_status": userDoc.eeoDisability,

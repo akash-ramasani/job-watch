@@ -12,6 +12,7 @@
 import { fieldKind } from "./fieldkind.mjs";
 import statusGuard from "./statusGuard.cjs";
 import derivedStatus from "./derivedStatus.cjs";
+import eeoLib from "./eeo.cjs";
 const { STATUSES, statusSentence, longDateOf } = derivedStatus;
 /** The Profile's current status by name; from the F-1 flags when the profile predates it. */
 const statusName = (p) => p.currentVisaStatus || (p.visaStatus?.student ? (p.visaStatus.stemOpt === true ? "F-1 STEM OPT" : "F-1 OPT") : "");
@@ -1155,6 +1156,16 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // A date picker only ever means a start date here; anything else parks.
   if (kinds[0] === "date" && key !== "availability" && key !== "visaExpiration") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) ? "availability" : null;
 
+  // Self-identification (gender, Hispanic, race, veteran, disability): the one option that says the Profile's
+  // answer, whatever the wording (lib/apply/eeo.cjs). No single match falls through to the decline below.
+  const eeoAsk = isSelect && (key === null || /^eeo/.test(key)) ? eeoLib.eeoKind(label) : null;
+  if (eeoAsk) {
+    const opts = primary.values || primary.options || [];
+    const said = eeoLib.eeoPick(eeoAsk, opts.map((o) => o.label), profile, label);
+    const o = said && opts.find((x) => x.label === said);
+    if (o) return out([{ name, value: o.value }], SOURCE.PROFILE, 1, `Profile: ${eeoAsk}`);
+  }
+
   // High-stakes compliance & identity → PROFILE ONLY, never AI.
   const profileMap = {
     requiresSponsorship: profile.requiresSponsorship,
@@ -2232,7 +2243,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     if (!v) return unanswered("military service needs profile.militaryService");
     // A declined veteran answer says nothing about service ("I don't wish to answer" became "No").
     if (OPT_OUT.test(v) || /\b(rather not|not (to )?(say|disclose|answer)|wish not)\b/.test(v)) return unanswered("Only you can answer: military service (the veteran answer was declined)");
-    const served = /^yes|\bam a (protected )?veteran|i identify as/.test(v) && !/not/.test(v);
+    // "I am a veteran, but not a protected veteran" served; "I am not a (protected) veteran" did not.
+    const served = (/^yes|\bi am a veteran\b|\bam a protected veteran|i identify as/.test(v) && !/^i am not\b|^no\b/.test(v));
     return pickYesNo(served ? "Yes" : "No", served ? "veteran" : "no military service", SOURCE.PROFILE, 1);
   }
   if (key === "educationLevel" && isSelect) {
@@ -2572,7 +2584,10 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       if (!m && norm(desired) === "no") m = findOnly(primary, [/^no\b/, /^i (cannot|can't|am not|do not|don't|will not|won't)\b/]);
       if (!m && key === "pronouns") {
         const lead = norm(desired).split(/[\/ ,]/)[0];
-        m = (lead && findOnly(primary, [new RegExp("^" + escapeRe(lead) + "\\b")])) || findOnly(primary, [/prefer not|decline|not to (say|disclose)/]);
+        // "He/Him" against "He/Him/His" and "He/They": the whole pair first, then the first word.
+        const pair = norm(desired).replace(/\s+/g, "");
+        m = (pair && findOnly({ ...primary, values: (primary.values || primary.options || []).map((o) => ({ ...o, label: String(o.label || "").replace(/\s+/g, "") })) }, [new RegExp("^" + escapeRe(pair) + "\\b")]))
+          || (lead && findOnly(primary, [new RegExp("^" + escapeRe(lead) + "\\b")])) || findOnly(primary, [/prefer not|decline|not to (say|disclose)/]);
       }
       if (m) return out([{ name, value: m.value }], SOURCE.PROFILE, 1);
       // A single-option select is a mandatory acknowledgement regardless of key.

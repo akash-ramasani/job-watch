@@ -10,6 +10,7 @@ const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = requ
 const { applicationResume } = require("./applicationResume.cjs");
 const { storedJobText, aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
 
+const eeoLib = require("./eeo.cjs");
 const GH_BASE = "https://boards-api.greenhouse.io/v1/boards";
 const DEFAULT_FETCH = (...a) => fetch(...a);
 
@@ -405,9 +406,12 @@ function demographicFills(form, profile, answerQuestion = null) {
   for (const q of qs) {
     const opts = q.answer_options || [];
     if (!opts.length) continue;
-    const want = demoAnswer(q.label, profile);
-    let pick = null;
-    if (want) {
+    // Gender, Hispanic, race, veteran, disability: the one option that says the Profile's answer (lib/apply/eeo.cjs).
+    const kind = eeoLib.eeoKind(q.label);
+    const said = kind ? eeoLib.eeoPick(kind, opts.map((o) => o.label), profile, q.label) : null;
+    const want = kind ? null : demoAnswer(q.label, profile);
+    let pick = said ? opts.find((o) => o.label === said) : null;
+    if (!pick && want) {
       const w = nrm(want);
       pick = opts.find((o) => nrm(o.label) === w)
         || opts.find((o) => nrm(o.label).startsWith(w))
@@ -451,8 +455,9 @@ function complianceFills(form, profile) {
       else if (/disab/.test(l)) { eeo = "disability"; want = profile.eeoDisability; }
       else continue;
       const decline = opts.find((v) => /decline|don't wish|do not want|prefer not/i.test(v.label));
-      let pick = null;
-      if (want) {
+      const said = eeoLib.eeoPick(eeo, opts.map((v) => v.label), profile, q.label);
+      let pick = said ? opts.find((v) => v.label === said) : null;
+      if (!pick && want) {
         const w = nrm(want);
         pick = opts.find((v) => nrm(v.label) === w)
           || opts.find((v) => nrm(v.label).startsWith(w))
@@ -492,4 +497,4 @@ const US_STATES = {
   DC: "District of Columbia",
 };
 
-module.exports = { prepareGreenhouseApplication, nationalPhone, bestSchool, otherSchool, bestDegree, bestDiscipline, degreeLevel };
+module.exports = { prepareGreenhouseApplication, demographicFills, nationalPhone, bestSchool, otherSchool, bestDegree, bestDiscipline, degreeLevel };

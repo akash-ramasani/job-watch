@@ -18,6 +18,7 @@
 
 const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
+const eeoLib = require("./eeo.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { nationalPhone } = require("./prepare.cjs");
 const { aiContext, answerFreeText, pickOption: aiPickOption, pool, chatWithRetry, coverLetter, coverLetterWords, leadInFor } = require("./ai-text.cjs");
@@ -201,7 +202,8 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "" } = {}) 
   // Profile's veteran answer; the EEO veteran-status list is the engine's.
   if (hasOpts && /(served|serving|serve)\b.{0,50}(military|armed forces)|military service\b|member of the (u\.?s\.? )?(military|armed forces)/.test(l)) {
     const vet = String(profile.eeoVeteran || profile.veteranStatus || "");
-    if (/not a (protected )?veteran|^no\b|i am not/i.test(vet)) {
+    // "I am a veteran, but not a protected veteran" served: never No here.
+    if (/not a (protected )?veteran|^no\b|i am not/i.test(vet) && !/^i am a veteran/i.test(vet)) {
       const v = pickOption(q, [/^no$/i, /^no\b/i]);
       if (v) return { ...base, kind: "select", value: v };
     }
@@ -239,8 +241,11 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "" } = {}) 
   }
   if (hasOpts && /veteran/.test(l) && !/(served|serving)\b.{0,50}(military|armed forces)/.test(l)) {
     const vet = String(profile.eeoVeteran || "");
+    // The shared matcher first (lib/apply/eeo.cjs), then the patterns below.
+    const said = eeoLib.eeoPick("veteran", (dom.options || []).map((o) => o.label), profile, q.label || "");
+    if (said) return { ...base, kind: "select", value: said };
     let wants = null;
-    if (/not a (protected )?veteran|^no\b|i am not/i.test(vet)) wants = [/^i am not a veteran\b/i, /\bnot a veteran\b/i, /^i am not a protected veteran/i, /^i am not a (category|covered) veteran/i, /^no\b/i];
+    if (/not a (protected )?veteran|^no\b|i am not/i.test(vet) && !/^i am a veteran/i.test(vet)) wants = [/^i am not a veteran\b/i, /\bnot a veteran\b/i, /^i am not a protected veteran/i, /^i am not a (category|covered) veteran/i, /^no\b/i];
     else if (/decline|not wish|prefer not|do not want/i.test(vet)) wants = [/do not wish|decline|prefer not|choose not/i];
     else if (/protected veteran|identify as one or more|^yes/i.test(vet)) wants = [/identify as one or more|one or more of the classifications|^i am a protected veteran/i, /^yes\b/i];
     const v = wants && pickOption(q, wants);
