@@ -15,3 +15,4 @@ export const PricingSection: FC;
 export const CtaSection: FC;
 /** columns: the link columns (heading -> links); tagline: the line under the wordmark. Both default to the landing page's. */
 export const FooterSection: FC<{ columns?: Record<string, Link[]>; tagline?: string }>;
+export const AsciiSphere: FC;

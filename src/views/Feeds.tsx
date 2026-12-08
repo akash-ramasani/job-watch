@@ -1,5 +1,6 @@
 "use client";
 
+import { FeedsSkeleton } from "../components/skeletons/PageSkeletons";
 import { useEffect, useMemo, useState, useRef, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -434,6 +435,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
   // idle | checking | valid | invalid — live probe of the built endpoint
   const [endpointCheck, setEndpointCheck] = useState<EndpointCheck>({ status: "idle", jobCount: 0 });
   const [feeds, setFeeds] = useState<Feed[]>([]);
+  const [feedsLoaded, setFeedsLoaded] = useState(false);
   // How the sync is reading Greenhouse under its request budget (functions/lib/hostBudget.cjs).
   const [ghStatus, setGhStatus] = useState<GreenhouseSyncState | null>(null);
   useEffect(() => onSnapshot(doc(db, "users", ADMIN_UID, "syncState", "greenhouse"), (d) => setGhStatus(d.exists() ? (d.data() as GreenhouseSyncState) : null), () => setGhStatus(null)), []);
@@ -445,9 +447,10 @@ export default function Feeds({ user }: { user: AuthUser }) {
   useEffect(() => {
     const feedsRef = collection(db, "users", ADMIN_UID, "feeds");
     const qFeeds = query(feedsRef, orderBy("createdAt", "desc"));
-    return onSnapshot(qFeeds, (snap) =>
-      setFeeds(snap.docs.map((d): Feed => ({ id: d.id, ...d.data() })))
-    );
+    return onSnapshot(qFeeds, (snap) => {
+      setFeeds(snap.docs.map((d): Feed => ({ id: d.id, ...d.data() })));
+      setFeedsLoaded(true);
+    });
   }, [user.uid]);
 
   const activeFeeds = useMemo(() => feeds.filter((f) => !f.archivedAt), [feeds]);
@@ -881,6 +884,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
           </div>
         </div>
 
+        {!feedsLoaded ? <FeedsSkeleton cards={8} /> : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {activeFeeds.map((feed, idx) => {
             const domain = getDomainFromFeed(feed);
@@ -969,6 +973,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
             </div>
           )}
         </div>
+        )}
 
         {archivedFeeds.length > 0 && (
           <div className="mt-16">

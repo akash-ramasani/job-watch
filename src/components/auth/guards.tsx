@@ -1,4 +1,6 @@
 "use client";
+import { AsciiSphere } from "../landing/optimus";
+import { GenericPageSkeleton } from "../skeletons/PageSkeletons";
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -16,23 +18,18 @@ export interface SignedInAuth {
 }
 
 /** Full-screen placeholder while Firebase restores the session. */
+/** While a returning account is restored: the landing page's globe, turning in the middle of the page. */
 export function AuthLoading() {
   return (
-    <div className="flex h-screen items-center justify-center bg-white">
-      <div className="text-sm font-medium text-gray-400 animate-pulse tracking-widest uppercase">
-        Loading JobWatch...
-      </div>
+    <div className="flex h-screen flex-col items-center justify-center gap-6 bg-background" role="status" aria-label="Loading JobWatch">
+      <div className="size-[min(62vmin,520px)]"><AsciiSphere /></div>
     </div>
   );
 }
 
 /** Fallback shown while a lazily-loaded route chunk is fetched. */
 export function PageFallback() {
-  return (
-    <div className="flex flex-1 items-center justify-center py-24">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-neutral-900 border-t-transparent" />
-    </div>
-  );
+  return <GenericPageSkeleton />;
 }
 
 const noopSubscribe = () => () => {};

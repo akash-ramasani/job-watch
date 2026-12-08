@@ -15,12 +15,14 @@ import {
   CtaSection,
   FooterSection,
 } from "../components/landing/optimus";
+import Splash from "../components/landing/Splash";
 
 // The landing page: v0-optimus-delta.vercel.app's page, section for section (components/landing/optimus.js), with
 // JobWatch's copy; its navigation is the site header (header/RampHeader), which is the same component.
 export default function LandingPage() {
   return (
     <main className="noise-overlay relative min-h-screen overflow-x-hidden bg-background text-foreground">
+      <Splash />
       <RampHeader
         flush
         links={[

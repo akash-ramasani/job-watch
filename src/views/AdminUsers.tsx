@@ -1,5 +1,6 @@
 "use client";
 
+import { UsersSkeleton } from "../components/skeletons/PageSkeletons";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { CheckIcon, ClipboardDocumentIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -572,7 +573,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
       </div>
 
       {loading ? (
-        <div className="text-center py-20 text-gray-500">Loading…</div>
+        <UsersSkeleton />
       ) : (
         <div className="space-y-8">
 

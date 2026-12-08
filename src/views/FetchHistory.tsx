@@ -1,5 +1,6 @@
 "use client";
 
+import { RowSkeleton } from "../components/kit";
 import { useEffect, useMemo, useState } from "react";
 import { db } from "../firebase";
 import { collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
@@ -79,6 +80,7 @@ function CustomTooltip({ active, payload, label }: ChartTooltipProps) {
 
 export default function FetchHistory({ user }: { user: AuthUser }) {
   const [runs, setRuns] = useState<FetchRun[]>([]);
+  const [runsLoaded, setRunsLoaded] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -87,6 +89,7 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
     const q = query(ref, orderBy("ranAt", "desc"), limit(60));
     return onSnapshot(q, (snap) => {
       setRuns(snap.docs.map((d): FetchRun => ({ id: d.id, ...d.data() })));
+      setRunsLoaded(true);
     });
   }, [user?.uid]);
 
@@ -318,7 +321,9 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
           </div>
         </div>
 
-        {runs.length === 0 ? (
+        {!runsLoaded ? (
+          <div className="divide-y divide-gray-900/10">{Array.from({ length: 6 }, (_, i) => <RowSkeleton key={i} tile="size-10" right={1} />)}</div>
+        ) : runs.length === 0 ? (
           <div className="flex-grow flex flex-col items-center justify-center py-32 text-center">
             <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">No sync records found</p>
             <p className="text-xs text-gray-300 mt-2">Waiting for first execution...</p>

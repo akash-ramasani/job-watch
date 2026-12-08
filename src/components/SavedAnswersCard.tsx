@@ -31,10 +31,6 @@ interface SavedAnswersCardProps {
   notify?: Notify;
 }
 
-// Prefilled once; what you write here is saved with your account.
-const DEFAULT_FACTS: ApplicantFacts = {
-  status: "On initial F-1 OPT since 2026 (not yet on STEM OPT); eligible for the STEM OPT extension, so authorized to work in the U.S. through August 2029. I will need H-1B sponsorship to keep working after that.",
-};
 
 // Same list as functions/lib/apply/applicantNotes.cjs. Only what Personal
 // Information, Application Defaults and the resume have no box for.
@@ -58,7 +54,7 @@ export default function SavedAnswersCard({ uid, notify }: SavedAnswersCardProps)
     if (!uid) return undefined;
     return onSnapshot(doc(db, "users", uid), (snap) => {
       const d: ApplicantAnswersDoc = snap.data() || {};
-      setFacts((f) => (f === null ? { ...DEFAULT_FACTS, ...(d.applicantFacts || {}) } : f));
+      setFacts((f) => (f === null ? { ...(d.applicantFacts || {}) } : f));
       setOld({ saved: Object.keys(d.savedAnswers || {}).length, missing: Object.keys(d.missingAnswers || {}).length });
     });
   }, [uid]);

@@ -1,5 +1,6 @@
 "use client";
 
+import { ProfileSkeleton } from "../components/skeletons/PageSkeletons";
 import AddressMap from "../components/AddressMap";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { doc, getDoc, serverTimestamp, setDoc, collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
@@ -125,15 +126,17 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     city: "", region: "", postalCode: "",
     phone: "", linkedin: "",
     github: "", portfolio: "",
-    availability: "", hourlyRate: "", salaryExpectation: "", visaType: "H-1B", citizenshipCountry: "", startupCompanies: "", gpa: "", satScore: "", actScore: "",
-    workAuthorized: "Yes", requiresSponsorship: "No", smsConsent: "No", usPersonExportControl: "Yes",
-    willingToRelocate: "No", willingToWorkHybrid: "Yes", driversLicense: "", pronouns: "", namePronunciation: "",
+    availability: "", hourlyRate: "", salaryExpectation: "", visaType: "", citizenshipCountry: "", startupCompanies: "", gpa: "", satScore: "", actScore: "",
+    workAuthorized: "", requiresSponsorship: "", smsConsent: "", usPersonExportControl: "",
+    willingToRelocate: "", willingToWorkHybrid: "", driversLicense: "", pronouns: "", namePronunciation: "",
     employmentAgreements: "", priorGovernmentEmployment: "", everTerminated: "", criminalHistory: "", aiUsageDisclosure: "", currentlyH1B: "", onStudentVisa: "", optStage: "", currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "", outsideActivities: "", willingToTravel: "", aiConsent: "", futureRolesConsent: "", otherNames: "",
-    clearanceStatus: "None", clearanceLevel: "None",
-    eeoGender: "Decline to self-identify",
-    eeoEthnicity: "Decline to self-identify",
-    eeoVeteran: "I am not a protected veteran",
-    eeoDisability: "No, I don't have a disability",
+    // Nothing is answered for a new account: every choice starts empty until the person makes it (2026-12-08: a new
+    // account opened with H-1B, sponsorship No, hybrid Yes, the self-identification answers ... already set).
+    clearanceStatus: "", clearanceLevel: "",
+    eeoGender: "",
+    eeoEthnicity: "",
+    eeoVeteran: "",
+    eeoDisability: "",
     applicationEducation: [], certifications: "",
   });
   const [generatingPronunciation, setGeneratingPronunciation] = useState(false);
@@ -223,18 +226,18 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         availability: meta.availability || "",
         hourlyRate: meta.hourlyRate || "",
         salaryExpectation: meta.salaryExpectation || "",
-        visaType: meta.visaType || "H-1B",
+        visaType: meta.visaType || "",
         citizenshipCountry: meta.citizenshipCountry || "",
         startupCompanies: meta.startupCompanies || "",
         gpa: meta.gpa || "",
         satScore: meta.satScore || "",
         actScore: meta.actScore || "",
-        workAuthorized: meta.workAuthorized || "Yes",
-        requiresSponsorship: meta.requiresSponsorship || "No",
-        smsConsent: meta.smsConsent || "No",
-        usPersonExportControl: meta.usPersonExportControl || "Yes",
-        willingToRelocate: meta.willingToRelocate || "No",
-        willingToWorkHybrid: meta.willingToWorkHybrid || "Yes",
+        workAuthorized: meta.workAuthorized || "",
+        requiresSponsorship: meta.requiresSponsorship || "",
+        smsConsent: meta.smsConsent || "",
+        usPersonExportControl: meta.usPersonExportControl || "",
+        willingToRelocate: meta.willingToRelocate || "",
+        willingToWorkHybrid: meta.willingToWorkHybrid || "",
         driversLicense: meta.driversLicense || "",
         employmentAgreements: meta.employmentAgreements || "",
         priorGovernmentEmployment: meta.priorGovernmentEmployment || "",
@@ -259,12 +262,12 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         otherNames: meta.otherNames || "",
         pronouns: meta.pronouns || "",
         namePronunciation: meta.namePronunciation || "",
-        clearanceStatus: meta.clearanceStatus || "None",
-        clearanceLevel: meta.clearanceLevel || "None",
-        eeoGender: meta.eeoGender || "Decline to self-identify",
-        eeoEthnicity: meta.eeoEthnicity || "Decline to self-identify",
-        eeoVeteran: meta.eeoVeteran || "I am not a protected veteran",
-        eeoDisability: meta.eeoDisability || "No, I don't have a disability",
+        clearanceStatus: meta.clearanceStatus || "",
+        clearanceLevel: meta.clearanceLevel || "",
+        eeoGender: meta.eeoGender || "",
+        eeoEthnicity: meta.eeoEthnicity || "",
+        eeoVeteran: meta.eeoVeteran || "",
+        eeoDisability: meta.eeoDisability || "",
         // Education and certifications for applications; until saved here,
         // they start from the resume.
         applicationEducation: educationSource
@@ -516,6 +519,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const aiOn = isAdmin || aiScoringEnabled;
   let card = 0;
 
+  // Until the account's record arrives: the page's shape, not a form of empty (or wrong) answers.
+  if (!userMeta) return <ProfileSkeleton />;
+
   return (
     <div className="page-wrapper">
       <PageHeader
@@ -660,19 +666,19 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <WithIcon icon={<LinkedInMark />}>
                 <TextInput id="linkedin" name="linkedin" type="text" value={formData.linkedin} className="pl-10"
                   onChange={(e) => setFormData((f) => ({ ...f, linkedin: toLinkedInSlug(e.target.value) }))}
-                  placeholder="/in/akash-ramasani" />
+                  placeholder="/in/your-name" />
               </WithIcon>
             </FormField>
             <FormField id="github" label="GitHub URL" span="sm:col-span-2">
               <WithIcon icon={<GitHubMark />}>
                 <TextInput id="github" name="github" type="text" value={formData.github} className="pl-10"
                   onChange={(e) => setFormData((f) => ({ ...f, github: toGithubSlug(e.target.value) }))}
-                  placeholder="/akash-ramasani" />
+                  placeholder="/your-username" />
               </WithIcon>
             </FormField>
             <FormField id="portfolio" label="Portfolio / website" span="sm:col-span-2">
               <WithIcon icon={<Globe className="size-4 text-gray-500" />}>
-                <TextInput id="portfolio" name="portfolio" type="text" value={formData.portfolio} className="pl-10" onChange={handleChange} placeholder="akashramasani.com" />
+                <TextInput id="portfolio" name="portfolio" type="text" value={formData.portfolio} className="pl-10" onChange={handleChange} placeholder="yourname.com" />
               </WithIcon>
             </FormField>
 
