@@ -4,6 +4,7 @@
 // and returns fill instructions the content script can apply to the rendered
 // form (option LABELS for comboboxes so the script can pick them by text).
 
+const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { buildProfileForJob, parsePlace, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
 const { eligibilityOf, formEligibility, blockedReason, needsSponsorship } = require("../eligibility.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
@@ -48,7 +49,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
     db.collection("users").doc(uid).get(),
     db.collection("users").doc(uid).collection("resume").doc("profile").get(),
   ]);
-  const profile = userSnap.exists ? userSnap.data() : {};
+  const profile = withDerivedStatus(userSnap.exists ? userSnap.data() : {});
   const resume = applicationResume(profile, resumeSnap.exists ? resumeSnap.data() : {});
   let appliedBefore = null;
   try {

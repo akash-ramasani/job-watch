@@ -96,3 +96,14 @@ test("no rule's answer gets past the check", () => {
   // Options with no place for a non-U.S. person: left for the person, never "US Citizen".
   assert.match(answer("Please confirm whether you are a (1) US Citizen, (2) Lawful Permanent Resident, or (3) Qualifying Asylee. This job requires US person status.", ["US Citizen", "Lawful Permanent Resident", "Qualifying Asylee"]), /^PARKED/);
 });
+
+test("U.S. Person follows citizenship: Yes for a U.S. citizen, No for others unless they had said Yes", () => {
+  const { withDerivedStatus, isUsCitizen } = require("../lib/apply/derivedStatus.cjs");
+  for (const c of ["United States", "USA", "US", "U.S.", "u.s.a.", "American"]) assert.equal(isUsCitizen(c), true, c);
+  for (const c of ["India", "China", "", "Australia"]) assert.equal(isUsCitizen(c), false, c);
+  assert.equal(withDerivedStatus({ citizenshipCountry: "United States", usPersonExportControl: "No" }).usPersonExportControl, "Yes");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India" }).usPersonExportControl, "No");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", usPersonExportControl: "No" }).usPersonExportControl, "No");
+  // A green-card holder who said Yes before keeps it.
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", usPersonExportControl: "Yes" }).usPersonExportControl, "Yes");
+});

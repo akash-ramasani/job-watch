@@ -164,6 +164,7 @@ const hostBudget = require("./lib/hostBudget.cjs");
 const ghLimiter = pLimit(hostBudget.cfgFor("greenhouse").concurrency);
 const feedDiff = require("./lib/feedDiff.cjs");
 const jdExtract = require("./lib/jdExtract.cjs");
+const { withDerivedStatus } = require("./lib/apply/derivedStatus.cjs");
 const boardSchedule = require("./lib/boardSchedule.cjs");
 const ghDetailLimiter = pLimit(4);
 // Detail requests for one board in one run. 2026-12-05: 40 a 2-minute run →
@@ -5887,7 +5888,7 @@ exports.rescueField = onCall(
     ]);
     const t0 = Date.now();
     const plan = await rescueFieldPlan({ anthropic: new Anthropic({ apiKey: key, maxRetries: 2 }), model: RESCUE_MODEL }, d,
-      userSnap.exists ? userSnap.data() : {}, applicationResume(userSnap.data() || {}, resumeSnap.exists ? resumeSnap.data() : {}));
+      withDerivedStatus(userSnap.exists ? userSnap.data() : {}), applicationResume(userSnap.data() || {}, resumeSnap.exists ? resumeSnap.data() : {}));
     logger.info(`rescueField: uid=${uid} round=${d.round || 1} q="${String(d.question).slice(0, 80)}" steps=${plan.steps.length} done=${plan.done} cannot="${plan.cannot}" ms=${Date.now() - t0}`);
     return plan;
   }
@@ -5914,7 +5915,7 @@ exports.reviewApplication = onCall(
     ]);
     const t0 = Date.now();
     const r = await reviewForm({ anthropic: new Anthropic({ apiKey: key, maxRetries: 2 }), model: REVIEW_MODEL }, d,
-      userSnap.exists ? userSnap.data() : {}, applicationResume(userSnap.data() || {}, resumeSnap.exists ? resumeSnap.data() : {}));
+      withDerivedStatus(userSnap.exists ? userSnap.data() : {}), applicationResume(userSnap.data() || {}, resumeSnap.exists ? resumeSnap.data() : {}));
     logger.info(`reviewApplication: uid=${uid} company="${String(d.companyName || "").slice(0, 60)}" items=${d.items.length} issues=${r.issues.length} ${r.issues.map((i) => `[${i.severity}] ${i.question.slice(0, 50)}: ${i.problem.slice(0, 80)}`).join(" | ")} ms=${Date.now() - t0}`);
     return r;
   }

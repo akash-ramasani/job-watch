@@ -16,6 +16,7 @@
 // name", the self-identification date), and the resume's roles, schools and
 // links go back to the content script for Workday's My Experience page.
 
+const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { nationalPhone } = require("./prepare.cjs");
@@ -449,7 +450,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
     db.collection("users").doc(uid).get(),
     db.collection("users").doc(uid).collection("resume").doc("profile").get(),
   ]);
-  const user = userSnap.exists ? userSnap.data() : {};
+  const user = withDerivedStatus(userSnap.exists ? userSnap.data() : {});
   const resume = applicationResume(user, resumeSnap.exists ? resumeSnap.data() : {});
   let appliedBefore = null;
   if (job.companyName) {

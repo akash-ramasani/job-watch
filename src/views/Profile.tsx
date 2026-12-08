@@ -462,7 +462,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const statusQuestions = [
     { key: "workAuthorized", label: "Are you legally authorized to work in the US?" },
     { key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" },
-    { key: "usPersonExportControl", label: "Are you a U.S. Person for export control purposes? (U.S. citizen, LPR, asylee, or refugee)" },
     { key: "onStudentVisa", label: "Are you working on an F-1 student visa (OPT / STEM OPT)?" },
     { key: "currentlyH1B", label: "Do you currently hold an H-1B visa?" },
   ] satisfies { key: ProfileTextField; label: string }[];
@@ -482,8 +481,14 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     { key: "aiConsent", label: "May companies use AI tools to review your application?" },
     { key: "futureRolesConsent", label: "May companies consider you for other or future roles?" },
   ] satisfies { key: ProfileTextField; label: string }[];
-  // Only a U.S. citizen can hold a U.S. security clearance: the question is not shown to anyone else.
+  // Only a U.S. citizen can hold a U.S. security clearance: the question is not shown to anyone else. Whether
+  // someone is a "U.S. Person" for export control follows from citizenship too, in the backend
+  // (functions/lib/apply/derivedStatus.cjs), so it is not asked.
   const usCitizen = isUsCitizenship(formData.citizenshipCountry);
+  // Citizenship from a short list (the largest groups of international students, and the U.S.), or typed in.
+  const listedCitizenship = CITIZENSHIPS.includes(formData.citizenshipCountry) || usCitizen;
+  const [citizenshipOther, setCitizenshipOther] = useState(false);
+  const showOtherCitizenship = citizenshipOther || (!!formData.citizenshipCountry && !listedCitizenship);
   const yesNoRows = (list: { key: ProfileTextField; label: string }[]) => (
     <div className={cn("col-span-full divide-y", cardDividerCls)}>
       {list.map(({ key, label }) => (
@@ -594,11 +599,28 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             footer={<SubmitButton loading={busy} label="Save work authorization" />}
           >
             <FormField id="citizenshipCountry" label="Citizenship" span="sm:col-span-3">
-              <TextInput id="citizenshipCountry" name="citizenshipCountry" type="text" value={formData.citizenshipCountry} onChange={handleChange} placeholder="India" />
+              <Select
+                id="citizenshipCountry"
+                value={showOtherCitizenship ? "Other" : usCitizen ? "United States" : formData.citizenshipCountry}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "Other") { setCitizenshipOther(true); setFormData((f) => ({ ...f, citizenshipCountry: listedCitizenship ? "" : f.citizenshipCountry })); }
+                  else { setCitizenshipOther(false); setFormData((f) => ({ ...f, citizenshipCountry: v })); }
+                }}
+                placeholder="Not set"
+                options={[...CITIZENSHIPS, "Other"]}
+              />
             </FormField>
-            <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
-              <TextInput id="visaType" name="visaType" type="text" value={formData.visaType} onChange={handleChange} placeholder="H-1B" />
-            </FormField>
+            {!usCitizen && (
+              <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
+                <Select id="visaType" name="visaType" value={formData.visaType} onChange={handleChange} placeholder="Not set" options={VISAS} />
+              </FormField>
+            )}
+            {showOtherCitizenship && (
+              <FormField id="citizenshipOther" label="Country of citizenship" span="sm:col-span-3 sm:col-start-1">
+                <TextInput id="citizenshipOther" type="text" value={formData.citizenshipCountry} onChange={(e) => setFormData((f) => ({ ...f, citizenshipCountry: e.target.value }))} placeholder="e.g. Vietnam" />
+              </FormField>
+            )}
             {yesNoRows(statusQuestions)}
             {formData.onStudentVisa === "Yes" && (
               <FormField id="optStage" label="Which OPT are you on now?" span="sm:col-span-3">
@@ -1046,6 +1068,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 
 // ─── Small pieces ──────────────────────────────────────────────────────────────
 // A titled group inside a FormCard: a hairline above, never a box.
+// The countries most international students in the U.S. come from (Open Doors 2025), and the U.S. itself.
+const CITIZENSHIPS = ["India", "China", "South Korea", "Nepal", "Pakistan", "United States"];
+// The work visas an employer can sponsor after OPT / STEM OPT (H-1B1: Chile, Singapore; E-3: Australia; TN: Canada, Mexico).
+const VISAS = ["H-1B", "O-1A", "E-3", "TN", "H-1B1"];
+
 /** "United States", "USA", "U.S.", "US", "American": a U.S. citizen. */
 function isUsCitizenship(v: string): boolean {
   return /^\s*(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)\s*$/i.test(String(v || ""));

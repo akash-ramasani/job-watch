@@ -12,6 +12,7 @@
 // call for every unknown field (compliance included), which truncated and
 // dropped answers on longer forms.
 
+const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { savedIndex } = require("./savedAnswers.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { METROS } = require("../resumeLocation.cjs");
@@ -529,7 +530,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
     db.collection("users").doc(uid).get(),
     db.collection("users").doc(uid).collection("resume").doc("profile").get(),
   ]);
-  const user = userSnap.exists ? userSnap.data() : {};
+  const user = withDerivedStatus(userSnap.exists ? userSnap.data() : {});
   const resume = applicationResume(user, resumeSnap.exists ? resumeSnap.data() : {});
   let appliedBefore = null;
   try {

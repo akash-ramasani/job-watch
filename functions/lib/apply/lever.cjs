@@ -12,6 +12,7 @@
 // surveysResponses[...][responses][field<n>], eeo[gender|race|veteran|disability],
 // consent[marketing]. Fills are keyed by that name (`path`).
 
+const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { aiContext, answerFreeText, pickOption, formSoFar, knownFrom, pool, leadInFor } = require("./ai-text.cjs");
@@ -87,7 +88,7 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
     db.collection("users").doc(uid).get(),
     db.collection("users").doc(uid).collection("resume").doc("profile").get(),
   ]);
-  const user = userSnap.exists ? userSnap.data() : {};
+  const user = withDerivedStatus(userSnap.exists ? userSnap.data() : {});
   const resume = applicationResume(user, resumeSnap.exists ? resumeSnap.data() : {});
   let appliedBefore = null;
   try {
