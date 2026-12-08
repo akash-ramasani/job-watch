@@ -301,7 +301,8 @@ function classify(label, kind = "") {
   if (text && /^(phone|mobile|cell|telephone)( number)?$|^(your )?phone number|^mobile number|^contact number/.test(l)) return "phone";
   if (text && /^e-?mail( address)?$/.test(l)) return "email";
   // Human-verification and anti-automation questions.
-  if (/^are you (a )?(human|real person|person|robot|bot|an? ai)\b|confirm (that )?you('re| are) (a )?(human|real person|not a (bot|robot))|\bnot a robot\b|\bhuman verification\b|prove (that )?you('re| are) (a )?human/.test(l)) return "humanCheck";
+  // "Are you a person?" alone, never "Are you a person of transgender experience?" (reddit got Yes there, 2026-12-07).
+  if (/^are you (a )?(human|real person|robot|bot|an? ai)\b|^are you (a )?person\s*[?.!]*$|confirm (that )?you('re| are) (a )?(human|real person|not a (bot|robot))|\bnot a robot\b|\bhuman verification\b|prove (that )?you('re| are) (a )?human/.test(l)) return "humanCheck";
   // "Which Visa?" (H-1B / TN / J-1 ...): the visa the person would need.
   if (/^(which|what) (type of |kind of )?(work )?visa\b|^visa (type|category|classification)\b|^type of (work )?visa\b/.test(l) && !/currently (hold|have)|current(ly)? on/.test(l)) return "visaType";
   // "What is your required hourly or annual base rate?": the hourly rate when set.
@@ -309,7 +310,10 @@ function classify(label, kind = "") {
   // ── Live-form sweep additions (2026-11-01, 60 Ashby + Greenhouse forms) ──
   if (/country (where|in which) you (currently )?(reside|live|are (based|located))|countr(y|ies) you (anticipate|expect|plan|intend) (on )?(working|to work)/.test(l)) return "country";
   // A pick list that follows up on an earlier answer ("If you selected a response other than none of the above, confirm ..."): not applicable.
-  if (choice && /^if you (selected|chose|answered|said|indicated|checked)\b/.test(l)) return "notApplicable";
+  // ...unless the follow-up is itself a sponsorship or status question, whose true answer does not depend on the
+  // earlier one ("If you answered 'No' to the previous question, will you require sponsorship...?" got No, Xaira,
+  // 2026-12-03).
+  if (choice && /^if you (selected|chose|answered|said|indicated|checked)\b/.test(l) && !/sponsor|\bvisa\b|authori[sz]|immigration/.test(l)) return "notApplicable";
   if (choice && /(technical )?domain .{0,50}(prefer|expertise|most experience)|what (area|domain|field|discipline) .{0,40}(prefer|expertise|most experience|specialize)/.test(l)) return "bestByResume";
   if (choice && /(proficiency|comfortab\w*|experience|skill|expertise|familiarity) level|level .{0,50}(proficien|comfortab|experience|skill|expertise)|rate your (proficiency|experience|skills?|comfort|familiarity)/.test(l) && !/years|\bai\b|artificial intelligence|generative/.test(l)) return "skillLevel";
   if (choice && /\b(fluent|fluency|advanced|proficient|business.level)\b.{0,30}\b(in|with)\s+(german|japanese|french|spanish|mandarin|chinese|cantonese|korean|portuguese|italian|hindi|arabic|dutch|russian|hebrew|polish|turkish|swedish|vietnamese)\b/.test(l)) return "languageProficiency";
@@ -421,7 +425,9 @@ function classify(label, kind = "") {
   if (choice && /in which languages?|languages? ?\(s\)|fluent \((written|spoken)\)/.test(l)) return "languageProficiency";
   if (choice && !statusWords && /which of the following (best )?(describes?|reflects?|applies|matches)|which (of the following )?.{0,45}(competenc|skills?|areas?|technolog) .{0,40}(do you have|have you)/.test(l)) return "bestByResume";
   // Statements that the answers are the applicant's own work park on purpose.
-  if (/(reflect|are|is|represent) (my|your) own (work|words|answers|writing)|without (the )?(use|assistance|help) of (ai|generative|an? (llm|language model))|not (use|used|using) (ai|generative)/.test(l)) return "ownWorkStatement";
+  // Not a real question that merely asks for no AI ("Why are you interested in this role? (... please do not use AI)"
+  // got "Yes", Chainguard 2026-12-03): that question is answered as itself.
+  if (!/^(why|what|how|describe|tell|explain|share|please (describe|share|explain|tell|provide))\b/.test(l) && /(reflect|are|is|represent) (my|your) own (work|words|answers|writing)|without (the )?(use|assistance|help) of (ai|generative|an? (llm|language model))|not (use|used|using) (ai|generative)/.test(l)) return "ownWorkStatement";
   if (text && /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l) && !/password/.test(l)) return "typeToken";
   if (text && /what('s| is) (\d+)\s*(\+|plus|-|minus|\*|x|times|multiplied by)\s*(\d+)/.test(l)) return "arithmetic";
   if (/(did|have|do) you use(d)? (any |an |generative |gen )?(ai|llms?|chatgpt|language models?|ai tools?)\b.{0,80}\b(application|answers?|responses?|apply|form|fill|complete|writ|prepare)|(was|were) (this|these|your|the) (application|answers?|responses?) (written|generated|completed|filled|prepared|drafted) (with|by|using)\b|\b(ai|chatgpt|an? llm)\b.{0,40}\bto (write|complete|fill|prepare|draft) (this|your|the) (application|answers?|responses?)/.test(l)) return "aiUsageDisclosure";
@@ -501,11 +507,15 @@ function classify(label, kind = "") {
   // "Are you eligible / able / legally permitted to work … without sponsorship?"
   // answered Yes from workAuthorized alone (4 forms, 2026-11-12 audit).
   // "Are you willing to work in a role that does not offer visa sponsorship?": the same fact.
+  // "Please provide additional detail about your sponsorship needs, current work authorization status..." (Akuna got
+  // "Yes", 2026-11): the sponsorship question in words, answered with the person's status sentence.
+  if (/^(please )?(provide|give|share|describe|explain|tell us)\b.{0,40}\b(details?|more|information|about)\b.{0,40}\bsponsor/.test(l)) return "requiresSponsorship";
   if (/(role|position|job|employer|company|opportunity) that (does not|doesn't|cannot|can't|will not|won't|is unable to|is not able to) (offer|provide|support)( any)?( visa| immigration| employment)? sponsorship/.test(l) && !/veteran/.test(l)) return "authorizedWithoutSponsorship";
   if (/(authori[sz]ed|eligible|able|permitted|entitled|right)\b.{0,60}\b(work|employ)|\b(work|employment) authori[sz]ation|^(can|could) you (legally )?work\b/.test(l) && /without|not requir|no need/.test(l) && /sponsor|visa|work permit|immigration/.test(l) && !/veteran/.test(l)) return "authorizedWithoutSponsorship";
   // "Will you require/need sponsorship" -> requiresSponsorship. Deliberately does
   // NOT match "currently in a sponsored status" (a different, status question).
-  if (/(require|need).{0,20}sponsor|(require|need) (any )?(immigration|visa) support (or|and|\/) (visa |immigration )?sponsor/.test(l) || /sponsorship.{0,20}(visa|now|future|employment)/.test(l) || has("will you", "sponsorship") || /(commence|sponsor|file) (or sponsor )?an immigration (case|petition)|immigration case|(require|need) (a |an )?(visa|work permit|work visa) (to|in order to)/.test(l)) return "requiresSponsorship";
+  // "Do you have any current or future sponsorship needs? Please specify, such as H1B transfer" (Casca got No, 2026-12-06).
+  if (/(require|need).{0,20}sponsor|\bsponsorship (needs?|requirements?)\b|(require|need) (any )?(immigration|visa) support (or|and|\/) (visa |immigration )?sponsor/.test(l) || /sponsorship.{0,20}(visa|now|future|employment)/.test(l) || has("will you", "sponsorship") || /(commence|sponsor|file) (or sponsor )?an immigration (case|petition)|immigration case|(require|need) (a |an )?(visa|work permit|work visa) (to|in order to)/.test(l)) return "requiresSponsorship";
   // Lever/legal phrasing: "require our company to file a petition or application
   // for employment-based immigration status on your behalf" (it goes on to name
   // F-1/H-1 as examples, which must not route it to the current-status key).
@@ -760,6 +770,13 @@ export function experienceEvidence(label, resumeText) {
   // as Azure, GCP"). With several ("CI/CD pipelines, IaC, and DevOps tools
   // such as Copado"; "SDLC, Agile ... including Git") the examples belong to
   // one part, and the main words decide (or the AI).
+  // "a JVM language (Java, Kotlin, Scala)": a kind of thing with its members in brackets; one of them on the resume
+  // is that experience (Java on the resume got No, 2026-12 audit).
+  const kindOf = norm(label).match(/\b(languages?|frameworks?|databases?|clouds?|cloud platforms?|platforms?|tools?|stacks?|libraries|library)\s*\(([^)]+)\)/);
+  if (kindOf) {
+    const members = kindOf[2].split(/\s*(?:,|\/|\bor\b|\band\b|\betc\.?)\s*/).map((t) => t.trim()).filter((t) => t && t.length < 25);
+    if (members.some((t) => hasSkill(rt, t))) return true;
+  }
   const subject = eg ? norm(label).slice(0, eg.index).replace(/^.*?\b(?:experience|expertise|familiarity|knowledge)\b\s*(?:with|in|of|using|working with)?\s*/, "") : "";
   if (eg && /,|\band\b|\bor\b|&/.test(subject)) return experienceEvidenceMain(label, rt);
   if (eg) {
