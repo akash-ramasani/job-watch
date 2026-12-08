@@ -27,6 +27,8 @@ import {
   groupTitleCls,
   hintCls,
   labelCls,
+  Dropdown,
+  type DropdownOption,
 } from "../components/kit";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
@@ -599,21 +601,20 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             footer={<SubmitButton loading={busy} label="Save work authorization" />}
           >
             <FormField id="citizenshipCountry" label="Citizenship" span="sm:col-span-3">
-              <Select
+              <Dropdown
                 id="citizenshipCountry"
                 value={showOtherCitizenship ? "Other" : usCitizen ? "United States" : formData.citizenshipCountry}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onChange={(v) => {
                   if (v === "Other") { setCitizenshipOther(true); setFormData((f) => ({ ...f, citizenshipCountry: listedCitizenship ? "" : f.citizenshipCountry })); }
                   else { setCitizenshipOther(false); setFormData((f) => ({ ...f, citizenshipCountry: v })); }
                 }}
                 placeholder="Not set"
-                options={[...CITIZENSHIPS, "Other"]}
+                options={[...CITIZENSHIPS.map((c) => ({ value: c, mark: FLAGS[c] })), { value: "Other", mark: "🌐" }]}
               />
             </FormField>
             {!usCitizen && (
               <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
-                <Select id="visaType" name="visaType" value={formData.visaType} onChange={handleChange} placeholder="Not set" options={VISAS} />
+                <Dropdown id="visaType" value={formData.visaType} onChange={(v) => setFormData((f) => ({ ...f, visaType: v }))} placeholder="Not set" options={VISAS} />
               </FormField>
             )}
             {showOtherCitizenship && (
@@ -624,11 +625,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             {yesNoRows(statusQuestions)}
             {formData.onStudentVisa === "Yes" && (
               <FormField id="optStage" label="Which OPT are you on now?" span="sm:col-span-3">
-                <Select
-                  id="optStage" name="optStage"
-                  value={formData.optStage} onChange={handleChange}
+                <Dropdown
+                  id="optStage"
+                  value={formData.optStage} onChange={(v) => setFormData((f) => ({ ...f, optStage: v }))}
                   placeholder="Not set"
-                  options={["Initial OPT", "STEM OPT"]}
+                  options={[{ value: "Initial OPT", hint: "12 months" }, { value: "STEM OPT", hint: "24-month extension" }]}
                 />
               </FormField>
             )}
@@ -1070,8 +1071,15 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 // A titled group inside a FormCard: a hairline above, never a box.
 // The countries most international students in the U.S. come from (Open Doors 2025), and the U.S. itself.
 const CITIZENSHIPS = ["India", "China", "South Korea", "Nepal", "Pakistan", "United States"];
+const FLAGS: Record<string, string> = { India: "🇮🇳", China: "🇨🇳", "South Korea": "🇰🇷", Nepal: "🇳🇵", Pakistan: "🇵🇰", "United States": "🇺🇸" };
 // The work visas an employer can sponsor after OPT / STEM OPT (H-1B1: Chile, Singapore; E-3: Australia; TN: Canada, Mexico).
-const VISAS = ["H-1B", "O-1A", "E-3", "TN", "H-1B1"];
+const VISAS: DropdownOption[] = [
+  { value: "H-1B", mark: "🌐", hint: "Any country" },
+  { value: "O-1A", mark: "🌐", hint: "Any country, extraordinary ability" },
+  { value: "E-3", mark: "🇦🇺", hint: "Australia" },
+  { value: "TN", mark: "🇨🇦", hint: "Canada, Mexico" },
+  { value: "H-1B1", mark: "🇸🇬", hint: "Singapore, Chile" },
+];
 
 /** "United States", "USA", "U.S.", "US", "American": a U.S. citizen. */
 function isUsCitizenship(v: string): boolean {
