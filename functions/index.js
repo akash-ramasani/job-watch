@@ -5957,6 +5957,16 @@ exports.saveApplicationRecord = onCall({ region: REGION, maxInstances: 10, memor
 // start -> filled -> submitted (or error / dismiss). A "start" on a form that
 // was already submitted returns duplicate=true and writes nothing, which is
 // how the extension refuses to apply twice.
+/** When a held job was posted (ISO), the board's first date or when JobWatch first saw it, whichever is earlier; "" when unknown. */
+async function jobPostedAt(jobId) {
+  const snap = await db.collection("users").doc(ADMIN_UID).collection("jobs").doc(jobId).get();
+  if (!snap.exists) return "";
+  const j = snap.data() || {};
+  const ms = (v) => (v?.toMillis ? v.toMillis() : Date.parse(v) || 0);
+  const t = Math.min(...[ms(j.firstSourceUpdatedTs) || ms(j.sourceUpdatedTs), ms(j.firstSeenAt)].filter((x) => x > 0));
+  return Number.isFinite(t) ? new Date(t).toISOString() : "";
+}
+
 exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -5972,6 +5982,13 @@ exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (
   }
   try {
     const r = await ledger.recordEvent(db, uid, { ...d, event, formKey, source, org, postingId });
+    // When the job was posted, for the Applications page: from the job JobWatch
+    // holds (it expires after a few days, so it is copied once, at the start).
+    if (event === "start" && d.jobId && r.docId && !r.duplicate) {
+      await jobPostedAt(String(d.jobId))
+        .then((postedAt) => postedAt && db.collection("users").doc(uid).collection("applications").doc(r.docId).set({ postedAt }, { merge: true }))
+        .catch((e) => logger.warn("recordApplication postedAt:", e.message));
+    }
     // Why a form needed the person, and how its resume went: labels and the
     // page's own messages only, never the answers.
     const needs = Array.isArray(d.needsAttention) ? d.needsAttention.slice(0, 8).map((n) => `${String(n?.label || "").slice(0, 60)}: ${String(n?.note || "").slice(0, 100)}`) : [];

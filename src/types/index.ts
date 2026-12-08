@@ -215,6 +215,8 @@ export interface AttentionItem {
   path?: string;
   label?: string;
   note?: string;
+  /** Its place on the form, one sequence with the answers' (newer records). */
+  order?: number;
 }
 
 /** One answer the extension filled in on an application form. */
@@ -223,6 +225,10 @@ export interface AnswerLogEntry {
   answer?: unknown;
   /** Where the answer came from (profile, saved answer, AI …). */
   source?: string;
+  /** "text", "select", "file" … */
+  type?: string;
+  /** Its place on the form, one sequence with the open items' (newer records). */
+  order?: number;
 }
 
 /** One auto-apply application record (`users/{uid}/applications/{id}`). */
@@ -254,6 +260,11 @@ export interface Application {
   updatedAt?: FirestoreDate;
   dismissedAt?: FirestoreDate;
   attentionResolvedAt?: FirestoreDate;
+  /** When the job was posted (ISO), copied from the job at the first attempt. */
+  postedAt?: FirestoreDate;
+  /** The job JobWatch held (its tailored resume is keyed by it). */
+  jobId?: string;
+  postingId?: string;
   [field: string]: unknown;
 }
 

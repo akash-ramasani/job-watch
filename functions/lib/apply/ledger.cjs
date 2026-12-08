@@ -83,13 +83,13 @@ function formKeyFromUrl(url) {
 const str = (v, n = 500) => (v == null ? "" : String(v).slice(0, n));
 const int = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.trunc(Number(v))) : 0);
 
-/** Keep the answers log small and uniform: { path: { label, answer, type, source } }. */
+/** Keep the answers log small and uniform: { path: { label, answer, type, source, order } }. */
 function cleanAnswers(log) {
   const out = {};
   if (!log || typeof log !== "object") return out;
   for (const [k, v] of Object.entries(log).slice(0, 150)) {
     if (!v || typeof v !== "object") continue;
-    out[str(k, 200)] = { label: str(v.label, 300), answer: str(v.answer, 4000), type: str(v.type, 30), ...(v.source ? { source: str(v.source, 20) } : {}) };
+    out[str(k, 200)] = { label: str(v.label, 300), answer: str(v.answer, 4000), type: str(v.type, 30), ...(v.source ? { source: str(v.source, 20) } : {}), ...(Number.isFinite(Number(v.order)) && v.order !== null && v.order !== "" ? { order: int(v.order) } : {}) };
   }
   return out;
 }
@@ -97,7 +97,8 @@ function cleanAnswers(log) {
 /** [{ path, label, note }] for what the person still has to do. */
 function cleanAttention(list) {
   if (!Array.isArray(list)) return [];
-  return list.slice(0, 60).map((x) => ({ path: str(x?.path, 200), label: str(x?.label, 300), note: str(x?.note, 400) })).filter((x) => x.label);
+  // `order`: the field's place on the form, one sequence with the answers log's (the extension's orderByForm).
+  return list.slice(0, 60).map((x) => ({ path: str(x?.path, 200), label: str(x?.label, 300), note: str(x?.note, 400), ...(Number.isFinite(Number(x?.order)) && x?.order !== null && x?.order !== "" ? { order: int(x.order) } : {}) })).filter((x) => x.label);
 }
 
 /**

@@ -222,6 +222,51 @@ async function fsSet(path, data, idToken) {
 
 // ─── Cloud Function call ──────────────────────────────────────────────────────
 
+// Number the filled answers and the open items (`order`) as their fields sit on
+// the page, one sequence for both. Entries found on the page (by name, id or
+// label) are sorted by position among themselves; the rest (an earlier Workday
+// page, a form-level note) keep the place they were reported in.
+async function orderByForm(payload, sender) {
+  const log = payload.answersLog && typeof payload.answersLog === "object" && !Array.isArray(payload.answersLog) ? payload.answersLog : {};
+  const att = Array.isArray(payload.needsAttention) ? payload.needsAttention : [];
+  const items = [...Object.entries(log).map(([key, v]) => ({ key, label: v?.label || "" })), ...att.map((a) => ({ key: a?.path || "", label: a?.label || "" }))];
+  if (!items.length) return;
+  let pos = items.map(() => -1);
+  if (sender?.tab?.id != null) {
+    try {
+      const [res] = await chrome.scripting.executeScript({
+        target: { tabId: sender.tab.id, frameIds: [sender.frameId ?? 0] },
+        args: [items],
+        func: (list) => {
+          const all = [...document.querySelectorAll("body *")];
+          const index = new Map(all.map((el, i) => [el, i]));
+          const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+          const labels = all.filter((el) => /^(LABEL|LEGEND|H3|H4|P|SPAN|DIV)$/.test(el.tagName) && el.children.length <= 3);
+          const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, "\\$&"));
+          return list.map(({ key, label }) => {
+            const k = String(key || "").replace(/^(rescue|consent):/, "");
+            let el = null;
+            if (k && !/^(rescue|consent):/.test(key)) {
+              try { el = document.getElementsByName(k)[0] || document.getElementById(k) || document.querySelector(`[name="${esc(k)}"],[id="${esc(k)}"],[data-automation-id="${esc(k)}"],[name$="[${esc(k)}]"]`); } catch (_) { el = null; }
+            }
+            const want = norm(label || k).slice(0, 80);
+            if (!el && want.length > 2) el = labels.find((x) => { const t = norm(x.textContent); return t && t.length < 400 && (t === want || t.startsWith(want) || (want.length > 20 && t.includes(want))); }) || null;
+            return el && index.has(el) ? index.get(el) : -1;
+          });
+        },
+      });
+      if (Array.isArray(res?.result) && res.result.length === items.length) pos = res.result;
+    } catch (_) { /* the page is gone or not ours: keep the reported order */ }
+  }
+  const slots = pos.map((p, i) => (p >= 0 ? i : -1)).filter((i) => i >= 0);
+  const found = [...slots].sort((a, b) => pos[a] - pos[b]);
+  const order = items.map((_, i) => i);
+  slots.forEach((slot, n) => { order[found[n]] = slot; });
+  Object.keys(log).forEach((key, i) => { log[key] = { ...log[key], order: order[i] }; });
+  const off = Object.keys(log).length;
+  if (att.length) payload.needsAttention = att.map((a, i) => ({ ...a, order: order[off + i] }));
+}
+
 // Send one ledger event to recordApplication. Fills in job metadata from the
 // cached pendingJob when the content script did not have it.
 async function recordApplicationEvent(message, sender) {
@@ -244,6 +289,8 @@ async function recordApplicationEvent(message, sender) {
   for (const k of ["answersLog", "needsAttention", "filledCount", "totalFields", "requiredTotal", "flow", "schemaSource", "reasons", "error", "force", "reason"]) {
     if (message[k] !== undefined) payload[k] = message[k];
   }
+  // The Applications page lists what was filled and what is left in the form's own order.
+  if (payload.answersLog || payload.needsAttention) await orderByForm(payload, sender).catch(() => {});
   const res = await fetch(`${FUNCTIONS_BASE}/recordApplication`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },

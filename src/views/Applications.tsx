@@ -6,31 +6,24 @@
 // recordApplication function); the only writes here are the manual
 // resolutions: mark submitted, dismiss, reopen.
 //
-// Layout follows the other signed-in pages (Jobs, History): page-wrapper +
-// page-header, a segmented tab control, and one white ring panel with a caps
-// header strip and hover rows.
-import { JobRowSkeleton } from "../components/kit";
+// Layout follows the Profile page: PageHeader, then cards on the one card
+// surface. An opened row is a single column: when, the actions, and the form
+// top to bottom with what still needs the person in red.
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
-import { db } from "../firebase";
+import { httpsCallable } from "firebase/functions";
+import { ArrowUpRight, ChevronDown, Download } from "lucide-react";
+import { db, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
-import type { AuthUser, FirestoreDate } from "../types";
+import type { AnswerLogEntry, AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";
-import { SearchInput, labelCls } from "../components/kit";
+import { ActionButton, Badge, JobRowSkeleton, PageHeader, SearchInput, cardSurfaceCls, cn, eyebrowCls } from "../components/kit";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CHART, ChartCard, ChartTooltip, Legend } from "../components/charts/ChartKit";
-import {
-  ExclamationTriangleIcon, CheckCircleIcon, PaperAirplaneIcon, XCircleIcon, ArrowTopRightOnSquareIcon, ArrowPathIcon,
-} from "@heroicons/react/24/outline";
-
-type HeroIcon = typeof CheckCircleIcon;
-
 interface StatusStyle {
   label: string;
-  cls: string;
-  icon: string;
-  Icon: HeroIcon;
+  tone: "positive" | "negative" | "neutral" | "dark";
 }
 
 type TabKey = "attention" | "retrying" | "ready" | "submitted" | "all";
@@ -49,12 +42,12 @@ interface DayCount {
 }
 
 const STATUS: Record<ApplicationStatus, StatusStyle> = {
-  needs_attention: { label: "Needs attention", cls: "bg-amber-50 text-amber-700 ring-amber-200", icon: "text-amber-500", Icon: ExclamationTriangleIcon },
-  error: { label: "Fill failed", cls: "bg-red-50 text-red-700 ring-red-200", icon: "text-red-500", Icon: XCircleIcon },
-  in_progress: { label: "In progress", cls: "bg-sky-50 text-sky-700 ring-sky-200", icon: "text-sky-500", Icon: ArrowPathIcon },
-  ready: { label: "Ready to submit", cls: "bg-neutral-100 text-neutral-900 ring-neutral-200", icon: "text-neutral-900", Icon: CheckCircleIcon },
-  submitted: { label: "Submitted", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", icon: "text-emerald-500", Icon: PaperAirplaneIcon },
-  dismissed: { label: "Dismissed", cls: "bg-gray-100 text-gray-500 ring-gray-200", icon: "text-gray-300", Icon: XCircleIcon },
+  needs_attention: { label: "Needs you", tone: "negative" },
+  error: { label: "Fill failed", tone: "negative" },
+  in_progress: { label: "In progress", tone: "neutral" },
+  ready: { label: "Ready to submit", tone: "neutral" },
+  submitted: { label: "Submitted", tone: "dark" },
+  dismissed: { label: "Dismissed", tone: "neutral" },
 };
 // Marked for auto-apply to try again (the sweep, functions/lib/apply/sweep.cjs) and
 // not started since: waiting in the queue, not waiting on the person. A retry
@@ -104,13 +97,6 @@ function fmtAgo(v: FirestoreDate | null | undefined): string {
   return "just now";
 }
 
-const Chevron = ({ open }: { open: boolean }) => (
-  <div className={`p-1.5 rounded-lg transition-all ${open ? "bg-neutral-100 text-neutral-900 rotate-180" : "text-gray-300"}`}>
-    <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-      <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-    </svg>
-  </div>
-);
 
 // ── Submitted per day ────────────────────────────────────────────────────────
 // A smooth stacked area, one layer per job board, a point per day from the
@@ -148,7 +134,6 @@ function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
 
   return (
     <ChartCard
-      className="mb-6"
       label="Applications submitted per day"
       value={total.toLocaleString()}
       hint={`submitted since ${since}`}
@@ -254,186 +239,153 @@ export default function Applications({ user }: { user: AuthUser }) {
     catch (e) { console.error(e); showToast("Update failed", "error"); }
   }
 
-  const stop = (fn: () => unknown) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
+  const [downloading, setDownloading] = useState<string | null>(null);
+  // The resume JobWatch uploads for this job: its tailored resume, typeset and named as on the form.
+  async function downloadResume(a: ApplicationRow) {
+    setDownloading(a.id);
+    try {
+      const fn = httpsCallable<Record<string, string>, { fileName?: string; pdfBase64?: string } | null>(functions, "tailoredResumeFile", { timeout: 300_000 });
+      const res = await fn({
+        jobId: String(a.jobId || ""), source: String(a.source || ""), externalId: String(a.postingId || ""),
+        applyUrl: String(a.jobUrl || ""), title: String(a.jobTitle || ""), companyName: String(a.companyName || ""),
+      });
+      const b64 = res.data?.pdfBase64;
+      if (!b64) throw new Error("No resume returned");
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = res.data?.fileName || "Resume.pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof Error && /not in JobWatch/i.test(e.message) ? "This job is no longer in JobWatch, so its resume can't be rebuilt." : "Could not download the resume", "error");
+    } finally {
+      setDownloading(null);
+    }
+  }
+
   const tabLabel = TABS.find((t) => t.key === tab)?.label || "All";
 
   const renderRow = (a: ApplicationRow) => {
     const st = statusStyle(a.status) || STATUS.in_progress;
     const isOpen = open === a.id;
     const attention = Array.isArray(a.needsAttention) ? a.needsAttention : [];
-    const answers = a.answersLog && typeof a.answersLog === "object" ? Object.values(a.answersLog) : [];
+    const open_ = a.status !== "submitted" ? attention : [];
     const stamp = a.status === "submitted" ? (a.submittedAt || a.appliedAt) : a.updatedAt;
     const canResolve = a.status !== "submitted" && a.status !== "dismissed";
+    const items = isOpen ? formItems(a) : [];
 
     return (
-      <li
-        key={a.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-neutral-900 cursor-pointer"
-        onClick={() => setOpen(isOpen ? null : a.id)}
-      >
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-amber-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-
-        <div className="flex items-center justify-between gap-4">
+      <li key={a.id} className={cn("transition-colors", isOpen ? "bg-gray-900/[0.02]" : "hover:bg-gray-900/[0.02]")}>
+        <button type="button" onClick={() => setOpen(isOpen ? null : a.id)} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="text-xs font-bold text-neutral-900 uppercase tracking-tight">{a.companyName || a.org || "Unknown company"}</span>
-              {a.source && (
-                <>
-                  <span className="text-gray-300">|</span>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">{a.source}</span>
-                </>
-              )}
-            </div>
-
-            <h3 className="text-base font-semibold text-gray-900 group-hover:text-neutral-900 transition-colors truncate">
-              {a.jobTitle || "Untitled role"}
-            </h3>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${st.cls}`}>
-                <st.Icon className={`h-3 w-3 ${st.icon}`} />
-                {st.label}
-              </span>
-              {Number.isFinite(a.filledCount) && (
-                <span className="text-xs text-gray-400">
-                  <span className="font-semibold text-gray-600">{a.filledCount}{a.totalFields ? ` / ${a.totalFields}` : ""}</span> filled
-                </span>
-              )}
-              {attention.length > 0 && a.status !== "submitted" && (
-                <span className="text-xs font-bold text-amber-600">{attention.length} to do</span>
-              )}
-              {(a.attempts ?? 0) > 1 && <span className="text-xs text-gray-400">{a.attempts} attempts</span>}
-              <span className="text-xs text-gray-400">{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
+            <p className={cn(eyebrowCls, "truncate")}>
+              {a.companyName || a.org || "Unknown company"}
+              {a.source && <span className="text-gray-400"> · {BOARD_NAME[String(a.source).toLowerCase()] || a.source}</span>}
+            </p>
+            <h3 className="mt-1 truncate text-base/6 font-medium text-gray-900">{a.jobTitle || "Untitled role"}</h3>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
+              <Badge tone={st.tone}>{st.label}</Badge>
+              {toDate(a.postedAt) && <span>Posted {fmtAgo(a.postedAt)}</span>}
+              <span>{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
+              {Number.isFinite(a.filledCount) && <span>{a.filledCount}{a.totalFields ? ` of ${a.totalFields}` : ""} filled</span>}
+              {open_.length > 0 && <span className="font-medium text-red-700">{open_.length} need{open_.length === 1 ? "s" : ""} you</span>}
+              {(a.attempts ?? 0) > 1 && <span>{a.attempts} attempts</span>}
             </div>
           </div>
+          <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-gray-400 transition-transform", isOpen && "rotate-180 text-gray-900")} />
+        </button>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0 z-10">
-            {a.jobUrl && (
-              <a
-                href={a.jobUrl}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-neutral-900 hover:bg-neutral-700 shadow-sm transition-colors"
-              >
-                Open form <ArrowTopRightOnSquareIcon className="h-3 w-3" />
-              </a>
-            )}
-            {canResolve && (
-              <>
-                <button
-                  onClick={stop(() => setStatus(a, "submitted"))}
-                  className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-emerald-700 bg-emerald-50 hover:bg-emerald-100 ring-1 ring-inset ring-emerald-200/60 transition-colors"
-                >
-                  Mark submitted
-                </button>
-                <button
-                  onClick={stop(() => setStatus(a, "dismissed"))}
-                  className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-500 bg-white hover:bg-gray-50 ring-1 ring-inset ring-gray-200 transition-colors"
-                >
-                  Dismiss
-                </button>
-              </>
-            )}
-            {a.status === "dismissed" && (
-              <button
-                onClick={stop(() => setStatus(a, attention.length ? "needs_attention" : "ready"))}
-                className="hidden sm:inline-flex px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-500 bg-white hover:bg-gray-50 ring-1 ring-inset ring-gray-200 transition-colors"
-              >
-                Reopen
-              </button>
-            )}
-            <Chevron open={isOpen} />
-          </div>
-        </div>
-
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {isOpen && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
-              className="overflow-hidden cursor-default"
-              onClick={(e) => e.stopPropagation()}
+              className="overflow-hidden"
             >
-              <div className="mt-5 pt-5 border-t border-gray-100 space-y-5">
-
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700 bg-gray-50/50 p-4 rounded-xl ring-1 ring-inset ring-gray-100">
+              <div className="space-y-8 px-6 pb-8">
+                {/* When: posted, started, filled, submitted. */}
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-gray-900/10 pt-6 sm:grid-cols-4">
                   {([
-                    ["Started", a.startedAt && fmt(a.startedAt)],
-                    ["Filled", a.filledAt && fmt(a.filledAt)],
-                    ["Submitted", a.submittedAt && fmt(a.submittedAt)],
-                    ["Extension", a.extensionVersion],
-                  ] as [string, React.ReactNode][]).filter(([, v]) => v).map(([k, v], i) => (
-                    <React.Fragment key={k}>
-                      {i > 0 && <span className="text-gray-300">•</span>}
-                      <div>
-                        <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest mr-1.5">{k}</span>
-                        <span className="font-bold">{v}</span>
-                      </div>
-                    </React.Fragment>
+                    ["Job posted", fmt(a.postedAt)],
+                    ["Started", fmt(a.startedAt)],
+                    ["Filled", fmt(a.filledAt)],
+                    [a.status === "dismissed" ? "Dismissed" : "Submitted", fmt(a.status === "dismissed" ? a.dismissedAt : a.submittedAt)],
+                  ] as [string, string][]).map(([k, v]) => (
+                    <div key={k}>
+                      <dt className={eyebrowCls}>{k}</dt>
+                      <dd className={cn("mt-1 text-sm", v ? "text-gray-900" : "text-gray-400")}>{v || "—"}</dd>
+                    </div>
                   ))}
-                  {!a.startedAt && !a.filledAt && !a.submittedAt && !a.extensionVersion && (
-                    <span className="text-gray-400">No timing recorded.</span>
+                </dl>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  {a.jobUrl && (
+                    <a href={a.jobUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-gray-900 px-6 text-sm font-medium text-page hover:bg-gray-900/90">
+                      Open application <ArrowUpRight className="size-4" aria-hidden />
+                    </a>
+                  )}
+                  <ActionButton variant="secondary" icon={<Download className="size-4" aria-hidden />} loading={downloading === a.id} loadingLabel="Preparing resume…" onClick={() => downloadResume(a)}>
+                    Download resume
+                  </ActionButton>
+                  {canResolve && <ActionButton variant="secondary" onClick={() => setStatus(a, "submitted")}>Mark submitted</ActionButton>}
+                  {canResolve && <ActionButton variant="ghost" onClick={() => setStatus(a, "dismissed")}>Dismiss</ActionButton>}
+                  {a.status === "dismissed" && (
+                    <ActionButton variant="secondary" onClick={() => setStatus(a, attention.length ? "needs_attention" : "ready")}>Reopen</ActionButton>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-white p-4 rounded-xl ring-1 ring-inset ring-gray-200 shadow-sm">
-                    <div className="text-[10px] font-black text-amber-600 uppercase tracking-widest mb-3">
-                      Needs you{attention.length ? ` (${attention.length})` : ""}
-                    </div>
-                    {attention.length === 0 && (
-                      <p className="text-sm text-gray-500">Nothing left. {a.status === "submitted" ? "Submitted." : "Review the form and click Submit."}</p>
-                    )}
-                    <ul className="space-y-2">
-                      {attention.map((n, i) => (
-                        <li key={`${n.path}-${i}`} className="rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-100 px-3 py-2 text-sm">
-                          <div className="font-semibold text-gray-900">{n.label}</div>
-                          {n.note && <div className="mt-0.5 text-xs text-amber-800">{n.note}</div>}
+                {/* The form, top to bottom: what was filled, and in red what still needs you. */}
+                <section>
+                  <div className="flex items-baseline justify-between gap-4 border-b border-gray-900/10 pb-3">
+                    <h4 className="text-base/6 font-medium text-gray-900">Application</h4>
+                    <p className="text-sm text-gray-500">
+                      {items.filter((x) => !x.needs).length} filled{open_.length ? <span className="text-red-700"> · {open_.length} need{open_.length === 1 ? "s" : ""} you</span> : null}
+                    </p>
+                  </div>
+                  {items.length === 0 ? (
+                    <p className="py-4 text-sm text-gray-500">No answers recorded.</p>
+                  ) : (
+                    <ol className="divide-y divide-gray-900/5">
+                      {items.map((x, i) => (
+                        <li key={`${x.key}-${i}`} className={cn("grid gap-1 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6", x.needs && "-mx-3 bg-red-50/60 px-3")}>
+                          <div className={cn("text-sm/6", x.needs ? "font-medium text-red-700" : "text-gray-500")}>{x.label}</div>
+                          <div className="min-w-0 text-sm/6">
+                            {x.needs ? (
+                              <p className="text-red-700">
+                                <span className="font-mono text-xs uppercase tracking-widest">Needs you</span>
+                                {x.note && <span className="mt-0.5 block text-red-600">{x.note}</span>}
+                              </p>
+                            ) : x.type === "file" && /resume|cv/i.test(x.label) ? (
+                              <button type="button" onClick={() => downloadResume(a)} disabled={downloading === a.id} className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
+                                {x.answer || "Resume"} <Download className="size-3.5 shrink-0" aria-hidden />
+                              </button>
+                            ) : (
+                              <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
+                            )}
+                          </div>
                         </li>
                       ))}
-                    </ul>
-                    {a.lastError && (
-                      <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-100">
-                        <span className="text-[9px] font-black uppercase text-red-700 tracking-widest block mb-1">Last error</span>
-                        <p className="text-[11px] font-mono text-red-800 leading-relaxed break-all whitespace-pre-wrap">{a.lastError}</p>
-                      </div>
-                    )}
-                    {Array.isArray(a.gateReasons) && a.gateReasons.length > 0 && (
-                      <p className="mt-3 text-xs text-gray-500">Gate: {a.gateReasons.join("; ")}</p>
-                    )}
-                  </div>
+                    </ol>
+                  )}
+                </section>
 
-                  <div className="bg-white p-4 rounded-xl ring-1 ring-inset ring-gray-200 shadow-sm">
-                    <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">Filled ({answers.length})</div>
-                    <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-1 custom-scrollbar">
-                      {answers.map((v, i) => (
-                        <li key={i} className="text-sm">
-                          <span className="text-gray-500">{v.label}: </span>
-                          <span className="text-gray-900 break-words">{String(v.answer ?? "").slice(0, 300)}</span>
-                          {v.source && <span className="ml-1 text-[9px] font-black uppercase tracking-widest text-gray-300">{v.source}</span>}
-                        </li>
-                      ))}
-                      {answers.length === 0 && <li className="text-sm text-gray-500">No answers recorded.</li>}
-                    </ul>
-                  </div>
-                </div>
-
-                {(canResolve || a.status === "dismissed") && (
-                  <div className="flex flex-wrap gap-2 sm:hidden">
-                    {canResolve && (
-                      <>
-                        <button onClick={() => setStatus(a, "submitted")} className="btn-primary !py-2 text-xs">Mark submitted</button>
-                        <button onClick={() => setStatus(a, "dismissed")} className="btn-secondary text-xs">Dismiss</button>
-                      </>
-                    )}
-                    {a.status === "dismissed" && (
-                      <button onClick={() => setStatus(a, attention.length ? "needs_attention" : "ready")} className="btn-secondary text-xs">Reopen</button>
-                    )}
+                {a.lastError && (
+                  <div>
+                    <p className={cn(eyebrowCls, "text-red-700")}>Last error</p>
+                    <p className="mt-1 whitespace-pre-wrap break-all font-mono text-xs/5 text-red-700">{a.lastError}</p>
                   </div>
                 )}
+                {Array.isArray(a.gateReasons) && a.gateReasons.length > 0 && (
+                  <p className="text-sm text-gray-500">Stopped before submit: {a.gateReasons.filter((r) => !/^trace:/.test(r)).join("; ")}</p>
+                )}
+                {a.extensionVersion && <p className="text-xs text-gray-400">Extension {a.extensionVersion}</p>}
               </div>
             </motion.div>
           )}
@@ -444,86 +396,108 @@ export default function Applications({ user }: { user: AuthUser }) {
 
   return (
     <div className="page-wrapper">
+      <PageHeader
+        heading="Applications"
+        subheading={
+          <>
+            Every form the extension filled, in the form&apos;s own order, with what still needs you.
+            {since > 0 && <> Showing activity since {new Date(since).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
+          </>
+        }
+      />
 
-      <div className="page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1>Applications</h1>
-          <p>Every form the extension touched. Rows that need you list exactly what is left to do.</p>
-          {since > 0 && (
-            <p className="mt-1 text-xs text-gray-500">
-              Showing activity since {new Date(since).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.
-            </p>
+      <div className="space-y-6">
+        <SubmittedPerDay daily={daily} />
+
+        <section className={cn("overflow-hidden", cardSurfaceCls)}>
+          <div className="flex flex-col gap-4 border-b border-gray-900/10 px-6 py-5">
+            <div className="-mx-1 flex gap-1 overflow-x-auto no-scrollbar">
+              {TABS.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-sm transition-colors", tab === t.key ? "bg-gray-900 text-page" : "text-gray-500 hover:bg-gray-900/5 hover:text-gray-900")}
+                >
+                  {t.label}
+                  <span className={cn("font-mono text-xs", tab === t.key ? "text-page/70" : "text-gray-400")}>{counts[t.key] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+            <SearchInput id="applications-search" aria-label="Search applications" placeholder="Search by company or role" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+
+          <div className="flex items-center justify-between px-6 pt-4 text-gray-500">
+            <p className={eyebrowCls}>{tabLabel}{rows !== null && <span className="text-gray-400"> ({list.length})</span>}</p>
+          </div>
+
+          {rows === null ? (
+            <div className="divide-y divide-gray-900/10">
+              {Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}
+            </div>
+          ) : list.length === 0 ? (
+            <div className="px-6 py-24 text-center">
+              <p className="text-sm font-medium text-gray-900">Nothing here</p>
+              <p className="mt-1 text-sm text-gray-500">{q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}</p>
+            </div>
+          ) : (
+            <ul className="mt-2 divide-y divide-gray-900/10 border-t border-gray-900/10">{list.map(renderRow)}</ul>
           )}
-        </div>
-
-        <div className="flex justify-center w-full md:w-auto overflow-hidden">
-          <div className="inline-flex p-1 bg-gray-100 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-0.5">
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${tab === t.key ? "bg-white text-neutral-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
-              >
-                {t.label}
-                <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tab === t.key ? "bg-neutral-100 text-neutral-900" : "bg-gray-200/70 text-gray-500"}`}>
-                  {counts[t.key] ?? 0}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <SubmittedPerDay daily={daily} />
-
-      <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm">
-        <label htmlFor="applications-search" className={`${labelCls} mb-2`}>
-          Search
-        </label>
-        <SearchInput
-          id="applications-search"
-          placeholder="e.g. Stripe or Software Engineer"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </div>
-
-      <div className="bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl overflow-hidden flex flex-col min-h-[500px] transition-all">
-        <div className="px-6 py-4 border-b bg-gray-50/50 border-gray-100 flex items-center justify-between">
-          <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-600">
-            {tabLabel}
-            {rows !== null && <span className="ml-1 text-gray-400">({list.length})</span>}
-          </h3>
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Live Ledger</span>
-          </div>
-        </div>
-
-        {rows === null ? (
-          <div className="flex-grow divide-y divide-gray-100">
-            {/* Rows as renderRow draws them (company line, title, status and times; its buttons on the right). */}
-            {Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={2} />)}
-          </div>
-        ) : list.length === 0 ? (
-          <div className="flex-grow flex flex-col items-center justify-center py-32 text-center bg-gray-50/10">
-            <p className="text-sm font-semibold text-gray-900 tracking-tight">Nothing here</p>
-            <p className="text-xs text-gray-400 mt-1 max-w-[240px] leading-relaxed">
-              {q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}
-            </p>
-          </div>
-        ) : (
-          <div className="flex-grow">
-            <ul className="divide-y divide-gray-100">{list.map(renderRow)}</ul>
-          </div>
-        )}
-
-        <div className="h-12 flex items-center justify-center border-t border-gray-50">
-          {rows !== null && list.length > 0 && (
-            <span className="text-[10px] font-black text-gray-200 uppercase tracking-widest">End of Ledger</span>
-          )}
-        </div>
+        </section>
       </div>
     </div>
   );
+}
+
+// ── The form, in order ───────────────────────────────────────────────────────
+
+interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string }
+
+// Records from before the form's order was saved: the person's details, then
+// the board's questions by id (Greenhouse numbers them down the form), then
+// the voluntary and EEO questions, then the rest.
+const FRONT = ["first_name", "last_name", "preferred", "name", "email", "phone", "country", "location", "resume", "cover", "linkedin", "github", "website", "portfolio"];
+const EEO = /gender|race|hispanic|latino|veteran|disability|ethnic|pronoun|sexual|transgender/i;
+function fallbackRank(key: string, label: string): number {
+  const k = `${key} ${label}`.toLowerCase();
+  const front = FRONT.findIndex((f) => k.includes(f));
+  if (front >= 0 && !/^question_/.test(key)) return front;
+  if (EEO.test(k)) return 3e12;
+  if (/^(rescue|consent):/.test(key)) return 4e12;
+  const n = key.match(/(\d{3,})/);
+  return n ? 1e3 + Number(n[1]) % 1e12 : 2e12;
+}
+
+function formItems(a: ApplicationRow): FormItem[] {
+  const log = a.answersLog;
+  const entries: [string, AnswerLogEntry][] = Array.isArray(log) ? log.map((v, i) => [String(i), v]) : log && typeof log === "object" ? Object.entries(log) : [];
+  const filled = entries.map(([key, v]) => ({ key, label: String(v?.label || key), answer: String(v?.answer ?? ""), type: String(v?.type || ""), needs: false, note: "", order: v?.order }));
+  const needs = (a.status !== "submitted" && Array.isArray(a.needsAttention) ? a.needsAttention : [])
+    .map((n) => ({ key: String(n.path || n.label || ""), label: String(n.label || n.path || ""), answer: "", type: "", needs: true, note: String(n.note || ""), order: n.order }));
+  // An item still open is shown once, as open.
+  const openKeys = new Set(needs.flatMap((n) => [n.key, n.label.toLowerCase()]));
+  const all = [...filled.filter((f) => !openKeys.has(f.key) && !openKeys.has(f.label.toLowerCase())), ...needs];
+  const ordered = all.every((x) => Number.isFinite(x.order));
+  return all
+    .map((x, i) => ({ x, r: ordered ? Number(x.order) : x.needs && !Number.isFinite(x.order) ? 5e12 + i : fallbackRank(x.key, x.label), i }))
+    .sort((p, q) => p.r - q.r || p.i - q.i)
+    .map(({ x }) => x);
+}
+
+// Links in an answer open in a new tab.
+const URL_RE = /((?:https?:\/\/|www\.)[^\s<>()"]+|\b(?:linkedin\.com|github\.com)\/[^\s<>()"]+)/gi;
+function linkify(text: string): React.ReactNode {
+  const parts = String(text || "").split(URL_RE);
+  if (parts.length === 1) return text || "—";
+  return parts.map((part, i) => {
+    if (i % 2 === 0) return part;
+    const clean = part.replace(/[.,;:!?]+$/, "");
+    const href = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+    return (
+      <React.Fragment key={i}>
+        <a href={href} target="_blank" rel="noopener noreferrer" className="underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900">{clean}</a>
+        {part.slice(clean.length)}
+      </React.Fragment>
+    );
+  });
 }
