@@ -297,7 +297,7 @@ async function pool(items, n, fn) {
 // Profile answers an option pick may rely on (never tokens or ids).
 const PICK_FACTS = ["city", "driversLicense", "region", "country", "citizenshipCountry", "workAuthorized", "requiresSponsorship", "willingToRelocate", "willingToWorkHybrid",
   "yearsOfExperience", "yearsOfExperienceNoInterns", "currentTitle", "currentCompany", "university", "pronouns", "availability", "hourlyRate", "salaryExpectation", "clearanceStatus", "jobLocationName",
-  "employmentAgreements", "eeoVeteran", "eeoDisability", "usPersonExportControl", "priorGovernmentEmployment", "aiConsent", "futureRolesConsent", "willingToTravel", "everTerminated", "outsideActivities", "otherNames", "criminalHistory", "aiUsageDisclosure", "currentlyH1B", "optStage", "hsMath", "hsLanguage"];
+  "employmentAgreements", "eeoVeteran", "eeoDisability", "usPersonExportControl", "priorGovernmentEmployment", "aiConsent", "futureRolesConsent", "willingToTravel", "everTerminated", "outsideActivities", "otherNames", "criminalHistory", "aiUsageDisclosure", "currentlyH1B", "optStage", "currentVisaStatus", "visaExpiration", "stemEligible", "hsMath", "hsLanguage"];
 
 /** The form as a person reads it, for a question the AI answers: the questions
  *  just above it with the answers already given. A follow-up ("If yes, which

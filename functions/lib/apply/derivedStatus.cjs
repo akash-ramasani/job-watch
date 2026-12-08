@@ -1,21 +1,88 @@
 // derivedStatus.cjs — answers worked out from the Profile instead of asked.
 //
-// "Are you a U.S. Person for export control purposes?" follows from citizenship (the person's call, 2026-12-07):
-// a U.S. citizen is one, so Yes. Anyone else is one only as a green-card holder, asylee or refugee; the Profile no
-// longer asks, so it is No, unless the person had said Yes before (that answer was theirs and is kept).
+// The Profile asks one thing about immigration status now: "Current visa status" (currentVisaStatus), with the
+// visa's expiry (visaExpiration, YYYY-MM-DD) and, on F-1 OPT, whether the person can get the STEM extension
+// (stemEligible). The older fields the answer code reads (onStudentVisa, currentlyH1B, optStage, visaStatus) follow
+// from it, and so does "Are you a U.S. Person for export control purposes?":
+//   - a U.S. citizen, a green-card holder, an asylee or a refugee is one: Yes;
+//   - anyone else is not: No. With no status saved, a Yes the person gave before is kept.
+// An account saved before the status existed is read from its old answers (F-1 Yes + "STEM OPT" → F-1 STEM OPT).
 // Every place the application code reads the user's Profile goes through withDerivedStatus.
 
 const US = /^\s*(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)\s*$/i;
 
+/** The statuses the Profile offers, and what each means for the answers. */
+const STATUSES = {
+  "F-1 OPT": { student: true, stemOpt: false, says: "on F-1 OPT (the initial 12 months, not the STEM OPT extension)" },
+  "F-1 STEM OPT": { student: true, stemOpt: true, says: "on F-1 STEM OPT (the 24-month STEM extension of OPT)" },
+  "H-1B": { sponsored: true, says: "on an H-1B visa" },
+  "H-1B1": { sponsored: true, says: "on an H-1B1 visa (Chile / Singapore)" },
+  "E-3": { sponsored: true, says: "on an E-3 visa (Australia)" },
+  TN: { sponsored: true, says: "on TN status (Canada / Mexico)" },
+  "O-1A": { sponsored: true, says: "on an O-1A visa" },
+  "L-1": { sponsored: true, says: "on an L-1 visa" },
+  "H-4 EAD": { dependent: true, says: "on H-4 status with an EAD (work permit)" },
+  "J-1": { exchange: true, says: "on a J-1 exchange visa" },
+  "Green card": { permanent: true, says: "a lawful permanent resident (green card holder)" },
+  "Asylee or refugee": { permanent: true, says: "an asylee or refugee, authorized to work" },
+};
+
 /** "United States", "USA", "US", "U.S.", "American": a U.S. citizen. */
 function isUsCitizen(citizenship) { return US.test(String(citizenship || "")); }
+
+const yes = (v) => v === true || /^y/i.test(String(v || ""));
+
+/** The person's current status: the Profile's choice, else read from the older Yes/No answers. "" when unknown. */
+function statusOf(u) {
+  if (isUsCitizen(u.citizenshipCountry)) return "";
+  if (STATUSES[u.currentVisaStatus]) return u.currentVisaStatus;
+  if (yes(u.currentlyH1B)) return "H-1B";
+  if (yes(u.onStudentVisa) || (u.onStudentVisa == null && u.visaStatus?.student === true)) return /stem/i.test(String(u.optStage || "")) ? "F-1 STEM OPT" : "F-1 OPT";
+  return "";
+}
 
 /** The Profile with the derived answers filled in. */
 function withDerivedStatus(user) {
   const u = user || {};
   const us = isUsCitizen(u.citizenshipCountry);
-  const saidYes = /^y/i.test(String(u.usPersonExportControl || ""));
-  return { ...u, usPersonExportControl: us || saidYes ? "Yes" : "No" };
+  const status = statusOf(u);
+  const s = STATUSES[status] || {};
+  const out = { ...u, currentVisaStatus: status };
+  out.usPersonExportControl = us || s.permanent ? "Yes" : status ? "No" : yes(u.usPersonExportControl) ? "Yes" : "No";
+  if (status) {
+    out.onStudentVisa = s.student ? "Yes" : "No";
+    out.currentlyH1B = status === "H-1B" ? "Yes" : "No";
+    out.optStage = s.student ? (s.stemOpt ? "STEM OPT" : "Initial OPT") : "";
+    out.visaStatus = { student: !!s.student, sponsored: !!s.sponsored, type: status, ...(s.student ? { stemOpt: !!s.stemOpt } : {}) };
+    // On STEM OPT already: the extension was granted.
+    out.stemEligible = s.stemOpt ? "Yes" : s.student ? u.stemEligible || "" : "";
+  }
+  if (us) { out.onStudentVisa = "No"; out.currentlyH1B = "No"; out.optStage = ""; out.visaStatus = { student: false, sponsored: false, type: "U.S. citizen" }; out.stemEligible = ""; out.visaExpiration = ""; }
+  out.visaExpiration = /^\d{4}-\d{2}-\d{2}$/.test(String(out.visaExpiration || "")) ? out.visaExpiration : "";
+  return out;
 }
 
-module.exports = { isUsCitizen, withDerivedStatus };
+/** "August 14, 2027" from "2027-08-14". */
+function longDateOf(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if (!m) return "";
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return `${months[+m[2] - 1]} ${+m[3]}, ${m[1]}`;
+}
+
+/** The status in one sentence, for a question that asks for it in words. "" when the Profile names none. */
+function statusSentence(p) {
+  const u = p || {};
+  if (isUsCitizen(u.citizenshipCountry)) return "I am a U.S. citizen.";
+  const status = u.currentVisaStatus;
+  const s = STATUSES[status];
+  if (!s) return "";
+  const until = longDateOf(u.visaExpiration);
+  const name = s.student ? `on ${status}` : s.permanent ? s.says : `on ${status === "TN" ? "TN status" : `an ${status} visa`}`;
+  let t = `I am ${name}${until ? `, authorized to work in the U.S. through ${until}` : s.permanent ? ", authorized to work in the U.S. with no time limit" : ""}.`;
+  if (status === "F-1 OPT" && yes(u.stemEligible)) t += " I am eligible for the 24-month STEM OPT extension.";
+  if (status === "F-1 OPT" && /^n/i.test(String(u.stemEligible || ""))) t += " I am not eligible for the STEM OPT extension.";
+  return t;
+}
+
+module.exports = { isUsCitizen, withDerivedStatus, statusOf, statusSentence, longDateOf, STATUSES };

@@ -73,6 +73,9 @@ export interface UserMeta {
   currentlyH1B?: string;
   onStudentVisa?: string;
   optStage?: string;
+  currentVisaStatus?: string;
+  visaExpiration?: string;
+  stemEligible?: string;
   usPersonExportControl?: string;
   clearanceStatus?: string;
   clearanceLevel?: string;

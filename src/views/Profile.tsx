@@ -126,7 +126,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     availability: "", hourlyRate: "", salaryExpectation: "", visaType: "H-1B", citizenshipCountry: "", startupCompanies: "", gpa: "", satScore: "", actScore: "",
     workAuthorized: "Yes", requiresSponsorship: "No", smsConsent: "No", usPersonExportControl: "Yes",
     willingToRelocate: "No", willingToWorkHybrid: "Yes", driversLicense: "", pronouns: "", namePronunciation: "",
-    employmentAgreements: "", priorGovernmentEmployment: "", everTerminated: "", criminalHistory: "", aiUsageDisclosure: "", currentlyH1B: "", onStudentVisa: "", optStage: "", hsMath: "", hsLanguage: "", hsEvidence: "", outsideActivities: "", willingToTravel: "", aiConsent: "", futureRolesConsent: "", otherNames: "",
+    employmentAgreements: "", priorGovernmentEmployment: "", everTerminated: "", criminalHistory: "", aiUsageDisclosure: "", currentlyH1B: "", onStudentVisa: "", optStage: "", currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "", outsideActivities: "", willingToTravel: "", aiConsent: "", futureRolesConsent: "", otherNames: "",
     clearanceStatus: "None", clearanceLevel: "None",
     eeoGender: "Decline to self-identify",
     eeoEthnicity: "Decline to self-identify",
@@ -239,6 +239,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         currentlyH1B: meta.currentlyH1B || "",
         onStudentVisa: meta.onStudentVisa || (legacyStudent ? "Yes" : ""),
         optStage: meta.optStage || "",
+        // One status now; an account saved before it is read from its old answers (F-1 Yes, H-1B Yes, which OPT).
+        currentVisaStatus: meta.currentVisaStatus
+          || (meta.currentlyH1B === "Yes" ? "H-1B" : meta.onStudentVisa === "Yes" || (!meta.onStudentVisa && legacyStudent) ? (/stem/i.test(meta.optStage || "") ? "F-1 STEM OPT" : "F-1 OPT") : ""),
+        visaExpiration: meta.visaExpiration || "",
+        stemEligible: meta.stemEligible || "",
         hsMath: meta.hsMath || "",
         hsLanguage: meta.hsLanguage || "",
         hsEvidence: meta.hsEvidence || "",
@@ -303,6 +308,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         applicationEducation,
         // Only a U.S. citizen can hold a U.S. clearance; anyone else is saved as None (the field is hidden for them).
         ...(isUsCitizenship(formData.citizenshipCountry) ? {} : { clearanceStatus: "None", clearanceLevel: "None" }),
+        // The older answers follow from the status (the backend reads it the same way: lib/apply/derivedStatus.cjs).
+        ...statusFields(formData),
         certifications: formData.certifications.split("\n").map((c) => c.trim()).filter(Boolean),
         updatedAt: serverTimestamp(),
         // Forms ask "University" on its own: the first school above.
@@ -464,8 +471,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const statusQuestions = [
     { key: "workAuthorized", label: "Are you legally authorized to work in the US?" },
     { key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" },
-    { key: "onStudentVisa", label: "Are you working on an F-1 student visa (OPT / STEM OPT)?" },
-    { key: "currentlyH1B", label: "Do you currently hold an H-1B visa?" },
   ] satisfies { key: ProfileTextField; label: string }[];
   // Everything else forms ask with a Yes or No.
   const commonQuestions = [
@@ -487,6 +492,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   // someone is a "U.S. Person" for export control follows from citizenship too, in the backend
   // (functions/lib/apply/derivedStatus.cjs), so it is not asked.
   const usCitizen = isUsCitizenship(formData.citizenshipCountry);
+  // On initial OPT: can the person get the 24-month STEM extension? (On STEM OPT already, it is Yes.)
+  const stemQuestion = [{ key: "stemEligible", label: "Are you eligible for the 24-month STEM OPT extension?" }] satisfies { key: ProfileTextField; label: string }[];
   // Citizenship from a short list (the largest groups of international students, and the U.S.), or typed in.
   const listedCitizenship = CITIZENSHIPS.includes(formData.citizenshipCountry) || usCitizen;
   const [citizenshipOther, setCitizenshipOther] = useState(false);
@@ -613,8 +620,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               />
             </FormField>
             {!usCitizen && (
-              <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
-                <Dropdown id="visaType" value={formData.visaType} onChange={(v) => setFormData((f) => ({ ...f, visaType: v }))} placeholder="Not set" options={VISAS} />
+              <FormField id="currentVisaStatus" label="Current visa status" span="sm:col-span-3">
+                <Dropdown id="currentVisaStatus" value={formData.currentVisaStatus} onChange={(v) => setFormData((f) => ({ ...f, currentVisaStatus: v }))} placeholder="Not set" options={CURRENT_STATUSES} />
               </FormField>
             )}
             {showOtherCitizenship && (
@@ -622,17 +629,22 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                 <TextInput id="citizenshipOther" type="text" value={formData.citizenshipCountry} onChange={(e) => setFormData((f) => ({ ...f, citizenshipCountry: e.target.value }))} placeholder="e.g. Vietnam" />
               </FormField>
             )}
-            {yesNoRows(statusQuestions)}
-            {formData.onStudentVisa === "Yes" && (
-              <FormField id="optStage" label="Which OPT are you on now?" span="sm:col-span-3">
-                <Dropdown
-                  id="optStage"
-                  value={formData.optStage} onChange={(v) => setFormData((f) => ({ ...f, optStage: v }))}
-                  placeholder="Not set"
-                  options={[{ value: "Initial OPT", hint: "12 months" }, { value: "STEM OPT", hint: "24-month extension" }]}
-                />
-              </FormField>
+            {!usCitizen && !PERMANENT.includes(formData.currentVisaStatus) && (
+              <>
+                <FormField
+                  id="visaExpiration"
+                  label="Current visa expiration"
+                  span="sm:col-span-3 sm:col-start-1"
+                  hint={formData.currentVisaStatus.startsWith("F-1") ? "The end date on your EAD card." : undefined}
+                >
+                  <TextInput id="visaExpiration" name="visaExpiration" type="date" value={formData.visaExpiration} onChange={handleChange} />
+                </FormField>
+                <FormField id="visaType" label="Visa you would need" span="sm:col-span-3">
+                  <Dropdown id="visaType" value={formData.visaType} onChange={(v) => setFormData((f) => ({ ...f, visaType: v }))} placeholder="Not set" options={VISAS} />
+                </FormField>
+              </>
             )}
+            {yesNoRows(formData.currentVisaStatus === "F-1 OPT" && !usCitizen ? [...statusQuestions, ...stemQuestion] : statusQuestions)}
             {usCitizen && (
               <>
                 <FormField id="clearanceStatus" label="Security clearance status" span="sm:col-span-3">
@@ -1073,6 +1085,38 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 const CITIZENSHIPS = ["India", "China", "South Korea", "Nepal", "Pakistan", "United States"];
 const FLAGS: Record<string, string> = { India: "🇮🇳", China: "🇨🇳", "South Korea": "🇰🇷", Nepal: "🇳🇵", Pakistan: "🇵🇰", "United States": "🇺🇸" };
 // The work visas an employer can sponsor after OPT / STEM OPT (H-1B1: Chile, Singapore; E-3: Australia; TN: Canada, Mexico).
+// The status the person holds now. Every visa answer on a form follows from it (lib/apply/derivedStatus.cjs).
+const CURRENT_STATUSES: DropdownOption[] = [
+  { value: "F-1 OPT", mark: "🎓", hint: "12 months" },
+  { value: "F-1 STEM OPT", mark: "🎓", hint: "24-month extension" },
+  { value: "H-1B", mark: "🌐" },
+  { value: "H-1B1", mark: "🇸🇬", hint: "Singapore, Chile" },
+  { value: "E-3", mark: "🇦🇺", hint: "Australia" },
+  { value: "TN", mark: "🇨🇦", hint: "Canada, Mexico" },
+  { value: "O-1A", mark: "🌐" },
+  { value: "L-1", mark: "🌐" },
+  { value: "H-4 EAD", mark: "🌐" },
+  { value: "J-1", mark: "🎓" },
+  { value: "Green card", mark: "🪪", hint: "Permanent resident" },
+  { value: "Asylee or refugee", mark: "🛡️" },
+];
+// No end date and no visa needed.
+const PERMANENT = ["Green card", "Asylee or refugee"];
+
+/** The older Yes/No answers, from the status (kept for anything that still reads them). */
+function statusFields(f: { citizenshipCountry: string; currentVisaStatus: string; stemEligible: string; visaExpiration: string; visaType: string }) {
+  if (isUsCitizenship(f.citizenshipCountry)) return { currentVisaStatus: "", onStudentVisa: "No", currentlyH1B: "No", optStage: "", stemEligible: "", visaExpiration: "", visaType: "" };
+  const st = f.currentVisaStatus, student = st.startsWith("F-1");
+  if (!st) return {};
+  return {
+    onStudentVisa: student ? "Yes" : "No",
+    currentlyH1B: st === "H-1B" ? "Yes" : "No",
+    optStage: st === "F-1 STEM OPT" ? "STEM OPT" : st === "F-1 OPT" ? "Initial OPT" : "",
+    stemEligible: st === "F-1 STEM OPT" ? "Yes" : st === "F-1 OPT" ? f.stemEligible : "",
+    ...(PERMANENT.includes(st) ? { visaExpiration: "", visaType: "" } : {}),
+  };
+}
+
 const VISAS: DropdownOption[] = [
   { value: "H-1B", mark: "🌐", hint: "Any country" },
   { value: "O-1A", mark: "🌐", hint: "Any country, extraordinary ability" },

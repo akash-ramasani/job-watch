@@ -37,14 +37,21 @@ function applicantNotes(user) {
  * visa and would need a transfer", "H1B Transfer", "H1B" as the current visa and "TN Visa" went out for someone on
  * F-1 OPT (found 2026-12-07 reading every submitted answer).
  */
+const { STATUSES, longDateOf } = require("./derivedStatus.cjs");
+
 function immigrationFacts(p) {
   const u = p || {}; const vs = u.visaStatus || {}; const yes = (v) => /^y/i.test(String(v || "")), no = (v) => /^n/i.test(String(v || ""));
   const out = [];
   if (u.citizenshipCountry) out.push(`citizen of ${u.citizenshipCountry}`);
   if (no(u.usPersonExportControl)) out.push("NOT a U.S. citizen, permanent resident (green card holder), refugee or asylee, so not a \"U.S. person\"");
-  if (vs.student) out.push(`in the U.S. on an F-1 student visa, working on ${/initial/i.test(String(u.optStage || "")) ? "initial OPT (not the STEM OPT extension)" : u.optStage || "OPT"}`);
+  const st = STATUSES[u.currentVisaStatus];
+  if (st) out.push(`currently ${st.says}`);
+  else if (vs.student) out.push(`in the U.S. on an F-1 student visa, working on ${/initial/i.test(String(u.optStage || "")) ? "initial OPT (not the STEM OPT extension)" : u.optStage || "OPT"}`);
+  if (u.visaExpiration) out.push(`current status and work authorization valid through ${longDateOf(u.visaExpiration)}`);
+  if (vs.student && !vs.stemOpt && yes(u.stemEligible)) out.push("eligible for the 24-month STEM OPT extension");
+  if (vs.student && !vs.stemOpt && no(u.stemEligible)) out.push("NOT eligible for the STEM OPT extension");
   if (yes(u.currentlyH1B)) out.push("holds an H-1B now");
-  else if (vs.student || no(u.currentlyH1B)) out.push("does NOT hold an H-1B or any employer-sponsored visa now, so there is no visa to transfer");
+  else if (!(st && st.sponsored) && (vs.student || no(u.currentlyH1B))) out.push("does NOT hold an H-1B or any employer-sponsored visa now, so there is no visa to transfer");
   if (yes(u.workAuthorized)) out.push("authorized to work in the U.S. now");
   if (yes(u.requiresSponsorship)) out.push(`will need employer sponsorship in the future${u.visaType ? ` (a new ${u.visaType}, not a transfer)` : ""}`);
   else if (no(u.requiresSponsorship)) out.push("needs no sponsorship now or in the future");

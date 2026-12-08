@@ -11,6 +11,26 @@
 
 import { fieldKind } from "./fieldkind.mjs";
 import statusGuard from "./statusGuard.cjs";
+import derivedStatus from "./derivedStatus.cjs";
+const { STATUSES, statusSentence, longDateOf } = derivedStatus;
+/** The Profile's current status by name; from the F-1 flags when the profile predates it. */
+const statusName = (p) => p.currentVisaStatus || (p.visaStatus?.student ? (p.visaStatus.stemOpt === true ? "F-1 STEM OPT" : "F-1 OPT") : "");
+
+/** The option that names a Profile status ("F-1 STEM OPT" → "F-1 STEM OPT (24-month extension)"). First regex with one hit wins. */
+const STATUS_OPTION = {
+  "F-1 OPT": [/^(?!.*\b(stem|cpt|curricular)\b).*\bopt\b/, /^(?!.*\b(cpt|curricular|j-?1)\b).*\bf-?1\b/, /\bstudent\b/],
+  "F-1 STEM OPT": [/\bstem\b/, /^(?!.*\b(cpt|curricular|j-?1)\b).*\bf-?1\b/, /\bstudent\b/],
+  "H-1B": [/^h-?1-?b( visa| status)?$/, /^(?!.*transfer).*\bh-?1-?b\b/],
+  "H-1B1": [/\bh-?1-?b-?1\b/],
+  "E-3": [/\be-?3\b/],
+  TN: [/\btn\b/],
+  "O-1A": [/\bo-?1-?a?\b/],
+  "L-1": [/\bl-?1/],
+  "H-4 EAD": [/\bh-?4\b/],
+  "J-1": [/\bj-?1\b/],
+  "Green card": [/green card|permanent resident|\blpr\b/],
+  "Asylee or refugee": [/asyl|refugee/],
+};
 
 /** Answer sources, most→least trustworthy. */
 export const SOURCE = {
@@ -464,6 +484,12 @@ function classify(label, kind = "") {
   if (/without (any )?restrictions? (to|on|as to) the length|answer .{0,3}no.{0,3} if you are (in|on|under|hold(ing)?) (a |any )?(non.?immigrant|visa)|you must answer .{0,3}no.{0,3} if you (are|hold|have)|unrestricted (legal |lawful )?(right to work|work|employment|authori[sz]ation to work|work authori[sz]ation|authori[sz]ation)|permanent(ly)? authori[sz]ed to work|authori[sz]ation to work permanently|(authori[sz]ed|eligible|able) to work .{0,40}\bfor any employer( without restrictions?)?\b|(authori[sz]ed|eligible|right|able) to work .{0,60}\b(indefinite(ly)?|on a permanent basis|permanently)\b|^(is|will) your (current )?(work|employment) authori[sz]ation\b.{0,20}\b(permanent|indefinite|unrestricted)\b|\b(work|employment) authori[sz]ation (that )?is (permanent|indefinite|unrestricted)\b/.test(l) && !/veteran|^(in )?(what|which) countr/.test(l)) return "unrestrictedAuth";
   // "Is your work authorization temporary?": the other side of the same fact.
   if (choice && /\b(work|employment) authori[sz]ation\b.{0,25}\b(temporary|time.?limited|limited in time|expir\w*)\b|^(is|will) your (right|authori[sz]ation) to work .{0,30}\b(temporary|expire)/.test(l) && !/veteran|sponsor/.test(l)) return "temporaryAuth";
+  // The visa's end date ("When does your current work authorization expire?", "Please provide visa status and
+  // expiration", "OPT end date"): Profile > Current visa expiration. An employment "End date" names no status.
+  if (/\b(expir\w*|expiry|end date|valid (until|through))\b/.test(l) && /\b(visa|opt|ead|(immigration|work|employment|current) (status|authori[sz]ation)|work permit|status or work authori[sz]ation)\b/.test(l) && !/sponsor|assistance|support|passport|driver|licen[cs]e|clearance|permanent resident/.test(l)) return "visaExpiration";
+  // "If you currently hold OPT, are you eligible for a 24-month extension ... (STEM)?", "List any extension options
+  // for your current work authorization": Profile > Eligible for the STEM extension.
+  if ((/\bstem\b/.test(l) && /\b(eligib\w*|qualif\w*|extension)\b/.test(l) || /24.?month (stem )?(opt )?extension|extension options?\b/.test(l)) && !/sponsor|assistance|support|\b(require|need)\b.{0,30}\b(visa|support|help)\b|i-?983|training plan|degree in|major/.test(l)) return "stemEligible";
   // "Authorized to work WITHOUT sponsorship" combines work auth AND sponsorship
   // need. Must be resolved from both fields, never from workAuthorized alone.
   // "Are you eligible / able / legally permitted to work … without sponsorship?"
@@ -486,7 +512,7 @@ function classify(label, kind = "") {
   // "Do you currently have, or will you in the future require, an H-1B?",
   // "Will you need an H-1B visa?": the future need, not the current status.
   if (/\bh-?1b?\b|\bvisa\b/.test(l) && /\b(will|would) you\b.{0,40}\b(require|need)\b|\bin the future\b.{0,20}\b(require|need)\b|\b(require|need)\b.{0,30}\bh-?1b\b/.test(l) && !/veteran|transfer (an? |your )?(active |existing |current )?h-?1b/.test(l)) return "requiresSponsorship";
-  if (/currently.{0,20}(status|visa)/.test(l) || /\bo-?1\b|\bh-?1b\b|\bf-?1\b|\bopt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bj-?1\b/.test(l) || (l.includes("student") && l.includes("status"))) return "currentVisaStatus";
+  if (/currently.{0,20}(status|visa)/.test(l) || /\bcurrent (u\.?s\.? )?(visa|immigration|work authori[sz]ation|employment authori[sz]ation) (status|type)\b|^(what is your )?(visa|immigration) (status|type)\b/.test(l) || /\bo-?1\b|\bh-?1b\b|\bf-?1\b|\bopt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bj-?1\b/.test(l) || (l.includes("student") && l.includes("status"))) return "currentVisaStatus";
   // "Are you legally authorized for employment in the United States?" (Centene).
   // Not a veteran statement that mentions "authorized" (Cadence's VEVRAA text).
   if (!/veteran/.test(l) && /legally authori[sz]ed|authori[sz]ed for employment/.test(l)) return "workAuthorized";
@@ -627,7 +653,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -1127,7 +1153,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // a number: let the AI write it.
   if (key === "yearsExperience" && !isSelect && /describe|briefly|tell us|explain|detail/.test(norm(label))) key = null;
   // A date picker only ever means a start date here; anything else parks.
-  if (kinds[0] === "date" && key !== "availability") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) ? "availability" : null;
+  if (kinds[0] === "date" && key !== "availability" && key !== "visaExpiration") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) ? "availability" : null;
 
   // High-stakes compliance & identity → PROFILE ONLY, never AI.
   const profileMap = {
@@ -1210,7 +1236,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     if (/^yes\b/.test(prevAns) && ctx.prev.key === "requiresSponsorship" && norm(profile.requiresSponsorship) === "yes") {
       // The OPT stage the Profile names; plain "F-1 OPT" when it names none
       // (this said "(STEM OPT)" for everyone, 2026-11-24).
-      const now = profile.visaStatus?.student ? `I am on F-1 ${profile.visaStatus.stemOpt === true ? "STEM OPT" : "OPT"} and authorized to work now` : "I am authorized to work now";
+      const now = statusName(profile) ? `I am on ${statusName(profile)} and authorized to work now` : "I am authorized to work now";
       return out([{ name, value: `${now}. I will need ${String(profile.visaType || "H-1B").trim()} sponsorship in the future.` }], SOURCE.PROFILE, 1, "sponsorship details");
     }
   }
@@ -1733,9 +1759,58 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
   // Specific current-visa-status questions (O-1/H1B/F-1/OPT ...). Only answerable
   // if profile.visaStatus explicitly encodes it; otherwise PARK, never guess.
+  // The visa's end date, from Profile > Current visa expiration (YYYY-MM-DD).
+  if (key === "visaExpiration") {
+    const s = STATUSES[profile.currentVisaStatus], iso = profile.visaExpiration || "", ll = norm(label);
+    const asks = /^(does|do|is|are|will|has|have)\b/.test(ll);
+    const lasting = profile.visaStatus?.type === "U.S. citizen" || !!s?.permanent;
+    if (kinds[0] === "date") return iso && !lasting ? out([{ name, value: iso }], SOURCE.PROFILE, 1, "visa expiration") : unanswered("Only you can answer: when your visa expires (Profile > Current visa expiration)");
+    if (isSelect) {
+      const ans = lasting ? "No" : s ? "Yes" : null;
+      const m = ans && asks && (matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]));
+      return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, "visa expiration") : unanswered("Only you can answer: when your visa expires");
+    }
+    if (lasting) return out([{ name, value: asks ? "No." : "N/A" }], SOURCE.PROFILE, 1, "no end date");
+    if (!s || !iso) return unanswered("Only you can answer: when your visa expires (Profile > Current visa expiration)");
+    if (asks || /\bstatus\b.{0,20}\b(and|&)\b|\b(describe|explain|provide|details?|basis|type|kind)\b/.test(ll)) {
+      const sent = statusSentence(profile);
+      return out([{ name, value: asks ? `Yes. ${sent}` : sent }], SOURCE.PROFILE, 1, "visa status and expiration");
+    }
+    return out([{ name, value: /mm\/dd/.test(ll) ? iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1") : longDateOf(iso) }], SOURCE.PROFILE, 1, "visa expiration");
+  }
+  // The 24-month STEM OPT extension, from Profile > Eligible for the STEM extension (Yes on STEM OPT already).
+  if (key === "stemEligible") {
+    const vs = profile.visaStatus || {}, v = norm(profile.stemEligible), ll = norm(label);
+    if (!vs.student || !/^(yes|no)$/.test(v)) return unanswered("Only you can answer: STEM OPT extension eligibility (Profile)");
+    const ans = v === "yes" ? "Yes" : "No";
+    if (isSelect) {
+      const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + v + "\\b")]);
+      return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, "STEM extension") : unanswered(`no "${ans}" option`);
+    }
+    const what = vs.stemOpt ? "I am on the 24-month STEM OPT extension now." : "I am eligible for the 24-month STEM OPT extension.";
+    if (/extension options?/.test(ll)) return out([{ name, value: ans === "Yes" ? what : "None." }], SOURCE.PROFILE, 1, "STEM extension");
+    return out([{ name, value: ans === "Yes" ? `Yes. ${what}` : "No." }], SOURCE.PROFILE, 1, "STEM extension");
+  }
   if (key === "currentVisaStatus") {
     const vs = profile.visaStatus || {};
     const ll = norm(label);
+    // "What is your current visa status?", "Please indicate your current U.S. immigration status/visa and type", a list
+    // of statuses: the Profile's Current visa status, by name (or in a sentence when asked in words).
+    const st = profile.currentVisaStatus;
+    const wantsName = /\b(what|which)\b|\b(specify|indicate|identify|list|provide|describe|explain|state)\b|own words/.test(ll) && !/^(are|is|do|does|have|has|were|will|would|can|did)\b/.test(ll);
+    if (st && wantsName) {
+      const opts = primary.values || primary.options || [];
+      if (isSelect && opts.length && !opts.every((o) => /^(yes|no)\b/i.test(String(o.label || "").trim()))) {
+        // Hyphens of every kind read as "-" ("F‑1 (OPT)" with a non-breaking hyphen, 2026-12).
+        const plain = { ...primary, values: opts.map((o) => ({ ...o, label: String(o.label || "").replace(/[\u2010-\u2015\u2212]/g, "-") })) };
+        const m = findOnly(plain, STATUS_OPTION[st] || []);
+        if (m) return out([{ name, value: m.value }], SOURCE.PROFILE, 1, `Profile: ${st}`);
+      } else if (!isSelect) {
+        const until = longDateOf(profile.visaExpiration);
+        const words = kinds[0] === "longtext" || /own words|describe|explain|provide|details?|tell us/.test(ll);
+        return out([{ name, value: words ? statusSentence(profile) : `${st}${until ? `, valid through ${until}` : ""}` }], SOURCE.PROFILE, 1, `Profile: ${st}`);
+      }
+    }
     const isStudent = /\bf-?1\b|\bopt\b|\bcpt\b|\bstudent\b|\btrainee\b|\bj-?1\b/.test(ll);
     const isSponsored = /\bo-?1\b|\bh-?1b\b|\btn\b|\be-?3\b|sponsored status/.test(ll);
     let ans = null;
@@ -2216,7 +2291,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // "Indicate all locations or countries for which you will require
     // sponsorship" (HPE got a sentence three times, 2026-11-12): the country.
     if (key === "requiresSponsorship" && req && /(indicate|list|specify|name|which|enter)\b.{0,60}\b(locations?|countr(y|ies))\b/.test(norm(label))) return out([{ name, value: req === "yes" ? (profile.country || "United States") : "None" }], SOURCE.PROFILE, 1, "countries needing sponsorship");
-    if (key === "requiresSponsorship" && req) return out([{ name, value: req === "yes" ? `Yes. I am authorized to work now${profile.visaStatus?.student ? " on F-1 OPT" : ""} and will need sponsorship in the future.` : "No. I do not need sponsorship." }], SOURCE.PROFILE, 1);
+    if (key === "requiresSponsorship" && req) return out([{ name, value: req === "yes" ? `Yes. I am authorized to work now${statusName(profile) ? ` on ${statusName(profile)}` : ""} and will need sponsorship in the future.` : "No. I do not need sponsorship." }], SOURCE.PROFILE, 1);
     if (key === "workAuthorized" && auth) return out([{ name, value: auth === "yes" ? "Yes. I am legally authorized to work in the United States." : "No." }], SOURCE.PROFILE, 1);
     if (key === "willingToWorkHybrid" && hyb) return out([{ name, value: hyb === "yes" ? "Yes. I can work on-site as the role requires." : "No." }], SOURCE.PROFILE, 1);
   }

@@ -10,7 +10,7 @@ const { applicantNotes, immigrationFacts } = require("./applicantNotes.cjs");
 const PROFILE_KEYS = ["startupCompanies", "firstName", "lastName", "fullName", "preferredName", "email", "phone", "city", "region", "postalCode", "country", "addressLine1", "addressLine2",
   "linkedin", "github", "portfolio", "website", "university", "workAuthorized", "requiresSponsorship", "citizenshipCountry", "hourlyRate", "salaryExpectation",
   "availability", "willingToRelocate", "willingToWorkHybrid", "remoteLocation", "pronouns", "eeoGender", "eeoEthnicity", "eeoVeteran", "eeoDisability",
-  "clearanceStatus", "clearanceLevel", "usPersonExportControl", "optStage", "hsMath", "hsLanguage", "hsEvidence", "smsConsent", "employmentAgreements", "heardAboutUs", "noticePeriod"];
+  "clearanceStatus", "clearanceLevel", "usPersonExportControl", "optStage", "currentVisaStatus", "visaExpiration", "stemEligible", "hsMath", "hsLanguage", "hsEvidence", "smsConsent", "employmentAgreements", "heardAboutUs", "noticePeriod"];
 
 const SCHEMA = {
   type: "object",

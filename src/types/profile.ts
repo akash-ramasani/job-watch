@@ -138,6 +138,9 @@ export interface ProfileForm {
   currentlyH1B: string;
   onStudentVisa: string;
   optStage: string;
+  currentVisaStatus: string;
+  visaExpiration: string;
+  stemEligible: string;
   hsMath: string;
   hsLanguage: string;
   hsEvidence: string;

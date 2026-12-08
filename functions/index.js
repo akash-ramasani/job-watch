@@ -5294,7 +5294,7 @@ exports.mapFormFields = onCall(
       db.collection("users").doc(uid).collection("resume").doc("profile").get(),
     ]);
 
-    const user = userSnap.exists ? userSnap.data() : {};
+    const user = withDerivedStatus(userSnap.exists ? userSnap.data() : {});
     const resume = applicationResume(user, resumeSnap.exists ? resumeSnap.data() : {});
 
     const fullName = user.fullName || `${user.firstName || ""} ${user.lastName || ""}`.trim();
