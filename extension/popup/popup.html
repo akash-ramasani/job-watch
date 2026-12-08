@@ -5,77 +5,80 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JobWatch Auto Apply</title>
   <style>
-    /* Inter, shipped with the extension (fonts/): no request to Google. */
-    @font-face { font-family: "Inter"; src: url("../fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-  @font-face { font-family: "Inter"; src: url("../fonts/InterVariable-Italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
-    /* The popup is built from the JobWatch web app's kit (src/components/kit/tokens.ts): one white card surface
-       with a hairline ring and a soft shadow, hairlines inside a card instead of boxes, one input, one button,
-       near-black actions, amber for attention. */
+    /* The site's faces (v0-optimus-delta.vercel.app's), shipped with the extension: Instrument Sans for text, JetBrains
+       Mono for labels and tags. No request to Google. */
+    @font-face { font-family: "Instrument Sans"; src: url("../fonts/InstrumentSans-Latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+    @font-face { font-family: "JetBrains Mono"; src: url("../fonts/JetBrainsMono-Latin.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+    /* The popup in the site's design (src/index.css, components/kit): the warm off-white page, near-black ink, square
+       panels with a 10% ink hairline and no shadow, square mono tags, black and outline pill buttons, inputs with a
+       15% hairline and 2px corners. */
     * { scrollbar-width: none; -ms-overflow-style: none; }
     *::-webkit-scrollbar { display: none; width: 0; height: 0; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      /* The site's palette (src/index.css): warm grays, near-black ink, solar for attention. */
-      --ink: #1a1919; --ink-hover: #3f3c3a; --text: #1a1919; --body: #3f3c3a; --muted: #6e6a68; --faint: #a8a4a1;
-      --line: #e9e5e2; --field: #d2cecb; --page: #fcfbfa; --amber: #e4f222;
+      --ink: #080503; --text: #080503; --body: #2b2520; --muted: #5e534a; --faint: #9a918a;
+      --line: rgba(8,5,3,0.10); --field: rgba(8,5,3,0.15); --page: #fafaf9; --wash: rgba(8,5,3,0.02);
+      --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     body {
       width: 360px;
-      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: var(--sans);
       background: var(--page); color: var(--text);
       -webkit-font-smoothing: antialiased;
       opacity: 0; transition: opacity 0.12s ease-out;
     }
     body.loaded { opacity: 1; }
+    ::selection { background: var(--ink); color: var(--page); }
     /* Before the first status ever arrives: placeholders, not a wrong "Off". */
-    @keyframes jw-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+    @keyframes jw-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
     #screen-profile.auto-loading #auto-pill, #screen-profile.auto-loading #auto-line, #screen-profile.auto-loading #auto-stats {
       color: transparent !important; border-color: transparent !important; box-shadow: none !important;
-      background: linear-gradient(90deg, #f4f2f0 0%, #e9e5e2 50%, #f4f2f0 100%) !important; background-size: 200% 100% !important;
-      animation: jw-shimmer 1.2s ease-in-out infinite; border-radius: 8px; }
+      background: rgba(8,5,3,0.06) !important; animation: jw-pulse 2s cubic-bezier(.4,0,.6,1) infinite; border-radius: 2px; }
     #screen-profile.auto-loading #auto-pill { min-width: 52px; }
     #screen-profile.auto-loading #auto-line { min-height: 36px; }
     #screen-profile.auto-loading #auto-stats { min-height: 58px; display: block; }
     #screen-profile.auto-loading #auto-stats > * { visibility: hidden; }
     @media (prefers-reduced-motion: reduce) { #screen-profile.auto-loading * { animation: none !important; } }
 
-    /* ── Header: the app's top bar ── */
+    /* ── Header: the site header's wordmark ("JobWatch" and a mono "TM") ── */
     .header {
-      padding: 14px 16px; background: #fff; border-bottom: 1px solid var(--line);
+      padding: 14px 16px; background: var(--page); border-bottom: 1px solid var(--line);
       display: flex; align-items: center; gap: 10px;
     }
-    .logo { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; display: block; }
+    .logo { display: none; }
     .header-text { flex: 1; min-width: 0; }
-    .header-title { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
-    .header-sub   { font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-title { font-size: 20px; line-height: 28px; font-weight: 400; color: var(--text); letter-spacing: -0.025em; display: inline-flex; align-items: center; gap: 6px; }
+    .header-title::after { content: "TM"; font-family: var(--mono); font-size: 10px; line-height: 15px; letter-spacing: 0; color: var(--muted); margin-top: 2px; }
+    .header-sub   { font-family: var(--mono); font-size: 11px; line-height: 16px; letter-spacing: .02em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* ── The one card surface ── */
+    /* ── The panel: the site's card ── */
     .body { padding: 14px; display: none; }
     .auto-box {
-      background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px;
-      box-shadow: 0 0 0 1px var(--line), 0 25px 50px -12px rgba(26,25,25,0.07);
+      background: var(--page); border: 1px solid var(--line); padding: 16px; margin-bottom: 12px;
+      transition: border-color .3s;
     }
+    .auto-box:hover { border-color: rgba(8,5,3,0.20); }
     .auto-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
-    /* A card's heading: one size, one weight. */
-    .section-label { font-size: 16px; line-height: 28px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; }
+    /* A panel's heading: 18px medium, as the site's card titles. */
+    .section-label { font-size: 18px; line-height: 28px; font-weight: 500; color: var(--text); display: inline-flex; align-items: center; }
     .section-hint { font-size: 13px; line-height: 20px; color: var(--muted); margin-bottom: 8px; }
     #gmail-status:empty, #wd-status:empty, #wd-email:empty { display: none; }
 
-    /* ── Status chips ── */
-    /* The site's Badge (kit/Badge.tsx): 20px tall, 6px corners (corners by height), a tint and no outline. */
+    /* ── Status tags: the site's Badge (square, JetBrains Mono 12px, a hairline in its tone) ── */
     .auto-pill, .chip {
       display: inline-flex; align-items: center; white-space: nowrap; flex-shrink: 0;
-      font-size: 12px; line-height: 16px; font-weight: 500; padding: 2px 8px; border-radius: 6px;
-      background: rgba(26,25,25,0.05); color: var(--body); font-variant-numeric: tabular-nums; cursor: default;
+      font-family: var(--mono); font-size: 11px; line-height: 16px; font-weight: 400; padding: 2px 8px; border-radius: 0;
+      border: 1px solid var(--line); background: transparent; color: var(--text); font-variant-numeric: tabular-nums; cursor: default;
     }
-    .auto-pill.on, .chip.clear { background: #ecfdf5; color: #047857; }
-    .auto-pill.warn, .chip.amber { background: #fcfeef; color: #525700; }
-    .chip.red { background: #fef2f2; color: #b91c1c; }
+    .auto-pill.on, .chip.clear { border-color: rgba(5,150,105,0.25); color: #047857; }
+    .auto-pill.warn, .chip.amber { border-color: rgba(8,5,3,0.25); color: var(--text); background: rgba(8,5,3,0.04); }
+    .chip.red { border-color: rgba(220,38,38,0.25); color: #b91c1c; }
 
-    /* ── Counts: one number that matters, and a chip for each thing that is not zero ── */
+    /* ── Counts: one number that matters (a display figure), and a tag for each thing that is not zero ── */
     .auto-stats { display: flex; align-items: center; gap: 14px; margin: 14px 0; }
-    .hero { flex-shrink: 0; display: flex; align-items: baseline; gap: 6px; }
-    .hero b { font-size: 30px; line-height: 32px; font-weight: 600; letter-spacing: -0.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+    .hero { flex-shrink: 0; display: flex; align-items: baseline; gap: 8px; }
+    .hero b { font-size: 40px; line-height: 40px; font-weight: 400; letter-spacing: -0.025em; color: var(--text); font-variant-numeric: tabular-nums; }
     .hero span { font-size: 13px; line-height: 18px; color: var(--muted); }
     .chips { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
     /* What it is doing right now: one line, the rest on hover. */
@@ -89,98 +92,95 @@
     .pw-wrap { position: relative; margin-top: 12px; }
     #wd-email:not(:empty) + .pw-wrap { margin-top: 0; }
     .pw-wrap .auto-input { padding-right: 68px; }
-    .pw-show { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); height: 28px; padding: 0 10px; border: 0; border-radius: 8px;
-      background: transparent; color: var(--muted); font: 600 13px inherit; font-family: inherit; cursor: pointer; }
-    .pw-show:hover { background: rgba(26,25,25,0.05); color: var(--text); }
+    .pw-show { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); height: 28px; padding: 0 10px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
+    .pw-show:hover { background: rgba(8,5,3,0.05); color: var(--text); }
     .pw-show:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
-    /* ── "?": the explanation, only when asked for (as in NamePaste Helper) ── */
+    /* ── "?": the explanation, only when asked for ── */
     .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; border-radius: 50%;
-      background: #f4f2f0; color: var(--muted); font-size: 10px; line-height: 1; font-weight: 700; cursor: help; vertical-align: 1px; transition: background-color .15s, color .15s; outline: none; }
-    .info:hover, .info:focus-visible { background: var(--ink); color: #fff; }
+      border: 1px solid var(--line); color: var(--muted); font: 500 9px/1 var(--mono); cursor: help; vertical-align: 1px; transition: background-color .15s, color .15s; outline: none; }
+    .info:hover, .info:focus-visible { background: var(--ink); border-color: var(--ink); color: var(--page); }
     .info .tip { visibility: hidden; opacity: 0; position: absolute; z-index: 100; top: calc(100% + 8px); left: -14px; width: 250px;
-      background: #1a1919; color: #fff; text-align: left; border-radius: 10px; padding: 9px 12px; font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: normal;
-      box-shadow: 0 12px 24px -8px rgba(0,0,0,0.3); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
-    .info .tip::after { content: ""; position: absolute; bottom: 100%; left: 16px; border: 5px solid transparent; border-bottom-color: #1a1919; }
+      background: var(--ink); color: var(--page); text-align: left; border-radius: 2px; padding: 10px 12px; font: 400 12px/18px var(--sans); letter-spacing: normal;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
+    .info .tip::after { content: ""; position: absolute; bottom: 100%; left: 16px; border: 5px solid transparent; border-bottom-color: var(--ink); }
     .info:hover .tip, .info:focus-visible .tip { visibility: visible; opacity: 1; transform: none; }
     @media (prefers-reduced-motion: reduce) { .info .tip { transition: none; } }
 
-    /* The connected inbox, on hover over Gmail's "Connected" badge: the "?" tip's look, opening to the left. */
+    /* The connected inbox, on hover over Gmail's "Connected" tag: the "?" tip's look, opening to the left. */
     .auto-pill.has-tip { position: relative; cursor: help; outline: none; }
     .auto-pill.has-tip:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
     .pill-tip { visibility: hidden; opacity: 0; position: absolute; z-index: 100; top: calc(100% + 8px); right: 0; white-space: nowrap;
-      background: #1a1919; color: #fff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 16px; font-weight: 500;
-      box-shadow: 0 12px 24px -8px rgba(0,0,0,0.3); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
-    .pill-tip::after { content: ""; position: absolute; bottom: 100%; right: 16px; border: 5px solid transparent; border-bottom-color: #1a1919; }
+      background: var(--ink); color: var(--page); border-radius: 2px; padding: 7px 10px; font: 400 12px/16px var(--mono);
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
+    .pill-tip::after { content: ""; position: absolute; bottom: 100%; right: 16px; border: 5px solid transparent; border-bottom-color: var(--ink); }
     .auto-pill.has-tip:hover .pill-tip, .auto-pill.has-tip:focus-visible .pill-tip { visibility: visible; opacity: 1; transform: none; }
     .auto-box:has(.has-tip:hover), .auto-box:has(.has-tip:focus-visible) { z-index: 20; }
     @media (prefers-reduced-motion: reduce) { .pill-tip { transition: none; } }
 
-    /* ── Stop for 1H / 2H / 4H / 8H: secondary buttons ── */
+    /* ── Pause for 1h / 2h / 4h / 8h: outline pills ── */
     .auto-pause { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-    .auto-pause > span { margin-right: 4px; white-space: nowrap; }
+    .auto-pause > span { margin-right: 4px; white-space: nowrap; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; }
     .auto-pause button {
-      flex: 1; height: 32px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--body);
-      font: 600 13px inherit; font-family: inherit; cursor: pointer; box-shadow: 0 1px 2px rgba(26,25,25,0.05); transition: background-color .15s, border-color .15s;
+      flex: 1; height: 32px; border: 1px solid rgba(8,5,3,0.20); border-radius: 999px; background: transparent; color: var(--text);
+      font: 500 13px var(--sans); cursor: pointer; transition: background-color .2s, border-color .2s;
     }
-    .auto-pause button:hover { background: rgba(26,25,25,0.03); }
+    .auto-pause button:hover { background: rgba(8,5,3,0.05); }
     .auto-pause button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-    /* ── The one input ── */
+    /* ── The input: transparent, a 15% hairline, 2px corners; ink and a 3px ring on focus ── */
     .auto-input, .field input {
-      display: block; width: 100%; height: 38px; padding: 0 14px; border: 0; border-radius: 12px; background: #fff;
-      font: 14px inherit; font-family: inherit; color: var(--text);
-      outline: 1px solid var(--field); outline-offset: -1px; transition: box-shadow .15s, outline-color .15s;
+      display: block; width: 100%; height: 38px; padding: 0 14px; border: 1px solid var(--field); border-radius: 2px; background: transparent;
+      font: 14px var(--sans); color: var(--text); outline: none; transition: border-color .2s, box-shadow .2s;
     }
+    .auto-input:hover, .field input:hover { border-color: rgba(8,5,3,0.30); }
     .auto-input::placeholder, .field input::placeholder { color: var(--faint); }
-    .auto-input:focus, .field input:focus { outline: 2px solid var(--ink); outline-offset: -2px; box-shadow: 0 0 0 4px rgba(26,25,25,0.1); }
-    .auto-code { font-size: 11px; word-break: break-all; background: #f4f2f0; padding: 1px 5px; border-radius: 4px; user-select: all; color: var(--body); }
+    .auto-input:focus, .field input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(8,5,3,0.1); }
+    .auto-input:-webkit-autofill { -webkit-text-fill-color: var(--text); transition: background-color 600000s 0s; }
+    .auto-code { font-family: var(--mono); font-size: 11px; word-break: break-all; background: rgba(8,5,3,0.04); padding: 1px 5px; border-radius: 0; user-select: all; color: var(--body); }
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
 
-    /* ── The one button ── */
+    /* ── Buttons: the black pill and the outline pill ── */
     .btn {
-      width: 100%; height: 40px; padding: 0 16px; border-radius: 12px; border: 0;
-      font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; gap: 6px;
-      transition: background-color .15s, box-shadow .15s, transform .1s;
+      width: 100%; height: 40px; padding: 0 20px; border-radius: 999px; border: 0;
+      font: 500 14px var(--sans); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background-color .2s, border-color .2s;
     }
-    .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(8,5,3,0.5); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary { background: var(--ink); color: #fff; box-shadow: 0 4px 6px -1px rgba(26,25,25,0.2), 0 2px 4px -2px rgba(26,25,25,0.2); }
-    .btn-primary:hover:not(:disabled) { background: var(--ink-hover); box-shadow: 0 8px 16px -4px rgba(26,25,25,0.3); }
-    .btn-secondary, .btn-ghost { background: #fff; color: var(--body); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(26,25,25,0.05); }
-    .btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: rgba(26,25,25,0.03); }
-    /* Resume: the header's Profile button (ramp.com's "See a demo"): solar, lighter on hover. */
-    .btn-go { background: #e4f222; color: #0c0a08; transition: background-color .3s cubic-bezier(.4,0,.2,1); }
-    .btn-go:hover:not(:disabled) { background: #f5ff78; }
-    .btn-stop { background: #dc2626 !important; box-shadow: none !important; }
-    .btn img { width: 16px; height: 16px; border-radius: 4px; }
+    .btn-primary, .btn-go { background: var(--ink); color: var(--page); }
+    .btn-primary:hover:not(:disabled), .btn-go:hover:not(:disabled) { background: rgba(8,5,3,0.9); }
+    .btn-secondary, .btn-ghost { background: transparent; color: var(--text); border: 1px solid rgba(8,5,3,0.20); }
+    .btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: rgba(8,5,3,0.05); }
+    .btn-stop { background: #dc2626 !important; }
+    .btn img { width: 16px; height: 16px; border-radius: 0; }
     /* Waiting for the sign-in on the site. */
     @keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
-    .btn-syncing { background: linear-gradient(135deg, #1a1919, #525252, #1a1919) !important; background-size: 200% auto !important; animation: shimmer 1.8s linear infinite !important; }
+    .btn-syncing { background: linear-gradient(135deg, #080503, #4a423b, #080503) !important; background-size: 200% auto !important; animation: shimmer 1.8s linear infinite !important; }
 
     /* ── Messages ── */
     .error-box {
-      background: #fef2f2;
-      border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 13px; line-height: 20px; color: #b91c1c; display: none;
+      border: 1px solid rgba(220,38,38,0.25); background: rgba(220,38,38,0.03);
+      padding: 10px 12px; margin-bottom: 12px; font-size: 13px; line-height: 20px; color: #b91c1c; display: none;
     }
-    .update-bar { margin: 12px 14px 0; padding: 12px; border-radius: 12px; background: #fcfeef; font-size: 13px; line-height: 20px; color: #454900; }
-    .update-bar .btn { height: 36px; border-radius: 10px; margin-top: 8px; }
-    .foot-note { font-size: 12px; line-height: 16px; color: var(--faint); text-align: center; }
+    .update-bar { margin: 12px 14px 0; padding: 12px; border: 1px solid var(--ink); font-size: 13px; line-height: 20px; color: var(--text); }
+    .update-bar .btn { height: 36px; margin-top: 10px; }
+    .foot-note { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--muted); text-align: center; }
 
     /* ── Signed out ── */
     .signin { text-align: center; padding: 22px 16px 18px; }
-    .signin img { width: 48px; height: 48px; border-radius: 14px; display: block; margin: 0 auto 12px; box-shadow: 0 8px 18px -6px rgba(26,25,25,0.35); }
-    .signin h2 { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text); }
-    .signin p { font-size: 13px; line-height: 20px; color: var(--muted); margin-top: 4px; }
-    .signin strong { color: var(--text); font-weight: 600; }
+    .signin img { width: 48px; height: 48px; display: block; margin: 0 auto 14px; }
+    .signin h2 { font-size: 24px; line-height: 32px; font-weight: 400; letter-spacing: -0.025em; color: var(--text); }
+    .signin p { font-size: 13px; line-height: 20px; color: var(--muted); margin-top: 6px; }
+    .signin strong { color: var(--text); font-weight: 500; }
 
     /* ── Avatar ── */
     .avatar {
       width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; background: var(--ink);
-      display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #fff;
+      display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; color: var(--page);
       box-shadow: 0 0 0 1px var(--line);
     }
     #avatar-initials { transition: opacity 0.15s; }
@@ -195,7 +195,6 @@
     @keyframes screenIn  { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes screenOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-8px); } }
     @keyframes slideUp   { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-    /* Quick and light: everything is in place within about a quarter second. */
     .anim-slide { opacity: 0; animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     .anim-slide:nth-child(2) { animation-delay: 0.03s; }
     .anim-slide:nth-child(3) { animation-delay: 0.06s; }

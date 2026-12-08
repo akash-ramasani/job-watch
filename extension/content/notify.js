@@ -21,91 +21,91 @@
   "use strict";
   if (window.__jwNotify) return;
 
-  // The web app's tokens: white rounded-2xl card, ring-1 ring-gray-200,
-  // near-black actions, green-600 success, red-600 errors, Heroicons,
-  // Inter, shipped with the extension and added to the page as "JobWatch Inter" (system font where the page refuses it).
+  // The site's design (v0-optimus-delta.vercel.app's, src/index.css): the warm off-white panel with a 10% ink
+  // hairline, square, floating on shadow-lg as the header does; square JetBrains Mono tags; black pill buttons.
+  // Its faces, shipped with the extension, are added to the page as "JobWatch Sans" and "JobWatch Mono" (system
+  // fonts where the page refuses them).
   const CSS = `
     :host { all: initial; }
     .card {
       position: fixed; right: 24px; bottom: 24px; z-index: 2147483647; width: 352px; max-width: calc(100vw - 48px);
-      box-sizing: border-box; font-family: 'JobWatch Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-font-smoothing: antialiased; background: #fff; color: #1a1919; border-radius: 16px; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
-      box-shadow: 0 0 0 1px #e9e5e2, 0 20px 40px -8px rgba(26,25,25,.22), 0 8px 16px -6px rgba(26,25,25,.12);
+      box-sizing: border-box; font-family: 'JobWatch Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased; background: #fafaf9; color: #080503; border: 1px solid rgba(8,5,3,.1); border-radius: 0; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1);
       transform: translateY(20px); opacity: 0; transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
     }
     .card.on { transform: translateY(0); opacity: 1; }
     .card.lift { bottom: 96px; }
     .card * { box-sizing: border-box; }
     .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
-    .logo { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
-      background: #1a1919; color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; line-height: 1; }
+    .logo { width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+      background: transparent; color: #080503; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1; }
     .logo img { width: 100%; height: 100%; display: block; }
-    .title { flex: 1; font-size: 14px; font-weight: 600; color: #1a1919; letter-spacing: -0.01em; }
-    /* The site's Badge (kit/Badge.tsx): 20px, 6px corners, a tint and no outline. */
-    .pill { display: inline-flex; align-items: center; font-size: 12px; line-height: 16px; font-weight: 500; padding: 2px 8px; border-radius: 6px;
-      background: rgba(26,25,25,.05); color: #3f3c3a; white-space: nowrap; }
-    .card.success .pill { background: #ecfdf5; color: #047857; }
-    .card.warning .pill { background: #fcfeef; color: #525700; }
-    .card.error .pill { background: #fef2f2; color: #b91c1c; }
-    .x { border: 0; background: transparent; color: #a8a4a1; cursor: pointer; padding: 4px; border-radius: 8px; display: flex; }
-    .x:hover { color: #57534f; background: #f4f2f0; }
+    .title { flex: 1; font-size: 17px; font-weight: 400; color: #080503; letter-spacing: -0.025em; }
+    /* The site's Badge: square, JetBrains Mono, a hairline in its tone. */
+    .pill { display: inline-flex; align-items: center; font-family: 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 16px; font-weight: 400;
+      padding: 2px 8px; border-radius: 0; border: 1px solid rgba(8,5,3,.1); background: transparent; color: #080503; white-space: nowrap; }
+    .card.success .pill { border-color: rgba(5,150,105,.25); color: #047857; }
+    .card.warning .pill { border-color: rgba(8,5,3,.25); background: rgba(8,5,3,.04); color: #080503; }
+    .card.error .pill { border-color: rgba(220,38,38,.25); color: #b91c1c; }
+    .x { border: 0; background: transparent; color: #9a918a; cursor: pointer; padding: 4px; border-radius: 999px; display: flex; }
+    .x:hover { color: #080503; background: rgba(8,5,3,.05); }
     .x svg { width: 16px; height: 16px; }
     .body { padding: 10px 16px 16px; }
     .row { display: flex; gap: 10px; align-items: flex-start; }
     .body.bare { padding: 0 16px 14px; }
     .body.bare .row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #1a1919; }
-    .card.success .ico { color: #16a34a; } .card.warning .ico { color: #cfdc1a; } .card.error .ico { color: #dc2626; }
+    .ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 1px; color: #080503; }
+    .card.success .ico { color: #047857; } .card.warning .ico { color: #080503; } .card.error .ico { color: #dc2626; }
     .spin { animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .msg { flex: 1; font-size: 13px; line-height: 1.55; color: #3f3c3a; margin: 0; word-break: break-word; }
+    .msg { flex: 1; font-size: 13px; line-height: 1.55; color: #5e534a; margin: 0; word-break: break-word; }
     .items { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 168px; overflow: auto; scrollbar-width: none; }
     .items::-webkit-scrollbar { display: none; }
-    .items li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #3f3c3a;
-      background: #fcfeef; border-radius: 8px; padding: 6px 10px; box-shadow: inset 0 0 0 1px rgba(207,220,26,.2); }
-    .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #e4f222; flex-shrink: 0; margin-top: 6px; }
-    .card.error .items li { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.2); }
-    .card.error .items li::before { background: #ef4444; }
-    .btn { margin-top: 14px; width: 100%; min-height: 40px; border: 0; border-radius: 12px; padding: 9px 14px; cursor: pointer;
-      font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; color: #fff; background: #1a1919;
-      box-shadow: 0 4px 6px -1px rgba(26,25,25,.2), 0 2px 4px -2px rgba(26,25,25,.2); transition: background-color .15s, opacity .15s;
-      display: flex; align-items: center; justify-content: center; gap: 8px; }
-    .btn:hover:not(:disabled) { background: #3f3c3a; }
-    .btn:focus-visible { outline: 2px solid #1a1919; outline-offset: 2px; }
+    .items li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: #080503;
+      background: transparent; border: 1px solid rgba(8,5,3,.1); border-radius: 0; padding: 6px 10px; }
+    .items li::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: #080503; flex-shrink: 0; margin-top: 6px; }
+    .card.error .items li { border-color: rgba(220,38,38,.25); color: #b91c1c; }
+    .card.error .items li::before { background: #dc2626; }
+    .btn { margin-top: 14px; width: 100%; min-height: 40px; border: 0; border-radius: 999px; padding: 9px 20px; cursor: pointer;
+      font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.25; color: #fafaf9; background: #080503;
+      transition: background-color .2s, opacity .15s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .btn:hover:not(:disabled) { background: rgba(8,5,3,.9); }
+    .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(8,5,3,.5); }
     .btn:disabled { opacity: .5; cursor: default; }
-    /* Submit: the header's Profile button (ramp.com's "See a demo"): solar, lighter on hover. */
-    .btn.green { background: #e4f222; color: #0c0a08; box-shadow: none; } .btn.green:hover:not(:disabled) { background: #f5ff78; }
+    /* Submit: the same black pill (the site has one primary button). */
+    .btn.green { background: #080503; color: #fafaf9; } .btn.green:hover:not(:disabled) { background: rgba(8,5,3,.9); }
     .btn svg { width: 16px; height: 16px; }
-    .progress { height: 3px; margin: 14px -16px -16px; overflow: hidden; background: #fcfbfa; display: none; }
+    .progress { height: 2px; margin: 14px -16px -16px; overflow: hidden; background: rgba(8,5,3,.05); display: none; }
     /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
-    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #1a1919; animation: prog 1.1s ease-in-out infinite; }
+    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #080503; animation: prog 1.1s ease-in-out infinite; }
     @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
     /* Required fields as a soft wash behind the card. Two passes in one colour:
        it fills as fields go in, drains when the check before Submit starts, and
        fills again as each is confirmed. No line, no numbers; the pill names the stage. */
-    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: #fcfeef; }
+    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: rgba(8,5,3,.04); }
     .head, .body { position: relative; z-index: 1; }
     .card.metered .row .ico { display: none; }
     .card.metered .progress { display: none; }
     @media (prefers-reduced-motion: reduce) { .wash { transition: none; } }
-    /* The emailed security code (otp). */
+    /* The emailed security code (otp): square mono cells. */
     .otp { display: flex; gap: 6px; margin: 14px 0 2px; justify-content: center; }
-    .cell { width: 34px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 700; color: #1a1919; background: #fcfbfa;
-      box-shadow: inset 0 0 0 1px #e9e5e2; transition: box-shadow .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
-    .otp.waiting .cell { background: linear-gradient(90deg, #f4f2f0 0%, #fcfbfa 50%, #f4f2f0 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+    .cell { width: 34px; height: 42px; border-radius: 0; display: flex; align-items: center; justify-content: center;
+      font-family: 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 500; color: #080503; background: transparent;
+      border: 1px solid rgba(8,5,3,.15); transition: border-color .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
+    .otp.waiting .cell { background: rgba(8,5,3,.06); animation: pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
     .otp.waiting .cell:nth-child(2) { animation-delay: .08s; } .otp.waiting .cell:nth-child(3) { animation-delay: .16s; } .otp.waiting .cell:nth-child(4) { animation-delay: .24s; }
     .otp.waiting .cell:nth-child(5) { animation-delay: .32s; } .otp.waiting .cell:nth-child(6) { animation-delay: .4s; } .otp.waiting .cell:nth-child(7) { animation-delay: .48s; } .otp.waiting .cell:nth-child(8) { animation-delay: .56s; }
-    @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
-    .cell.cur { box-shadow: inset 0 0 0 2px #1a1919, 0 0 0 4px rgba(26,25,25,.15); transform: translateY(-2px); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+    .cell.cur { border-color: #080503; box-shadow: 0 0 0 3px rgba(8,5,3,.1); transform: translateY(-2px); }
     .cell .ch { display: inline-block; animation: drop .32s cubic-bezier(.22,1,.36,1) both; }
     @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.7); } to { opacity: 1; transform: none; } }
-    .otp.done .cell { background: #f0fdf4; color: #15803d; box-shadow: inset 0 0 0 1px rgba(22,163,74,.35); }
+    .otp.done .cell { border-color: rgba(5,150,105,.35); color: #047857; }
     .otp.done .cell:nth-child(n) { animation: settle .4s ease both; }
     @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
-    .otp.failed { animation: shake .4s ease; } .otp.failed .cell { background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(220,38,38,.35); color: #b91c1c; }
+    .otp.failed { animation: shake .4s ease; } .otp.failed .cell { border-color: rgba(220,38,38,.35); color: #b91c1c; }
     @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
-    .timer { font-size: 12px; color: #6e6a68; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    .timer { font-family: 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #5e534a; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
     @media (prefers-reduced-motion: reduce) {
       .otp.waiting .cell, .cell .ch, .otp.done .cell, .otp.failed, .card, .progress::after { animation: none !important; transition: none !important; }
     }
@@ -113,16 +113,15 @@
   // The lighthouse app icon (web-accessible, manifest.json); the letter stays if the page refuses the image.
   let LOGO = "J";
   try { const u = chrome.runtime.getURL("icons/icon48.png"); if (u) LOGO = `<img src="${u}" alt="" onerror="this.replaceWith('J')">`; } catch (_) { /* no extension context: the letter */ }
-  // A font face declared inside a shadow root is not used, so Inter is added to the page's own font list under a
-  // name no page uses; a page whose policy refuses extension fonts keeps the system font.
+  // A font face declared inside a shadow root is not used, so the faces are added to the page's own font list under
+  // names no page uses; a page whose policy refuses extension fonts keeps the system fonts.
   try {
-    if (!document.fonts.check?.("12px 'JobWatch Inter'")) {
-      for (const [file, style] of [["fonts/InterVariable.woff2", "normal"], ["fonts/InterVariable-Italic.woff2", "italic"]]) {
-        const face = new FontFace("JobWatch Inter", `url(${chrome.runtime.getURL(file)}) format("woff2")`, { weight: "100 900", style, display: "swap" });
-        document.fonts.add(face); face.load().catch(() => {});
-      }
+    for (const [name, file, weight] of [["JobWatch Sans", "fonts/InstrumentSans-Latin.woff2", "400 700"], ["JobWatch Mono", "fonts/JetBrainsMono-Latin.woff2", "100 800"]]) {
+      if (document.fonts.check?.(`12px '${name}'`)) continue;
+      const face = new FontFace(name, `url(${chrome.runtime.getURL(file)}) format("woff2")`, { weight, display: "swap" });
+      document.fonts.add(face); face.load().catch(() => {});
     }
-  } catch (_) { /* the system font */ }
+  } catch (_) { /* the system fonts */ }
   // Heroicons (20 solid / 24 outline paths).
   const ICON = {
     idle: '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M15.98 1.804a1 1 0 0 0-1.96 0l-.24 1.192a1 1 0 0 1-.784.785l-1.192.238a1 1 0 0 0 0 1.962l1.192.238a1 1 0 0 1 .785.785l.238 1.192a1 1 0 0 0 1.962 0l.238-1.192a1 1 0 0 1 .785-.785l1.192-.238a1 1 0 0 0 0-1.962l-1.192-.238a1 1 0 0 1-.785-.785l-.238-1.192ZM6.949 5.684a1 1 0 0 0-1.898 0l-.683 2.051a1 1 0 0 1-.633.633l-2.051.683a1 1 0 0 0 0 1.898l2.051.684a1 1 0 0 1 .633.632l.683 2.051a1 1 0 0 0 1.898 0l.683-2.051a1 1 0 0 1 .633-.633l2.051-.683a1 1 0 0 0 0-1.898l-2.051-.683a1 1 0 0 1-.633-.633L6.95 5.684Z"/></svg>',

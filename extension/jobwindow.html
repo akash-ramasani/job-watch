@@ -5,24 +5,22 @@
 <title>JobWatch applications</title>
 <link rel="icon" href="icons/icon128.png">
 <style>
-  @font-face { font-family: "Inter"; src: url("fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-  @font-face { font-family: "Inter"; src: url("fonts/InterVariable-Italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
-  /* The JobWatch web app's card: white, a hairline ring, a soft shadow, on the app's dotted page. */
+  @font-face { font-family: "Instrument Sans"; src: url("fonts/InstrumentSans-Latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Latin.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+  /* The site's design (v0-optimus-delta.vercel.app's): its warm off-white page, a square panel with a 10% ink
+     hairline and no shadow, Instrument Sans, a square JetBrains Mono tag. */
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; -webkit-font-smoothing: antialiased;
-    font: 14px/1.6 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; color: #6e6a68;
-    background: #fff; }
+    font: 14px/1.6 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; color: #5e534a;
+    background: #fafaf9; }
   /* The home page's dot field: it fills the window, fades in from the top, and never takes a click. */
-  .dots { position: fixed; inset: 0; pointer-events: none; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 45%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 45%); }
+  .dots { position: fixed; inset: 0; pointer-events: none; opacity: .6; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 45%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.35) 18%, #000 45%); }
   .dots canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-  main { position: relative; }
-  main { width: min(420px, calc(100vw - 48px)); padding: 32px; text-align: center; background: #fff; border-radius: 16px;
-    box-shadow: 0 0 0 1px #e9e5e2, 0 25px 50px -12px rgba(26,25,25,0.07); }
-  img { width: 56px; height: 56px; border-radius: 15px; display: block; margin: 0 auto; box-shadow: 0 10px 22px -8px rgba(26,25,25,0.4); }
-  h1 { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; color: #1a1919; margin: 16px 0 4px; }
+  main { position: relative; width: min(420px, calc(100vw - 48px)); padding: 32px; text-align: center; background: #fafaf9; border: 1px solid rgba(8,5,3,0.1); }
+  img { width: 56px; height: 56px; display: block; margin: 0 auto; }
+  h1 { font-size: 24px; line-height: 32px; font-weight: 400; letter-spacing: -0.025em; color: #080503; margin: 16px 0 6px; }
   p { margin: 0; }
-  /* The site's Badge (kit/Badge.tsx): 6px corners, a tint and no outline. */
-  .chip { display: inline-flex; align-items: center; margin-top: 16px; padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 16px; font-weight: 500;
-    background: #fcfeef; color: #525700; }
+  .chip { display: inline-flex; align-items: center; margin-top: 18px; padding: 2px 8px; border: 1px solid rgba(8,5,3,0.1);
+    font: 400 11px/16px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; color: #080503; }
 </style>
 </head>
 <body>
