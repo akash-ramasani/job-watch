@@ -209,8 +209,12 @@ function cleanSegment(seg, company = "") {
   // "Any Office (Fremont, CA, Salem, OR, or Pittsburgh, PA)", "One of our hubs (Austin, TX or Denver, CO)": a
   // phrase that is no place, with the places in brackets. Agility Robotics' "Hybrid- Any Office (Fremont, ..."
   // was read as a city called "Any Office (Fremont" and typed into the location box (2026-12-07).
+  // A label before the place: "Primary: Bay Area (San Francisco/Peninsula)" (MrBeast on Greenhouse, 2026-12-08).
+  s = s.replace(/^(?:primary|secondary|preferred|main|location|locations|based in|base|office location|work location)\s*:\s*/i, "");
   const listed = s.match(/^([^(),]+?)\s*\(([^()]+)\)$/);
-  if (listed && /^(any|all|our|one of|multiple|several|various|flexible|select(ed)?|eligible)\b/i.test(listed[1])) s = listed[2];
+  // A known area with its parts in brackets: "Bay Area (San Francisco/Peninsula)" is the Bay Area.
+  if (listed && metroOf(aliasOf(listed[1].trim())) && !/\bremote\b/i.test(listed[2])) s = listed[1].trim();
+  else if (listed &&/^(any|all|our|one of|multiple|several|various|flexible|select(ed)?|eligible)\b/i.test(listed[1])) s = listed[2];
   // A site's name with its place in brackets: "Robot Ranch (Austin, TX)", "FHSU Main Campus (Hays, Kansas)".
   else if (listed && !/\bremote\b/i.test(listed[1]) && /,\s*([A-Za-z]{2}|[A-Za-z ]{4,20})$/.test(listed[2]) && isState(listed[2].split(",").pop().trim())) s = listed[2];
   // Words about the job, not the place, in brackets: "Houston TX (On-site, full-time)".

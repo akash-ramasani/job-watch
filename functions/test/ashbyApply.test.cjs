@@ -629,6 +629,8 @@ test("parsePlace finds the city behind office names, brackets, stores and street
   const city = (l, pref) => { const p = parsePlace(l, pref); return p ? `${p.city}, ${p.abbr}` : null; };
   // Agility Robotics, 2026-12-07: "Any Office (Fremont" was typed into the location box.
   assert.equal(city("Hybrid- Any Office (Fremont, CA, Salem, OR, or Pittsburgh, PA)"), "Fremont, CA");
+  // MrBeast on Greenhouse, 2026-12-08: "Primary: Bay Area (San Francisco" was typed into the location box.
+  assert.equal(city("Primary: Bay Area (San Francisco/Peninsula)"), "San Francisco, CA");
   assert.equal(city("Any of our offices (Austin, TX or Seattle, WA)"), "Austin, TX");
   assert.equal(city("Robot Ranch (Austin, TX)"), "Austin, TX");
   assert.equal(city("Houston TX (On-site, full-time)"), "Houston, TX");
