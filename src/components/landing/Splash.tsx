@@ -3,22 +3,26 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AsciiSphere } from "./optimus";
 
-// The splash screen: the landing page's ASCII globe alone in the middle of a blank page, which, once the page is
-// ready, slowly glides back to its place in the hero (and to its 40% there) while the blank page fades away onto
-// the landing page underneath. Then the splash steps aside and the hero's own globe carries on in the same place.
+// The splash screen, timed as app.runnsmart.com's boot splash (runnsmart-app BootSplash / ProtectedRoute): an opaque
+// page held for 1.5s (longer if the page is not ready: its fonts), then faded out over 500ms ease-out onto the page,
+// which loads underneath it the whole time; once per page load, never on navigation.
+// The landing page's ASCII globe appears in the middle and, through the hold, slowly glides to its place in the hero
+// (and to its 40% there), so when the splash lifts it is already where it belongs and the hero's globe takes over.
 //
 // The blank page is in the server's HTML, so the landing page never shows before it. The globe is drawn at its final
 // size and starts scaled down in the middle: a canvas would blur if it were resized while it moved.
 
-const HOLD_MS = 900; // the globe on its own, after the page is ready
-const MOVE_MS = 1600; // the glide back and the fade onto the page
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+const HOLD_MS = 1500; // runnsmart's hold: the globe glides to its place through it
+const FADE_MS = 500; // runnsmart's fade (duration-500 ease-out)
+const GLIDE_EASE = "cubic-bezier(0.45, 0, 0.25, 1)"; // slow off the mark, slow into place
+let bootedThisPageLoad = false; // once per page load: a client-side visit back to / does not replay it
 
-type Phase = "hold" | "move" | "gone";
+type Phase = "hold" | "leaving" | "gone";
 type Box = { left: number; top: number; size: number };
 
 export default function Splash() {
-  const [phase, setPhase] = useState<Phase>("hold");
+  const [phase, setPhase] = useState<Phase>(bootedThisPageLoad ? "gone" : "hold");
+  const [gliding, setGliding] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [start, setStart] = useState("");
   const globeRef = useRef<HTMLDivElement>(null);
@@ -41,36 +45,40 @@ export default function Splash() {
   }, []);
 
   useEffect(() => {
+    if (bootedThisPageLoad) return undefined;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     // The hero's own globe waits until this one has landed on it (two globes on top of each other mid-way).
     const root = document.documentElement;
     root.classList.add("jw-splash");
-    let t1 = 0, t2 = 0;
-    const begin = () => {
-      t1 = window.setTimeout(() => setPhase("move"), reduced ? 0 : HOLD_MS);
-      t2 = window.setTimeout(() => { setPhase("gone"); document.body.style.overflow = prev; root.classList.remove("jw-splash"); }, reduced ? 200 : HOLD_MS + MOVE_MS + 350);
+    // The glide starts on the next frame (after the start position has painted) and lasts the hold.
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => setGliding(true)));
+    // The hold: 1.5s, and the page ready (its fonts; at most 4s of waiting for them).
+    let held = false, ready = false, t2 = 0;
+    const lift = () => {
+      if (!held || !ready || t2) return;
+      setPhase("leaving");
+      // Marked as shown once it has run its course (an effect React runs twice in development must not skip it).
+      t2 = window.setTimeout(() => { bootedThisPageLoad = true; setPhase("gone"); document.body.style.overflow = prev; root.classList.remove("jw-splash"); }, reduced ? 0 : FADE_MS);
     };
-    // "After loading": the page's fonts in place (and at most two seconds of waiting for them).
-    let started = false;
-    const go = () => { if (!started) { started = true; begin(); } };
-    document.fonts?.ready.then(go);
-    const fallback = window.setTimeout(go, 2000);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(fallback); document.body.style.overflow = prev; root.classList.remove("jw-splash"); };
+    const t1 = window.setTimeout(() => { held = true; lift(); }, reduced ? 0 : HOLD_MS);
+    document.fonts?.ready.then(() => { ready = true; lift(); });
+    const fallback = window.setTimeout(() => { ready = true; lift(); }, 4000);
+    return () => { cancelAnimationFrame(raf); clearTimeout(t1); clearTimeout(t2); clearTimeout(fallback); document.body.style.overflow = prev; root.classList.remove("jw-splash"); };
   }, []);
 
   if (phase === "gone") return null;
-  const moving = phase === "move";
+  const leaving = phase === "leaving";
   return (
     <div
       aria-hidden
       className="pointer-events-none fixed inset-0 z-[100]"
     >
-      {/* The blank page: fades onto the landing page as the globe moves. */}
+      {/* The blank page: fades onto the landing page when the hold ends. */}
       <div
         className="absolute inset-0 bg-background"
-        style={{ opacity: moving ? 0 : 1, transition: `opacity ${MOVE_MS}ms ${EASE} 150ms` }}
+        style={{ opacity: leaving ? 0 : 1, transition: `opacity ${FADE_MS}ms ease-out` }}
       />
       {box && start && (
         <div
@@ -82,9 +90,9 @@ export default function Splash() {
             width: box.size,
             height: box.size,
             transformOrigin: "center",
-            transform: moving ? "translate(0px, 0px) scale(1)" : start,
-            opacity: moving ? 0.4 : 1,
-            transition: `transform ${MOVE_MS}ms ${EASE}, opacity ${MOVE_MS}ms ${EASE}`,
+            transform: gliding ? "translate(0px, 0px) scale(1)" : start,
+            opacity: gliding ? 0.4 : 1,
+            transition: `transform ${HOLD_MS}ms ${GLIDE_EASE}, opacity ${HOLD_MS}ms ${GLIDE_EASE}`,
           }}
         >
           <AsciiSphere />
