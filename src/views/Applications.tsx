@@ -381,6 +381,8 @@ export default function Applications({ user }: { user: AuthUser }) {
                               <button type="button" onClick={() => downloadResume(a)} disabled={downloading === a.id} className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
                                 {x.answer || "Resume"} <Download className="size-3.5 shrink-0" aria-hidden />
                               </button>
+                            ) : x.answer.trim() === "<cover letter>" ? (
+                              <p className="text-gray-500">Written by JobWatch and pasted into the form. Its text was saved only from Dec 8, 2026.</p>
                             ) : (
                               <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
                             )}

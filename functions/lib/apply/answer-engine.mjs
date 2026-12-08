@@ -990,7 +990,24 @@ function countryOption(primary, country) {
   return opts.find((o) => key(o) === c) || (isUS ? opts.find((o) => US_NAMES.has(key(o))) : null) || null;
 }
 
+/** "I am a human" against "I am an AI, bot, or automated program": the applicant is a person. */
+export const BOT_OPTION = /\b(i am|i'm)\s+(an?\s+)?(ai|a\.i\.|bot|robot|chatbot|language model|llm)\b(?=\s*(,|\.|;|!|\)|$|or\b|and\b|bot\b|agent\b|program\b|assistant\b|system\b))|^\s*(an?\s+)?(ai|bot|robot)\s*(,|\.|$|or\b|bot\b)|\bautomated (program|agent|script|bot|system|tool)\b/i;
+const HUMAN_OPTION = /\b(i am|i'm)\s+(a\s+)?(human|real person|person)\b|^\s*(a\s+)?(human|real person|person)\b|\bnot an? (ai|bot|robot)\b/i;
+export function humanOption(q) {
+  for (const f of q.fields || []) {
+    const vals = f.values || [];
+    const human = vals.find((v) => HUMAN_OPTION.test(String(v.label ?? "")) && !BOT_OPTION.test(String(v.label ?? "")));
+    if (human && vals.some((v) => v !== human && BOT_OPTION.test(String(v.label ?? "")))) return { name: f.name, value: human.value };
+  }
+  return null;
+}
+
 export function answerQuestion(q, profile, ai, ctx = {}) {
+  // A question that offers "I am a human" next to "I am an AI, bot, or
+  // automated program" (Chainguard, 2026-12-08: the AI picker chose the bot
+  // option and the form was submitted that way): always the human one.
+  const human = humanOption(q);
+  if (human) return { label: q.label, required: !!q.required, source: SOURCE.RULE, confidence: 1, note: "the applicant is a person", answers: [human] };
   // Saved answers (Profile > Saved answers, and what the AI rescue or the
   // person filled before): the person's own come first, the AI's fill gaps.
   // Name, email and phone come from the Profile, never from a saved answer

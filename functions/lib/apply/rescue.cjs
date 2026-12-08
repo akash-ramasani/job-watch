@@ -36,7 +36,7 @@ const SCHEMA = {
   },
 };
 
-const SYSTEM = `You finish one stuck field on a job application form for the applicant, inside their own browser.
+const SYSTEM = `You finish one stuck field on a job application form for the applicant, inside their own browser. The applicant is a human being: never choose or write that they are an AI, a bot or an automated program.
 
 You get the applicant's profile and resume, the job, the field's question, and the field's HTML. Every control in the HTML that you can act on carries data-jw-ref="rN". Reply with steps on those refs:
 - click: click the element (open a dropdown, pick a visible option, press a radio or button)

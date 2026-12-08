@@ -371,7 +371,7 @@
               const res = await fillOne(f);
               if (res?.ok) {
                 onFilled(f);
-                answersLog[f.name || f.label] = { label: f.label, answer: f.kind === "cover-text" ? "<cover letter>" : String(f.value ?? ""), type: f.kind || "text", source: f.source || "" };
+                answersLog[f.name || f.label] = { label: f.label, answer: String(f.value ?? ""), type: f.kind === "cover-text" ? "cover-letter" : f.kind || "text", source: f.kind === "cover-text" ? "ai" : f.source || "" };
               }
               return res;
             } : f ? async () => { const res = await fillOne(f); if (res?.ok) onFilled(f); return res; } : null,
@@ -589,7 +589,8 @@
             ok++;
             filledLabels.add(f.label);
             log("filled:", f.label, "=>", f.kind === "file" ? "<resume>" : f.kind === "cover-text" ? "<cover letter>" : f.value);
-            answersLog[f.name || f.label] = { label: f.label, answer: f.kind === "file" ? data.resumeName || "resume" : f.kind === "cover-text" ? "<cover letter>" : String(f.value ?? ""), type: f.kind || "text", source: f.source || "" };
+            // The cover letter's own text, so the Applications page shows what was sent.
+            answersLog[f.name || f.label] = { label: f.label, answer: f.kind === "file" ? data.resumeName || "resume" : String(f.value ?? ""), type: f.kind === "cover-text" ? "cover-letter" : f.kind || "text", source: f.kind === "cover-text" ? "ai" : f.source || "" };
           }
           else if (res.error === "cover letter section not found" && !f.required) {
             // This form has no cover letter box: nothing to fill. A required
