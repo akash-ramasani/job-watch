@@ -28,7 +28,7 @@ export default function Home({ user, userMeta }: HomeProps) {
   return (
     <>
       {/* ═══ HERO SECTION ═══ (sibling of page-wrapper so it can extend behind the nav cleanly) */}
-      <section className="relative overflow-hidden -mt-[62px] pt-[62px] left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen min-h-[100svh] sm:min-h-screen flex items-center">
+      <section className="relative overflow-hidden -mt-20 pt-20 left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen min-h-[100svh] sm:min-h-screen flex items-center">
         <DotField />
 
         {/* Full-bleed real-time animated US map backdrop */}

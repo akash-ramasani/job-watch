@@ -3,7 +3,6 @@
 import { usePathname } from "next/navigation";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
-import UserAvatar from "./UserAvatar";
 import RampHeader, { HeaderButton, type HeaderLink } from "./header/RampHeader";
 import type { AuthUser, UserMeta } from "../types";
 
@@ -27,7 +26,7 @@ const NAV: (HeaderLink & { adminOnly?: boolean })[] = [
   { href: "/history", label: "History", adminOnly: true },
 ];
 
-export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBarProps) {
+export default function TopBar({ user, onLogout, extInstalled }: TopBarProps) {
   const { showToast } = useToast();
   const pathname = usePathname();
   const isAdmin = user?.uid === ADMIN_UID;
@@ -45,16 +44,14 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
       actions={
         <>
           <ExtensionDot installed={extInstalled} />
-          <HeaderButton href="/profile" title="Profile" variant="solar" className="h-[34px] gap-2 py-0 pl-1.5">
-            <UserAvatar uid={user.uid} avatarUrl={userMeta?.avatarUrl} name={userMeta?.fullName} email={user.email} size="xs" className="rounded-[4px]" />
-            Profile
-          </HeaderButton>
-          <HeaderButton variant="dark" onClick={handleLogoutClick}>Sign out</HeaderButton>
+          {/* As the reference's "Sign in" and "Start creating": a text link, then the black pill. */}
+          <HeaderButton onClick={handleLogoutClick}>Sign out</HeaderButton>
+          <HeaderButton href="/profile" variant="pill">Profile</HeaderButton>
         </>
       }
       menuButtons={[
-        { label: "Profile", href: "/profile", variant: "solar" },
-        { label: "Sign out", onClick: handleLogoutClick, variant: "light" },
+        { label: "Sign out", onClick: handleLogoutClick, variant: "outline" },
+        { label: "Profile", href: "/profile", variant: "solid" },
       ]}
     />
   );

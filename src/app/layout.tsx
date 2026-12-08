@@ -29,6 +29,21 @@ const inter = localFont({
   fallback: ["ui-sans-serif", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
 });
 
+// The header's faces (components/header/SiteHeader.tsx), as on v0-optimus-delta.vercel.app: Instrument Sans for its
+// words, JetBrains Mono for the small "TM". Both SIL Open Font License, Latin only, served from this site.
+const instrumentSans = localFont({
+  src: [{ path: "./fonts/InstrumentSans-Latin.woff2", weight: "400 700", style: "normal" }],
+  display: "swap",
+  variable: "--font-instrument",
+  fallback: ["system-ui", "sans-serif"],
+});
+const jetbrainsMono = localFont({
+  src: [{ path: "./fonts/JetBrainsMono-Latin.woff2", weight: "100 800", style: "normal" }],
+  display: "swap",
+  variable: "--font-jetbrains",
+  fallback: ["monospace"],
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   // Pages set a short title; "%s | JobWatch" is added here. `/` uses the default.
@@ -88,7 +103,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} h-full bg-page`}>
+    <html lang="en" className={`${inter.variable} ${instrumentSans.variable} ${jetbrainsMono.variable} h-full bg-page`}>
       <body className="h-full">
         {/* Before #root is parsed: keeps the visitor page from flashing for a signed-in browser. */}
         <script dangerouslySetInnerHTML={{ __html: RESTORING_SCRIPT }} />

@@ -1,97 +1,70 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight } from "lucide-react";
-import { LogoMark } from "../brand/Logo";
+import { Menu, X } from "lucide-react";
 
-// The site header, signed in and signed out: ramp.com's navbar, measured with
-// REA and the browser's computed styles on 2026-12-06. Rules quoted from
-// Ramp's stylesheet (its _0lPMIq_navbar CSS module) where they decide behaviour.
+// The site header, signed in and signed out: v0-optimus-delta.vercel.app's navigation, copied from its own component
+// source and measured in the browser on 2026-12-07 (computed styles at the top of the page and scrolled).
 //
-// Desktop (992px and up)
-//   Fixed to the top, 62px. The bar is white at 50% over a 25px backdrop blur
-//   with a 5% hairline below. Its content sits on Ramp's page container
-//   (.ramp-container, index.css), so it lines up with the page below at every
-//   width, as on ramp.com. Logo 20px tall, 16px before the first link.
-//   Links: 14px regular, line-height 14px, 44px tall with 12px sides, all
-//   in the primary ink. While the list is hovered or holds focus, every link
-//   fades to the "hushed" ink (60%) except the one hovered, focused or current:
-//     .desktopNavList:is(:hover,:focus-within) [trigger] { color: hushed }
-//     ... [trigger]:is(:hover,:focus-visible,[aria-current=page]) { color: primary }
-//   colour over .24s cubic-bezier(.45,.05,.55,.95). At rest nothing marks
-//   the current page.
-//   Buttons: 34.4px (12/16 padding, line-height 10.4px), 14px regular, 10px
-//   corners (ours: corners by height, kit/tokens.ts radius). Light: white 5% with a 2px inner white glow, brand fill on hover.
-//   Dark: #1a1919, 80% black on hover. Colours over .3s cubic-bezier(.4,0,.2,1).
-//
-// Mobile (below 992px)
-//   Same bar: logo at 16px, a 40px menu button on black 5%, 6px corners. Its
-//   lines are 18 x 1.5px, 5px apart; open, the outer two fade and the middle
-//   one turns 45deg while a copy of it turns -90deg on top: an X, over .25s
-//   ease-in-out. The menu is a white sheet from the bar to the bottom of the
-//   window that fades in over .24s cubic-bezier(.45,.05,.55,.95) and stops the
-//   page scrolling: 64px rows of 16px text, 16px sides, a 10% hairline under
-//   each, a chevron on rows that open a submenu; large buttons at the bottom.
-//
-// Ramp's typeface is Lausanne (a licensed font); Inter stands in for it.
+// At the top: fixed to the edges, no fill, 80px tall, content up to 1400px wide with 24px sides (32px from 1024px).
+// Past 20px of scroll: the bar lifts 16px off the top and sides and becomes a floating panel up to 1200px wide,
+// 56px tall: the background at 80% over a 24px blur, a 10% hairline, 16px corners, shadow-lg. Everything moves over
+// .5s cubic-bezier(.4,0,.2,1).
+//   Wordmark: Instrument Sans 24px (20px scrolled), regular, tracking -0.025em; then "TM" in JetBrains Mono 12px
+//   (10px scrolled), muted, 4px (2px) lower. Links: 14px at 70% ink, full ink on hover with a 1px underline that
+//   grows from the left over .3s; 48px apart. Right: a 70% text link (14px, 12px scrolled) and a black pill, 32px tall,
+//   14px medium with 24px sides (12px with 16px scrolled), 90% black on hover.
+// Phones (below 768px): a 24px menu icon (Menu / X) in 8px of padding. The menu covers the window in the background
+// colour, fading over .5s: the links in 48px type, 32px apart, centred down the page, each rising 16px into place
+// 75ms after the one before; then, after a 10% hairline, two 56px pills side by side (outline, black), 300ms in.
+// The current page (an addition: the reference links to sections) keeps full ink and its underline.
+// Colours (src/index.css): --color-hd-fg, --color-hd-bg, --color-hd-muted, the reference's own values.
 
 export interface HeaderLink {
   href: string;
   label: string;
 }
 
-const buttonBase =
-  "items-center justify-center whitespace-nowrap rounded-[10px] px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a1919]";
-const buttonVariants = {
-  light: "bg-white/5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-neutral-900 hover:text-white",
-  dark: "bg-[#1a1919] text-white hover:bg-[rgba(26,25,25,0.8)]",
-  brand: "bg-neutral-900 text-white hover:bg-neutral-700",
-  // ramp.com's "See a demo" (its stylesheet, 2026-12-07): solar #e4f222, solarLight #f5ff78 on hover, ink #0c0a08,
-  // over .3s cubic-bezier(.4,0,.2,1). Only the fill lightens: no dark flood, no colour swap.
-  solar: "bg-[#e4f222] text-[#0c0a08] hover:bg-[#f5ff78]",
-} as const;
-type Variant = keyof typeof buttonVariants;
+/** A pill at the bottom of the phone menu: "outline" (first) or "solid". */
+export interface MenuButton {
+  label: string;
+  href?: string;
+  onClick?: () => void;
+  variant: "outline" | "solid";
+}
 
-/** A header button (desktop only): a link with `href`, else a button. */
+const EASE = "duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]";
+const ScrolledContext = createContext(false);
+
+/** The right side's actions (desktop only): "text" is the "Sign in" link, "pill" the black "Start creating" button. */
 export function HeaderButton({
   href,
   onClick,
-  variant = "light",
+  variant = "text",
   className = "",
   title,
   children,
 }: {
   href?: string;
   onClick?: () => void;
-  variant?: Variant;
+  variant?: "text" | "pill";
   className?: string;
   title?: string;
   children: ReactNode;
 }) {
-  const cls = `${buttonBase} ${buttonVariants[variant]} hidden min-[992px]:inline-flex ${className}`;
+  const scrolled = useContext(ScrolledContext);
+  const cls =
+    variant === "pill"
+      ? `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-hd-fg font-medium text-hd-bg outline-none transition-all ${EASE} hover:bg-hd-fg/90 focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 h-8 ${scrolled ? "px-4 text-xs" : "px-6 text-sm"} ${className}`
+      : `text-hd-fg/70 outline-none transition-all ${EASE} hover:text-hd-fg focus-visible:text-hd-fg focus-visible:underline ${scrolled ? "text-xs" : "text-sm"} ${className}`;
   return href ? (
     <Link href={href} title={title} className={cls}>{children}</Link>
   ) : (
     <button type="button" onClick={onClick} title={title} className={cls}>{children}</button>
   );
 }
-
-/** A large button at the bottom of the phone menu. */
-export interface MenuButton {
-  label: string;
-  href?: string;
-  onClick?: () => void;
-  variant: "dark" | "brand" | "light" | "solar";
-}
-
-const menuButtonVariants = {
-  dark: "bg-[#1a1919] text-white",
-  brand: "bg-neutral-900 text-white",
-  light: "bg-[rgba(26,25,25,0.05)] text-[#1a1919]",
-  solar: "bg-[#e4f222] text-[#0c0a08] active:bg-[#f5ff78]",
-} as const;
 
 export default function RampHeader({
   links,
@@ -101,28 +74,35 @@ export default function RampHeader({
   activeHref,
 }: {
   links: HeaderLink[];
-  /** The desktop right side. */
+  /** The desktop right side: HeaderButtons (and anything else small). */
   actions?: ReactNode;
-  /** The phone menu's buttons, in pairs; an odd last one spans the row. */
+  /** The phone menu's two pills: outline, then solid. */
   menuButtons?: MenuButton[];
   homeHref?: string;
-  /** The current page: its link stays dark while the list fades. */
+  /** The current page: its link keeps full ink and its underline. */
   activeHref?: string;
 }) {
+  const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   // Close on navigation and when the window grows past the phone layout.
   // (Setting state on these outside events is the point here.)
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setOpen(false); }, [pathname]);
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 992px)");
+    const mq = window.matchMedia("(min-width: 768px)");
     const onChange = () => { if (mq.matches) setOpen(false); };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
-  // The page does not scroll under the open menu.
+  // The page does not scroll under the open menu; Escape closes it.
   useEffect(() => {
     if (!open) return undefined;
     const prev = document.body.style.overflow;
@@ -132,117 +112,101 @@ export default function RampHeader({
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [open]);
 
-  // On the home page (dashboard or landing) the hero runs under the header. While the page
-  // rests at the top, the bar has no fill, blur or line at all, so the hero's colour flows
-  // straight through it; it gets its glass back as soon as the page scrolls.
-  const [atTop, setAtTop] = useState(true);
-  useEffect(() => {
-    const onScroll = () => setAtTop(window.scrollY < 4);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-  const clear = pathname === "/" && atTop && !open;
-
   const close = () => setOpen(false);
 
   return (
-    <>
-      {/* The bar is fixed; this keeps its 62px in the page flow. */}
-      <div aria-hidden className="h-[62px]" />
-      <header className={`rh fixed inset-x-0 top-0 z-[60] h-[62px] font-ramp text-[#1a1919]`}>
-        <div
-          className={`absolute inset-0 border-b transition-[background-color,border-color,backdrop-filter] duration-200 ${
-            open ? "border-[rgba(26,25,25,0.05)] bg-white backdrop-blur-[25px]" : clear ? "border-transparent bg-transparent" : "border-[rgba(26,25,25,0.05)] bg-white/75 backdrop-blur-[25px]"
+    <ScrolledContext.Provider value={scrolled}>
+      {/* The bar is fixed; this keeps its 80px in the page flow. */}
+      <div aria-hidden className="h-20" />
+      <header className={`fixed z-[60] font-header text-hd-fg transition-all ${EASE} ${scrolled ? "top-4 left-4 right-4" : "top-0 left-0 right-0"}`}>
+        <nav
+          aria-label="Main"
+          className={`mx-auto transition-all ${EASE} ${
+            scrolled || open ? "max-w-[1200px] rounded-2xl border border-hd-fg/10 bg-hd-bg/80 shadow-lg backdrop-blur-xl" : "max-w-[1400px] bg-transparent"
           }`}
-        />
-        <div className="relative ramp-container ramp-container--header flex size-full items-center">
-          <Link
-            href={homeHref}
-            aria-label="JobWatch home"
-            className="flex h-5 shrink-0 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1a1919]"
-          >
-            <LogoMark size={30} className="-my-1.5" />
-            <span className="text-[19px] font-medium leading-none tracking-[-0.02em]">JobWatch</span>
-          </Link>
+        >
+          <div className={`flex items-center justify-between px-6 transition-all ${EASE} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
+            <Link href={homeHref} aria-label="JobWatch home" className="group flex items-center gap-2 outline-none focus-visible:underline">
+              <span className={`tracking-tight transition-all ${EASE} ${scrolled ? "text-xl" : "text-2xl"}`}>JobWatch</span>
+              <span aria-hidden className={`font-header-mono text-hd-muted transition-all ${EASE} ${scrolled ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}>TM</span>
+            </Link>
 
-          {links.length > 0 && (
-            <nav aria-label="Main" className="ml-4 hidden min-[992px]:block">
-              <ul className="rh-list flex items-center">
-                {links.map((l) => (
-                  <li key={l.href} className="shrink-0 list-none">
+            {links.length > 0 && (
+              <div className="hidden items-center gap-12 md:flex">
+                {links.map((l) => {
+                  const current = activeHref === l.href;
+                  return (
                     <Link
+                      key={l.href}
                       href={l.href}
-                      aria-current={activeHref === l.href ? "page" : undefined}
-                      className="rh-trigger inline-flex h-11 w-max items-center justify-center rounded-xl px-3 text-sm leading-[14px] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#1a1919]"
+                      aria-current={current ? "page" : undefined}
+                      className={`group relative text-sm outline-none transition-colors duration-300 hover:text-hd-fg focus-visible:text-hd-fg ${current ? "text-hd-fg" : "text-hd-fg/70"}`}
                     >
                       {l.label}
+                      <span aria-hidden className={`absolute -bottom-1 left-0 h-px bg-hd-fg transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${current ? "w-full" : "w-0"}`} />
                     </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
+                  );
+                })}
+              </div>
+            )}
 
-          <div className="ml-auto flex items-center gap-4">
-            {actions}
+            <div className="hidden items-center gap-4 md:flex">{actions}</div>
+
             <button
               type="button"
-              aria-label="Toggle navigation menu"
-              aria-expanded={open}
-              data-state={open ? "open" : "closed"}
               onClick={() => setOpen((v) => !v)}
-              className="rh-burger relative flex size-10 items-center justify-center rounded-xl bg-[rgba(26,25,25,0.05)] p-0 min-[992px]:hidden"
+              aria-label="Toggle menu"
+              aria-expanded={open}
+              aria-controls="site-menu"
+              className="p-2 md:hidden"
             >
-              <span aria-hidden className="rh-line rh-line1" />
-              <span aria-hidden className="rh-line rh-line2" />
-              <span aria-hidden className="rh-line rh-line3" />
+              {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
           </div>
-        </div>
+        </nav>
       </header>
 
-      {/* The phone menu: a white sheet from the bar down. */}
+      {/* Phones: the menu covers the window. */}
       <div
-        id="rh-menu"
+        id="site-menu"
         aria-hidden={!open}
         inert={!open}
-        className={`rh-sheet fixed inset-x-0 bottom-0 top-[62px] z-[55] flex flex-col bg-white px-4 pb-6 font-ramp text-[#1a1919] min-[992px]:hidden ${
-          open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
-        }`}
+        className={`fixed inset-0 z-[55] bg-hd-bg font-header text-hd-fg transition-all ${EASE} md:hidden ${open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
       >
-        <nav aria-label="Main" className="flex-1 overflow-y-auto">
-          {links.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              onClick={close}
-              aria-current={activeHref === l.href ? "page" : undefined}
-              className="flex h-16 w-full items-center justify-between border-b border-[rgba(26,25,25,0.1)] text-base leading-6 no-underline outline-none focus-visible:bg-[rgba(26,25,25,0.03)]"
-            >
-              {l.label}
-            </Link>
-          ))}
-        </nav>
-        {menuButtons.length > 0 && (
-          <div className="grid grid-cols-2 gap-4 pt-4">
-            {menuButtons.map((b, i) => {
-              const span = i === menuButtons.length - 1 && menuButtons.length % 2 === 1 ? "col-span-2" : "";
-              const cls = `flex h-[51px] items-center justify-center rounded-xl text-[15px] leading-none ${menuButtonVariants[b.variant]} ${span}`;
-              return b.href ? (
-                <Link key={b.label} href={b.href} onClick={close} className={cls}>{b.label}</Link>
-              ) : (
-                <button key={b.label} type="button" onClick={() => { b.onClick?.(); close(); }} className={cls}>{b.label}</button>
-              );
-            })}
+        <div className="flex h-full flex-col px-8 pb-8 pt-28">
+          <div className="flex flex-1 flex-col justify-center gap-8">
+            {links.map((l, i) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={close}
+                aria-current={activeHref === l.href ? "page" : undefined}
+                className={`text-5xl text-hd-fg transition-all ${EASE} hover:text-hd-muted ${open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
+                style={{ transitionDelay: open ? `${i * 75}ms` : "0ms" }}
+              >
+                {l.label}
+              </Link>
+            ))}
           </div>
-        )}
+          {menuButtons.length > 0 && (
+            <div
+              className={`flex gap-4 border-t border-hd-fg/10 pt-8 transition-all ${EASE} ${open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
+              style={{ transitionDelay: open ? "300ms" : "0ms" }}
+            >
+              {menuButtons.map((b) => {
+                const cls = `inline-flex h-14 flex-1 items-center justify-center whitespace-nowrap rounded-full text-base font-medium outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 ${
+                  b.variant === "solid" ? "bg-hd-fg text-hd-bg hover:bg-hd-fg/90" : "border border-hd-fg/10 bg-hd-bg shadow-xs hover:bg-hd-fg/5"
+                }`;
+                return b.href ? (
+                  <Link key={b.label} href={b.href} onClick={close} className={cls}>{b.label}</Link>
+                ) : (
+                  <button key={b.label} type="button" onClick={() => { b.onClick?.(); close(); }} className={cls}>{b.label}</button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
-    </>
+    </ScrolledContext.Provider>
   );
-}
-
-/** A row in the phone menu that opens a submenu shows Ramp's chevron. */
-export function MenuChevron() {
-  return <ChevronRight aria-hidden className="size-5" strokeWidth={1.75} />;
 }

@@ -363,18 +363,18 @@ export default function LandingPage() {
         actions={
           <>
             <HeaderButton href="/login">Sign in</HeaderButton>
-            <HeaderButton href="/signup" variant="dark">Get started</HeaderButton>
+            <HeaderButton href="/signup" variant="pill">Get started</HeaderButton>
           </>
         }
         menuButtons={[
-          { label: "Sign in", href: "/login", variant: "dark" },
-          { label: "Get started", href: "/signup", variant: "brand" },
+          { label: "Sign in", href: "/login", variant: "outline" },
+          { label: "Get started", href: "/signup", variant: "solid" },
         ]}
       />
 
       <main>
       {/* ═══ HERO ═══ */}
-      <section aria-labelledby="hero-heading" className="relative overflow-hidden -mt-[62px] pt-[62px] min-h-[100svh] sm:min-h-screen flex items-center">
+      <section aria-labelledby="hero-heading" className="relative overflow-hidden -mt-20 pt-20 min-h-[100svh] sm:min-h-screen flex items-center">
         <DotField />
 
         {/* Full-bleed animated US map backdrop */}

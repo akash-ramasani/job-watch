@@ -33,6 +33,13 @@
 @theme inline {
   --font-sans: var(--font-inter), 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-ramp: var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* The header (components/header/SiteHeader.tsx), as v0-optimus-delta.vercel.app. */
+  --font-header: var(--font-instrument), "Instrument Sans", system-ui, sans-serif;
+  --font-header-mono: var(--font-jetbrains), "JetBrains Mono", monospace;
+  /* Its colours, read from its stylesheet: foreground, background and muted foreground. */
+  --color-hd-fg: lab(1.55178% .640653 1.00339);
+  --color-hd-bg: lab(98.2705% -.00652671 .761843);
+  --color-hd-muted: lab(36.1551% 3.53254 6.77581);
 }
 
 :root {
