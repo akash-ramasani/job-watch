@@ -631,6 +631,10 @@ test("parsePlace finds the city behind office names, brackets, stores and street
   assert.equal(city("Hybrid- Any Office (Fremont, CA, Salem, OR, or Pittsburgh, PA)"), "Fremont, CA");
   // MrBeast on Greenhouse, 2026-12-08: "Primary: Bay Area (San Francisco" was typed into the location box.
   assert.equal(city("Primary: Bay Area (San Francisco/Peninsula)"), "San Francisco, CA");
+  // PublicInput, 2026-12-08: a metro written as its cities.
+  assert.equal(city("Raleigh-Durham-Chapel Hill, NC"), "Raleigh, NC");
+  assert.equal(city("Dallas-Fort Worth, TX"), "Dallas, TX");
+  assert.equal(city("Winston-Salem, NC"), "Winston-Salem, NC");
   assert.equal(city("Any of our offices (Austin, TX or Seattle, WA)"), "Austin, TX");
   assert.equal(city("Robot Ranch (Austin, TX)"), "Austin, TX");
   assert.equal(city("Houston TX (On-site, full-time)"), "Houston, TX");

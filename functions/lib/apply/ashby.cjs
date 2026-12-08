@@ -313,7 +313,14 @@ function placeOf(text) {
  *  "US | Illinois | Chicago" (country | state | city, not three places). */
 function parsePlaces(locationName, company = "") {
   const out = [];
-  const add = (p) => { if (p && !out.some((o) => o.city === p.city && o.state === p.state)) out.push(p); };
+  // A metro written as its cities: "Raleigh-Durham-Chapel Hill, NC" (PublicInput, 2026-12-08), "Dallas-Fort Worth":
+  // the first city, when it is a known metro's and the whole is not (Winston-Salem stays whole).
+  const metroFirst = (p) => {
+    if (!p || !/-/.test(p.city) || metroOf(p.city)) return p;
+    const first = p.city.split(/\s*-\s*/)[0];
+    return metroOf(first) ? { ...p, city: first } : p;
+  };
+  const add = (p0) => { const p = metroFirst(p0); if (p && !out.some((o) => o.city === p.city && o.state === p.state)) out.push(p); };
   for (const top of String(locationName || "").split(/\s*(?:;|•|·)\s*/)) {
     let seg = top.replace(/\s+l\s+/g, " | ");
     const bars = seg.split(/\s*\|\s*/).filter(Boolean);

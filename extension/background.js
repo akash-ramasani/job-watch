@@ -3238,6 +3238,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const nrm = (s) => (s || "").replace(/\s+/g, " ").trim().toLowerCase();
           const el = document.getElementById(fieldId);
           if (!el) return { ok: false, error: "location input not found: " + fieldId };
+          // The person typing in the box takes it over: JobWatch stops typing there at once.
+          let userTyped = false;
+          const onKey = (e) => { if (e.isTrusted) userTyped = true; };
+          el.addEventListener("keydown", onKey, true);
+          const stop = () => { el.removeEventListener("keydown", onKey, true); return { ok: false, error: "you typed in the box", userTyped: true, kept: true }; };
           // "Cambridge, Massachusetts": the state is what tells Cambridge MA from
           // Cambridge, England. Picking the first "Cambridge" sent Lila Sciences
           // an English city (2026-11-02).
@@ -3301,9 +3306,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const queries = [...new Set([spelled, matchPrefix, city].filter(Boolean))];
           let pick = null, opts = [];
           for (const q of queries) {
+            if (userTyped) return stop();
             type(q);
             for (let i = 0; i < 50 && !pick; i++) {
               await wait(300);
+              if (userTyped) return stop();
               if (el.getAttribute("aria-expanded") !== "true" && i % 3 === 2) {
                 for (const t of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(t, { key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, cancelable: true }));
               }
@@ -3314,6 +3321,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
             if (pick) break;
           }
+          el.removeEventListener("keydown", onKey, true);
+          if (userTyped) return stop();
           if (!pick) return { ok: false, error: "no matching location option", want, seen: opts.slice(0, 8).map((o) => o.textContent.trim()) };
           pick.scrollIntoView({ block: "nearest" });
           pick.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));

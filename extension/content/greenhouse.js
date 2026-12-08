@@ -553,6 +553,9 @@
       }
       const stillFailing = [];
       for (const f of pending) {
+        // Settled: its list answered "not there" or the person typed in it. No more retyping; the AI rescue
+        // (after the walk) or the person finishes it.
+        if (f.settled) { stillFailing.push(f); continue; }
         try {
           hl.focus(blockFor(f), `Filling: ${f.label}`); phoneStep = `filling ${f.label}`;
           await bringIntoView(f);
@@ -561,10 +564,16 @@
           // or a box not mounted yet gets two more tries right here, instead
           // of waiting for a later pass after the rest of the form.
           let res = await fillOne(f);
-          for (let t = 1; t <= 2 && !res.ok && !res.kept && !["cover letter section not found", "no resume bytes"].includes(res.error); t++) {
+          // A location search that came back without this place (or the person took the box over) is an answer,
+          // not a slow list: retyping it for minutes kept the box out of the person's hands (PublicInput,
+          // 2026-12-08). It goes to the AI rescue at once.
+          const final = (r) => r.userTyped || (f.kind === "location" && r.error === "no matching location option");
+          if (!res.ok && final(res)) { f.settled = true; if (res.userTyped) f.userOwned = true; }
+          for (let t = 1; t <= 2 && !res.ok && !res.kept && !f.settled && !["cover letter section not found", "no resume bytes"].includes(res.error); t++) {
             hl.focus(blockFor(f), `Filling: ${f.label} (waiting for the list)`);
             await sleep(700 * t);
             res = await fillOne(f);
+            if (!res.ok && final(res)) { f.settled = true; if (res.userTyped) f.userOwned = true; }
           }
           await sleep(260);
           if (f.eeo === "hispanic" && res.ok) {
@@ -748,7 +757,7 @@
     const items = verifyItems({ isOptional, rescueOne, onFilled: (f) => { if (!filledLabels.has(f.label)) { ok++; filledLabels.add(f.label); } pending = pending.filter((x) => x !== f); }, boardNotes });
     // A stuck fill or parked question no field on the page carries (rare): the AI first.
     const covered = (l) => items.some((i) => squash(i.label) === squash(l) || (i.f && squash(i.f.label) === squash(l)));
-    const leftovers = [...new Set([...pending.filter((f) => f.required !== false && !f.absent).map((f) => f.label), ...(data.review || []).map((r) => r.label)])].filter((l) => l && !isOptional(l) && !covered(l));
+    const leftovers = [...new Set([...pending.filter((f) => f.required !== false && !f.absent && !f.userOwned).map((f) => f.label), ...(data.review || []).map((r) => r.label)])].filter((l) => l && !isOptional(l) && !covered(l));
     for (const l of leftovers.slice(0, 4)) { banner(`JobWatch is asking AI how to finish: ${pageLabelFor(l)}`); await rescueOne(l); }
     log(`check before Submit: ${items.length} field(s), top to bottom`);
     const checked = window.__jwVerify
