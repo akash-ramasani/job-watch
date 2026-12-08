@@ -17,8 +17,13 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     useLayoutEffect(() => {
       const node = innerRef.current;
       if (!autoGrow || !node) return;
-      node.style.height = "auto";
-      node.style.height = `${node.scrollHeight}px`;
+      // As tall as the text: on every change, and again when the box gets narrower or wider (the text rewraps).
+      const fit = () => { node.style.height = "auto"; node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`; };
+      fit();
+      let width = node.clientWidth;
+      const ro = new ResizeObserver(() => { if (node.clientWidth !== width) { width = node.clientWidth; fit(); } });
+      ro.observe(node);
+      return () => ro.disconnect();
     }, [autoGrow, props.value]);
     return (
       <textarea

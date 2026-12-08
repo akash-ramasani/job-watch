@@ -410,7 +410,7 @@ export default function LandingPage() {
             {["backend", "distributed systems", "remote"].map((t, i) => (
               <span
                 key={t}
-                className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-900 hero-card-tag-in"
+                className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-900 hero-card-tag-in"
                 style={{ animationDelay: `${1.2 + i * 0.15}s` }}
               >
                 {t}
@@ -697,7 +697,7 @@ export default function LandingPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
             >
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/70 backdrop-blur-md border border-neutral-200 px-3 sm:px-4 py-1.5 text-[10px] sm:text-xs font-bold text-neutral-900 uppercase tracking-widest mb-5 sm:mb-6 shadow-sm max-w-full">
+              <span className="inline-flex items-center gap-2 rounded-lg bg-white/70 backdrop-blur-md border border-neutral-200 px-3 sm:px-4 py-1.5 text-[10px] sm:text-xs font-bold text-neutral-900 uppercase tracking-widest mb-5 sm:mb-6 shadow-sm max-w-full">
                 <span aria-hidden="true" className="inline-flex h-2 w-2 flex-shrink-0 rounded-full bg-amber-500 animate-pulse" />
                 <span className="sm:hidden">Tracking 4,700+ career pages</span>
                 <span className="hidden sm:inline">Tracking Greenhouse, Ashby, Lever, Workday, Eightfold & 4,700+ career pages</span>
@@ -1151,7 +1151,7 @@ export default function LandingPage() {
               >
                 {plan.highlight && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="rounded-full bg-amber-400 px-4 py-1 text-[10px] font-black uppercase tracking-widest text-amber-900">
+                    <span className="rounded-lg bg-amber-400 px-4 py-1 text-[10px] font-black uppercase tracking-widest text-amber-900">
                       Popular
                     </span>
                   </div>

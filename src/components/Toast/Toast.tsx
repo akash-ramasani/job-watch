@@ -24,7 +24,7 @@ export default function Toast({ message, type }: { message: string; type: ToastT
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 20 }}
       className={clsx(
-        "relative flex items-start gap-3 w-full max-w-xs rounded-lg px-4 py-3 text-sm shadow-lg",
+        "relative flex items-start gap-3 w-full max-w-xs rounded-xl px-4 py-3 text-sm shadow-lg",
         type === "success" && "bg-green-600 text-white",
         type === "error" && "bg-red-600 text-white",
         type === "info" && "bg-blue-600 text-white"

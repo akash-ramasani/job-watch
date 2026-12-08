@@ -18,3 +18,4 @@ export { SectionCard } from "./SectionCard";
 export { Dropdown, type DropdownOption } from "./Dropdown";
 export { DateField } from "./DateField";
 export { YesNoList, type YesNoItem } from "./YesNoList";
+export { Badge } from "./Badge";

@@ -45,7 +45,7 @@ export function RadioCard({ name, value, checked, onChange, title, description, 
     return (
       <label
         className={cn(
-          "relative inline-flex cursor-pointer items-center rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors outline-neutral-900",
+          "relative inline-flex cursor-pointer items-center rounded-[10px] px-3 py-1.5 text-[13px] font-medium transition-colors outline-neutral-900",
           "bg-gray-900/[0.04] text-gray-600 hover:bg-gray-900/[0.07]",
           "has-checked:bg-gray-900 has-checked:text-white",
           "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",

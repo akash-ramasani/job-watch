@@ -128,7 +128,7 @@ export default function ExtensionAuth() {
             </div>
             <Link
               href="/login"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white"
               style={{ background: "linear-gradient(135deg, #1a1919, #32302f)" }}
             >
               Sign in to JobWatch →

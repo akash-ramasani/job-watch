@@ -289,7 +289,7 @@ export default function Applications({ user }: { user: AuthUser }) {
             </h3>
 
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${st.cls}`}>
+              <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${st.cls}`}>
                 <st.Icon className={`h-3 w-3 ${st.icon}`} />
                 {st.label}
               </span>
@@ -388,14 +388,14 @@ export default function Applications({ user }: { user: AuthUser }) {
                     )}
                     <ul className="space-y-2">
                       {attention.map((n, i) => (
-                        <li key={`${n.path}-${i}`} className="rounded-lg bg-amber-50 ring-1 ring-inset ring-amber-100 px-3 py-2 text-sm">
+                        <li key={`${n.path}-${i}`} className="rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-100 px-3 py-2 text-sm">
                           <div className="font-semibold text-gray-900">{n.label}</div>
                           {n.note && <div className="mt-0.5 text-xs text-amber-800">{n.note}</div>}
                         </li>
                       ))}
                     </ul>
                     {a.lastError && (
-                      <div className="mt-3 p-3 rounded-lg bg-red-50 border border-red-100">
+                      <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-100">
                         <span className="text-[9px] font-black uppercase text-red-700 tracking-widest block mb-1">Last error</span>
                         <p className="text-[11px] font-mono text-red-800 leading-relaxed break-all whitespace-pre-wrap">{a.lastError}</p>
                       </div>
@@ -464,7 +464,7 @@ export default function Applications({ user }: { user: AuthUser }) {
                 className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${tab === t.key ? "bg-white text-neutral-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
               >
                 {t.label}
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${tab === t.key ? "bg-neutral-100 text-neutral-900" : "bg-gray-200/70 text-gray-500"}`}>
+                <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${tab === t.key ? "bg-neutral-100 text-neutral-900" : "bg-gray-200/70 text-gray-500"}`}>
                   {counts[t.key] ?? 0}
                 </span>
               </button>

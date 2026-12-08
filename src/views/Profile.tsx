@@ -30,6 +30,7 @@ import {
   Dropdown,
   type DropdownOption,
   YesNoList,
+  Badge,
 } from "../components/kit";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
@@ -970,7 +971,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                 {user?.phoneNumber ? (
                   <p className={cn(groupDescriptionCls, "flex items-center gap-3")}>
                     {formatPhone(user.phoneNumber)}
-                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Linked</span>
+                    <Badge tone="positive">Linked</Badge>
                   </p>
                 ) : (
                   <p className={cn(groupDescriptionCls, "max-w-sm")}>
@@ -1055,9 +1056,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                         </div>
                       </div>
                       {i === 0 ? (
-                        <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Current</span>
+                        <Badge tone="positive">Current</Badge>
                       ) : (
-                        <span className="inline-flex shrink-0 items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Revoked</span>
+                        <Badge tone="negative">Revoked</Badge>
                       )}
                     </li>
                   );

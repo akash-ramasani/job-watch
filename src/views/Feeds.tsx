@@ -897,7 +897,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
                   <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                     <button
                       onClick={() => copyToClipboard(feed.url)}
-                      className="rounded-md bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+                      className="rounded-lg bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
                       title="Copy feed URL"
                     >
                       <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -907,7 +907,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
                     <button
                       onClick={() => archiveFeed(feed.id)}
                       disabled={busyArchiveId === feed.id}
-                      className="rounded-md bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-amber-50 hover:text-amber-600"
+                      className="rounded-lg bg-gray-50 p-1.5 text-gray-400 transition-colors hover:bg-amber-50 hover:text-amber-600"
                       title="Archive feed"
                     >
                       <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
@@ -938,11 +938,11 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
                   <div className="mt-auto flex items-center justify-between gap-2 pt-4">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset ${sourceTone(source)}`}>
+                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset ${sourceTone(source)}`}>
                         {prettySourceLabel(source)}
                       </span>
                       {feed.capExempt && (
-                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/15" title="H-1B cap-exempt employer">
+                        <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/15" title="H-1B cap-exempt employer">
                           Cap-exempt
                         </span>
                       )}

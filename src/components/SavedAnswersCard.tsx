@@ -104,7 +104,7 @@ export default function SavedAnswersCard({ uid, notify }: SavedAnswersCardProps)
         {APPLICANT_QUESTIONS.map((q) => (
           <FormField key={q.key} id={`fact-${q.key}`} label={q.title} hint={q.hint}>
             <Textarea
-              id={`fact-${q.key}`} rows={3} minHeight="min-h-24"
+              id={`fact-${q.key}`} rows={2} minHeight="min-h-0" autoGrow
               value={facts?.[q.key] ?? ""} onChange={(e) => setFacts((f) => ({ ...(f || {}), [q.key]: e.target.value }))}
             />
           </FormField>

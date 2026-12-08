@@ -98,7 +98,7 @@ function AccountStatusBadge({ status }: { status: string }) {
   };
   const s = styles[status] || styles.active;
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${s}`}>
+    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${s}`}>
       {labels[status] || "Active"}
     </span>
   );
@@ -152,7 +152,7 @@ function DeleteInviteModal({ invite, busy, onCancel, onConfirm }: DeleteInviteMo
                 type="button"
                 onClick={onCancel}
                 disabled={busy}
-                className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
               >
                 Cancel
               </button>
@@ -160,7 +160,7 @@ function DeleteInviteModal({ invite, busy, onCancel, onConfirm }: DeleteInviteMo
                 type="button"
                 onClick={onConfirm}
                 disabled={busy}
-                className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {busy ? "Deleting…" : "Delete invite"}
               </button>
@@ -343,7 +343,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
                   <div>
                     <label className="caps-label block mb-2">Signup Link</label>
                     <div className="flex items-stretch gap-2">
-                      <div className="flex-1 rounded-lg bg-gray-50 ring-1 ring-gray-200 px-3 py-2 text-xs font-mono text-gray-700 truncate flex items-center">
+                      <div className="flex-1 rounded-[10px] bg-gray-50 ring-1 ring-gray-200 px-3 py-2 text-xs font-mono text-gray-700 truncate flex items-center">
                         {link}
                       </div>
                       <button
@@ -370,7 +370,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 ring-1 ring-gray-100">
+                  <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2 ring-1 ring-gray-100">
                     <span className="caps-label">Invite Code</span>
                     <span className="text-xs font-mono font-bold tracking-wider text-gray-900">{createdCode}</span>
                   </div>
@@ -583,7 +583,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                 <h2 className="text-base font-semibold text-gray-900">Invite Codes</h2>
                 <p className="text-xs text-gray-500 mt-0.5">Active codes for onboarding new users</p>
               </div>
-              <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
+              <span className="inline-flex items-center rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
                 {invitesList.length} total
               </span>
             </div>
@@ -618,7 +618,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-sm font-bold font-mono tracking-wider text-gray-900">{invite.id}</p>
-                          <span className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${isPaid ? "bg-neutral-100 text-neutral-900" : "bg-gray-100 text-gray-500"}`}>
+                          <span className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md ${isPaid ? "bg-neutral-100 text-neutral-900" : "bg-gray-100 text-gray-500"}`}>
                             {isPaid ? "Paid" : `Trial · ${invite.trialDays}d`}
                           </span>
                         </div>
@@ -628,7 +628,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
-                      <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${statusBadge[invStatus]}`}>
+                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${statusBadge[invStatus]}`}>
                         {invStatus}
                       </span>
                       {invStatus === "active" && (
@@ -661,7 +661,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                         onClick={() => setInviteToDelete(invite)}
                         title="Delete invite"
                         aria-label={`Delete invite ${invite.id}`}
-                        className="flex items-center justify-center h-8 w-8 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 transition-all"
+                        className="flex items-center justify-center h-8 w-8 rounded-[10px] text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 transition-all"
                       >
                         <TrashIcon className="h-4 w-4" />
                       </button>
@@ -679,7 +679,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                 <h2 className="text-base font-semibold text-gray-900">Registered Users</h2>
                 <p className="text-xs text-gray-500 mt-0.5">All accounts with access to the platform</p>
               </div>
-              <span className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
+              <span className="inline-flex items-center rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
                 {usersList.length} users
               </span>
             </div>

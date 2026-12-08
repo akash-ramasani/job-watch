@@ -7,7 +7,7 @@ import { cn } from "./tokens";
 type Variant = "primary" | "secondary" | "danger" | "dangerOutline" | "ghost" | "link";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2";
+  "inline-flex items-center justify-center gap-1.5 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2";
 
 const variantCls: Record<Variant, string> = {
   primary: "bg-neutral-900 px-4 text-white shadow-md shadow-neutral-900/20 hover:bg-neutral-700 hover:shadow-lg hover:shadow-neutral-900/30",
@@ -15,10 +15,11 @@ const variantCls: Record<Variant, string> = {
   danger: "bg-red-600 px-3.5 text-white shadow-sm hover:bg-red-700",
   dangerOutline: "px-3.5 text-red-600 ring-1 ring-inset ring-red-200 hover:bg-red-50",
   ghost: "px-2 font-medium text-gray-500 hover:text-gray-700",
-  link: "font-medium text-neutral-900 hover:text-neutral-600",
+  link: "rounded-md font-medium text-neutral-900 hover:text-neutral-600",
 };
 
-const sizeCls = { sm: "h-9 px-3", md: "h-10", lg: "h-11 px-6" } as const;
+// Corners by height (radius in tokens.ts): 36px gets 10px, 40px and 44px get 12px like the text field.
+const sizeCls = { sm: "h-9 px-3 rounded-[10px]", md: "h-10 rounded-xl", lg: "h-11 px-6 rounded-xl" } as const;
 
 export function ActionButton({
   variant = "primary",

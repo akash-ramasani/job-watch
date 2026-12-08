@@ -693,7 +693,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                   <label className="caps-label text-gray-400 uppercase tracking-widest text-[10px] font-black">
                     Filter by State
                   </label>
-                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-md">
                     {US_STATES.length}
                   </span>
                 </div>
@@ -731,11 +731,11 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                   <label className="caps-label text-gray-400 uppercase tracking-widest text-[10px] font-black">
                     Companies with open jobs (A-Z)
                   </label>
-                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-md">
                     {companies.length}
                   </span>
                   {companySearch && (
-                    <span className="bg-neutral-100 text-neutral-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                    <span className="bg-neutral-100 text-neutral-900 text-[10px] font-bold px-1.5 py-0.5 rounded-md">
                       {filteredCompanies.length} matches
                     </span>
                   )}
@@ -750,7 +750,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                         <button
                           key={key}
                           onClick={() => toggleCompany(key)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
                         >
                           {label}
                           <svg className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
@@ -761,7 +761,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                     })}
                     <button
                       onClick={() => setSelectedKeys([])}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-bold text-gray-400 hover:text-red-500 transition-colors"
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-gray-400 hover:text-red-500 transition-colors"
                     >
                       Clear all
                     </button>

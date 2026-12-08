@@ -56,12 +56,12 @@ function YesNoSwitch({ value, onChange, labelledBy }: { value: string; onChange:
       role="radiogroup"
       aria-labelledby={labelledBy}
       onKeyDown={onKey}
-      className="relative grid w-[136px] shrink-0 grid-cols-2 rounded-full bg-gray-900/[0.06] p-1"
+      className="relative grid w-[136px] shrink-0 grid-cols-2 rounded-xl bg-gray-900/[0.06] p-1"
     >
       <span
         aria-hidden
         className={cn(
-          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-neutral-900 shadow-sm shadow-neutral-900/20 transition-all duration-200 ease-out",
+          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-neutral-900 shadow-sm shadow-neutral-900/20 transition-all duration-200 ease-out",
           at < 0 ? "scale-90 opacity-0" : "opacity-100",
           at === 1 && "translate-x-full",
         )}
@@ -78,7 +78,7 @@ function YesNoSwitch({ value, onChange, labelledBy }: { value: string; onChange:
             tabIndex={on || (at < 0 && i === 0) ? 0 : -1}
             onClick={() => onChange(answer)}
             className={cn(
-              "relative z-10 flex items-center justify-center gap-1.5 rounded-full py-1.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2",
+              "relative z-10 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2",
               on ? "text-white" : "text-gray-500 hover:text-gray-900",
             )}
           >

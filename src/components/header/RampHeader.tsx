@@ -43,7 +43,7 @@ export interface HeaderLink {
 }
 
 const buttonBase =
-  "items-center justify-center whitespace-nowrap rounded-md px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a1919]";
+  "items-center justify-center whitespace-nowrap rounded-xl px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a1919]";
 const buttonVariants = {
   light: "bg-white/5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-neutral-900 hover:text-white",
   dark: "bg-[#1a1919] text-white hover:bg-[rgba(26,25,25,0.8)]",
@@ -170,7 +170,7 @@ export default function RampHeader({
                     <Link
                       href={l.href}
                       aria-current={activeHref === l.href ? "page" : undefined}
-                      className="rh-trigger inline-flex h-11 w-max items-center justify-center rounded-md px-3 text-sm leading-[14px] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#1a1919]"
+                      className="rh-trigger inline-flex h-11 w-max items-center justify-center rounded-xl px-3 text-sm leading-[14px] focus:outline-none focus-visible:outline-2 focus-visible:outline-[#1a1919]"
                     >
                       {l.label}
                     </Link>
@@ -188,7 +188,7 @@ export default function RampHeader({
               aria-expanded={open}
               data-state={open ? "open" : "closed"}
               onClick={() => setOpen((v) => !v)}
-              className="rh-burger relative flex size-10 items-center justify-center rounded-md bg-[rgba(26,25,25,0.05)] p-0 min-[992px]:hidden"
+              className="rh-burger relative flex size-10 items-center justify-center rounded-xl bg-[rgba(26,25,25,0.05)] p-0 min-[992px]:hidden"
             >
               <span aria-hidden className="rh-line rh-line1" />
               <span aria-hidden className="rh-line rh-line2" />
@@ -224,7 +224,7 @@ export default function RampHeader({
           <div className="grid grid-cols-2 gap-4 pt-4">
             {menuButtons.map((b, i) => {
               const span = i === menuButtons.length - 1 && menuButtons.length % 2 === 1 ? "col-span-2" : "";
-              const cls = `flex h-[51px] items-center justify-center rounded-md text-[15px] leading-none ${menuButtonVariants[b.variant]} ${span}`;
+              const cls = `flex h-[51px] items-center justify-center rounded-xl text-[15px] leading-none ${menuButtonVariants[b.variant]} ${span}`;
               return b.href ? (
                 <Link key={b.label} href={b.href} onClick={close} className={cls}>{b.label}</Link>
               ) : (

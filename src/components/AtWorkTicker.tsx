@@ -159,7 +159,7 @@ function TickerItem({ stat }: { stat: Stat }) {
   return (
     <div className={`group flex shrink-0 items-center gap-2 border-r ${HAIRLINE} px-3`}>
       <span className="text-[10px] leading-none tracking-[0.18px] uppercase text-[rgba(26,25,25,0.55)] whitespace-nowrap">{stat.label}:</span>
-      <span className="rounded bg-[rgba(26,25,25,0.05)] px-1.5 py-1.5 text-[10px] leading-none tracking-[0.18px] uppercase tabular-nums text-[#1a1919] transition-colors duration-300 group-hover:bg-[rgba(26,25,25,0.1)]">
+      <span className="rounded-md bg-[rgba(26,25,25,0.05)] px-1.5 py-1.5 text-[10px] leading-none tracking-[0.18px] uppercase tabular-nums text-[#1a1919] transition-colors duration-300 group-hover:bg-[rgba(26,25,25,0.1)]">
         <NumberFlow value={stat.value} suffix={stat.suffix} className="tabular-nums" />
       </span>
     </div>

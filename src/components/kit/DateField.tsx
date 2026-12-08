@@ -165,7 +165,7 @@ export function DateField({
     }
     setIsOpen((open) => !open);
   };
-  const arrowCls = cn("inline-flex size-8 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-30", GHOST_BTN_CLS);
+  const arrowCls = cn("inline-flex size-8 items-center justify-center rounded-[10px] disabled:cursor-not-allowed disabled:opacity-30", GHOST_BTN_CLS);
 
   return (
     <div ref={rootRef} className={cn("relative", className)}>
@@ -222,7 +222,7 @@ export function DateField({
                 aria-pressed={day.isSelected}
                 aria-current={day.isToday ? "date" : undefined}
                 className={cn(
-                  "flex aspect-square cursor-pointer items-center justify-center rounded-lg text-sm font-medium transition-colors",
+                  "flex aspect-square cursor-pointer items-center justify-center rounded-[10px] text-sm font-medium transition-colors",
                   day.isDisabled && "cursor-not-allowed opacity-30 hover:bg-transparent",
                   day.isSelected
                     ? "bg-gray-900 text-white shadow-sm hover:bg-black"
@@ -242,7 +242,7 @@ export function DateField({
             <span className="min-w-0 truncate text-sm text-gray-500">{value ? formatDisplay(value, placeholder) : "No date selected"}</span>
             <div className="flex items-center gap-1">
               {value && clearable && (
-                <button type="button" onClick={() => { onChange(""); setIsOpen(false); }} className={cn("inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-semibold", GHOST_BTN_CLS)}>
+                <button type="button" onClick={() => { onChange(""); setIsOpen(false); }} className={cn("inline-flex items-center rounded-[10px] px-3 py-1.5 text-sm font-semibold", GHOST_BTN_CLS)}>
                   Clear
                 </button>
               )}
@@ -255,7 +255,7 @@ export function DateField({
                   setIsOpen(false);
                 }}
                 disabled={!todayAllowed}
-                className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-black/[0.04] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+                className="inline-flex items-center rounded-[10px] px-3 py-1.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-black/[0.04] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
               >
                 Today
               </button>

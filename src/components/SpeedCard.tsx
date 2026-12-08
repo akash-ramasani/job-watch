@@ -198,7 +198,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
                     <div className="mt-6 px-3 text-center">
                       <p className="text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
                       <p className="mt-1 text-sm text-white/70">{st.label}</p>
-                      {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
+                      {st.id === slowest && <p className="mt-2"><span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
                     </div>
                   </li>
                 );
@@ -215,7 +215,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
                 <div className="py-5">
                   <p className="text-2xl font-medium tracking-[-0.02em] tabular-nums">{mins(st.stat.p50)}</p>
                   <p className="mt-1 text-sm text-white/70">{st.label}</p>
-                  {st.id === slowest && <p className="mt-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
+                  {st.id === slowest && <p className="mt-2"><span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] text-amber-300">slowest step</span></p>}
                 </div>
                 {i === steps.length - 1 && (
                   <>

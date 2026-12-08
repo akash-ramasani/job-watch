@@ -209,7 +209,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
                   disabled={loading}
                   title="Start a new conversation"
                   aria-label="Start a new conversation"
-                  className="hover:bg-white/10 p-1 rounded-full transition-colors disabled:opacity-50"
+                  className="hover:bg-white/10 p-1 rounded-lg transition-colors disabled:opacity-50"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -219,7 +219,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
                   type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="Close"
-                  className="hover:bg-white/10 p-1 rounded-full transition-colors"
+                  className="hover:bg-white/10 p-1 rounded-lg transition-colors"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -269,7 +269,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
                       key={text}
                       type="button"
                       onClick={() => handleSend(null, text)}
-                      className="text-xs px-3 py-1.5 rounded-full bg-white border border-neutral-200 text-neutral-900 hover:bg-neutral-100 transition-colors text-left"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 hover:bg-neutral-100 transition-colors text-left"
                     >
                       {text}
                     </button>
@@ -302,7 +302,7 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
               <button
                 type="submit"
                 disabled={loading || !inputValue.trim()}
-                className="bg-neutral-900 text-white p-2 rounded-xl hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="bg-neutral-900 text-white p-2 rounded-[10px] hover:bg-neutral-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
