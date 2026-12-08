@@ -7,19 +7,20 @@ import { cn } from "./tokens";
 type Variant = "primary" | "secondary" | "danger" | "dangerOutline" | "ghost" | "link";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2";
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50";
 
 const variantCls: Record<Variant, string> = {
-  primary: "bg-neutral-900 px-4 text-white shadow-md shadow-neutral-900/20 hover:bg-neutral-700 hover:shadow-lg hover:shadow-neutral-900/30",
-  secondary: "border border-gray-200 bg-white px-3.5 text-gray-700 shadow-sm hover:bg-gray-900/[0.03]",
-  danger: "bg-red-600 px-3.5 text-white shadow-sm hover:bg-red-700",
-  dangerOutline: "px-3.5 text-red-600 ring-1 ring-inset ring-red-200 hover:bg-red-50",
-  ghost: "px-2 font-medium text-gray-500 hover:text-gray-700",
-  link: "rounded-md font-medium text-neutral-900 hover:text-neutral-600",
+  // v0-optimus-delta.vercel.app's buttons: the black pill and the outline pill.
+  primary: "bg-gray-900 px-6 text-page hover:bg-gray-900/90",
+  secondary: "border border-gray-900/20 bg-transparent px-6 text-gray-900 hover:bg-gray-900/5",
+  danger: "bg-red-600 px-6 text-white hover:bg-red-600/90",
+  dangerOutline: "border border-red-600/30 px-6 text-red-700 hover:bg-red-600/5",
+  ghost: "px-3 text-gray-900/70 hover:text-gray-900",
+  link: "rounded-none text-gray-900 underline-offset-4 hover:underline",
 };
 
-// Corners by height (radius in tokens.ts): 36px gets 10px, 40px and 44px get 12px like the text field.
-const sizeCls = { sm: "h-9 px-3 rounded-[10px]", md: "h-10 rounded-xl", lg: "h-11 px-6 rounded-xl" } as const;
+// The reference's heights: 32px (its header pill), 40px, 56px (its hero buttons, 16px text).
+const sizeCls = { sm: "h-8 px-4", md: "h-10", lg: "h-14 px-8 text-base" } as const;
 
 export function ActionButton({
   variant = "primary",

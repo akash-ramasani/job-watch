@@ -45,7 +45,7 @@ export function RadioCard({ name, value, checked, onChange, title, description, 
     return (
       <label
         className={cn(
-          "relative inline-flex cursor-pointer items-center rounded-[10px] px-3 py-1.5 text-[13px] font-medium transition-colors outline-neutral-900",
+          "relative inline-flex cursor-pointer items-center rounded-sm px-3 py-1.5 text-[13px] font-medium transition-colors outline-neutral-900",
           "bg-gray-900/[0.04] text-gray-600 hover:bg-gray-900/[0.07]",
           "has-checked:bg-gray-900 has-checked:text-white",
           "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
@@ -63,7 +63,7 @@ export function RadioCard({ name, value, checked, onChange, title, description, 
     <label
       aria-label={title}
       className={cn(
-        "group relative flex cursor-pointer gap-3 rounded-xl border p-4 outline-neutral-900 transition-colors",
+        "group relative flex cursor-pointer gap-3 border p-4 outline-neutral-900 transition-colors duration-300",
         "border-gray-200 hover:bg-gray-900/[0.02]",
         "has-checked:border-neutral-900 has-checked:bg-neutral-900/[0.06] has-checked:outline-2 has-checked:-outline-offset-2",
         "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",

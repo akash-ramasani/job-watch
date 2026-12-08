@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 import { cn, radius } from "./tokens";
 
-// A small status label ("Current", "Revoked", "Linked"). About 20px tall, so its corners are 6px: the text field's
-// 12px corners at 38px, scaled to its height (see radius in tokens.ts). A pill this small reads as a different shape.
+// A small status label ("Current", "Revoked", "Linked"), as v0-optimus-delta.vercel.app's tags: square, JetBrains Mono
+// 12px, a hairline border ("SOC 2") or solid ink ("Save 17%").
 const TONES = {
-  positive: "bg-emerald-50 text-emerald-700",
-  negative: "bg-red-50 text-red-700",
-  neutral: "bg-gray-900/[0.05] text-gray-700",
-  dark: "bg-neutral-900 text-white",
+  positive: "border border-emerald-600/25 text-emerald-700",
+  negative: "border border-red-600/25 text-red-700",
+  neutral: "border border-gray-900/10 text-gray-900",
+  dark: "bg-gray-900 text-page",
 } as const;
 
 export function Badge({ tone = "neutral", children, className }: { tone?: keyof typeof TONES; children: ReactNode; className?: string }) {
-  return <span className={cn("inline-flex shrink-0 items-center px-2 py-0.5 text-xs font-medium", radius.badge, TONES[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex shrink-0 items-center px-2 py-0.5 font-mono text-xs", radius.badge, TONES[tone], className)}>{children}</span>;
 }

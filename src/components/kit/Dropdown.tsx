@@ -40,13 +40,13 @@ export function Dropdown({
       <ListboxOptions
         anchor="bottom start"
         transition
-        className="z-50 mt-1.5 w-(--button-width) rounded-xl bg-white p-1 shadow-xl shadow-neutral-900/10 ring-1 ring-gray-200 [--anchor-gap:0px] [--anchor-max-height:18rem] focus:outline-none transition duration-100 ease-out data-closed:-translate-y-1 data-closed:opacity-0"
+        className="z-50 mt-1.5 w-(--button-width) border border-gray-900/10 bg-page p-1 shadow-lg [--anchor-gap:0px] [--anchor-max-height:18rem] focus:outline-none transition duration-100 ease-out data-closed:-translate-y-1 data-closed:opacity-0"
       >
         {options.map((o) => (
           <ListboxOption
             key={o.value}
             value={o.value}
-            className="group flex cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-gray-900 select-none data-focus:bg-gray-100"
+            className="group flex cursor-default items-center gap-2.5 px-2.5 py-2 text-sm text-gray-900 select-none data-focus:bg-gray-900/5"
           >
             {o.mark !== undefined && <span aria-hidden className="w-5 shrink-0 text-center text-base leading-none">{o.mark}</span>}
             <span className="min-w-0 flex-1 truncate">

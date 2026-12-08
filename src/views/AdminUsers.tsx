@@ -343,7 +343,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
                   <div>
                     <label className="caps-label block mb-2">Signup Link</label>
                     <div className="flex items-stretch gap-2">
-                      <div className="flex-1 rounded-[10px] bg-gray-50 ring-1 ring-gray-200 px-3 py-2 text-xs font-mono text-gray-700 truncate flex items-center">
+                      <div className="flex-1 rounded-sm bg-gray-50 ring-1 ring-gray-200 px-3 py-2 text-xs font-mono text-gray-700 truncate flex items-center">
                         {link}
                       </div>
                       <button
@@ -661,7 +661,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                         onClick={() => setInviteToDelete(invite)}
                         title="Delete invite"
                         aria-label={`Delete invite ${invite.id}`}
-                        className="flex items-center justify-center h-8 w-8 rounded-[10px] text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 transition-all"
+                        className="flex items-center justify-center h-8 w-8 rounded-sm text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 transition-all"
                       >
                         <TrashIcon className="h-4 w-4" />
                       </button>

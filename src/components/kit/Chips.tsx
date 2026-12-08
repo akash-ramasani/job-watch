@@ -19,10 +19,11 @@ export function ToggleChip({
       aria-pressed={pressed}
       {...props}
       className={cn(
-        "inline-flex items-center rounded-[10px] border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-default",
+        // v0-optimus-delta.vercel.app's tag ("SOC 2"): square, a 10% hairline, JetBrains Mono; chosen: solid ink.
+        "inline-flex items-center border px-4 py-2 font-mono text-sm transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 disabled:cursor-default",
         pressed
-          ? "border-neutral-900/30 bg-neutral-900/[0.06] text-neutral-900"
-          : "border-gray-200 text-gray-600 enabled:hover:bg-gray-900/[0.03] enabled:hover:text-gray-900",
+          ? "border-gray-900 bg-gray-900 text-page"
+          : "border-gray-900/10 text-gray-900/70 enabled:hover:border-gray-900/30 enabled:hover:text-gray-900",
         className,
       )}
     >
@@ -34,7 +35,7 @@ export function ToggleChip({
 /** A chip with a remove button. Only the X removes it. */
 export function RemovableChip({ children, onRemove, removeLabel, className }: { children: ReactNode; onRemove: () => void; removeLabel: string; className?: string }) {
   return (
-    <span className={cn("inline-flex max-w-full items-center gap-2 rounded-[10px] border border-gray-200 bg-gray-50 py-1.5 pl-3 pr-2 text-sm text-gray-900", className)}>
+    <span className={cn("inline-flex max-w-full items-center gap-2 border border-gray-900/10 py-1.5 pl-3 pr-2 font-mono text-sm text-gray-900", className)}>
       <span className="truncate">{children}</span>
       <button
         type="button"

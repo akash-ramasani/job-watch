@@ -743,7 +743,7 @@ export default function LandingPage() {
               <MagneticButton className="w-full sm:w-auto">
                 <Link
                   href="/signup"
-                  className="block w-full text-center rounded-xl bg-lemon px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-bold text-navy shadow-lg shadow-amber-200 hover:bg-amber-400 hover:shadow-xl hover:shadow-amber-200 transition-all"
+                  className="flex h-14 w-full items-center justify-center rounded-full bg-gray-900 px-8 text-base font-medium text-page transition-all hover:bg-gray-900/90"
                 >
                   Track My First Company Free →
                 </Link>
@@ -751,7 +751,7 @@ export default function LandingPage() {
               <MagneticButton className="w-full sm:w-auto">
                 <a
                   href="#how-it-works"
-                  className="block w-full text-center rounded-xl border border-gray-200 bg-white/80 backdrop-blur-sm px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-bold text-gray-700 shadow-sm hover:bg-white transition-all"
+                  className="flex h-14 w-full items-center justify-center rounded-full border border-gray-900/20 bg-page/80 px-8 text-base font-medium text-gray-900 backdrop-blur-sm transition-all hover:bg-gray-900/5"
                 >
                   See How It Works
                 </a>
@@ -1242,7 +1242,7 @@ export default function LandingPage() {
                 <MagneticButton className="w-full sm:w-auto">
                   <Link
                     href="/signup"
-                    className="block w-full text-center rounded-xl bg-white px-8 py-3.5 text-sm font-bold text-neutral-900 shadow-lg hover:bg-neutral-100 transition-all"
+                    className="flex h-14 w-full items-center justify-center rounded-full bg-page px-8 text-base font-medium text-gray-900 transition-all hover:bg-page/90"
                   >
                     Create Free Account →
                   </Link>
@@ -1250,7 +1250,7 @@ export default function LandingPage() {
                 <MagneticButton className="w-full sm:w-auto">
                   <Link
                     href="/login"
-                    className="block w-full text-center rounded-xl border border-white/30 px-8 py-3.5 text-sm font-bold text-white hover:bg-white/10 transition-all"
+                    className="flex h-14 w-full items-center justify-center rounded-full border border-page/20 px-8 text-base font-medium text-page transition-all hover:bg-page/10"
                   >
                     Sign In
                   </Link>

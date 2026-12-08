@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ── Design System Font ── */
-/* Registers Inter as the Tailwind v4 default sans font.                 */
+/* Instrument Sans is the default sans font (it was Inter until 2026-12-07). */
 /* This overrides Preflight's reset and applies the font to every element */
 /* that inherits from body — all pages, components, inputs, buttons.      */
 /* --font-inter is set on <html> by next/font/local (src/app/layout.tsx).    */
@@ -28,11 +28,30 @@
   --color-amber-400: #f5ff78; --color-amber-500: #e4f222; --color-amber-600: #5c6100; --color-amber-700: #525700;
   --color-amber-800: #454900; --color-amber-900: #383b00;
   --color-orange-500: #e4f222; --color-orange-600: #a8b300;
+
+  /* ── v0-optimus-delta.vercel.app's system (measured in the browser, 2026-12-07), over the palette above ──
+     Its page (lab 98.27, a warm off-white), its ink (lab 1.55) for the near-blacks, its muted text (lab 36.16) for
+     the mid greys and its border (lab 86.13) for the hairline grey. */
+  --color-page: lab(98.2705% -.00652671 .761843);
+  --color-gray-900: lab(1.55178% .640653 1.00339);  --color-neutral-900: lab(1.55178% .640653 1.00339);  --color-neutral-950: lab(1.55178% .640653 1.00339);
+  --color-gray-950: lab(1.55178% .640653 1.00339);  --color-ink: lab(1.55178% .640653 1.00339);  --color-ramp-black: lab(1.55178% .640653 1.00339);
+  --color-gray-500: lab(36.1551% 3.53254 6.77581);  --color-gray-600: lab(36.1551% 3.53254 6.77581);
+  --color-gray-200: lab(86.131% -.00602007 3.82686); --color-neutral-200: lab(86.131% -.00602007 3.82686); --color-slate-200: lab(86.131% -.00602007 3.82686);
+  /* Square corners: its components have none (cards, tags, panels, inputs) beyond a hairline 2px or 4px; pills and
+     dots keep rounded-full. Every rounded-* in the app follows. */
+  --radius-xs: 1px; --radius-sm: 2px; --radius-md: 2px; --radius-lg: 4px; --radius-xl: 4px; --radius-2xl: 4px; --radius-3xl: 4px;
+  /* Two weights only, as the reference: regular (headings in their display sizes, tags) and medium (500, labels,
+     buttons, small headings). The app's bold headings become regular; its semibold labels medium. */
+  --font-weight-semibold: 500; --font-weight-bold: 400; --font-weight-extrabold: 400; --font-weight-black: 400;
+  /* Flat panels: its cards and sections carry no shadow (only the floating header and menus, shadow-lg). */
+  --shadow-2xs: none; --shadow-xs: none; --shadow-sm: none; --shadow-md: none; --shadow-xl: none; --shadow-2xl: none;
 }
 
 @theme inline {
-  --font-sans: var(--font-inter), 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-ramp: var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* Instrument Sans for all text, JetBrains Mono for labels, tags and code (v0-optimus-delta.vercel.app). */
+  --font-sans: var(--font-instrument), "Instrument Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ramp: var(--font-instrument), "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   /* The header (components/header/SiteHeader.tsx), as v0-optimus-delta.vercel.app. */
   --font-header: var(--font-instrument), "Instrument Sans", system-ui, sans-serif;
   --font-header-mono: var(--font-jetbrains), "JetBrains Mono", monospace;
@@ -45,6 +64,7 @@
 :root {
   color-scheme: light;
 }
+::selection { background-color: var(--color-gray-900); color: var(--color-page); }
 
 /* Hide scrollbars globally while preserving scroll behaviour.            */
 /* Chrome / Safari / Edge (WebKit / Blink):                              */
@@ -66,9 +86,11 @@ html, body {
    Same shade, intensity, and animation as .hero-gradient at opacity 0.03
    so every page shares one consistent backdrop. Fixed so it doesn't scroll. */
 body {
-  background-color: #f4f2f0;
+  background-color: var(--color-page);
 }
+/* The reference's page is one flat colour: the moving tint is off. */
 body::before {
+  display: none;
   content: "";
   position: fixed;
   inset: 0;
@@ -95,7 +117,7 @@ body,
 body {
   font-family: var(--font-sans);
   @apply bg-page text-gray-900 antialiased;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  /* (Inter's character variants, cv02-cv11, do not apply to Instrument Sans.) */
 }
 
 /* Global springy button animation — gives every button + link-styled-as-button
@@ -120,15 +142,15 @@ a[role="button"]:hover,
 [type="button"]:hover:not(:disabled),
 [type="submit"]:hover:not(:disabled),
 [type="reset"]:hover:not(:disabled) {
-  transform: translateY(-1px) scale(1.02);
+  /* The reference's buttons only change colour on hover: no lift. */
+  transform: none;
 }
 button:active:not(:disabled):not([aria-disabled="true"]),
 a[role="button"]:active,
 [type="button"]:active:not(:disabled),
 [type="submit"]:active:not(:disabled),
 [type="reset"]:active:not(:disabled) {
-  transform: translateY(0) scale(0.97);
-  transition-duration: 0.08s;
+  transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
   button,
@@ -159,25 +181,28 @@ a[role="button"]:active,
 
 /* 3. Form Elements: Professional SaaS styling with Indigo focus rings */
 .input-standard {
-  @apply block w-full rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm shadow-sm transition-all focus:border-neutral-900 focus:outline-none focus:ring-4 focus:ring-neutral-900/10 disabled:bg-gray-50 disabled:text-gray-500;
+  /* The kit's input (kit/tokens.ts inputCls), as v0-optimus-delta.vercel.app's. */
+  @apply block w-full rounded-sm border border-gray-900/15 bg-transparent px-3.5 py-2 text-sm text-gray-900 outline-none transition-[border-color,box-shadow] duration-200 hover:border-gray-900/30 focus:border-gray-900 focus:ring-[3px] focus:ring-gray-900/10 disabled:bg-gray-900/[0.03] disabled:text-gray-500;
 }
 
 /* 4. Interactive Buttons: Optimized for the United States tech market look */
 .btn-primary {
-  @apply flex items-center justify-center rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-neutral-200 transition-all duration-200 ease-out hover:bg-neutral-700 hover:shadow-lg hover:shadow-neutral-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-neutral-900/30 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-md;
+  /* The reference's black pill. */
+  @apply flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gray-900 px-6 py-2.5 text-sm font-medium text-page transition-colors duration-200 hover:bg-gray-900/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50 disabled:opacity-50;
 }
 
 .btn-secondary {
-  @apply rounded-lg bg-white px-4 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 ease-out active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-neutral-900/20;
+  /* The reference's outline pill. */
+  @apply rounded-full border border-gray-900/20 bg-transparent px-6 py-2 text-sm font-medium text-gray-900 transition-colors duration-200 hover:bg-gray-900/5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/30;
 }
 
 /* 4b. Micro-interaction helpers — apply to any custom button/link */
 .btn-lift {
-  @apply transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98];
+  @apply transition-colors duration-200 ease-out;
 }
 
 .btn-pop {
-  @apply transition-transform duration-200 ease-out hover:scale-105 active:scale-95;
+  @apply transition-colors duration-200 ease-out;
 }
 
 .icon-pop {
@@ -204,7 +229,8 @@ a[role="button"]:active,
 }
 
 .caps-label {
-  @apply text-[11px] font-bold uppercase tracking-widest text-gray-400;
+  /* The reference's section label: JetBrains Mono 12px, uppercase, wide tracking, muted. */
+  @apply font-mono text-xs uppercase tracking-widest text-gray-500;
 }
 
 /* 7. Page Layout: Consistent structure across all authenticated pages */
@@ -218,11 +244,11 @@ a[role="button"]:active,
 }
 
 .page-header h1 {
-  @apply text-2xl font-bold text-gray-900 tracking-tight;
+  @apply text-4xl font-normal text-gray-900 tracking-tight;
 }
 
 .page-header p {
-  @apply text-sm text-gray-500 mt-1;
+  @apply text-base text-gray-500 mt-3;
 }
 
 /* 7. Hero Section: Animated gradient background */
@@ -239,20 +265,21 @@ a[role="button"]:active,
 
 /* 8. Feature Cards: Hover elevation */
 .feature-card {
-  @apply rounded-2xl border border-gray-100 bg-white p-6 shadow-sm transition-all duration-300;
+  /* The reference's feature panel: a 10% hairline on the page, square, darker on hover. */
+  @apply border border-gray-900/10 bg-page p-6 transition-all duration-300;
 }
 
 .feature-card:hover {
-  @apply shadow-lg border-neutral-200 -translate-y-1;
+  @apply border-gray-900/20 bg-gray-900/[0.02];
 }
 
 /* 9. Testimonials */
 .testimonial-card {
-  @apply rounded-2xl bg-gray-50 p-6 transition-all duration-300;
+  @apply border border-gray-900/10 p-8 transition-all duration-300;
 }
 
 .testimonial-card:hover {
-  @apply bg-neutral-100/50;
+  @apply border-gray-900/20;
 }
 
 /* 10. Marquee Animations */
@@ -347,3 +374,10 @@ a[role="button"]:active,
 .speed-runner { left: 0; animation: speed-run 4.5s cubic-bezier(.45,.05,.55,.95) infinite; }
 @keyframes speed-run { 0% { left: 0; opacity: 0; } 6% { opacity: 1; } 92% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .speed-runner { animation: none; left: 100%; } }
+
+/* v0-optimus-delta.vercel.app's buttons are pills: every solid ink button or button-link in the app (Sign in, Save,
+   Apply ...) gets its full round, whatever corner its classes set. Panels and tiles in ink are not buttons. */
+button:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gray-900/"]):not([class*="bg-neutral-900/"]),
+a:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gray-900/"]):not([class*="bg-neutral-900/"]) {
+  border-radius: 9999px;
+}

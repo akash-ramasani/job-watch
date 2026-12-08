@@ -25,7 +25,7 @@ export const Checkbox = forwardRef<
             type="checkbox"
             aria-describedby={description ? descriptionId : undefined}
             {...props}
-            className="col-start-1 row-start-1 appearance-none rounded-[5px] border border-gray-300 bg-white transition-colors checked:border-neutral-900 checked:bg-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 forced-colors:appearance-auto"
+            className="col-start-1 row-start-1 appearance-none rounded-sm border border-gray-900/30 bg-transparent transition-colors checked:border-neutral-900 checked:bg-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 forced-colors:appearance-auto"
           />
           <Check
             aria-hidden

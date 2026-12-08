@@ -408,7 +408,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
                   value={g.text ?? g.skills.join(", ")}
                   onChange={(e) => setGroups(groups.map((x, i) => (i === gi ? { ...x, text: e.target.value, skills: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) } : x)))}
                 />
-                <button type="button" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} className="flex size-8 shrink-0 items-center justify-center self-end rounded-[10px] text-gray-400 hover:bg-red-50 hover:text-red-500 sm:self-auto" aria-label="Remove group" title="Remove group"><X className="size-4" aria-hidden /></button>
+                <button type="button" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} className="flex size-8 shrink-0 items-center justify-center self-end rounded-sm text-gray-400 hover:bg-red-50 hover:text-red-500 sm:self-auto" aria-label="Remove group" title="Remove group"><X className="size-4" aria-hidden /></button>
               </div>
             ))}
             {!groups.length && <p className="text-xs text-gray-500">No skills yet.</p>}

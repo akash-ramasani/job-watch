@@ -105,7 +105,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.3 }}
-                className="pointer-events-auto rounded-[10px] bg-white/80 backdrop-blur-xl border border-neutral-200 shadow-lg px-4 py-2 text-xs font-bold text-neutral-900 flex items-center gap-2"
+                className="pointer-events-auto rounded-sm bg-white/80 backdrop-blur-xl border border-neutral-200 shadow-lg px-4 py-2 text-xs font-bold text-neutral-900 flex items-center gap-2"
               >
                 <span>👋</span>
                 <Link href="/feeds" className="hover:text-neutral-600">

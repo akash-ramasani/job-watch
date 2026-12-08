@@ -67,7 +67,7 @@ export function VerificationCodeInput({
             <div
               key={i}
               className={cn(
-                "flex aspect-square min-h-11 items-center justify-center rounded-xl border bg-white font-mono text-lg font-semibold text-gray-900 shadow-sm transition-all",
+                "flex aspect-square min-h-11 items-center justify-center rounded-sm border bg-transparent font-mono text-lg font-semibold text-gray-900 shadow-sm transition-all",
                 active ? "border-neutral-900 ring-4 ring-neutral-900/10" : "border-gray-300",
               )}
             >

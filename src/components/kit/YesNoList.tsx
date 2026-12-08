@@ -23,7 +23,7 @@ export function YesNoList({
   return (
     <div className={cn("col-span-full -mx-3 flex flex-col gap-1", className)}>
       {items.map((it) => (
-        <div key={it.key} className="flex items-center justify-between gap-6 rounded-xl px-3 py-2.5 transition-colors hover:bg-gray-900/[0.03]">
+        <div key={it.key} className="flex items-center justify-between gap-6 px-3 py-2.5 transition-colors hover:bg-gray-900/[0.02]">
           <div className="min-w-0 flex-1">
             <p id={`yn-${it.key}`} className="text-sm/6 text-gray-900">{it.label}</p>
             {it.hint && <p className="text-xs/5 text-gray-500">{it.hint}</p>}
@@ -56,12 +56,12 @@ function YesNoSwitch({ value, onChange, labelledBy }: { value: string; onChange:
       role="radiogroup"
       aria-labelledby={labelledBy}
       onKeyDown={onKey}
-      className="relative grid w-[136px] shrink-0 grid-cols-2 rounded-xl bg-gray-900/[0.06] p-1"
+      className="relative grid w-[136px] shrink-0 grid-cols-2 rounded-full bg-gray-900/10 p-1"
     >
       <span
         aria-hidden
         className={cn(
-          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-neutral-900 shadow-sm shadow-neutral-900/20 transition-all duration-200 ease-out",
+          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-gray-900 shadow-sm shadow-neutral-900/20 transition-all duration-200 ease-out",
           at < 0 ? "scale-90 opacity-0" : "opacity-100",
           at === 1 && "translate-x-full",
         )}
@@ -78,8 +78,8 @@ function YesNoSwitch({ value, onChange, labelledBy }: { value: string; onChange:
             tabIndex={on || (at < 0 && i === 0) ? 0 : -1}
             onClick={() => onChange(answer)}
             className={cn(
-              "relative z-10 flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2",
-              on ? "text-white" : "text-gray-500 hover:text-gray-900",
+              "relative z-10 flex items-center justify-center gap-1.5 rounded-full py-1.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2",
+              on ? "text-page" : "text-gray-900/60 hover:text-gray-900",
             )}
           >
             <Icon aria-hidden className={cn("size-3.5 transition-opacity", on ? "opacity-100" : "opacity-50")} strokeWidth={2.75} />
