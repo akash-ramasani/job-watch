@@ -81,7 +81,7 @@ function toDate(value: FirestoreDate | undefined): Date | null {
 const NO_POSTED_TIME = new Set(["workday", "rippling"]);
 // color: on the navy panel; onLight: the same step on a white card (lemon cannot be seen on white).
 const STEPS: { id: StageId; label: string; from: string; to: string; color: string; onLight: string }[] = [
-  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#e4f222", onLight: "#1a1919" },
+  { id: "seen", label: "Finding the job", from: "Posted", to: "Found", color: "#ffffff", onLight: "#1a1919" },
   { id: "scored", label: "Scoring it", from: "Found", to: "Scored", color: "#5683d2", onLight: "#5683d2" },
   { id: "started", label: "Opening the form", from: "Scored", to: "Form open", color: "#f0fa9e", onLight: "#a8b300" },
   { id: "submitted", label: "Filling and submitting", from: "Form open", to: "Submitted", color: "#e4ebf6", onLight: "#112d5b" },
@@ -166,7 +166,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
 
         <div>
           <p className={`${eyebrow} text-white/50`}>This week, day by day</p>
-          <Spark values={week} color="#f5ff78" id="spark-week" className="mt-3 h-28" />
+          <Spark values={week} color="#ffffff" id="spark-week" className="mt-3 h-28" />
           <ol className="mt-2 grid grid-cols-7 text-center">
             {dayKeys.map((k, i) => (
               <li key={k} className={i === dayKeys.length - 1 ? "text-white" : "text-white/45"}>

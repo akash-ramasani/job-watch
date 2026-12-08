@@ -157,8 +157,8 @@ export default function AddressMap({ address }: { address: AddressParts }) {
       {/* the place: a dot right of the form */}
       {place && (
         <div className="absolute left-[88%] top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
-          <span className="absolute inset-0 animate-ping rounded-full bg-[#e4f222]/50" />
-          <span className="relative block size-3.5 rounded-full bg-[#e4f222] ring-[3px] ring-[#1a1919] shadow-[0_0_0_6px_rgba(228,242,34,0.25)]" />
+          <span className="absolute inset-0 animate-ping rounded-full bg-[#1a1919]/30" />
+          <span className="relative block size-3.5 rounded-full bg-white ring-[3px] ring-[#1a1919] shadow-[0_0_0_6px_rgba(26,25,25,0.12)]" />
         </div>
       )}
     </div>

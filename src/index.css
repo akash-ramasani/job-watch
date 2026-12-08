@@ -10,16 +10,15 @@
 /* --font-inter is set on <html> by next/font/local (src/app/layout.tsx).    */
 /* ── Colour: ramp.com's own palette (read from its stylesheets, 2026-12-07) ──
    White and Ramp's warm greys (#F4F2F0 surfaces, #D2CECB borders, #6E6A68 muted text) are the 60; Ramp's black
-   (#1A1919, text #0C0A08) the 30: text, buttons, dark panels, the logo tile; Solar lime (#E4F222, light #F5FF78)
-   the accent, always with black on it; Spring blue (#5683D2, light #E4EBF6) the map and second chart colour.
+   (#1A1919, text #0C0A08) the 30: text, buttons, dark panels, the logo tile; no yellow accent (the Solar names are warm greys); Spring blue (#5683D2, light #E4EBF6) the map and second chart colour.
    Tailwind's own names are pointed at these, so every class in the app follows (neutral-900 is Ramp's black, the
-   light greys its warm greys, the amber scale Solar, its dark end an olive that reads as text on a light ground). */
+   light greys its warm greys, the amber, yellow and orange scales the warm greys too). */
 @theme {
-  --color-page: #ffffff;  --color-surface: #f4f2f0;  --color-solar: #e4f222;  --color-solar-light: #f5ff78;
+  --color-page: #ffffff;  --color-surface: #f4f2f0;  --color-solar: #e9e5e2;  --color-solar-light: #f4f2f0;
   --color-spring: #5683d2;  --color-spring-light: #e4ebf6;  --color-ramp-black: #1a1919;
   /* older names, kept so classes already in the app follow */
-  --color-glacier: #5683d2;  --color-navy: #1a1919;  --color-lemon: #e4f222;
-  --color-cream: #f4f2f0;  --color-ink: #1a1919;  --color-burnt: #e4f222;
+  --color-glacier: #5683d2;  --color-navy: #1a1919;  --color-lemon: #e9e5e2;
+  --color-cream: #f4f2f0;  --color-ink: #1a1919;  --color-burnt: #e9e5e2;
   --color-gray-50: #fcfbfa;    --color-neutral-50: #fcfbfa;   --color-slate-50: #fcfbfa;  --color-zinc-50: #fcfbfa;
   --color-gray-100: #f4f2f0;   --color-neutral-100: #f4f2f0;  --color-slate-100: #f4f2f0; --color-zinc-100: #f4f2f0;
   --color-gray-200: #e9e5e2;   --color-neutral-200: #e9e5e2;  --color-slate-200: #e9e5e2;
@@ -27,10 +26,10 @@
   --color-gray-400: #a8a4a1;   --color-gray-500: #6e6a68;     --color-gray-600: #57534f;  --color-gray-700: #3f3c3a;  --color-gray-800: #32302f;
   --color-gray-900: #1a1919;   --color-neutral-900: #1a1919;  --color-neutral-950: #0c0a08;
   --color-neutral-800: #32302f; --color-neutral-700: #3f3c3a;
-  --color-amber-50: #fcfeef;  --color-amber-100: #fafde0; --color-amber-200: #f7fcc8; --color-amber-300: #f0fa9e;
-  --color-amber-400: #f5ff78; --color-amber-500: #e4f222; --color-amber-600: #5c6100; --color-amber-700: #525700;
-  --color-amber-800: #454900; --color-amber-900: #383b00;
-  --color-orange-500: #e4f222; --color-orange-600: #a8b300;
+  /* no yellow anywhere: the amber, yellow and orange scales are the warm greys */
+  --color-amber-50: #fcfbfa;  --color-amber-100: #f4f2f0;  --color-amber-200: #e9e5e2;  --color-amber-300: #d2cecb;  --color-amber-400: #a8a4a1;  --color-amber-500: #6e6a68;  --color-amber-600: #57534f;  --color-amber-700: #3f3c3a;  --color-amber-800: #32302f;  --color-amber-900: #1a1919;
+  --color-yellow-50: #fcfbfa;  --color-yellow-100: #f4f2f0;  --color-yellow-200: #e9e5e2;  --color-yellow-300: #d2cecb;  --color-yellow-400: #a8a4a1;  --color-yellow-500: #6e6a68;  --color-yellow-600: #57534f;  --color-yellow-700: #3f3c3a;  --color-yellow-800: #32302f;  --color-yellow-900: #1a1919;
+  --color-orange-50: #fcfbfa;  --color-orange-100: #f4f2f0;  --color-orange-200: #e9e5e2;  --color-orange-300: #d2cecb;  --color-orange-400: #a8a4a1;  --color-orange-500: #6e6a68;  --color-orange-600: #57534f;  --color-orange-700: #3f3c3a;  --color-orange-800: #32302f;  --color-orange-900: #1a1919;
 
   /* ── v0-optimus-delta.vercel.app's system (measured in the browser, 2026-12-07), over the palette above ──
      Its page (lab 98.27, a warm off-white), its ink (lab 1.55) for the near-blacks, its muted text (lab 36.16) for
