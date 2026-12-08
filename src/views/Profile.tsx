@@ -16,7 +16,6 @@ import {
   PhoneInput,
   Reveal,
   SectionCard,
-  Select,
   SubmitButton,
   TextInput,
   Textarea,
@@ -291,6 +290,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     }
   }
 
+  // A dropdown sets one field of the form.
+  const setField = (key: ProfileTextField) => (value: string) => setFormData((f) => ({ ...f, [key]: value }));
   const handleChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   async function handleSave(e?: FormEvent<HTMLFormElement>) {
@@ -648,14 +649,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             {usCitizen && (
               <>
                 <FormField id="clearanceStatus" label="Security clearance status" span="sm:col-span-3">
-                  <Select id="clearanceStatus" name="clearanceStatus" value={formData.clearanceStatus} onChange={handleChange}>
-                    {optionEls(["None", "Active", "Inactive / Expired", "Eligible"])}
-                  </Select>
+                  <Dropdown id="clearanceStatus" value={formData.clearanceStatus} onChange={setField("clearanceStatus")} options={plain(["None", "Active", "Inactive / Expired", "Eligible"])} />
                 </FormField>
                 <FormField id="clearanceLevel" label="Clearance level" span="sm:col-span-3">
-                  <Select id="clearanceLevel" name="clearanceLevel" value={formData.clearanceLevel} onChange={handleChange} disabled={formData.clearanceStatus === "None"}>
-                    {optionEls(["None", "Confidential", "Secret", "Top Secret (TS)", "TS/SCI", "TS/SCI with CI Poly", "TS/SCI with Full Poly", "Other"])}
-                  </Select>
+                  <Dropdown id="clearanceLevel" value={formData.clearanceLevel} onChange={setField("clearanceLevel")} disabled={formData.clearanceStatus === "None"} options={plain(["None", "Confidential", "Secret", "Top Secret (TS)", "TS/SCI", "TS/SCI with CI Poly", "TS/SCI with Full Poly", "Other"])} />
                 </FormField>
               </>
             )}
@@ -802,11 +799,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             <GroupHeader title="High school results" description="Some forms rank each subject and ask for evidence. Answered only from here, never guessed." />
             {([["hsMath", "Mathematics"], ["hsLanguage", "Native language"]] as const).map(([key, label]) => (
               <FormField key={key} id={key} label={label} span="sm:col-span-3">
-                <Select
-                  id={key} name={key}
-                  value={formData[key]} onChange={handleChange}
+                <Dropdown
+                  id={key}
+                  value={formData[key]} onChange={setField(key)}
                   placeholder="Not set"
-                  options={["Top 0.01% in the region", "Top 0.1% in the region", "Top 1% in the region", "Top 5% at school", "Top 10% at school", "Top 20% at school", "Top 50% at school", "Not a strength"]}
+                  options={plain(["Top 0.01% in the region", "Top 0.1% in the region", "Top 1% in the region", "Top 5% at school", "Top 10% at school", "Top 20% at school", "Top 50% at school", "Not a strength"])}
                 />
               </FormField>
             ))}
@@ -826,31 +823,23 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             footer={<SubmitButton loading={busy} label="Save self-identification" />}
           >
             <FormField id="pronouns" label="Pronouns" span="sm:col-span-3">
-              <Select
-                id="pronouns" name="pronouns"
-                value={formData.pronouns} onChange={handleChange}
-                options={["He/Him", "She/Her", "They/Them", "He/They", "She/They", "Ze/Zir", "Prefer not to say"]}
+              <Dropdown
+                id="pronouns"
+                value={formData.pronouns} onChange={setField("pronouns")}
+                options={plain(["He/Him", "She/Her", "They/Them", "He/They", "She/They", "Ze/Zir", "Prefer not to say"])}
               />
             </FormField>
             <FormField id="eeoGender" label="Gender identity" span="sm:col-span-3">
-              <Select id="eeoGender" name="eeoGender" value={formData.eeoGender} onChange={handleChange}>
-                {optionEls(["Male", "Female", "Non-binary / third gender", "Prefer to self-describe", "Decline to self-identify"])}
-              </Select>
+              <Dropdown id="eeoGender" value={formData.eeoGender} onChange={setField("eeoGender")} options={plain(["Male", "Female", "Non-binary / third gender", "Prefer to self-describe", "Decline to self-identify"])} />
             </FormField>
             <FormField id="eeoEthnicity" label="Race / ethnicity" span="sm:col-span-3">
-              <Select id="eeoEthnicity" name="eeoEthnicity" value={formData.eeoEthnicity} onChange={handleChange}>
-                {optionEls(["Hispanic or Latino", "White (Not Hispanic or Latino)", "Black or African American", "Asian", "Native Hawaiian or Other Pacific Islander", "American Indian or Alaska Native", "Two or More Races", "Decline to self-identify"])}
-              </Select>
+              <Dropdown id="eeoEthnicity" value={formData.eeoEthnicity} onChange={setField("eeoEthnicity")} options={plain(["Hispanic or Latino", "White (Not Hispanic or Latino)", "Black or African American", "Asian", "Native Hawaiian or Other Pacific Islander", "American Indian or Alaska Native", "Two or More Races", "Decline to self-identify"])} />
             </FormField>
             <FormField id="eeoVeteran" label="Veteran status" span="sm:col-span-3">
-              <Select id="eeoVeteran" name="eeoVeteran" value={formData.eeoVeteran} onChange={handleChange}>
-                {optionEls(["I am a protected veteran", "I am not a protected veteran", "Decline to self-identify"])}
-              </Select>
+              <Dropdown id="eeoVeteran" value={formData.eeoVeteran} onChange={setField("eeoVeteran")} options={plain(["I am a protected veteran", "I am not a protected veteran", "Decline to self-identify"])} />
             </FormField>
             <FormField id="eeoDisability" label="Disability status" span="sm:col-span-3">
-              <Select id="eeoDisability" name="eeoDisability" value={formData.eeoDisability} onChange={handleChange}>
-                {optionEls(["Yes, I have a disability (or previously had one)", "No, I don't have a disability", "Decline to self-identify"])}
-              </Select>
+              <Dropdown id="eeoDisability" value={formData.eeoDisability} onChange={setField("eeoDisability")} options={plain(["Yes, I have a disability (or previously had one)", "No, I don't have a disability", "Decline to self-identify"])} />
             </FormField>
           </FormCard>
         </Reveal>
@@ -1143,8 +1132,9 @@ function GroupHeader({ title, description, action }: { title: string; descriptio
 }
 
 // Plain <option>s for a select that always has a value (no empty placeholder).
-function optionEls(values: string[]) {
-  return values.map((v) => <option key={v} value={v}>{v}</option>);
+/** Dropdown options from plain text. */
+function plain(values: string[]): DropdownOption[] {
+  return values.map((value) => ({ value }));
 }
 
 function deviceIcon(deviceType: string, os: string) {
