@@ -5984,6 +5984,25 @@ exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (
     const r = await ledger.recordEvent(db, uid, { ...d, event, formKey, source, org, postingId });
     // When the job was posted, for the Applications page: from the job JobWatch
     // holds (it expires after a few days, so it is copied once, at the start).
+    // Submitted without the job's id (a page opened outside the queue, or a
+    // queued job whose id did not reach the extension: Scale AI, 2026-12-08,
+    // stayed on the Jobs page after its submit): the job by its posting id is
+    // marked applied, and the record keeps that id.
+    if (event === "submitted" && !d.jobId && postingId && r.docId && !r.duplicate) {
+      await (async () => {
+        const appRef = db.collection("users").doc(uid).collection("applications").doc(r.docId);
+        if ((await appRef.get()).data()?.jobId) return;
+        const want = String(source || "").toLowerCase() === "ashby" ? ["ashby", "ashbyhq"] : [String(source || "").toLowerCase()];
+        const snap = await db.collection("users").doc(ADMIN_UID).collection("jobs").where("externalId", "==", String(postingId)).limit(5).get();
+        const hit = snap.docs.find((x) => want.includes(String(x.data()?.source || "").toLowerCase()));
+        if (!hit) return;
+        const at = new Date().toISOString();
+        await Promise.all([
+          appRef.set({ jobId: hit.id }, { merge: true }),
+          db.collection("users").doc(uid).collection("jobs").doc(hit.id).set({ autoApplied: true, appliedAt: at }, { merge: true }),
+        ]);
+      })().catch((e) => logger.warn("recordApplication job link:", e.message));
+    }
     if (event === "start" && d.jobId && r.docId && !r.duplicate) {
       await jobPostedAt(String(d.jobId))
         .then((postedAt) => postedAt && db.collection("users").doc(uid).collection("applications").doc(r.docId).set({ postedAt }, { merge: true }))

@@ -38,7 +38,16 @@ type TailoredResumeResult = TailoredResumeData & { cached?: boolean };
 interface AppliedJobs {
   ids: Set<string>;
   roles: Set<string>;
+  /** "greenhouse|4665557005": the board and its posting id, for records that carry no job id. */
+  posts: Set<string>;
 }
+
+/** A job's board and posting id from its id ("greenhouse|<company>|4665557005_9573556c"). */
+const postOf = (source: unknown, id: unknown): string => {
+  const last = String(id || "").split("|").pop() || "";
+  const ext = last.replace(/_[0-9a-f]{8}$/i, "").toLowerCase();
+  return ext ? `${String(source || "").toLowerCase().replace("ashbyhq", "ashby")}|${ext}` : "";
+};
 
 /** A Firestore Timestamp, or anything else that can hand back a Date. */
 const hasToDate = (v: unknown): v is { toDate: () => Date } => Boolean((v as { toDate?: unknown } | null | undefined)?.toDate);
@@ -50,7 +59,8 @@ const ROLE_TAG_PAREN = /remote|hybrid|on.?site|in.?office|office|\b(us|usa|u\.s\
 const roleKey = (company: unknown, title: unknown): string => {
   const n = (v: unknown): string => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const t = n(String(title || "").toLowerCase().replace(/\(([^()]*)\)/g, (m, inner: string) => (ROLE_TAG_PAREN.test(inner.trim()) ? " " : ` ${inner} `)));
-  const c = n(String(company || "").replace(/\(.*?\)/g, " "));
+  // The company without spaces: one board writes "Scale AI", another "SCALEAI".
+  const c = n(String(company || "").replace(/\(.*?\)/g, " ")).replace(/ /g, "");
   return c && t ? `${c}|${t}` : "";
 };
 
@@ -293,7 +303,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   // Jobs already submitted (users/{uid}/applications, status "submitted"):
   // gone from the page, so it lists only what is still to apply to. Matched
   // like the auto-apply queue: by job id, else by company + title.
-  const [applied, setApplied] = useState<AppliedJobs>({ ids: new Set(), roles: new Set() });
+  const [applied, setApplied] = useState<AppliedJobs>({ ids: new Set(), roles: new Set(), posts: new Set() });
   useEffect(() => {
     if (!user?.uid) return undefined;
     return onSnapshot(
@@ -301,13 +311,15 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
       (snap) => {
         const ids = new Set<string>();
         const roles = new Set<string>();
+        const posts = new Set<string>();
         for (const d of snap.docs) {
           const a = d.data();
           if (a.jobId) ids.add(String(a.jobId));
+          if (a.source && a.postingId) posts.add(`${String(a.source).toLowerCase().replace("ashbyhq", "ashby")}|${String(a.postingId).toLowerCase()}`);
           const rk = roleKey(a.companyName, a.jobTitle || a.title);
           if (rk) roles.add(rk);
         }
-        setApplied({ ids, roles });
+        setApplied({ ids, roles, posts });
       },
       (err) => console.warn("applications snapshot error:", err)
     );
@@ -408,7 +420,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
 
     const filtered = jobs.filter((j) => {
       if (isHidden(j.companyName)) return false;
-      if (applied.ids.has(String(j.id)) || applied.roles.has(roleKey(j.companyName, j.title))) return false;
+      if (applied.ids.has(String(j.id)) || applied.posts.has(postOf(j.source, j.id)) || applied.roles.has(roleKey(j.companyName, j.title))) return false;
       if (titleTerm && !j.title?.toLowerCase().includes(titleTerm)) return false;
 
       if (companyKeySet && !companyKeySet.has(j.companyKey)) return false;
