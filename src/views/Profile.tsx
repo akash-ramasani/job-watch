@@ -29,6 +29,7 @@ import {
   DateField,
   Dropdown,
   type DropdownOption,
+  YesNoList,
 } from "../components/kit";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
@@ -517,29 +518,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const [citizenshipOther, setCitizenshipOther] = useState(false);
   const showOtherCitizenship = citizenshipOther || (!!formData.citizenshipCountry && !listedCitizenship);
   const yesNoRows = (list: { key: ProfileTextField; label: string }[]) => (
-    <div className={cn("col-span-full divide-y", cardDividerCls)}>
-      {list.map(({ key, label }) => (
-        <div key={key} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-          <span className="flex-1 text-sm/6 text-gray-900">{label}</span>
-          <div role="group" aria-label={label} className="inline-flex shrink-0 rounded-xl bg-gray-900/[0.04] p-0.5">
-            {["Yes", "No"].map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                aria-pressed={formData[key] === opt}
-                onClick={() => setFormData((f) => ({ ...f, [key]: opt }))}
-                className={cn(
-                  "rounded-lg px-3.5 py-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900",
-                  formData[key] === opt ? "bg-neutral-900 text-white" : "text-gray-500 hover:text-gray-900",
-                )}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
+    <YesNoList items={list} value={(k) => String(formData[k as ProfileTextField] ?? "")} onChange={(k, a) => setFormData((f) => ({ ...f, [k]: a }))} />
   );
 
   const aiOn = isAdmin || aiScoringEnabled;

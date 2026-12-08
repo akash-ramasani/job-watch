@@ -1,0 +1,92 @@
+"use client";
+
+import { Check, X } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
+import { cn } from "./tokens";
+
+// A list of Yes / No questions inside a card. No hairlines between them (the card already separates its groups): each
+// question is a row that lights up under the pointer, with a pill switch whose thumb slides to the answer. A question
+// not answered yet shows no thumb at all, so it stands out from the answered ones.
+export type YesNoItem = { key: string; label: string; hint?: string };
+
+export function YesNoList({
+  items,
+  value,
+  onChange,
+  className,
+}: {
+  items: YesNoItem[];
+  value: (key: string) => string;
+  onChange: (key: string, answer: "Yes" | "No") => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("col-span-full -mx-3 flex flex-col gap-1", className)}>
+      {items.map((it) => (
+        <div key={it.key} className="flex items-center justify-between gap-6 rounded-xl px-3 py-2.5 transition-colors hover:bg-gray-900/[0.03]">
+          <div className="min-w-0 flex-1">
+            <p id={`yn-${it.key}`} className="text-sm/6 text-gray-900">{it.label}</p>
+            {it.hint && <p className="text-xs/5 text-gray-500">{it.hint}</p>}
+          </div>
+          <YesNoSwitch labelledBy={`yn-${it.key}`} value={value(it.key)} onChange={(a) => onChange(it.key, a)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const OPTIONS = [
+  { answer: "Yes", Icon: Check },
+  { answer: "No", Icon: X },
+] as const;
+
+function YesNoSwitch({ value, onChange, labelledBy }: { value: string; onChange: (a: "Yes" | "No") => void; labelledBy: string }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const at = OPTIONS.findIndex((o) => o.answer === value);
+  // Arrow keys move between the two answers, as in any radio group.
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const next = at === 0 ? 1 : 0;
+    onChange(OPTIONS[next].answer);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      onKeyDown={onKey}
+      className="relative grid w-[136px] shrink-0 grid-cols-2 rounded-full bg-gray-900/[0.06] p-1"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-neutral-900 shadow-sm shadow-neutral-900/20 transition-all duration-200 ease-out",
+          at < 0 ? "scale-90 opacity-0" : "opacity-100",
+          at === 1 && "translate-x-full",
+        )}
+      />
+      {OPTIONS.map(({ answer, Icon }, i) => {
+        const on = at === i;
+        return (
+          <button
+            key={answer}
+            ref={(el) => { refs.current[i] = el; }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={on || (at < 0 && i === 0) ? 0 : -1}
+            onClick={() => onChange(answer)}
+            className={cn(
+              "relative z-10 flex items-center justify-center gap-1.5 rounded-full py-1.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2",
+              on ? "text-white" : "text-gray-500 hover:text-gray-900",
+            )}
+          >
+            <Icon aria-hidden className={cn("size-3.5 transition-opacity", on ? "opacity-100" : "opacity-50")} strokeWidth={2.75} />
+            {answer}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
