@@ -49,3 +49,12 @@ test("a status list with non-breaking hyphens picks the Profile's status", async
   assert.equal(await ans(pick("What is your current U.S. work authorization status?", opts), { currentVisaStatus: "H-1B" }), "H‑1B");
   assert.equal(await ans(text("If applicable, please list any extension options for your current work authorization status. (Please enter N/A if you do not require work authorization.)"), { currentVisaStatus: "F-1 OPT", stemEligible: "Yes" }), "I am eligible for the 24-month STEM OPT extension.");
 });
+
+test("a U.S. citizen or green-card holder is authorized and needs no sponsorship, whatever was saved", () => {
+  for (const u of [{ citizenshipCountry: "United States" }, { citizenshipCountry: "India", currentVisaStatus: "Green card" }]) {
+    const d = withDerivedStatus({ ...u, workAuthorized: "No", requiresSponsorship: "Yes" });
+    assert.deepEqual([d.workAuthorized, d.requiresSponsorship], ["Yes", "No"]);
+  }
+  const f1 = withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "F-1 OPT", workAuthorized: "Yes", requiresSponsorship: "Yes" });
+  assert.deepEqual([f1.workAuthorized, f1.requiresSponsorship], ["Yes", "Yes"]);
+});

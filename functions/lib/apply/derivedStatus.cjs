@@ -3,7 +3,8 @@
 // The Profile asks one thing about immigration status now: "Current visa status" (currentVisaStatus), with the
 // visa's expiry (visaExpiration, YYYY-MM-DD) and, on F-1 OPT, whether the person can get the STEM extension
 // (stemEligible). The older fields the answer code reads (onStudentVisa, currentlyH1B, optStage, visaStatus) follow
-// from it, and so does "Are you a U.S. Person for export control purposes?":
+// from it, and so do "Are you a U.S. Person for export control purposes?" and, for a U.S. citizen, green-card
+// holder, asylee or refugee, "Authorized to work?" (Yes) and "Need sponsorship?" (No):
 //   - a U.S. citizen, a green-card holder, an asylee or a refugee is one: Yes;
 //   - anyone else is not: No. With no status saved, a Yes the person gave before is kept.
 // An account saved before the status existed is read from its old answers (F-1 Yes + "STEM OPT" → F-1 STEM OPT).
@@ -48,6 +49,9 @@ function withDerivedStatus(user) {
   const status = statusOf(u);
   const s = STATUSES[status] || {};
   const out = { ...u, currentVisaStatus: status };
+  // A U.S. citizen, green-card holder, asylee or refugee can work for any employer, with no sponsorship ever:
+  // the Profile does not ask them.
+  if (us || s.permanent) { out.workAuthorized = "Yes"; out.requiresSponsorship = "No"; }
   out.usPersonExportControl = us || s.permanent ? "Yes" : status ? "No" : yes(u.usPersonExportControl) ? "Yes" : "No";
   if (status) {
     out.onStudentVisa = s.student ? "Yes" : "No";

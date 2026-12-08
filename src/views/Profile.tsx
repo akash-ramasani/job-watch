@@ -645,7 +645,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                 </FormField>
               </>
             )}
-            {yesNoRows(formData.currentVisaStatus === "F-1 OPT" && !usCitizen ? [...statusQuestions, ...stemQuestion] : statusQuestions)}
+            {/* A U.S. citizen, green-card holder, asylee or refugee is authorized and needs no sponsorship: not asked. */}
+            {!usCitizen && !PERMANENT.includes(formData.currentVisaStatus) && yesNoRows(formData.currentVisaStatus === "F-1 OPT" ? [...statusQuestions, ...stemQuestion] : statusQuestions)}
             {usCitizen && (
               <>
                 <FormField id="clearanceStatus" label="Security clearance status" span="sm:col-span-3">
@@ -1094,7 +1095,7 @@ const PERMANENT = ["Green card", "Asylee or refugee"];
 
 /** The older Yes/No answers, from the status (kept for anything that still reads them). */
 function statusFields(f: { citizenshipCountry: string; currentVisaStatus: string; stemEligible: string; visaExpiration: string; visaType: string }) {
-  if (isUsCitizenship(f.citizenshipCountry)) return { currentVisaStatus: "", onStudentVisa: "No", currentlyH1B: "No", optStage: "", stemEligible: "", visaExpiration: "", visaType: "" };
+  if (isUsCitizenship(f.citizenshipCountry)) return { workAuthorized: "Yes", requiresSponsorship: "No", currentVisaStatus: "", onStudentVisa: "No", currentlyH1B: "No", optStage: "", stemEligible: "", visaExpiration: "", visaType: "" };
   const st = f.currentVisaStatus, student = st.startsWith("F-1");
   if (!st) return {};
   return {
@@ -1102,7 +1103,7 @@ function statusFields(f: { citizenshipCountry: string; currentVisaStatus: string
     currentlyH1B: st === "H-1B" ? "Yes" : "No",
     optStage: st === "F-1 STEM OPT" ? "STEM OPT" : st === "F-1 OPT" ? "Initial OPT" : "",
     stemEligible: st === "F-1 STEM OPT" ? "Yes" : st === "F-1 OPT" ? f.stemEligible : "",
-    ...(PERMANENT.includes(st) ? { visaExpiration: "", visaType: "" } : {}),
+    ...(PERMANENT.includes(st) ? { visaExpiration: "", visaType: "", workAuthorized: "Yes", requiresSponsorship: "No" } : {}),
   };
 }
 
