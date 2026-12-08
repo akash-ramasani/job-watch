@@ -248,7 +248,8 @@ function renderAuto(st) {
   $("btn-auto-retry").style.display = failed ? "block" : "none";
   $("btn-auto-retry").textContent = `Retry ${failed} failed`;
   $("auto-reasons").style.display = st.reasons ? "block" : "none";
-  $("auto-reasons").textContent = st.reasons ? `Stopped today by: ${st.reasons}.` : "";
+  // The day's stop reasons are on the Applications page; the popup stays short.
+  $("auto-reasons").textContent = "";
   // The same counts as the Applications page. One number leads; the rest are chips, and a zero is not shown.
   const n = (v) => Number(v) || 0;
   const chips = [
@@ -258,7 +259,7 @@ function renderAuto(st) {
     [n(st.ledgerRetrying), "retrying", "", "Will be tried again on their own"],
     [n(st.left), "queued", "", "On your Jobs page and not applied to yet"],
   ].filter(([v]) => v > 0);
-  $("auto-stats").innerHTML = `<div class="hero" title="Applications submitted in the last 24 hours"><b>${n(st.submitted)}</b><span>sent in 24 h</span></div><div class="chips">${
+  $("auto-stats").innerHTML = `<div class="hero" title="Applications submitted since midnight, as on the site"><b>${n(st.submitted)}</b><span>sent today</span></div><div class="chips">${
     chips.length ? chips.map(([v, k, c, t]) => `<span class="chip ${c}" title="${t}">${v} ${k}</span>`).join("") : '<span class="chip clear" title="Nothing is waiting on you">All clear</span>'}</div>`;
 }
 function refreshAuto() {
@@ -283,7 +284,8 @@ function renderGmail(res) {
     $("gmail-setup").style.display = res.connected ? "none" : "";
     $("gmail-status").style.color = mismatch ? "#525700" : "";
     // Which inbox is connected, always shown once it is.
-    $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : res.connected && res.email ? `Connected as ${res.email}` : "";
+    // Only a problem is spelled out (a different inbox from the Profile's); the pill says Connected.
+    $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
     $("btn-gmail").textContent = res.connected ? "Reconnect" : "Connect Gmail";
     $("btn-gmail").className = `btn ${res.connected ? "btn-secondary" : "btn-primary"}`;
 }
@@ -311,10 +313,11 @@ function renderWorkday(res) {
     $("wd-pill").className = `auto-pill${res.set ? " on" : ""}`;
     // The saved password, shown so it can be read and changed; not while the person is typing a new one.
     if (document.activeElement !== $("wd-password") && !$("wd-password").dataset.edited) $("wd-password").value = res.password || "";
-    $("wd-email").textContent = res.gmailEmail ? `Signs in as ${res.gmailEmail}` : res.email ? `Signs in as ${res.email} · connect Gmail so Workday's emails can be read` : "Connect Gmail above first";
+    // Only what to do is said: nothing once Gmail is connected.
+    $("wd-email").textContent = res.gmailEmail ? "" : res.email ? "Connect Gmail above so Workday's emails can be read" : "Connect Gmail above first";
     if ($("wd-status").dataset.msg) return;
     $("wd-status").style.color = "";
-    $("wd-status").textContent = res.set && res.accounts ? `${res.accounts} account${res.accounts === 1 ? "" : "s"} in use` : "";
+    $("wd-status").textContent = "";
 }
 function refreshWorkday() {
   chrome.runtime.sendMessage({ type: "WORKDAY_STATUS" }, (res) => {

@@ -6237,7 +6237,10 @@ exports.applicationCounts = onCall({ region: REGION, maxInstances: 10 }, async (
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
   const col = db.collection("users").doc(uid).collection("applications");
-  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  // The caller's local midnight, for "sent today" (the site's chart and ticker count from it); within the last 2 days.
+  const dayStartMs = Date.parse(String(request.data?.dayStart || ""));
+  const dayStart = Number.isFinite(dayStartMs) && Date.now() - dayStartMs <= 48 * 3600e3 && dayStartMs <= Date.now() ? dayStartMs : 0;
+  const dayAgo = new Date(Math.min(Date.now() - 24 * 60 * 60 * 1000, dayStart || Infinity)).toISOString();
   const [open, recent, userSnap] = await Promise.all([
     col.where("status", "in", ["needs_attention", "error", "in_progress", "ready"]).get(),
     col.where("submittedAt", ">=", dayAgo).get(),
@@ -6246,7 +6249,7 @@ exports.applicationCounts = onCall({ region: REGION, maxInstances: 10 }, async (
   // "Start fresh" on the Applications page hides older records there; the popup follows it.
   const sinceRaw = userSnap.exists ? userSnap.data()?.applicationsSince : null;
   const since = sinceRaw?.toMillis ? sinceRaw.toMillis() : (Date.parse(sinceRaw || "") || 0);
-  return tabCounts([...open.docs, ...recent.docs].map((d) => d.data()), Date.now(), { since });
+  return tabCounts([...open.docs, ...recent.docs].map((d) => d.data()), Date.now(), { since, dayStart });
 });
 
 exports.dailyAggregationReconciliation = onSchedule(

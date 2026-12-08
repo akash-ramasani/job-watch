@@ -1570,7 +1570,9 @@ async function ledgerCountsNow() {
   if (Date.now() - ledgerCounts.at >= 60000 && !ledgerCountsLoading) {
     // Started for this account: an answer that lands after a switch is dropped.
     const epoch = accountEpoch;
-    ledgerCountsLoading = callFunction("applicationCounts", {})
+    // Local midnight: the popup's "sent today" counts from the same moment as the site's chart and ticker.
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    ledgerCountsLoading = callFunction("applicationCounts", { dayStart: midnight.toISOString() })
       .then((v) => {
         if (epoch !== accountEpoch) return null;
         ledgerCounts = { at: Date.now(), v, uid: jwUid };
@@ -1591,7 +1593,7 @@ async function autoStatus() {
   const left = autoQueue.list.filter((j) => !st.results[j.jobId]).length;
   const retrying = results.filter((r) => ["error", "needs_attention"].includes(r.status) && !r.closed && (r.tries || 1) < AUTO_MAX_TRIES).length;
   const stopped = results.filter((r) => ["needs_attention", "error"].includes(r.status) && r.at >= Date.now() - 864e5);
-  return { on: !!st.on, pausedUntil: st.pausedUntil > Date.now() ? st.pausedUntil : 0, idle: !!st.idle, aiDownSince: st.aiDownSince || 0, nextAt: st.nextAt || 0, current: st.running[0] || null, running: st.running, reasons: stopReasons(stopped), submitted: lc ? lc.submitted24h : count("submitted"), review: lc ? lc.ready : count("review"), needs: lc ? lc.needsYou : count("needs_attention"), errors: lc ? lc.errors : count("error"), ledgerRetrying: lc ? lc.retrying : 0, skipped: count("skipped"), retrying, left: autoQueue.at ? left : null, recent: results.slice(0, 8) };
+  return { on: !!st.on, pausedUntil: st.pausedUntil > Date.now() ? st.pausedUntil : 0, idle: !!st.idle, aiDownSince: st.aiDownSince || 0, nextAt: st.nextAt || 0, current: st.running[0] || null, running: st.running, reasons: stopReasons(stopped), submitted: lc ? (lc.submittedToday ?? lc.submitted24h) : count("submitted"), review: lc ? lc.ready : count("review"), needs: lc ? lc.needsYou : count("needs_attention"), errors: lc ? lc.errors : count("error"), ledgerRetrying: lc ? lc.retrying : 0, skipped: count("skipped"), retrying, left: autoQueue.at ? left : null, recent: results.slice(0, 8) };
 }
 
 // ─── Gmail: Greenhouse's emailed security code ───────────────────────────────

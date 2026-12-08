@@ -256,7 +256,7 @@ async function sweepApplications(deps) {
  *  rules as src/pages/Applications.jsx: only records active since
  *  users/{uid}.applicationsSince ("Start fresh"), and a record waiting on its
  *  retry counts under Retrying only. */
-function tabCounts(apps, now = Date.now(), { since = 0 } = {}) {
+function tabCounts(apps, now = Date.now(), { since = 0, dayStart = 0 } = {}) {
   const waiting = (a) => awaitingRetry(a, now);
   const dayAgo = now - 24 * 60 * 60 * 1000;
   // The page's "when": the last update, else submitted, applied, started.
@@ -268,6 +268,8 @@ function tabCounts(apps, now = Date.now(), { since = 0 } = {}) {
     ready: apps.filter((a) => a.status === "ready" && !waiting(a)).length,
     retrying: apps.filter(waiting).length,
     submitted24h: apps.filter((a) => a.status === "submitted" && ms(a.submittedAt || a.updatedAt) >= dayAgo).length,
+    // Since the person's own midnight (sent by the caller): the same "today" as the site's chart and ticker.
+    ...(dayStart > 0 ? { submittedToday: apps.filter((a) => a.status === "submitted" && ms(a.submittedAt || a.updatedAt) >= dayStart).length } : {}),
   };
 }
 
