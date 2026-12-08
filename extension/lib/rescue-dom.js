@@ -165,8 +165,11 @@
     if (missed) setNative(box, "");
     box.focus();
     realClick(box);
-    for (let i = 0; i < 10 && !shownOptions(block).length; i++) await new Promise((r) => setTimeout(r, 100));
-    if (!shownOptions(block).length && box.tagName === "INPUT") { press(box, "ArrowDown"); await new Promise((r) => setTimeout(r, 400)); }
+    // The extension's timed wait, not the page's: in a tab hidden for a while Chrome runs page timers about once a
+    // minute, and these eleven waits took ~11 minutes, past the job's timeout (Blank Metal, Perplexity, OpenArt,
+    // 2026-12-05..08).
+    for (let i = 0; i < 10 && !shownOptions(block).length; i++) await sleep(100);
+    if (!shownOptions(block).length && box.tagName === "INPUT") { press(box, "ArrowDown"); await sleep(400); }
     return missed;
   }
 

@@ -232,7 +232,7 @@
     const t0 = Date.now();
     let last = window.scrollY, still = 0;
     while (Date.now() - t0 < maxMs) {
-      await new Promise((r) => setTimeout(r, 32));
+      await wait(32);
       if (Math.abs(window.scrollY - last) < 0.5) { if (++still >= 2) return; } else { still = 0; last = window.scrollY; }
     }
   }

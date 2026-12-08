@@ -688,6 +688,7 @@ async function autoLeverThanks(tabId, url) {
 
 const AUTO_KEY = "jwAuto";
 const AUTO_JOB_TIMEOUT_MS = 15 * 60 * 1000;
+const AUTO_STALL_MS = 5 * 60 * 1000; // a non-Workday job with no recorded step for this long has stalled
 const PERSON_ONLY = /assessment|reference #|references|transcript|refuses the saved workday password|cover letter|portfolio upload|writing sample|\b(cac|badge|security clearance)\b/i;
 const WORKDAY_DOWN = /workday is currently unavailable|workday[-_ ]maintenance|application system maintenance|down for (scheduled )?maintenance/i;
 const WORKDAY_JOB_TIMEOUT_MS = 25 * 60 * 1000; // account, verification email and five or six steps
@@ -1358,6 +1359,12 @@ async function autoTick() {
         } catch (_) { /* best effort */ }
         await autoFinish({ status: gone ? "error" : "needs_attention", note }, j.tabId, j.jobId);
       }
+      // Silent for AUTO_STALL_MS: a step that never came back (a page frozen, a helper waiting on throttled timers).
+      // It ends now rather than at the 15-minute mark: eleven such jobs held the queue for 15 minutes each
+      // (2026-12-05..08). Workday's own long waits (the verification email) keep the 25-minute limit.
+      else if (j.source !== "workday" && j.tabId && Date.now() - j.startedAt > AUTO_STALL_MS && (() => { const r = recs.get(j.tabId); const t = r?.lastAt || r?.entries?.at(-1)?.t; return t && Date.now() - t > AUTO_STALL_MS; })()) {
+        await autoFinish({ status: "error", note: `stalled: no step for ${AUTO_STALL_MS / 60000} minutes` }, j.tabId, j.jobId);
+      }
       else if (Date.now() - j.startedAt > (j.source === "workday" ? WORKDAY_JOB_TIMEOUT_MS : AUTO_JOB_TIMEOUT_MS)) {
         // Where a Workday job ended up when it timed out (some went silent right
         // after signing in, with no page script left to say where).
@@ -1733,15 +1740,15 @@ function workdayLoginUrl(applyUrl) {
 /** The newest Workday "verify your account" (kind "verify") or "reset your
  *  password" (kind "reset") link for this tenant received after `sinceMs`, or
  *  "". Each link is handed out once. */
-async function workdayVerifyLink(sinceMs, tenant, kind = "verify", retried = false) {
+async function workdayVerifyLink(sinceMs, tenant, kind = "verify", retried = false, days = 1) {
   const token = await gmailToken(false);
   const auth = { headers: { Authorization: `Bearer ${token}` } };
   const q = encodeURIComponent(kind === "reset"
-    ? "newer_than:1d (password OR reset) (workday OR myworkday OR myworkdayjobs)"
-    : "newer_than:1d (verify OR verification OR activate OR confirm) (workday OR myworkday OR myworkdayjobs)");
-  const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=8`, auth).then((r) => r.json());
+    ? `newer_than:${days}d (password OR reset) (workday OR myworkday OR myworkdayjobs)`
+    : `newer_than:${days}d (verify OR verification OR activate OR confirm) (workday OR myworkday OR myworkdayjobs)`);
+  const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=${days > 1 ? 40 : 8}`, auth).then((r) => r.json());
   if (list.error) {
-    if (list.error.code === 401 && !retried) { await chrome.storage.local.set({ jwGmail: { ...(await gmailState()), token: "", exp: 0 } }); return workdayVerifyLink(sinceMs, tenant, kind, true); }
+    if (list.error.code === 401 && !retried) { await chrome.storage.local.set({ jwGmail: { ...(await gmailState()), token: "", exp: 0 } }); return workdayVerifyLink(sinceMs, tenant, kind, true, days); }
     throw new Error(`Gmail: ${list.error.message || list.error.code} (reconnect Gmail in the JobWatch popup)`);
   }
   const { jwWdLinks = {} } = await chrome.storage.local.get("jwWdLinks");
@@ -2002,6 +2009,7 @@ async function recAddNow(tabId, dir, type, data, url) {
   }
   for (const c of codes) r.secrets.add(c);
   const total = [...recs.values()].reduce((n, x) => n + x.bytes, 0);
+  r.lastAt = entry.t; // the stall check reads this (kept even when the entry itself is over the size cap)
   if (r.entries.length >= REC_MAX_ENTRIES || r.bytes + size > REC_MAX_BYTES || total + size > REC_TOTAL_CHARS) { r.dropped = (r.dropped || 0) + 1; recPersist(tabId); return; }
   r.entries.push(entry);
   r.bytes += size;
@@ -2235,7 +2243,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (message.type === "WORKDAY_VERIFY_LINK") {
         try {
-          const link = await workdayVerifyLink(Number(message.since) || Date.now() - 600000, workdayTenantOf(sender?.tab?.url || ""), message.kind === "reset" ? "reset" : "verify");
+          // anyAge: the newest link this company ever sent (last 30 days), whatever its time: a company that emails
+          // once per account sent it on the first try only (Sony, Dec 4; five later tries waited for a new one).
+          const link = message.anyAge
+            ? await workdayVerifyLink(0, workdayTenantOf(sender?.tab?.url || ""), "verify", false, 30)
+            : await workdayVerifyLink(Number(message.since) || Date.now() - 600000, workdayTenantOf(sender?.tab?.url || ""), message.kind === "reset" ? "reset" : "verify");
           if (link && message.open) {
             // Open it beside the application (the link may live on another Workday
             // host), give it time to verify, then close it; the application tab signs in.

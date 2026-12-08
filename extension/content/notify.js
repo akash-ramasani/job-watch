@@ -313,7 +313,7 @@
           ch.className = "ch";
           ch.textContent = code[i] || "";
           cells[i].replaceChildren(ch);
-          await new Promise((r) => setTimeout(r, stepMs));
+          await (window.__jwWait ? window.__jwWait(stepMs) : new Promise((r) => setTimeout(r, stepMs)));
         }
         cells.forEach((c) => c.classList.remove("cur"));
       })();

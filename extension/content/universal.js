@@ -830,6 +830,16 @@
       }
       await sleep(10000);
     }
+    // No new email: some companies send it once per account, on the first try. Their earlier link, once.
+    const old = await sendMsg({ type: "WORKDAY_VERIFY_LINK", anyAge: true, open: true }).catch(() => null);
+    if (old?.link) {
+      trace("auth", { phase: "earlier verification email used" });
+      authSave({ ...mem, mode: "signin", verified: true });
+      banner("Auto-apply: opened Workday's earlier verification email. Signing in…");
+      await sleep(1500);
+      location.href = loginUrl();
+      return;
+    }
     autoReport("needs_attention", "Workday's verification email did not arrive within three minutes");
   }
 
