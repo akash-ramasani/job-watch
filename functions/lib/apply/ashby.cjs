@@ -367,6 +367,8 @@ function salaryRangeIn(text) {
 }
 
 const REMOTE_LOCATION_DEFAULT = "San Francisco, CA";
+/** An availability that is a span of time: "2 weeks", "1 month", "10 days". */
+const AVAIL_SPAN = /\b\d+(?:\.\d+)?\s*(?:weeks?|wks?|months?|days?)\b/i;
 /** A location box asking which state, province or region the person lives in
  *  (Crusoe on Ashby, 2026-11-13): their own state, as the list writes it
  *  ("California, United States"); null for any other location box. */
@@ -462,8 +464,11 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     // set one.
     // Available immediately with no notice period saved: "None", not "1 week"
     // (ResMed and State Street were held at Review for the clash, 2026-11-12).
-    noticePeriod: user.noticePeriod || (/immediate|asap|right away|now\b/i.test(user.availability || "Immediately") ? "None, available immediately" : "1 week"),
-    noticePeriodExplicit: !!user.noticePeriod,
+    // A start "in 2 weeks" (Profile > Availability / start date) is the notice period too, and moves start dates
+    // (2026-12-07: "2 weeks" gave "1 week" here, and start dates ignored it).
+    noticePeriod: user.noticePeriod || (/immediate|asap|right away|now\b/i.test(user.availability || "Immediately") ? "None, available immediately"
+      : AVAIL_SPAN.test(user.availability || "") ? String(user.availability).trim() : "1 week"),
+    noticePeriodExplicit: !!user.noticePeriod || AVAIL_SPAN.test(user.availability || ""),
     // Non-compete / non-solicitation questions: No unless the person saved
     // otherwise (profile.employmentAgreements), so the form is never left half done.
     employmentAgreements: user.employmentAgreements || "No",

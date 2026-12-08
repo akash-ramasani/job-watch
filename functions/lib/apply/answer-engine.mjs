@@ -867,6 +867,14 @@ function weeksRange(label) {
   return null;
 }
 
+/** A start-date option's span in weeks: "Within 2 weeks" -> [0, 2], "1-2 weeks" -> [1, 2], "Immediately" -> [0, 0.5]. */
+function availabilityRange(label) {
+  const t = norm(label);
+  const m = t.match(/\b(?:within|in|up to|less than|under|no more than)\s+(\d+|one|two|three|four)\s*(weeks?|wks?|months?|days?)\b/);
+  if (m) { const n = ({ one: 1, two: 2, three: 3, four: 4 })[m[1]] ?? Number(m[1]); const u = /month/.test(m[2]) ? 4.33 : /day/.test(m[2]) ? 1 / 7 : 1; return [0, n * u + 0.01]; }
+  return weeksRange(label);
+}
+
 /** The Monday strictly after `from` (UTC calendar day). */
 export function nextMonday(from) {
   const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
@@ -874,17 +882,19 @@ export function nextMonday(from) {
   return d;
 }
 
-/** ISO start date. profile.availableStartDate wins. Otherwise the next Monday
- *  after the application date (profile.todayISO, the applicant's local day,
- *  else now), pushed past a notice period only when the profile states one
- *  explicitly (noticePeriodExplicit). */
+/** ISO start date. profile.availableStartDate wins. Otherwise a Monday: the next one after the application date
+ *  (profile.todayISO, the applicant's local day, else now), or with a notice period the profile states (Profile >
+ *  Availability "2 weeks", noticePeriodExplicit) the first Monday at least that long after it: applying on Monday
+ *  Dec 7 with "2 weeks" gives Dec 21, on Tuesday Dec 8 gives Dec 28. */
 export function startDateFor(profile, now = new Date()) {
   const explicit = profile.availableStartDate && new Date(profile.availableStartDate);
   if (explicit && !Number.isNaN(explicit.getTime())) return explicit.toISOString().slice(0, 10);
   const today = profile.todayISO ? new Date(profile.todayISO + "T00:00:00Z") : now;
-  const weeks = profile.noticePeriodExplicit ? weeksIn(profile.noticePeriod) : 0;
-  const base = new Date(today.getTime() + Math.max(0, weeks || 0) * 7 * 86400000);
-  return nextMonday(base).toISOString().slice(0, 10);
+  const weeks = (profile.noticePeriodExplicit ? weeksIn(profile.noticePeriod) : 0) || weeksIn(profile.availability) || 0;
+  const base = new Date(today.getTime() + Math.max(0, weeks) * 7 * 86400000);
+  // On or after: two weeks from a Monday is that Monday, not the one after it.
+  const onOrAfter = weeks > 0 && base.getUTCDay() === 1 ? new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate())) : nextMonday(base);
+  return onOrAfter.toISOString().slice(0, 10);
 }
 
 /** "October 13, 2026" for a yyyy-mm-dd string. */
@@ -1977,8 +1987,13 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
   if (key === "availability" && isSelect) {
     const want = profile.availability || "Immediately";
-    const m = matchOption(primary, want)
-      || findOnly(primary, [/immediately.{0,40}full/, /^immediately|^asap|as soon as possible|right away/, /within.{0,10}(2|two) weeks/, /^(1|one)[- ]?(2|two) weeks/]);
+    // "2 weeks": the option whose range holds it ("Within 2 weeks", "1-2 weeks"), else the soonest one after it;
+    // never "Immediately" (it was picked whenever no option said "2 weeks" exactly, 2026-12-07).
+    const w = weeksIn(want);
+    const ranged = (primary.values || primary.options || []).map((o) => ({ o, r: availabilityRange(o.label) })).filter((x) => x.r);
+    const span = w > 0 ? (ranged.find((x) => w >= x.r[0] && w <= x.r[1]) || ranged.filter((x) => x.r[0] >= w).sort((a, b) => a.r[0] - b.r[0])[0])?.o : null;
+    const m = matchOption(primary, want) || (span ? { value: span.value } : null)
+      || (w > 0 ? null : findOnly(primary, [/immediately.{0,40}full/, /^immediately|^asap|as soon as possible|right away/, /within.{0,10}(2|two) weeks/, /^(1|one)[- ]?(2|two) weeks/]));
     return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1) : unanswered(`"${want}" is not an offered option`);
   }
   // Salary as a number box: digits from the profile or nothing.
@@ -2590,7 +2605,10 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       }
       // Start-date pick lists that skip "Immediately": the soonest option.
       if (!m && key === "availability") {
-        m = findOnly(primary, [/immediate|as soon as|asap|right away|upon (completion|graduation|offer)|within (two|2) weeks|less than/]);
+        const w = weeksIn(profile.availability);
+        const hold = w > 0 ? (primary.values || primary.options || []).find((o) => { const r = availabilityRange(o.label); return r && w >= r[0] && w <= r[1]; }) : null;
+        if (hold) m = { value: hold.value, label: hold.label };
+        else m = findOnly(primary, w > 0 ? [/within (two|2) weeks|less than/] : [/immediate|as soon as|asap|right away|upon (completion|graduation|offer)|within (two|2) weeks|less than/]);
         if (!m) { const first = (primary.values || primary.options || []).find((o) => !/do not|don't|not plan|never|unavailable/.test(norm(o.label))); if (first) m = { value: first.value, label: first.label }; }
       }
       if (!m && (key === "workAuthorized" || key === "requiresSponsorship"))
