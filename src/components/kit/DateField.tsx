@@ -12,12 +12,16 @@ import { cardDividerCls, cn, inputCls } from "./tokens";
 // UTC midnight, the day before anywhere west of UTC.
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-// The width the grid was designed at; a calendar stretched to a form column has huge gaps between days.
-const POPOVER_WIDTH = 352;
+// The calendar is as wide as its field and starts at the same left edge, like the dropdowns (Dropdown.tsx), never
+// narrower than a usable grid nor wider than the grid was designed at.
+const MIN_WIDTH = 256;
+const MAX_WIDTH = 352;
 const GUTTER = 8;
+// The gap between the field and the calendar: the same 6px the dropdown lists open at.
+const GAP = 6;
 const GHOST_BTN_CLS = "text-gray-500 transition-colors hover:bg-black/[0.04] hover:text-gray-900";
 
-type Anchor = { left: number; top?: number; bottom?: number };
+type Anchor = { left: number; width: number; top?: number; bottom?: number };
 type DayCell = { date: string; isToday: boolean; isSelected: boolean; isCurrentMonth: boolean; isDisabled: boolean };
 
 function fmtYmd(date: Date): string {
@@ -131,10 +135,11 @@ export function DateField({
     const place = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const left = Math.max(GUTTER, Math.min(rect.left, window.innerWidth - POPOVER_WIDTH - GUTTER));
+      const width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, rect.width));
+      const left = Math.max(GUTTER, Math.min(rect.left, window.innerWidth - width - GUTTER));
       const below = window.innerHeight - rect.bottom;
       const flip = below < 380 && rect.top > below;
-      setAnchor(flip ? { left, bottom: window.innerHeight - rect.top + GUTTER } : { left, top: rect.bottom + GUTTER });
+      setAnchor(flip ? { left, width, bottom: window.innerHeight - rect.top + GAP } : { left, width, top: rect.bottom + GAP });
     };
     place();
     window.addEventListener("scroll", place, true);
@@ -188,7 +193,7 @@ export function DateField({
           ref={popoverRef}
           id={popoverId}
           role="dialog"
-          style={{ position: "fixed", left: anchor.left, top: anchor.top, bottom: anchor.bottom, width: POPOVER_WIDTH }}
+          style={{ position: "fixed", left: anchor.left, top: anchor.top, bottom: anchor.bottom, width: anchor.width }}
           className="z-50 rounded-xl border border-gray-200 bg-white p-4 shadow-xl shadow-neutral-900/10"
         >
           <div className="flex items-center gap-2">
