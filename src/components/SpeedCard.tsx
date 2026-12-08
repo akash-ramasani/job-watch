@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "./kit";
 import { useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
@@ -359,7 +360,17 @@ export default function SpeedCard({ uid, showEmpty = false }: { uid: string | nu
       () => setState({ loaded: true, data: null }),
     );
   }, [uid]);
-  if (!uid || !state.loaded) return null;
+  if (!uid) return null;
+  // Loading: the section's shape (its heading, the journey panel, the two panels under it).
+  if (!state.loaded) return (
+    <div className="font-ramp" role="status" aria-label="Loading how fast you apply">
+      <div className="mb-6"><Skeleton className="h-8 w-64" /><Skeleton className="mt-2 h-4 w-[28rem] max-w-full" /></div>
+      <div className="space-y-6">
+        <Skeleton className="h-[380px] w-full rounded-3xl" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2"><Skeleton className="h-[320px] rounded-3xl" /><Skeleton className="h-[320px] rounded-3xl" /></div>
+      </div>
+    </div>
+  );
   if (!state.data && !showEmpty) return null;
   return <SpeedSection data={state.data} nowMs={nowMs} />;
 }

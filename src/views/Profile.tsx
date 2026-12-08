@@ -32,6 +32,7 @@ import {
   type DropdownOption,
   YesNoList,
   Badge,
+  RowSkeleton,
 } from "../components/kit";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
@@ -153,6 +154,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const [togglingAi, setTogglingAi] = useState(false);
   const isAdmin = user?.uid === ADMIN_UID;
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
   
   // Phone Auth Linking
   const [linkPhoneTo, setLinkPhoneTo] = useState("");
@@ -179,6 +181,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     const qSessions = query(sessionsRef, orderBy("loginAt", "desc"), limit(5));
     const unsubSessions = onSnapshot(qSessions, (snap) => {
       setSessions(snap.docs.map((d): SessionRecord => ({ id: d.id, ...d.data() })));
+      setSessionsLoaded(true);
     });
 
     return () => {
@@ -1023,7 +1026,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               </span>
             }
           >
-            {sessions.length === 0 ? (
+            {!sessionsLoaded ? (
+              <div className={cn("-my-4 divide-y", cardDividerCls)}>{[0, 1, 2].map((i) => <div key={i} className="-mx-6"><RowSkeleton tile="size-10" right={1} /></div>)}</div>
+            ) : sessions.length === 0 ? (
               <p className="text-sm/6 text-gray-500">No session history available.</p>
             ) : (
               <ul className={cn("-my-4 divide-y", cardDividerCls)}>

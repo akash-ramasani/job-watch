@@ -6,11 +6,12 @@ import { AsciiSphere } from "./optimus";
 // The splash screen, timed as app.runnsmart.com's boot splash (runnsmart-app BootSplash / ProtectedRoute): an opaque
 // page held for 1.5s (longer if the page is not ready: its fonts), then faded out over 500ms ease-out onto the page,
 // which loads underneath it the whole time; once per page load, never on navigation.
-// The landing page's ASCII globe appears in the middle and, through the hold, slowly glides to its place in the hero
-// (and to its 40% there), so when the splash lifts it is already where it belongs and the hero's globe takes over.
+// The landing page's ASCII globe appears in the middle at its landing-page size and, through the hold, slowly glides
+// (no growing or shrinking) to its place in the hero and to its 40% there, so when the splash lifts it is already
+// where it belongs and the hero's globe takes over.
 //
-// The blank page is in the server's HTML, so the landing page never shows before it. The globe is drawn at its final
-// size and starts scaled down in the middle: a canvas would blur if it were resized while it moved.
+// The blank page is in the server's HTML, so the landing page never shows before it. The globe keeps one size, its
+// landing-page one (600px, 800px from 1024px), the whole way.
 
 const HOLD_MS = 1500; // runnsmart's hold: the globe glides to its place through it
 const FADE_MS = 500; // runnsmart's fade (duration-500 ease-out)
@@ -29,19 +30,20 @@ export default function Splash() {
 
   // Where the hero's globe is, and the transform that puts a globe of that size in the middle of the window.
   useLayoutEffect(() => {
+    // A reload always starts at the top (the browser would put it back where it was, mid-page).
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     window.scrollTo(0, 0);
     const hero = document.querySelector<HTMLElement>("[data-hero-globe]");
     const r = hero?.getBoundingClientRect();
     const size = r?.width || Math.min(800, window.innerWidth);
     const left = r ? r.left : window.innerWidth - size;
     const top = r ? r.top : (window.innerHeight - size) / 2;
-    const startSize = Math.min(window.innerWidth, window.innerHeight) * 0.62;
     const dx = window.innerWidth / 2 - (left + size / 2);
     const dy = window.innerHeight / 2 - (top + size / 2);
     // (Measuring the page once, as it mounts: the setState here is the point.)
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBox({ left, top, size });
-    setStart(`translate(${dx}px, ${dy}px) scale(${startSize / size})`);
+    setStart(`translate(${dx}px, ${dy}px)`);
   }, []);
 
   useEffect(() => {
@@ -90,7 +92,7 @@ export default function Splash() {
             width: box.size,
             height: box.size,
             transformOrigin: "center",
-            transform: gliding ? "translate(0px, 0px) scale(1)" : start,
+            transform: gliding ? "translate(0px, 0px)" : start,
             opacity: gliding ? 0.4 : 1,
             transition: `transform ${HOLD_MS}ms ${GLIDE_EASE}, opacity ${HOLD_MS}ms ${GLIDE_EASE}`,
           }}

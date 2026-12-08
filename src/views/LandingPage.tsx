@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 import RampHeader, { HeaderButton } from "../components/header/RampHeader";
 import {
   HeroSection,
@@ -20,6 +22,13 @@ import Splash from "../components/landing/Splash";
 // The landing page: v0-optimus-delta.vercel.app's page, section for section (components/landing/optimus.js), with
 // JobWatch's copy; its navigation is the site header (header/RampHeader), which is the same component.
 export default function LandingPage() {
+  // Every load starts at the top, even after the splash has been shown (a reload mid-page put it back mid-page).
+  useEffect(() => {
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    if (!window.location.hash) window.scrollTo(0, 0);
+    return () => { if ("scrollRestoration" in history) history.scrollRestoration = "auto"; };
+  }, []);
+
   return (
     <main className="noise-overlay relative min-h-screen overflow-x-hidden bg-background text-foreground">
       <Splash />

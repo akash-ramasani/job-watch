@@ -1,3 +1,4 @@
+import type * as React from "react";
 import type { ReactNode } from "react";
 import { cardFooterCls, cardSurfaceCls, cn } from "./tokens";
 
@@ -6,8 +7,8 @@ import { cardFooterCls, cardSurfaceCls, cn } from "./tokens";
 // nothing moves when it does. The bars are the ink at 6%, breathing slowly; reduced motion keeps them still.
 
 /** One grey bar or block. Give it the size of what it stands for. */
-export function Skeleton({ className }: { className?: string }) {
-  return <span aria-hidden className={cn("block animate-pulse rounded-sm bg-gray-900/[0.06] motion-reduce:animate-none", className)} />;
+export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return <span aria-hidden style={style} className={cn("block animate-pulse rounded-sm bg-gray-900/[0.06] motion-reduce:animate-none", className)} />;
 }
 
 /** A page's title block (PageHeader): a 36/48px heading and a 16px line under it. */

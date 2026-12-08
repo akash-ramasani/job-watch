@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import { doc, onSnapshot, updateDoc, deleteField, serverTimestamp } from "firebase/firestore";
 import { db } from "../firebase";
 import type { ApplicantAnswersDoc, Notify } from "../types/profile";
-import { ActionButton, FormField, SectionCard, SubmitButton, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls } from "./kit";
+import { ActionButton, FormField, SectionCard, Skeleton, SubmitButton, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls } from "./kit";
 
 type ApplicantFacts = Record<string, string>;
 
@@ -99,10 +99,12 @@ export default function SavedAnswersCard({ uid, notify }: SavedAnswersCardProps)
       <div className="space-y-8">
         {APPLICANT_QUESTIONS.map((q) => (
           <FormField key={q.key} id={`fact-${q.key}`} label={q.title} hint={q.hint}>
+            {facts === null ? <Skeleton className="h-[68px] w-full" /> : (
             <Textarea
               id={`fact-${q.key}`} rows={2} minHeight="min-h-0" autoGrow
               value={facts?.[q.key] ?? ""} onChange={(e) => setFacts((f) => ({ ...(f || {}), [q.key]: e.target.value }))}
             />
+            )}
           </FormField>
         ))}
       </div>
