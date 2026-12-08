@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* `dark:` styles apply only under a .dark ancestor, as on v0-optimus-delta.vercel.app (its components carry them).
+   The site is light only: with the default (the system colour scheme) a Mac in dark mode greyed the outline buttons. */
+@custom-variant dark (&:is(.dark *));
 
 /* ── Design System Font ── */
 /* Instrument Sans is the default sans font (it was Inter until 2026-12-07). */
@@ -44,7 +47,7 @@
      buttons, small headings). The app's bold headings become regular; its semibold labels medium. */
   --font-weight-semibold: 500; --font-weight-bold: 400; --font-weight-extrabold: 400; --font-weight-black: 400;
   /* Flat panels: its cards and sections carry no shadow (only the floating header and menus, shadow-lg). */
-  --shadow-2xs: none; --shadow-xs: none; --shadow-sm: none; --shadow-md: none; --shadow-xl: none; --shadow-2xl: none;
+  --shadow-2xs: none; --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05); --shadow-sm: none; --shadow-md: none; --shadow-xl: none; --shadow-2xl: none;
 }
 
 @theme inline {
@@ -59,6 +62,14 @@
   --color-hd-fg: lab(1.55178% .640653 1.00339);
   --color-hd-bg: lab(98.2705% -.00652671 .761843);
   --color-hd-muted: lab(36.1551% 3.53254 6.77581);
+  /* The landing page (components/landing/optimus.js): v0-optimus-delta.vercel.app's own colour and type tokens, as
+     its stylesheet sets them (shadcn names), so its components render exactly as there. */
+  --color-background: #fafaf9; --color-foreground: #080503; --color-card: #fff; --color-card-foreground: #080503;
+  --color-popover: #fff; --color-popover-foreground: #080503; --color-primary: #080503; --color-primary-foreground: #fafaf9;
+  --color-secondary: #f3f2ee; --color-secondary-foreground: #080503; --color-muted: #ecebe7; --color-muted-foreground: #5e534a;
+  --color-accent: #e7e4dd; --color-accent-foreground: #080503; --color-destructive: #e40014; --color-border: #dad7d0;
+  --color-input: #e7e4dd; --color-ring: #080503;
+  --font-display: var(--font-instrument), "Instrument Sans", system-ui, sans-serif;
 }
 
 :root {
@@ -381,3 +392,21 @@ button:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gra
 a:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gray-900/"]):not([class*="bg-neutral-900/"]) {
   border-radius: 9999px;
 }
+
+/* ── The landing page's own CSS (v0-optimus-delta.vercel.app, from its stylesheet and its How-it-works styles) ── */
+@keyframes marquee { 0% { transform: translate(0); } to { transform: translate(-50%); } }
+@keyframes marquee-reverse { 0% { transform: translate(-50%); } to { transform: translate(0); } }
+.marquee { animation: 30s linear infinite marquee; }
+.marquee-reverse { animation: 25s linear infinite marquee-reverse; }
+@keyframes char-in { 0% { opacity: 0; filter: blur(40px); transform: translateY(100%); } to { opacity: 1; filter: blur(0); transform: translateY(0); } }
+.animate-char-in { opacity: 0; filter: blur(40px); animation: .5s cubic-bezier(.22,1,.36,1) forwards char-in; transform: translateY(100%); }
+.text-stroke { -webkit-text-stroke: 1.5px currentColor; -webkit-text-fill-color: transparent; }
+.noise-overlay { position: relative; }
+.noise-overlay::after { content: ""; opacity: .03; pointer-events: none; z-index: 1; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E"); }
+@keyframes progress { 0% { width: 0%; } to { width: 100%; } }
+.code-line-reveal.jsx-d0fb98a0b853be6f { opacity: 0; animation: .4s cubic-bezier(.22,1,.36,1) forwards lineReveal; transform: translate(-8px); }
+@keyframes lineReveal { to { opacity: 1; transform: translate(0); } }
+.code-char-reveal.jsx-d0fb98a0b853be6f { opacity: 0; filter: blur(8px); animation: .3s cubic-bezier(.22,1,.36,1) forwards charReveal; }
+@keyframes charReveal { to { opacity: 1; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { .marquee, .marquee-reverse { animation: none; } }

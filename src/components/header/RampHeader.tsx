@@ -35,7 +35,9 @@ export interface MenuButton {
   variant: "outline" | "solid";
 }
 
-const EASE = "duration-500 ease-[cubic-bezier(0.4,0,0.2,1)]";
+// Slower to settle than the reference's .5s ease (cubic-bezier(.4,0,.2,1)): a long, soft deceleration, so the bar
+// glides between its two shapes instead of snapping (2026-12-07).
+const EASE = "duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]";
 const ScrolledContext = createContext(false);
 
 /** The right side's actions (desktop only): "text" is the "Sign in" link, "pill" the black "Start creating" button. */
@@ -72,6 +74,7 @@ export default function RampHeader({
   menuButtons = [],
   homeHref = "/",
   activeHref,
+  flush = false,
 }: {
   links: HeaderLink[];
   /** The desktop right side: HeaderButtons (and anything else small). */
@@ -81,16 +84,26 @@ export default function RampHeader({
   homeHref?: string;
   /** The current page: its link keeps full ink and its underline. */
   activeHref?: string;
+  /** The page runs under the bar (the landing page's full-screen hero): no 80px spacer. */
+  flush?: boolean;
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
+  // Floats past 20px of scroll (as the reference) and settles back only near the very top, read once a frame: a slow
+  // scroll around the line cannot make it flicker between the two shapes.
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20);
-    onScroll();
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const y = window.scrollY;
+      setScrolled((was) => (was ? y > 8 : y > 20));
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(read); };
+    read();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => { window.removeEventListener("scroll", onScroll); if (frame) cancelAnimationFrame(frame); };
   }, []);
   // Close on navigation and when the window grows past the phone layout.
   // (Setting state on these outside events is the point here.)
@@ -117,12 +130,17 @@ export default function RampHeader({
   return (
     <ScrolledContext.Provider value={scrolled}>
       {/* The bar is fixed; this keeps its 80px in the page flow. */}
-      <div aria-hidden className="h-20" />
+      {!flush && <div aria-hidden className="h-20" />}
       <header className={`fixed z-[60] font-header text-hd-fg transition-all ${EASE} ${scrolled ? "top-4 left-4 right-4" : "top-0 left-0 right-0"}`}>
         <nav
           aria-label="Main"
-          className={`mx-auto transition-all ${EASE} ${
-            scrolled || open ? "max-w-[1200px] rounded-2xl border border-hd-fg/10 bg-hd-bg/80 shadow-lg backdrop-blur-xl" : "max-w-[1400px] bg-transparent"
+          // At rest the hairline has no width and the reference's border grey (#dad7d0) as its colour, as there: while
+          // the bar widens back the line fades through that light grey, a faint hairline (it faded through the text
+          // colour, a dark line, before 2026-12-07). Corners in px: the site's rounded-2xl is 4px.
+          className={`mx-auto will-change-[max-width,background-color] transition-all ${EASE} ${
+            scrolled || open
+              ? "max-w-[1200px] rounded-[16px] border border-hd-fg/10 bg-hd-bg/80 shadow-lg backdrop-blur-xl"
+              : "max-w-[1400px] rounded-[0px] border-0 border-[#dad7d0] bg-transparent shadow-none backdrop-blur-none"
           }`}
         >
           <div className={`flex items-center justify-between px-6 transition-all ${EASE} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
