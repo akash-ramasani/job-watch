@@ -22,8 +22,8 @@ import { LogoMark } from "../brand/Logo";
 //     ... [trigger]:is(:hover,:focus-visible,[aria-current=page]) { color: primary }
 //   colour over .24s cubic-bezier(.45,.05,.55,.95). At rest nothing marks
 //   the current page.
-//   Buttons: 34.4px (12/16 padding, line-height 10.4px), 14px regular, 6px
-//   corners. Light: white 5% with a 2px inner white glow, brand fill on hover.
+//   Buttons: 34.4px (12/16 padding, line-height 10.4px), 14px regular, 10px
+//   corners (ours: corners by height, kit/tokens.ts radius). Light: white 5% with a 2px inner white glow, brand fill on hover.
 //   Dark: #1a1919, 80% black on hover. Colours over .3s cubic-bezier(.4,0,.2,1).
 //
 // Mobile (below 992px)
@@ -43,11 +43,14 @@ export interface HeaderLink {
 }
 
 const buttonBase =
-  "items-center justify-center whitespace-nowrap rounded-xl px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a1919]";
+  "items-center justify-center whitespace-nowrap rounded-[10px] px-4 py-3 text-sm leading-[10.4px] transition-colors duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a1919]";
 const buttonVariants = {
   light: "bg-white/5 shadow-[inset_0_0_2px_0_rgba(255,255,255,0.6)] hover:bg-neutral-900 hover:text-white",
   dark: "bg-[#1a1919] text-white hover:bg-[rgba(26,25,25,0.8)]",
   brand: "bg-neutral-900 text-white hover:bg-neutral-700",
+  // ramp.com's "See a demo" (its stylesheet, 2026-12-07): solar #e4f222, solarLight #f5ff78 on hover, ink #0c0a08,
+  // over .3s cubic-bezier(.4,0,.2,1). Only the fill lightens: no dark flood, no colour swap.
+  solar: "bg-[#e4f222] text-[#0c0a08] hover:bg-[#f5ff78]",
 } as const;
 type Variant = keyof typeof buttonVariants;
 
@@ -80,13 +83,14 @@ export interface MenuButton {
   label: string;
   href?: string;
   onClick?: () => void;
-  variant: "dark" | "brand" | "light";
+  variant: "dark" | "brand" | "light" | "solar";
 }
 
 const menuButtonVariants = {
   dark: "bg-[#1a1919] text-white",
   brand: "bg-neutral-900 text-white",
   light: "bg-[rgba(26,25,25,0.05)] text-[#1a1919]",
+  solar: "bg-[#e4f222] text-[#0c0a08] active:bg-[#f5ff78]",
 } as const;
 
 export default function RampHeader({

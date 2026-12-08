@@ -45,7 +45,7 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
       actions={
         <>
           <ExtensionDot installed={extInstalled} />
-          <HeaderButton href="/profile" title="Profile" className="h-[34px] gap-2 py-0 pl-1.5">
+          <HeaderButton href="/profile" title="Profile" variant="solar" className="h-[34px] gap-2 py-0 pl-1.5">
             <UserAvatar uid={user.uid} avatarUrl={userMeta?.avatarUrl} name={userMeta?.fullName} email={user.email} size="xs" className="rounded-[4px]" />
             Profile
           </HeaderButton>
@@ -53,7 +53,7 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
         </>
       }
       menuButtons={[
-        { label: "Profile", href: "/profile", variant: "dark" },
+        { label: "Profile", href: "/profile", variant: "solar" },
         { label: "Sign out", onClick: handleLogoutClick, variant: "light" },
       ]}
     />
