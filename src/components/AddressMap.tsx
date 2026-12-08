@@ -11,8 +11,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 //
 // It is drawn as plain SVG in the colours of Snazzy Maps' "Assassin's Creed IV" (land #4D6059, water #24282B, roads
 // #7F8D89, highways a step lighter): no map library, so it appears as soon as its few small files arrive. The area
-// behind the form stays white; the map fades in toward the right, and a dot marks the place at the centre of the
-// card's right half. The footer strip stays plain.
+// behind the form stays white; the map fades in toward the right, and a dot marks the place to the right of the
+// form. The footer strip stays plain.
 
 const LAND = "#4d6059";
 const URBAN = "#5b6e67";
@@ -22,6 +22,9 @@ const HIGHWAY = "#93a09c";
 const BORDER = "#2b2b2b";
 const STEP = 2; // degrees per data file
 const ZOOM = 9.2; // the city and the land around it (web-mercator zoom)
+// Where the dot sits across the card: right of the form, which ends near 80% of the card on a wide screen. Below
+// xl the form reaches it, so the dot is not drawn there.
+const DOT_X = 0.88;
 
 type Place = { lat: number; lng: number };
 type Cell = Partial<Record<"land" | "lakes" | "urban" | "rivers" | "roads" | "states", unknown[]>>;
@@ -119,8 +122,8 @@ export default function AddressMap({ address }: { address: AddressParts }) {
 
   const paths = useMemo(() => {
     if (!place || !cells || !size.w) return null;
-    // The place sits at the centre of the right half.
-    const ox = px(place.lng) - size.w * 0.75, oy = py(place.lat) - size.h / 2;
+    // The place sits in the space right of the form (it is max-w-4xl, about 896px).
+    const ox = px(place.lng) - size.w * DOT_X, oy = py(place.lat) - size.h / 2;
     // One path per data file for areas: files overlap a little at their edges, and inside one even-odd path the overlap
     // would cancel out and show as a seam. Lines can share a path.
     const areas = (k: keyof Cell) => cells.map((c) => pathOf(c[k], ox, oy, true)).filter(Boolean);
@@ -134,7 +137,7 @@ export default function AddressMap({ address }: { address: AddressParts }) {
       <div
         ref={box}
         className={`absolute inset-0 transition-opacity duration-500 ${paths ? "opacity-100" : "opacity-0"}`}
-        style={{ maskImage: "linear-gradient(to right, transparent 0%, transparent 38%, rgba(0,0,0,0.12) 55%, rgba(0,0,0,0.35) 100%)", WebkitMaskImage: "linear-gradient(to right, transparent 0%, transparent 38%, rgba(0,0,0,0.12) 55%, rgba(0,0,0,0.35) 100%)" }}
+        style={{ maskImage: "linear-gradient(to right, transparent 0%, transparent 50%, rgba(0,0,0,0.12) 68%, rgba(0,0,0,0.35) 100%)", WebkitMaskImage: "linear-gradient(to right, transparent 0%, transparent 50%, rgba(0,0,0,0.12) 68%, rgba(0,0,0,0.35) 100%)" }}
       >
         {paths && (
           <svg width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} className="block">
@@ -151,9 +154,9 @@ export default function AddressMap({ address }: { address: AddressParts }) {
       </div>
       {/* the haze: a soft white mist over the map, heaviest at the top and bottom edges */}
       <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(255,255,255,0.5),rgba(255,255,255,0)_30%,rgba(255,255,255,0)_70%,rgba(255,255,255,0.5))]" />
-      {/* the place: a dot at the centre of the right half */}
+      {/* the place: a dot right of the form */}
       {place && (
-        <div className="absolute left-3/4 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 sm:block">
+        <div className="absolute left-[88%] top-1/2 hidden -translate-x-1/2 -translate-y-1/2 xl:block">
           <span className="absolute inset-0 animate-ping rounded-full bg-[#e4f222]/50" />
           <span className="relative block size-3.5 rounded-full bg-[#e4f222] ring-[3px] ring-[#1a1919] shadow-[0_0_0_6px_rgba(228,242,34,0.25)]" />
         </div>
