@@ -965,9 +965,17 @@
     // answers); the Review page's text only when that record is gone (a reload).
     const filled = Object.values(answersLog).filter((x) => x && x.label && x.type !== "file").map((x) => ({ question: String(x.label), answer: String(x.answer ?? ""), required: false }));
     const items = filled.length >= 3 ? filled.slice(0, 120) : reviewItems(reviewText);
-    banner("Auto-apply: checking every answer once more before Submit…");
-    const chk = await sendMsg({ type: "REVIEW_FORM", items, jobTitle: header.jobTitle || "", companyName: header.companyName || "" });
-    trace("precheck", { items: items.length, ok: !!chk?.ok, error: chk?.error || "", issues: chk?.issues || [] });
+    // Each step's answers were checked (and fixed) on their own page (stepCheck); Review judges only what no step
+    // check covered (a step whose check failed, or a reload that lost the record). Nothing left: straight to Submit.
+    const normL = (t) => String(t || "").replace(/\s+/g, " ").trim();
+    const unchecked = new Set(items.map((x) => normL(x.question)).filter((q) => !checkedLabels.has(q)));
+    let chk = { ok: true, issues: [] };
+    if (unchecked.size) {
+      banner("Auto-apply: checking the answers no page check covered before Submit…");
+      chk = await sendMsg({ type: "REVIEW_FORM", items, jobTitle: header.jobTitle || "", companyName: header.companyName || "" });
+      if (chk?.ok) chk = { ...chk, issues: (chk.issues || []).filter((i) => unchecked.has(normL(i.question))) };
+    }
+    trace("precheck", { items: items.length, unchecked: unchecked.size, ok: !!chk?.ok, error: chk?.error || "", issues: chk?.issues || [] });
     // Not submitted: tried again later (30 min, then 2 h) in a fresh tab, so
     // the tab does not stay open and Workday keeps going (15 tabs were left
     // open on Review, 2026-11-19).
@@ -1022,6 +1030,8 @@
    *  found only there stopped the application: 21 of 53 unsubmitted Workday
    *  applications, 2026-11-10 to 11-13 (HPE three times on the same answer). */
   const checkedSteps = new Set();
+  /** Labels whose answers passed the check on their own step (normalised). */
+  const checkedLabels = new Set();
   async function stepCheck(step) {
     if (!step || checkedSteps.has(step) || !window.__jwRescue) return;
     checkedSteps.add(step);
@@ -1048,6 +1058,16 @@
       out.push({ question: i.question, problem: i.problem, fix: i.fix, fixed: !!r?.ok, answer: r?.answer || "", why: r?.why || "" });
     }
     trace("stepcheck", { step, items: items.length, ok: !!chk?.ok, error: chk?.error || "", issues: chk?.issues || [], fixes: out });
+    // 2026-12-09 (the owner): each page is checked and fixed where it is filled; Review does not judge these answers
+    // again. Checked: every answer of this step when the check ran. A clearly wrong answer it could not fix stops
+    // here, on the page where it can still be changed, not at Review.
+    if (chk?.ok) for (const x of mine) checkedLabels.add(norm(x.label));
+    const stuck = out.filter((o) => !o.fixed && issues.find((i) => i.question === o.question)?.severity !== "check");
+    if (stuck.length) {
+      const say = stuck.slice(0, 3).map((o) => `${String(o.question).slice(0, 80)}: ${String(o.problem).slice(0, 120)}`).join("; ");
+      banner(`Auto-apply stopped on ${step}: ${say}. It will try again later.`);
+      return { stop: `${step}: wrong answer it could not fix: ${say}` };
+    }
   }
 
   async function autoAdvance(step) {
@@ -1064,8 +1084,9 @@
       banner("Auto-apply filled every step. This is the Review page: check each answer, then press Submit yourself.");
       return autoReport("review", "filled to Review: check it and press Submit");
     }
-    await stepCheck(step);
+    const checked = await stepCheck(step);
     if (!AUTO) return; // the person took over while it ran
+    if (checked?.stop) return autoReport("needs_attention", checked.stop);
     const n = (stepPresses.get(step) || 0) + 1;
     stepPresses.set(step, n);
     if (n > 3) {

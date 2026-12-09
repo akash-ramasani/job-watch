@@ -10,10 +10,11 @@
 // surface. An opened row is a single column: when, the actions, and the form
 // top to bottom with what still needs the person in red.
 import React, { useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
+import { collection, onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import { httpsCallable } from "firebase/functions";
-import { ArrowUpRight, ChevronDown, Download } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Copy, Download } from "lucide-react";
+import { ADMIN_UID } from "../lib/constants";
 import { db } from "../firestore";
 import { functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
@@ -296,6 +297,29 @@ export default function Applications({ user }: { user: AuthUser }) {
     }
   }
 
+  const [copying, setCopying] = useState<string | null>(null);
+  // The job as JobWatch saved it, as plain text: title, company, place, pay, who can apply, the requirements the
+  // AI read from the posting, and the job text without the company's repeated wording (about us, benefits, legal).
+  async function copyJobDescription(a: ApplicationRow) {
+    setCopying(a.id);
+    try {
+      const id = String(a.jobId || "");
+      if (!id) throw new Error("gone");
+      const [jobSnap, scoreSnap] = await Promise.all([
+        getDoc(doc(db, "users", ADMIN_UID, "jobs", id)),
+        getDoc(doc(db, "users", user.uid, "jobScores", id)).catch(() => null),
+      ]);
+      if (!jobSnap.exists()) throw new Error("gone");
+      const text = jobDescriptionText(a, jobSnap.data() as SavedJob, (scoreSnap?.exists() ? scoreSnap.data() : null) as SavedScore | null);
+      await navigator.clipboard.writeText(text);
+      showToast("Job description copied", "success");
+    } catch (e) {
+      showToast(e instanceof Error && e.message === "gone" ? "This job is no longer saved in JobWatch." : "Could not copy the job description", "error");
+    } finally {
+      setCopying(null);
+    }
+  }
+
   const tabLabel = TABS.find((t) => t.key === tab)?.label || "All";
 
   const renderRow = (a: ApplicationRow) => {
@@ -361,6 +385,9 @@ export default function Applications({ user }: { user: AuthUser }) {
                   )}
                   <ActionButton variant="secondary" icon={<Download className="size-4" aria-hidden />} loading={downloading === a.id} loadingLabel="Preparing resume…" onClick={() => downloadResume(a)}>
                     Download resume
+                  </ActionButton>
+                  <ActionButton variant="secondary" icon={<Copy className="size-4" aria-hidden />} loading={copying === a.id} loadingLabel="Copying…" onClick={() => copyJobDescription(a)}>
+                    Copy job description
                   </ActionButton>
                   {canResolve && <ActionButton variant="secondary" onClick={() => setStatus(a, "submitted")}>Mark submitted</ActionButton>}
                   {canResolve && <ActionButton variant="ghost" onClick={() => setStatus(a, "dismissed")}>Dismiss</ActionButton>}
@@ -662,4 +689,44 @@ function linkify(text: string): React.ReactNode {
       </React.Fragment>
     );
   });
+}
+
+/** The saved job fields the copy uses (users/{admin}/jobs/{id}). */
+interface SavedJob {
+  title?: string; companyName?: string; locationName?: string; jobUrl?: string; workplaceType?: string;
+  jd?: string; fullDescription?: string;
+  pay?: { text?: string[]; min?: number; max?: number; currency?: string; period?: string } | null;
+  jdEligibility?: { kind?: string; sentence?: string }[];
+}
+/** The AI's reading of the posting (users/{uid}/jobScores/{id}). */
+interface SavedScore { fit?: { requirements?: { requirement?: string; need?: string }[]; minYears?: number | null } }
+
+const money = (n: number, cur = "USD") => {
+  try { return new Intl.NumberFormat("en-US", { style: "currency", currency: cur || "USD", maximumFractionDigits: n < 1000 ? 2 : 0 }).format(n); } catch { return `${n}`; }
+};
+const textOf = (html: string) => html.replace(/<\s*(br|\/p|\/li|\/h\d|\/div)\b[^>]*>/gi, "\n").replace(/<li[^>]*>/gi, "• ").replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"')
+  .split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n");
+
+function jobDescriptionText(a: ApplicationRow, j: SavedJob, s: SavedScore | null): string {
+  const out: string[] = [];
+  out.push(`${j.title || a.jobTitle || "Untitled role"} at ${j.companyName || a.companyName || "Unknown company"}`);
+  const where = [j.locationName, j.workplaceType && !new RegExp(j.workplaceType, "i").test(j.locationName || "") ? j.workplaceType : ""].filter(Boolean).join(" · ");
+  if (where) out.push(`Location: ${where}`);
+  const p = j.pay;
+  if (p && Number.isFinite(p.min) && Number.isFinite(p.max)) {
+    const per = p.period ? ` per ${p.period}` : "";
+    out.push(`Pay: ${money(p.min as number, p.currency)}${p.max !== p.min ? ` to ${money(p.max as number, p.currency)}` : ""}${per}`);
+  } else if (p?.text?.length) out.push(`Pay: ${p.text.join(" ")}`);
+  if (j.jobUrl || a.jobUrl) out.push(`Link: ${j.jobUrl || a.jobUrl}`);
+  const reqs = s?.fit?.requirements || [];
+  const must = reqs.filter((q) => q.need !== "nice" && q.requirement), nice = reqs.filter((q) => q.need === "nice" && q.requirement);
+  if (s?.fit?.minYears) out.push(`Experience asked: ${s.fit.minYears}+ years`);
+  if (must.length) out.push("", "Requirements", ...must.map((q) => `• ${q.requirement}`));
+  if (nice.length) out.push("", "Nice to have", ...nice.map((q) => `• ${q.requirement}`));
+  const elig = (j.jdEligibility || []).map((e) => e.sentence).filter(Boolean) as string[];
+  if (elig.length) out.push("", "Who can apply", ...[...new Set(elig)].map((x) => `• ${x}`));
+  const body = textOf(String(j.jd || j.fullDescription || ""));
+  if (body) out.push("", "Job description", body);
+  return out.join("\n").trim() + "\n";
 }
