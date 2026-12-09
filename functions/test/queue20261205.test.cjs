@@ -201,8 +201,14 @@ function capWorld({ apps = [], prefs = {}, extra = [] } = {}) {
   return world({ listed, listedScores, apps, prefs });
 }
 
-test("company cap: three applications to one company in 30 days by default, the best matches kept", async () => {
-  const q = await buildQueue(capWorld(), "U", { adminUid: "A" });
+test("company cap: none by default (2026-12-08)", async () => {
+  const q = await buildQueue(capWorld({ apps: [sub(1, "Databricks", ago(2 * DAY)), sub(2, "Databricks", ago(3 * DAY)), sub(3, "Databricks", ago(4 * DAY))] }), "U", { adminUid: "A" });
+  assert.deepEqual(ids(q), ["db-90", "db-85", "db-80", "wm-75", "db-70", "db-60"]);
+  assert.equal(q.stats.capped.removed, 0);
+});
+
+test("company cap: with autoApplyPerCompany 3, three applications to one company in 30 days, the best matches kept", async () => {
+  const q = await buildQueue(capWorld({ prefs: { autoApplyPerCompany: 3 } }), "U", { adminUid: "A" });
   // Databricks has five matches and none sent: its three best. Names are compared normalized.
   assert.deepEqual(ids(q), ["db-90", "db-85", "db-80", "wm-75"]);
   assert.deepEqual(q.stats.capped, { limit: 3, removed: 2, companies: { Databricks: 2 } });
@@ -210,14 +216,14 @@ test("company cap: three applications to one company in 30 days by default, the 
 
 test("company cap: what was sent in the window counts; older applications do not", async () => {
   // Two sent this month and one 40 days ago: room for one more.
-  let q = await buildQueue(capWorld({ apps: [sub(1, "Databricks", ago(2 * DAY)), sub(2, "DATABRICKS (EMEA)", ago(20 * DAY)), sub(3, "Databricks", ago(40 * DAY))] }), "U", { adminUid: "A" });
+  let q = await buildQueue(capWorld({ prefs: { autoApplyPerCompany: 3 }, apps: [sub(1, "Databricks", ago(2 * DAY)), sub(2, "DATABRICKS (EMEA)", ago(20 * DAY)), sub(3, "Databricks", ago(40 * DAY))] }), "U", { adminUid: "A" });
   assert.deepEqual(ids(q), ["db-90", "wm-75"]);
   // Three sent this month: none.
-  q = await buildQueue(capWorld({ apps: [sub(1, "Databricks", ago(2 * DAY)), sub(2, "Databricks", ago(20 * DAY)), sub(3, "Databricks", ago(29 * DAY))] }), "U", { adminUid: "A" });
+  q = await buildQueue(capWorld({ prefs: { autoApplyPerCompany: 3 }, apps: [sub(1, "Databricks", ago(2 * DAY)), sub(2, "Databricks", ago(20 * DAY)), sub(3, "Databricks", ago(29 * DAY))] }), "U", { adminUid: "A" });
   assert.deepEqual(ids(q), ["wm-75"]);
   assert.equal(q.stats.capped.companies.Databricks, 5);
   // A form filled and waiting at Review holds a place like a sent one.
-  q = await buildQueue(capWorld({ apps: [sub(1, "Databricks", ago(2 * DAY)), sub(2, "Databricks", ago(3 * DAY)), ["greenhouse|acme|r1", { status: "ready", formKey: "greenhouse|acme|r1", companyName: "Databricks", jobTitle: "Role R", lastStartedAt: ago(DAY) }]] }), "U", { adminUid: "A" });
+  q = await buildQueue(capWorld({ prefs: { autoApplyPerCompany: 3 }, apps: [sub(1, "Databricks", ago(2 * DAY)), sub(2, "Databricks", ago(3 * DAY)), ["greenhouse|acme|r1", { status: "ready", formKey: "greenhouse|acme|r1", companyName: "Databricks", jobTitle: "Role R", lastStartedAt: ago(DAY) }]] }), "U", { adminUid: "A" });
   assert.deepEqual(ids(q), ["wm-75"]);
 });
 
@@ -236,10 +242,10 @@ test("company cap: autoApplyPerCompany sets it, 0 turns it off, autoApplyNoCapCo
 test("company cap: a retry of an application already started is never blocked, and holds one of the places", async () => {
   const retry = (i, status) => [`greenhouse|acme|t${i}`, { status, formKey: `greenhouse|acme|t${i}`, companyName: "Databricks", jobTitle: `Retried Role ${i}`, source: "greenhouse", retryRequested: "2026-12-05T01:00:00Z", retryPriority: true, retryApplyUrl: `https://job-boards.greenhouse.io/embed/job_app?for=acme&token=9${i}`, retryScore: 70 + i, lastStartedAt: ago(DAY) }];
   // Three sent this month: the cap is reached, the two retries still go.
-  let q = await buildQueue(capWorld({ apps: [sub(1, "Databricks", ago(DAY)), sub(2, "Databricks", ago(DAY)), sub(3, "Databricks", ago(DAY)), retry(1, "needs_attention"), retry(2, "error")] }), "U", { adminUid: "A" });
+  let q = await buildQueue(capWorld({ prefs: { autoApplyPerCompany: 3 }, apps: [sub(1, "Databricks", ago(DAY)), sub(2, "Databricks", ago(DAY)), sub(3, "Databricks", ago(DAY)), retry(1, "needs_attention"), retry(2, "error")] }), "U", { adminUid: "A" });
   assert.deepEqual(ids(q), ["retry|greenhouse|acme|t2", "retry|greenhouse|acme|t1", "wm-75"]);
   // None sent: the two retries (one waiting on the person, one that crashed) take two places, one new job gets the third.
-  q = await buildQueue(capWorld({ apps: [retry(1, "needs_attention"), retry(2, "error")] }), "U", { adminUid: "A" });
+  q = await buildQueue(capWorld({ prefs: { autoApplyPerCompany: 3 }, apps: [retry(1, "needs_attention"), retry(2, "error")] }), "U", { adminUid: "A" });
   assert.deepEqual(ids(q), ["retry|greenhouse|acme|t2", "retry|greenhouse|acme|t1", "db-90", "wm-75"]);
 });
 
@@ -249,6 +255,7 @@ test("company cap applies to jobs from outside the lists too, after one entry pe
     listedScores: { "l-70": { score: 70 }, "l-70b": { score: 70 } },
     jobs: { "greenhouse|f1|x90": stored("Staff Engineer", "Affirm"), "greenhouse|f1|x80": stored("Data Engineer", "Affirm"), "greenhouse|f1|x65": stored("QA Engineer", "Affirm") },
     scoreDocs: { "greenhouse|f1|x90": scoreDoc(90), "greenhouse|f1|x80": scoreDoc(80), "greenhouse|f1|x65": scoreDoc(65) },
+    prefs: { autoApplyPerCompany: 3 },
   });
   const q = await buildQueue(db, "U", { adminUid: "A" });
   // The two copies of Backend Engineer are one role, so the three places go to 90, 80 and 70.

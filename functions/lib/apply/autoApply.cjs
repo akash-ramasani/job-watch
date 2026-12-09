@@ -217,9 +217,11 @@ async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, 
 }
 
 // ── At most this many applications to one company in CAP_WINDOW ─────────────
-// (2026-12-05: in 30 days half of all applications went to 133 companies with
-// five or more each: Databricks 56, Waymo 48, Clera 35.)
-const PER_COMPANY = 3;
+// 0: no cap. It was 3 (2026-12-05: half of all applications went to companies
+// with five or more each), and held back matching jobs at Snowflake, NewsBreak
+// and Echo until they were sent by hand; the person asked for no cap on any
+// company (2026-12-08). users/{uid}.autoApplyPerCompany still sets one.
+const PER_COMPANY = 0;
 /** A dismissal for the job's score alone (the clean-up's reasons). Closed postings, eligibility, the person's own and
  *  reasonless dismissals are not this. */
 const SCORE_DISMISS = /^(match score \d+ is below \d+|score below \d+ \(match score \d+\)|match score below \d+ \(top matches only\)|not a match for your job types or score)$/i;
