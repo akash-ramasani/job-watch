@@ -121,7 +121,7 @@ function leadInFor(label, questions) {
   return {};
 }
 // A reply that asks the form a question back is never an answer.
-const META_REPLY = /\b(could you (please )?(tell|clarify|share|specify|let me know)|can you (please )?(clarify|tell me)|which (question|example|one) (you mean|do you mean|you want)|not sure (what|which)\b.{0,50}\b(you want|you mean|to write|is being asked)|please (clarify|provide more)|need more (context|information|details)\b|I do not have (a|the) (previous|earlier) question)/i;
+const META_REPLY = /\b(could you (please )?(tell|clarify|share|specify|let me know)|can you (please )?(clarify|tell me)|which (question|example|one) (you mean|do you mean|you want)|not sure (what|which)\b.{0,50}\b(you want|you mean|to write|is being asked)|please (clarify|provide more)|need more (context|information|details)\b|I do not have (a|the) (previous|earlier) question|question (id|text)\b.{0,60}\b(only|given|missing|no)|no question text|paste the (full |actual )?question|cannot tell what (is being|you are) ask|what is being asked)/i;
 
 // Links, emails and language names whose symbols are part of the word go
 // through the style cleanup whole: "C++ and C#" became "C and C", and a
@@ -158,6 +158,9 @@ const COMPLIANCE_REASON = "Only you can answer: citizenship, visa, work authoriz
 
 async function answerFreeText(q, ctx, { openai, writeModel = WRITE_MODEL, sanitizeText: rawSanitize, STYLE_PROMPT, aiTrapIn, readability }) {
   if (complianceQuestion(q, { prose: true, companyName: ctx?.companyName })) return { answer: null, reason: COMPLIANCE_REASON };
+  // No question to answer: a field id ("a6d94326-52c2-…") or nothing for a label. The AI asked for the question and
+  // that reply was typed into the form (Arch, 2026-12-08); such a box is left for the person.
+  if (!/[a-z]{3,}/i.test(String(q.label || "").replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "")) && !/[a-z]{3,}.*\s[a-z]{3,}/i.test(String(q.description || ""))) return { answer: null, reason: "the form gives no question text" };
   const sanitizeText = (x) => keepTokens(rawSanitize, x);
   const model = writeModel;
   const long = q.ashbyType === "LongText";

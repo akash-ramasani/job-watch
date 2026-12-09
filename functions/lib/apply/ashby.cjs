@@ -94,17 +94,22 @@ const stripHtml = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp
 function ashbyToQuestions(sections) {
   const qs = [];
   for (const s of sections || []) {
+    // A question can be written as its section's heading with an untitled field under it (Arch, 2026-12-08:
+    // "What piqued your interest in Arch?", "1 - 2 sentences"); the field's id went to the AI as the question.
+    const secTitle = stripHtml(s.title || "").trim();
+    const secDesc = stripHtml(s.descriptionHtml || "").trim();
     for (const e of s.fieldEntries || []) {
       const f = e.field || {};
       if (!f.path || f.isDeactivated) continue;
+      const own = (f.title || f.humanReadablePath || "").replace(/\s*\*\s*$/, "").trim();
       let values = (f.selectableValues || []).map((v) => ({
         label: v.label ?? v.value ?? String(v),
         value: v.value ?? v.label ?? String(v),
       }));
       if (f.type === "Boolean") values = [{ label: "Yes", value: "Yes" }, { label: "No", value: "No" }];
       qs.push({
-        label: (f.title || f.humanReadablePath || "").replace(/\s*\*\s*$/, "").trim() || f.path,
-        description: stripHtml(e.descriptionHtml || ""),
+        label: own || secTitle || f.path,
+        description: stripHtml(e.descriptionHtml || "") || (!own && secTitle ? secDesc : ""),
         required: !!e.isRequired,
         path: f.path,
         ashbyType: f.type || "String",
@@ -579,6 +584,9 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
 
   // 3. Questions. System fields are filled directly; the engine gets the rest.
   const all = ashbyToQuestions(sections);
+  // Still unnamed (its label is its id): the label the page shows, from the content script's scan.
+  const domLabel = new Map((opts.domFields || []).filter((d) => d && d.id && d.label).map((d) => [d.id, String(d.label).trim()]));
+  for (const q of all) if (q.label === q.path && domLabel.get(q.path)) q.label = domLabel.get(q.path);
   // Needs sponsorship and the posting or a required question of its form
   // rules that out (US citizenship, a clearance, no sponsorship): auto-apply
   // stops here, before any AI; a manual Autofill still fills (as Greenhouse).
