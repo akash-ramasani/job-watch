@@ -17,7 +17,7 @@ test("relocation support with two No options: near the job, 'already based'", as
   const E = await load();
   assert.equal(E.answerQuestion(rel, P("San Francisco, CA"), null).answers[0].value, REL[1]);
 });
-test("relocation support with two No options: away from home, left for the person", async () => {
+test("relocation support with two No options: away from home, 'Yes, I would be relocating'", async () => {
   const E = await load();
-  assert.equal(E.answerQuestion(rel, P("Culver City, CA"), null).answers.length, 0);
+  assert.equal(E.answerQuestion(rel, P("Culver City, CA"), null).answers[0].value, REL[0]);
 });

@@ -2526,7 +2526,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
   if (key === "enrolledNow") {
     const ends = (Array.isArray(profile.education) ? profile.education : []).map((e) => Date.parse(`1 ${e.endDate || ""}`) || Date.parse(e.endDate || "")).filter((t) => Number.isFinite(t));
-    if (!ends.length) return unanswered("Only you can answer: whether you are enrolled now");
+    if (!ends.length) return unanswered("no degree dates in the Profile: for the AI, from the resume");
     // A degree ending this month or later is still under way.
     const enrolled = Math.max(...ends) > Date.now();
     return pickYesNo(enrolled ? "Yes" : "No", enrolled ? "a degree still under way" : "the latest degree is finished", SOURCE.PROFILE, 0.9);
@@ -2537,11 +2537,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const near = !jl || /\bremote\b/.test(jl) || cityTerms(profile).some((t) => placeHit(jl, t)) || (profile.metroCities || []).some((c) => placeHit(jl, norm(c)));
     const assist = /assist|support|package|reimburs|benefit|stipend|bonus|financial/.test(norm(label));
     // 2026-12-09 Scopely: two "No" options ("No – I am already based in the required location", "No - I am not
-    // willing to relocate"): near the job, the "already based" one; away from it, left for the person.
+    // willing to relocate"): near the job, the "already based" one; away from it, the "Yes, I would be relocating" one
+    // (the owner, 2026-12-09: willing to move; that option is the only true one).
     const opts = isSelect ? (primary.values || primary.options || []) : [];
     if (opts.filter((o) => /^no\b/.test(norm(o.label))).length > 1) {
-      const based = near && findOnly(primary, [/^no\b.*\b(already (based|live|living|located|reside)|currently (live|reside|based))/]);
-      return based ? out([{ name, value: based.value }], SOURCE.PROFILE, 0.85, "lives near the job") : unanswered("Only you can answer: relocation for a job away from home");
+      const pick = near ? findOnly(primary, [/^no\b.*\b(already (based|live|living|located|reside)|currently (live|reside|based))/]) : findOnly(primary, [/^yes\b.*\brelocat/]);
+      return pick ? out([{ name, value: pick.value }], SOURCE.PROFILE, 0.85, near ? "lives near the job" : "would move for the job") : unanswered("no matching relocation option: for the AI");
     }
     return pickYesNo(assist || near ? "No" : "Yes", assist ? "no relocation assistance needed" : near ? "lives near the job" : "would move for the job", SOURCE.PROFILE, 0.85);
   }
@@ -2556,7 +2557,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const mgmt = /\b(managed|managing|led|leading) (a |the |an )?(team|group) of (\d+|[a-z]+) (engineers|people|developers|reports)|\bdirect reports\b|\b(engineering|people|team) manager\b|\btech(nical)? lead\b|\bteam lead\b/.test(rt);
     const postDegree = /post.?(phd|ph\.d|doctoral|doc)\b|after (your|a|the) (phd|ph\.d|doctorate)/.test(l2);
     // Nothing of it on the resume: No, zero, or the lowest bucket. Shown on the resume: for the person to count.
-    if (mgmt && !postDegree) return unanswered("Only you can answer: years of management or team leadership");
+    if (mgmt && !postDegree) return unanswered("management or team-lead years: for the AI, from the resume");
     if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
     const opts = primary.values || primary.options || [];
     const yesNo = opts.length <= 3 && opts.some((o) => /^yes\b/.test(norm(o.label))) && opts.some((o) => /^no\b/.test(norm(o.label)));
@@ -2681,7 +2682,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // "Do you reside in the location specified for this role?" names no place: the job's own location is the place.
     if (!body.includes(":") && !/relocat/.test(body) && /\b(location|office|city|area)\b.{0,25}\b(specified|listed|posted|advertised)\b|\b(location|office)\b (for|of) (this|the) (job|role|position)|\bthe office location\b|\b(this|the) (job|role|position)('s)? location\b/.test(body)) {
       const jl = norm(profile.jobLocationName || "");
-      if (!jl) return unanswered("Only you can answer: the job's location is not on the form");
+      if (!jl) return unanswered("the job's location is not on the form: for the AI");
       const there = mine.some((t) => placeHit(jl, t)) || (/\bremote\b/.test(jl) && norm(profile.country || "") === "united states" && !/canada|europe|uk\b|india|emea|apac|latam/.test(jl));
       const a = there ? "Yes" : "No";
       if (isSelect) { const m = matchOption(primary, a) || findOnly(primary, [new RegExp("^" + a.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 0.9, there ? "lives near the job's location" : "lives elsewhere") : unanswered(`no "${a}" option`); }
