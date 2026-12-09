@@ -1808,7 +1808,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
 }
 
 /**
- * One-off catch-up for one feed (scripts/harvest-week.mjs, harvest-all-open.mjs):
+ * One-off catch-up for one feed (the harvest scripts, removed 2026-12-09; see git history):
  * jobs posted in [since, until) that `wantJob(title, description)` accepts and
  * that aren't in the database yet, written with an expiry no earlier than
  * `retainUntil`. With `extendExisting`, matching jobs already stored get the
@@ -2328,7 +2328,7 @@ function workdayReqIdFromRow(row) {
  *                        posting date disagreeing with the list)
  */
 async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label, pageSize, fetchPage, fetchDetail, keep, harvest = null, deferSeen = null }) {
-  // harvest = { maxAgeDays, wantRow(row) }: a one-off catch-up (scripts/harvest-week.mjs).
+  // harvest = { maxAgeDays, wantRow(row) }: a one-off catch-up (the removed harvest scripts, in git history).
   // It ignores what was already seen, reaches back maxAgeDays, fetches details
   // only for rows wantRow() accepts, has no per-feed cap, and never seeds state.
   const stateRef = db.collection("users").doc(userId).collection("feedState").doc(feedId);
