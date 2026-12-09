@@ -437,6 +437,8 @@ function classify(label, kind = "") {
   if (/\bpronouns?\b/.test(l)) return "pronouns";
   if (has("preferred", "first name")) return "preferredFirstName";
   if (has("preferred", "last name")) return "preferredLastName";
+  // Both names in one box: "Please list legal first and last name" got the last name alone (FanDuel, 2026-12-08).
+  if (/\b(first|given) (and|&|\+) (last|family) names?\b|\b(first|given),? (middle,? )?(and|&) (last|family) names?\b|\bfull (legal )?name\b|\blegal full name\b/.test(l) && !/\b(school|company|employer|reference|manager|recruiter|referr)/.test(l)) return "legalFullName";
   if (/^(legal )?(first|given) name/.test(l)) return "legalFirstName";
   if (/^(legal )?(last name|surname|family name)/.test(l)) return "legalLastName";
   if (/^middle name/.test(l)) return "middleName";
@@ -2718,7 +2720,11 @@ export function mapForm(questions, profile, ai, { given = null } = {}) {
   let prev = null;
   let prevQ = null;
   // Separate City / State / ZIP boxes: then an "Address" box is the street line.
-  const formHasAddressParts = questions.some((x) => ["city", "cityState", "region", "postalCode", "addressLine2"].includes(classifyQuestion(x)));
+  // Only boxes that are parts of an address ("City", "Postal Code", "Address Line 2"): a question about where the
+  // person is ("Where are you currently located? (city, state)") is not one, and cut CoreWeave's "Legal Address" to
+  // its first line (2026-12-08).
+  const formHasAddressParts = questions.some((x) => ["city", "cityState", "region", "postalCode", "addressLine2"].includes(classifyQuestion(x))
+    && !/\?|\b(where|located|live|reside|based|relocat|work out of|intend)\b/i.test(String(x.label || "")));
   for (const q of questions) {
     // Already answered on the page (Workday shows "If yes, please explain"
     // only after Yes is picked, and reads the page again): that answer is the
