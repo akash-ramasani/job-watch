@@ -9,6 +9,8 @@ import { useToast } from "../components/Toast/ToastProvider";
 import { Checkbox, PhoneInput, TextInput, VerificationCodeInput, hintCls, labelCls } from "../components/kit";
 import { track } from "../lib/analytics";
 import { LogoMark } from "../components/brand/Logo";
+import { authErrorText, mfaResolver, resolveWithTotp } from "../lib/mfa";
+import type { MultiFactorResolver } from "firebase/auth";
 
 /** The `code` and `message` of a thrown value (Firebase errors carry both). */
 function errorInfo(err: unknown): { code: string; message: string } {
@@ -62,6 +64,29 @@ export default function Login() {
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  // Two-factor: a sign-in of an account with an authenticator app stops here until the app's code is given.
+  const [mfa, setMfa] = useState<{ resolver: MultiFactorResolver; method: LoginMethod } | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+
+  async function onMfa(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!mfa) return;
+    setErr("");
+    setBusy(true);
+    try {
+      const cred = await resolveWithTotp(mfa.resolver, mfaCode);
+      if (mfa.method === "phone" && !cred.user.email) throw new Error(PHONE_NOT_LINKED);
+      destroyRecaptcha();
+      saveLastMethod(mfa.method);
+      track("login_completed", { method: mfa.method, twoFactor: true });
+      showToast("Logged in successfully!", "success");
+      setMfa(null);
+    } catch (e2) {
+      setErr(authErrorText(e2, "That code is not right."));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -77,6 +102,8 @@ export default function Login() {
       track("login_completed", { method: "email" });
       showToast("Logged in successfully!", "success");
     } catch (e2) {
+      const resolver = mfaResolver(auth, e2);
+      if (resolver) { setMfa({ resolver, method: "email" }); setMfaCode(""); return; }
       const { code, message } = errorInfo(e2);
       track("login_failed", { method: "email", reason: code || "unknown" });
       setErr(message || "Login failed");
@@ -158,6 +185,8 @@ export default function Login() {
       saveLastMethod("phone");
       showToast("Logged in successfully!", "success");
     } catch (error) {
+      const resolver = mfaResolver(auth, error);
+      if (resolver) { setMfa({ resolver, method: "phone" }); setMfaCode(""); return; }
       const notLinked = errorInfo(error).message === PHONE_NOT_LINKED;
       setErr(notLinked ? PHONE_NOT_LINKED : "Invalid or expired OTP");
       showToast(notLinked ? PHONE_NOT_LINKED : "Invalid OTP. Please try again.", "error");
@@ -193,7 +222,19 @@ export default function Login() {
           {/* Both methods in one box as tall as the email form, so switching tabs never moves the page: the column is
               centred, and the shorter phone form pulled everything down by half the difference (52px). */}
           <div className="mt-8 min-h-[18.5rem]">
-          {loginMethod === "email" && (
+          {mfa && (
+            <form onSubmit={onMfa} className="space-y-6">
+              <div>
+                <label htmlFor="login-mfa" className={`${labelCls} text-center`}>Authenticator code</label>
+                <VerificationCodeInput id="login-mfa" value={mfaCode} onChange={setMfaCode} disabled={busy} autoFocus className="mx-auto mt-3" />
+                <p className={`${hintCls} mt-3 text-center`}>Two-factor authentication is on. Enter the 6-digit code from your authenticator app.</p>
+              </div>
+              {err && <div className="text-red-500 text-sm">{err}</div>}
+              <button type="submit" disabled={busy || mfaCode.length !== 6} className="btn-primary py-2.5">{busy ? "Verifying..." : "Verify & Sign In"}</button>
+              <button type="button" disabled={busy} onClick={() => { setMfa(null); setErr(""); }} className="w-full text-sm font-semibold text-gray-500 hover:text-gray-700 py-2">Back</button>
+            </form>
+          )}
+          {!mfa && loginMethod === "email" && (
             <form onSubmit={onSubmit} className="space-y-6">
               <div>
                 <label htmlFor="login-email" className={labelCls}>Email address</label>
@@ -212,7 +253,7 @@ export default function Login() {
             </form>
           )}
 
-          {loginMethod === "phone" && (
+          {!mfa && loginMethod === "phone" && (
             <div className="space-y-6">
               {!confirmationResult ? (
                 <form onSubmit={onSendOTP} className="space-y-6">

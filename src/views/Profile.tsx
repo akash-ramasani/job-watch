@@ -38,6 +38,7 @@ import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
 import ResumeProfileSection from "../components/Resume/ResumeProfileSection";
 import JobTypesCard from "../components/JobTypesCard";
+import { PasswordCard, TwoFactorCard } from "../components/Security/SecurityCards";
 import SkipCompaniesCard from "../components/SkipCompaniesCard";
 import SavedAnswersCard from "../components/SavedAnswersCard";
 import { contactFromUser, downloadResumePdf, downloadResumeTex, profileToResume } from "../lib/resumeDownloads";
@@ -1014,6 +1015,14 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               </div>
             </div>
           </SectionCard>
+        </Reveal>
+
+        {/* ═══ PASSWORD AND TWO-FACTOR ═══ */}
+        <Reveal index={card++}>
+          <PasswordCard />
+        </Reveal>
+        <Reveal index={card++}>
+          <TwoFactorCard />
         </Reveal>
 
         {/* ═══ LOGIN HISTORY ═══ */}
