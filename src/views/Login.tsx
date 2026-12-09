@@ -68,13 +68,13 @@ export default function Login() {
   const [mfa, setMfa] = useState<{ resolver: MultiFactorResolver; method: LoginMethod } | null>(null);
   const [mfaCode, setMfaCode] = useState("");
 
-  async function onMfa(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function onMfa(e?: FormEvent<HTMLFormElement>, typed?: string) {
+    e?.preventDefault();
     if (!mfa) return;
     setErr("");
     setBusy(true);
     try {
-      const cred = await resolveWithTotp(mfa.resolver, mfaCode);
+      const cred = await resolveWithTotp(mfa.resolver, typed ?? mfaCode);
       if (mfa.method === "phone" && !cred.user.email) throw new Error(PHONE_NOT_LINKED);
       destroyRecaptcha();
       saveLastMethod(mfa.method);
@@ -226,7 +226,7 @@ export default function Login() {
             <form onSubmit={onMfa} className="space-y-6">
               <div>
                 <label htmlFor="login-mfa" className={`${labelCls} text-center`}>Authenticator code</label>
-                <VerificationCodeInput id="login-mfa" value={mfaCode} onChange={setMfaCode} disabled={busy} autoFocus className="mx-auto mt-3" />
+                <VerificationCodeInput id="login-mfa" value={mfaCode} onChange={(v) => { setMfaCode(v); if (v.length === 6 && !busy) onMfa(undefined, v); }} disabled={busy} autoFocus className="mx-auto mt-3" />
                 <p className={`${hintCls} mt-3 text-center`}>Two-factor authentication is on. Enter the 6-digit code from your authenticator app.</p>
               </div>
               {err && <div className="text-red-500 text-sm">{err}</div>}

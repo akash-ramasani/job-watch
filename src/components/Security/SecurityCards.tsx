@@ -56,7 +56,8 @@ function CodeStep({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (code
     <div className="flex flex-col gap-4">
       <div>
         <label htmlFor="recheck-code" className={labelCls}>Authenticator code</label>
-        <VerificationCodeInput id="recheck-code" value={code} onChange={setCode} disabled={busy} autoFocus className="mt-2" />
+        {/* The sixth digit sends it: no button press needed. */}
+        <VerificationCodeInput id="recheck-code" value={code} onChange={(v) => { setCode(v); if (v.length === 6 && !busy) onSubmit(v); }} disabled={busy} autoFocus className="mt-2" />
         <p className={hintCls}>The 6-digit code from your authenticator app.</p>
       </div>
       <div className="flex gap-3">
@@ -215,9 +216,9 @@ export function TwoFactorCard() {
     const cred = await resolveWithTotp(resolver, c);
     if (then === "on") await startScan(cred.user); else await turnOff(cred.user);
   });
-  const onEnroll = () => run(async () => {
+  const onEnroll = (c = code) => run(async () => {
     if (!user || !secret) return;
-    await multiFactor(user).enroll(TotpMultiFactorGenerator.assertionForEnrollment(secret, code.trim()), "Authenticator app");
+    await multiFactor(user).enroll(TotpMultiFactorGenerator.assertionForEnrollment(secret, c.trim()), "Authenticator app");
     track("two_factor_enabled");
     showToast("Two-factor authentication is on.", "success");
     cancel(); refresh((n) => n + 1);
@@ -298,10 +299,10 @@ export function TwoFactorCard() {
               </div>
               <div className={cn("border-t pt-5", cardDividerCls)}>
                 <h3 className={groupTitleCls}>2. Enter the 6-digit code</h3>
-                <VerificationCodeInput id="mfa-enroll-code" value={code} onChange={setCode} disabled={busy} className="mt-3" />
+                <VerificationCodeInput id="mfa-enroll-code" value={code} onChange={(v) => { setCode(v); if (v.length === 6 && !busy) onEnroll(v); }} disabled={busy} autoFocus className="mt-3" />
               </div>
               <div className="flex gap-3">
-                <ActionButton loading={busy} loadingLabel="Turning on…" disabled={code.length !== 6} onClick={onEnroll}>Verify and turn on</ActionButton>
+                <ActionButton loading={busy} loadingLabel="Turning on…" disabled={code.length !== 6} onClick={() => onEnroll()}>Verify and turn on</ActionButton>
                 <ActionButton variant="ghost" disabled={busy} onClick={cancel}>Cancel</ActionButton>
               </div>
             </div>
