@@ -31,5 +31,5 @@ export const RESTORING_SCRIPT =
   `(function(){try{if(${JSON.stringify(VISITOR_PATHS)}.indexOf(location.pathname.replace(/\\/+$/,"")||"/")>-1&&` +
   `localStorage.getItem(${JSON.stringify(SIGNED_IN_HINT_KEY)})==="1"){` +
   `var s=document.createElement("style");s.id=${JSON.stringify(RESTORING_STYLE_ID)};` +
-  `s.textContent="#root{visibility:hidden}";document.head.appendChild(s);` +
+  `s.textContent="#root{visibility:hidden}#jw-restoring-skeleton{display:block}";document.head.appendChild(s);` +
   `setTimeout(function(){s.remove()},5000)}}catch(e){}})()`;

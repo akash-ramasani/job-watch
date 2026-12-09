@@ -36,7 +36,7 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="flex h-screen w-full">
+    <>
       <div className="flex w-full flex-col justify-center px-4 py-12 lg:w-[45%] lg:px-20 xl:px-24">
         <div className="mx-auto w-full max-w-sm">
           <div className="flex items-center gap-2 mb-8">
@@ -78,14 +78,6 @@ export default function ForgotPassword() {
           </form>
         </div>
       </div>
-      <div className="relative hidden w-0 flex-1 lg:block">
-        <img 
-          className="absolute inset-0 size-full object-cover" 
-          src="https://images.unsplash.com/photo-1496917756835-20cb06e75b4e?auto=format&fit=crop&w=1908&q=80" 
-          alt="Workspace" 
-        />
-        <div className="absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-white to-transparent" />
-      </div>
-    </div>
+    </>
   );
 }

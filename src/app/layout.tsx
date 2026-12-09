@@ -97,6 +97,27 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="h-full">
         {/* Before #root is parsed: keeps the visitor page from flashing for a signed-in browser. */}
         <script dangerouslySetInnerHTML={{ __html: RESTORING_SCRIPT }} />
+        {/* What a signed-in browser sees until the app's own loading screen takes over: the bar and a page's shape,
+            in the server's HTML, so the first paint is the dashboard's frame and not a blank page held back by the
+            cover above for ~3 s (LCP). Hidden unless that cover is up (index.css, signedInHint.ts). */}
+        <div id="jw-restoring-skeleton" aria-hidden className="fixed inset-0 z-[70] overflow-hidden bg-background">
+          <div className="mx-auto flex h-20 max-w-[1400px] items-center justify-between px-6 lg:px-8">
+            <span className="block h-7 w-32 animate-pulse rounded-sm bg-gray-900/[0.06]" />
+            <span className="hidden items-center gap-12 md:flex">
+              <span className="block h-4 w-20 rounded-sm bg-gray-900/[0.06]" /><span className="block h-4 w-12 rounded-sm bg-gray-900/[0.06]" /><span className="block h-4 w-28 rounded-sm bg-gray-900/[0.06]" />
+            </span>
+            <span className="flex items-center gap-4"><span className="block h-4 w-14 rounded-sm bg-gray-900/[0.06]" /><span className="block h-8 w-24 rounded-full bg-gray-900/[0.06]" /></span>
+          </div>
+          <div className="ramp-container">
+            <div className="page-wrapper w-full">
+              <div className="flex min-h-[96px] flex-col justify-center py-3">
+                <span className="block h-10 w-56 animate-pulse rounded-sm bg-gray-900/[0.06] lg:h-12" />
+                <span className="mt-3 block h-4 w-[28rem] max-w-full animate-pulse rounded-sm bg-gray-900/[0.06]" />
+              </div>
+              <div className="mt-6 h-[420px] animate-pulse border border-gray-900/10 bg-gray-900/[0.03]" />
+            </div>
+          </div>
+        </div>
         {/* #root is styled in index.css (full height, above the page backdrop). */}
         <div id="root" className="h-full">
           <Providers>{children}</Providers>

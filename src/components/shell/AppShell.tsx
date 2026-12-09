@@ -44,9 +44,12 @@ let firstPageShown = false;
 
 /** The page transition: each route fades and slides in (10px up, over 0.2s: .page-in in src/index.css; a CSS
  *  animation, where it was Framer Motion's until 2026-12-09, so that library is not part of every page). */
+// Sign in, sign up and forgot password are one frame (src/app/(auth)/layout.tsx) with the form swapped inside it:
+// one key for the three, so the frame and its picture stay mounted instead of loading again on each move.
+const AUTH_PAGES = new Set(["/login", "/signup", "/forgot-password"]);
 function PageTransition({ className, children }: { className?: string; children: ReactNode }) {
   const pathname = usePathname();
-  return <PageIn key={pathname} className={className}>{children}</PageIn>;
+  return <PageIn key={AUTH_PAGES.has(pathname) ? "auth" : pathname} className={className}>{children}</PageIn>;
 }
 
 /** One page of the transition, mounted afresh for each route. */
@@ -106,7 +109,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </div>
       ) : (
         <>
-          <main className="flex-1">
+          {/* At least a window tall: the footer starts below the fold, so the page arriving under it never pushes it
+              down the screen (it showed for a moment on every reload and moved: a layout shift of 1.00). */}
+          <main className="min-h-[100svh] flex-1">
             <div className="ramp-container">
               <PageTransition>{content}</PageTransition>
             </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
-import { signInWithEmailAndPassword, signInWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
+import { signInWithEmailAndPassword, signInWithPhoneNumber, RecaptchaVerifier, setPersistence, browserLocalPersistence, browserSessionPersistence, type ConfirmationResult } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
 import { auth, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
@@ -34,6 +34,14 @@ interface CheckPhoneResponse {
 
 const PHONE_NOT_LINKED = "This phone number is not linked to any account.";
 
+/** localStorage: how this browser signed in last ("email" or "phone"), for the "Last used" tag. */
+const LAST_METHOD_KEY = "jw_last_login_method";
+const readLastMethod = (): LoginMethod | null => {
+  try { const v = localStorage.getItem(LAST_METHOD_KEY); return v === "email" || v === "phone" ? v : null; } catch { return null; }
+};
+const noopSubscribe = () => () => {};
+const saveLastMethod = (m: LoginMethod) => { try { localStorage.setItem(LAST_METHOD_KEY, m); } catch { /* private mode */ } };
+
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +50,13 @@ export default function Login() {
 
   const { showToast } = useToast();
 
-  const [loginMethod, setLoginMethod] = useState<LoginMethod>("email");
+  // The method used last time: tagged, and opened first (null on the server and while hydrating).
+  const lastMethod = useSyncExternalStore(noopSubscribe, readLastMethod, () => null);
+  const [picked, setLoginMethod] = useState<LoginMethod | null>(null);
+  const loginMethod: LoginMethod = picked ?? lastMethod ?? "email";
+  // Remember me (on unless unticked): stay signed in after the browser closes; off, only for this tab's session.
+  const [remember, setRemember] = useState(true);
+  const persist = () => setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
   
   // Phone Auth State
   const [phone, setPhone] = useState("");
@@ -57,7 +71,9 @@ export default function Login() {
       // Sign in — useSessionGuard (in App.jsx) handles registerSession automatically
       // after the user object becomes available. DO NOT call registerSession here;
       // a duplicate call would race and eject the device we just logged in on.
+      await persist();
       await signInWithEmailAndPassword(auth, email.trim(), password);
+      saveLastMethod("email");
       track("login_completed", { method: "email" });
       showToast("Logged in successfully!", "success");
     } catch (e2) {
@@ -110,6 +126,7 @@ export default function Login() {
       });
       (window as RecaptchaWindow).recaptchaVerifier = verifier;
 
+      await persist();
       const confirmation = await signInWithPhoneNumber(auth, phone, verifier);
       setConfirmationResult(confirmation);
       showToast("OTP sent via SMS!", "success");
@@ -138,6 +155,7 @@ export default function Login() {
       }
       
       destroyRecaptcha();
+      saveLastMethod("phone");
       showToast("Logged in successfully!", "success");
     } catch (error) {
       const notLinked = errorInfo(error).message === PHONE_NOT_LINKED;
@@ -149,7 +167,7 @@ export default function Login() {
   }
 
   return (
-    <div className="flex h-screen w-full">
+    <>
       <div className="flex w-full flex-col justify-center px-4 py-12 sm:px-6 lg:w-[45%] lg:flex-none lg:px-20 xl:px-24">
         <div className="mx-auto w-full max-w-sm">
           <div className="flex items-center gap-2 mb-8">
@@ -162,8 +180,14 @@ export default function Login() {
           </p>
 
           <div className="mt-8 flex rounded-xl p-1 bg-gray-100/80">
-            <button type="button" onClick={() => { setLoginMethod("email"); setErr(""); }} className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-all ${loginMethod === "email" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>Email</button>
-            <button type="button" onClick={() => { setLoginMethod("phone"); setErr(""); }} className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-all ${loginMethod === "phone" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>Phone Number</button>
+            {(["email", "phone"] as const).map((m) => (
+              <button key={m} type="button" onClick={() => { setLoginMethod(m); setErr(""); }} className={`relative flex-1 rounded-lg py-2 text-sm font-semibold transition-all ${loginMethod === m ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>
+                {m === "email" ? "Email" : "Phone Number"}
+                {lastMethod === m && (
+                  <span className="pointer-events-none absolute -top-2.5 right-2 rounded-full bg-spring px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-white">Last used</span>
+                )}
+              </button>
+            ))}
           </div>
 
           {loginMethod === "email" && (
@@ -177,7 +201,7 @@ export default function Login() {
                 <TextInput id="login-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-2" />
               </div>
               <div className="flex items-center justify-between">
-                <Checkbox id="remember" label="Remember me" />
+                <Checkbox id="remember" label="Remember me" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                 <Link href="/forgot-password" className="text-sm font-semibold text-neutral-900">Forgot password?</Link>
               </div>
               {err && <div className="text-red-500 text-sm">{err}</div>}
@@ -214,11 +238,7 @@ export default function Login() {
           )}
         </div>
       </div>
-      <div className="relative hidden w-0 flex-1 lg:block">
-        <img className="absolute inset-0 size-full object-cover" src="https://images.unsplash.com/photo-1496917756835-20cb06e75b4e?auto=format&fit=crop&w=1908&q=80" alt="Workspace" />
-        <div className="absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-white to-transparent" />
-      </div>
       <div id="login-recaptcha-container"></div>
-    </div>
+    </>
   );
 }

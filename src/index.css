@@ -442,3 +442,11 @@ textarea:-webkit-autofill, select:-webkit-autofill {
   transition: background-color 600000s 0s, color 600000s 0s;
 }
 input:autofill { background: transparent; filter: none; }
+
+/* Password dots: Instrument Sans draws the bullet tiny. Verdana's is a full-size dot, spaced a little, once there is
+   something typed (the placeholder keeps the page's font). */
+input[type="password"]:not(:placeholder-shown) { font-family: Verdana, "Segoe UI Symbol", sans-serif; letter-spacing: 0.18em; font-size: 1rem; }
+
+/* The signed-in page's frame, drawn from the server's HTML before any script runs (see RESTORING_SKELETON in
+   src/app/layout.tsx): shown only while the restoring cover is up. */
+#jw-restoring-skeleton { display: none; }

@@ -163,7 +163,7 @@ export default function Signup() {
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-white">
+    <>
       <div className="flex w-full flex-col justify-center px-4 py-12 sm:px-6 lg:w-[45%] lg:flex-none lg:px-20 xl:px-24">
         <div className="mx-auto w-full max-w-sm">
           <div>
@@ -232,10 +232,6 @@ export default function Signup() {
         </div>
       </div>
 
-      <div className="relative hidden w-0 flex-1 lg:block">
-        <img className="absolute inset-0 size-full object-cover" src="https://images.unsplash.com/photo-1507537297725-24a1c029d3ca?auto=format&fit=crop&w=1908&q=80" alt="Job Search" />
-        <div className="absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-white to-transparent" />
-      </div>
-    </div>
+    </>
   );
 }
