@@ -2,12 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useAuth } from "@/contexts/AuthContext";
-import { AuthLoading, PageFallback, useSignedInHint } from "@/components/auth/guards";
+import { AuthLoading, useSignedInHint } from "@/components/auth/guards";
+import { HomeSkeleton } from "@/components/skeletons/PageSkeletons";
 import LandingPage from "@/views/LandingPage";
 
 // The dashboard loads only for signed-in users, so visitors (and crawlers)
 // of the landing page don't download it.
-const Home = dynamic(() => import("@/views/Home"), { loading: () => <PageFallback /> });
+const Home = dynamic(() => import("@/views/Home"), { loading: () => <HomeSkeleton /> });
 
 /**
  * `/`: the landing page for visitors, the dashboard for signed-in users.

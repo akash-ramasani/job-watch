@@ -210,3 +210,73 @@ export function GenericPageSkeleton() {
     </div>
   );
 }
+
+/** The dashboard (src/views/Home.tsx), section for section and in the same boxes as the real ones (measured against
+ *  them, 2026-12-08): the hero (full width under the bar, a window tall: the eyebrow, the two-line heading at the
+ *  hero's own type size, the paragraph beside the two buttons, the row of numbers at the bottom), the live map (its
+ *  heading, then the map's 82vh box), and "How fast you apply" (its heading and the dark journey panel). No hooks:
+ *  the root layout draws it in the server's HTML too. */
+export function HomeSkeleton() {
+  const bar = "block animate-pulse rounded-sm bg-gray-900/[0.06] motion-reduce:animate-none";
+  return (
+    <div role="status" aria-label="Loading your dashboard">
+      {/* Hero: under the 80px bar as the real one is (-mt-20), full width. */}
+      <section className="relative left-1/2 right-1/2 -mx-[50vw] -mt-20 flex min-h-screen w-screen flex-col justify-center overflow-hidden">
+        <div className="relative mx-auto w-full max-w-[1400px] px-6 py-32 lg:px-12 lg:py-40">
+          <div className="mb-8 flex items-center gap-3"><span className="h-px w-8 bg-gray-900/20" /><span className={cn(bar, "h-4 w-72")} /></div>
+          {/* The heading's two lines at its own size (clamp 3rem…10rem, leading 0.9): "Never miss" and "a role". */}
+          <div className="mb-12" style={{ fontSize: "clamp(3rem,12vw,10rem)", lineHeight: 0.9 }}>
+            <div className="flex h-[0.9em] items-center"><span className={cn(bar, "h-[0.7em] w-[4.8em] max-w-full")} /></div>
+            <div className="flex h-[0.9em] items-center"><span className={cn(bar, "h-[0.7em] w-[2.9em] max-w-full")} /></div>
+          </div>
+          <div className="grid items-end gap-12 lg:grid-cols-2 lg:gap-24">
+            <div className="max-w-xl space-y-3">
+              <span className={cn(bar, "h-6 w-full")} /><span className={cn(bar, "h-6 w-11/12")} /><span className={cn(bar, "h-6 w-2/3")} />
+            </div>
+            <div className="flex flex-col items-start gap-4 sm:flex-row">
+              <span className={cn(bar, "h-14 w-[10.5rem] rounded-full")} /><span className={cn(bar, "h-14 w-[12.25rem] rounded-full")} />
+            </div>
+          </div>
+        </div>
+        {/* The row of numbers at the bottom. */}
+        <div className="absolute bottom-12 left-0 right-0 flex gap-16 overflow-hidden px-6 lg:px-12">
+          {[28, 36, 20, 32].map((w, i) => (
+            <div key={i} className="flex shrink-0 items-baseline gap-4">
+              <span className={cn(bar, "h-10 lg:h-12")} style={{ width: `${w * 4}px` }} />
+              <span className="space-y-2"><span className={cn(bar, "h-3.5 w-32")} /><span className={cn(bar, "h-3 w-24")} /></span>
+            </div>
+          ))}
+        </div>
+      </section>
+      {/* Live map: its heading, then the map's box (wide screens only, as the map). */}
+      <section className="relative left-1/2 right-1/2 -mx-[50vw] hidden w-screen border-t border-gray-900/10 md:block">
+        <div className="mx-auto max-w-[1400px] px-6 pt-24 lg:px-12 lg:pt-32">
+          <div className="mb-6 flex items-center gap-3"><span className="h-px w-8 bg-gray-900/20" /><span className={cn(bar, "h-4 w-20")} /></div>
+          <span className={cn(bar, "h-10 w-[22rem] max-w-full lg:h-14 lg:w-[34rem]")} />
+          <span className={cn(bar, "mt-3 h-10 w-[18rem] max-w-full lg:h-14 lg:w-[28rem]")} />
+        </div>
+        <div className="mt-10 h-[82vh] min-h-[560px] animate-pulse bg-gray-900/[0.03] motion-reduce:animate-none" />
+      </section>
+      {/* How fast you apply: its heading and the dark journey panel. */}
+      <div className="page-wrapper">
+        <span className={cn(bar, "h-8 w-64")} />
+        <span className={cn(bar, "mt-2 h-4 w-[30rem] max-w-full")} />
+        <div className="mt-6 h-[420px] animate-pulse rounded-3xl bg-[#1a1919]/90 motion-reduce:animate-none" />
+      </div>
+    </div>
+  );
+}
+
+/** A signed-in page's frame while the session is restored: the bar, then the page's shape (the dashboard's for `/`). */
+export function SignedInSkeleton({ home = false }: { home?: boolean }) {
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="relative z-10 mx-auto flex h-20 max-w-[1400px] items-center justify-between px-6 lg:px-8">
+        <Skeleton className="h-7 w-32" />
+        <div className="hidden items-center gap-12 md:flex">{[20, 12, 28].map((w, i) => <Skeleton key={i} className="h-4" style={{ width: `${w * 4}px` }} />)}</div>
+        <div className="flex items-center gap-4"><Skeleton className="h-4 w-14" /><Skeleton className="h-8 w-24 rounded-full" /></div>
+      </div>
+      <div className="ramp-container">{home ? <HomeSkeleton /> : <GenericPageSkeleton />}</div>
+    </div>
+  );
+}

@@ -190,8 +190,11 @@ export default function Login() {
             ))}
           </div>
 
+          {/* Both methods in one box as tall as the email form, so switching tabs never moves the page: the column is
+              centred, and the shorter phone form pulled everything down by half the difference (52px). */}
+          <div className="mt-8 min-h-[18.5rem]">
           {loginMethod === "email" && (
-            <form onSubmit={onSubmit} className="mt-8 space-y-6">
+            <form onSubmit={onSubmit} className="space-y-6">
               <div>
                 <label htmlFor="login-email" className={labelCls}>Email address</label>
                 <TextInput id="login-email" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-2" />
@@ -210,7 +213,7 @@ export default function Login() {
           )}
 
           {loginMethod === "phone" && (
-            <div className="mt-8 space-y-6">
+            <div className="space-y-6">
               {!confirmationResult ? (
                 <form onSubmit={onSendOTP} className="space-y-6">
                   <div>
@@ -236,6 +239,7 @@ export default function Login() {
               )}
             </div>
           )}
+          </div>
         </div>
       </div>
       <div id="login-recaptcha-container"></div>

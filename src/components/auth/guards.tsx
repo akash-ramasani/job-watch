@@ -1,9 +1,8 @@
 "use client";
-import { Skeleton } from "../kit/Skeleton";
-import { GenericPageSkeleton } from "../skeletons/PageSkeletons";
+import { GenericPageSkeleton, SignedInSkeleton } from "../skeletons/PageSkeletons";
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../../contexts/AuthContext";
 import { liftRestoringCover, SIGNED_IN_HINT_KEY } from "../../contexts/signedInHint";
 import type { AuthUser, Preferences, UserMeta } from "../../types";
@@ -17,19 +16,10 @@ export interface SignedInAuth {
   extInstalled: boolean;
 }
 
-/** Full-screen placeholder while Firebase restores the session. */
-/** While a returning account is restored: the signed-in layout's skeleton (no splash: pages have skeletons). */
+/** While a returning account is restored: the signed-in layout's skeleton, the dashboard's on `/`. */
 export function AuthLoading() {
-  return (
-    <div className="min-h-screen bg-background" role="status" aria-label="Loading JobWatch">
-      <div className="mx-auto flex h-20 max-w-[1400px] items-center justify-between px-6 lg:px-8">
-        <Skeleton className="h-7 w-32" />
-        <div className="hidden items-center gap-12 md:flex">{[20, 12, 28].map((w, i) => <Skeleton key={i} className="h-4" style={{ width: `${w * 4}px` }} />)}</div>
-        <div className="flex items-center gap-4"><Skeleton className="h-4 w-14" /><Skeleton className="h-8 w-24 rounded-full" /></div>
-      </div>
-      <div className="ramp-container"><GenericPageSkeleton /></div>
-    </div>
-  );
+  const home = usePathname() === "/";
+  return <div role="status" aria-label="Loading JobWatch"><SignedInSkeleton home={home} /></div>;
 }
 
 /** Fallback shown while a lazily-loaded route chunk is fetched. */
