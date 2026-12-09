@@ -196,7 +196,20 @@ function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
 export default function Applications({ user }: { user: AuthUser }) {
   const [rows, setRows] = useState<ApplicationRow[] | null>(null);
   const [tab, setTab] = useState<TabKey>("attention");
+  // One application open at a time; opening one closes the other and brings
+  // the opened one's header to the top of the window, under the fixed bar.
   const [open, setOpen] = useState<string | null>(null);
+  const toggle = (id: string, isOpen: boolean) => {
+    setOpen(isOpen ? null : id);
+    if (isOpen) return;
+    // After the other row has closed (0.2s), so its height is gone from the page.
+    setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-app="${CSS.escape(id)}"]`);
+      if (!el) return;
+      const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - Math.max(bar, 0) - 12), behavior: "smooth" });
+    }, 230);
+  };
   const [q, setQ] = useState("");
   const { showToast } = useToast();
 
@@ -295,8 +308,8 @@ export default function Applications({ user }: { user: AuthUser }) {
     const items = isOpen ? formItems(a) : [];
 
     return (
-      <li key={a.id} className={cn("transition-colors", isOpen ? "bg-gray-900/[0.02]" : "hover:bg-gray-900/[0.02]")}>
-        <button type="button" onClick={() => setOpen(isOpen ? null : a.id)} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left">
+      <li key={a.id} data-app={a.id} className={cn("transition-colors", isOpen ? "bg-gray-900/[0.02]" : "hover:bg-gray-900/[0.02]")}>
+        <button type="button" onClick={() => toggle(a.id, isOpen)} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left">
           <div className="min-w-0 flex-1">
             <p className={cn(eyebrowCls, "truncate")}>
               {a.companyName || a.org || "Unknown company"}
@@ -381,8 +394,6 @@ export default function Applications({ user }: { user: AuthUser }) {
                               <button type="button" onClick={() => downloadResume(a)} disabled={downloading === a.id} className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
                                 {x.answer || "Resume"} <Download className="size-3.5 shrink-0" aria-hidden />
                               </button>
-                            ) : x.answer.trim() === "<cover letter>" ? (
-                              <p className="text-gray-500">Written by JobWatch and pasted into the form. Its text was saved only from Dec 8, 2026.</p>
                             ) : (
                               <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
                             )}
@@ -402,7 +413,6 @@ export default function Applications({ user }: { user: AuthUser }) {
                 {Array.isArray(a.gateReasons) && a.gateReasons.length > 0 && (
                   <p className="text-sm text-gray-500">Stopped before submit: {a.gateReasons.filter((r) => !/^trace:/.test(r)).join("; ")}</p>
                 )}
-                {a.extensionVersion && <p className="text-xs text-gray-400">Extension {a.extensionVersion}</p>}
               </div>
             </motion.div>
           )}
@@ -501,7 +511,8 @@ function formItems(a: ApplicationRow): FormItem[] {
     .map(({ x }) => x);
   // What the person knows about themselves (name, email, phone) and the
   // voluntary self-identification questions are left out; anything still open is always shown.
-  const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label)));
+  // A cover letter recorded before its text was kept ("<cover letter>") has nothing to show.
+  const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label) || x.answer.trim() === "<cover letter>"));
   return groupAddress(shown);
 }
 
