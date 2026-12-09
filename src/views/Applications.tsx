@@ -528,7 +528,10 @@ function formItems(a: ApplicationRow): FormItem[] {
   // What the person knows about themselves (name, email, phone) and the
   // voluntary self-identification questions are left out; anything still open is always shown.
   // A cover letter recorded before its text was kept ("<cover letter>") has nothing to show.
-  const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label) || x.answer.trim() === "<cover letter>"));
+  // Workday's terms-and-conditions tick ("Yes, I have read and consent to the terms and conditions") says nothing
+  // worth reading again.
+  const terms = (x: FormItem) => a.source === "workday" && /\bterms (and|&) conditions\b/i.test(x.label) && /^(checked|yes|true)$/i.test(x.answer.trim());
+  const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label) || x.answer.trim() === "<cover letter>" || terms(x)));
   return groupLinks(groupAddress(groupWorkday(shown)));
 }
 
@@ -590,9 +593,10 @@ function groupWorkday(items: FormItem[]): FormItem[] {
     detail: r.from || r.to || r.current ? `${monthYear(r.from || "")}${r.from ? " to " : ""}${r.current ? "Present" : monthYear(r.to || "")}`.trim() : "",
     more: r.desc || "",
   }));
-  const eduRows: FormItem[] = degs.map(([n, d]) => ({
-    key: `education-${n}`, label: d.school || "Education", type: "text", needs: false, note: "",
-    answer: [d.degree, d.field].filter(Boolean).join(", "),
+  // As the jobs: one "Education" heading, "Degree, Field of Study - School", the dates under it.
+  const eduRows: FormItem[] = degs.map(([n, d], i) => ({
+    key: `education-${n}`, label: i === 0 ? "Education" : "", cont: i > 0, type: "text", needs: false, note: "",
+    answer: [[d.degree, d.field].filter(Boolean).join(", "), d.school].filter(Boolean).join(" - "),
     detail: d.from || d.to ? [monthYear(d.from || ""), monthYear(d.to || "")].filter(Boolean).join(" to ") : "",
   }));
   // Each block where its first box was.
