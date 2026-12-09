@@ -103,6 +103,7 @@ const STATUS_Q = /authori[sz]|sponsor|\bvisa\b|work permit|\bcitizen|permanent r
 const YEARS_Q = /\byears?\b.{0,60}\bexperience\b|\bexperience\b.{0,60}\byears?\b/i;
 
 /** Issues for questions that are on the form, at most 10. */
+const EEO_Q = /\b(gender|sex\b|race\b|racial|ethnic|hispanic|latin[oax]\b|veteran|military (status|service)|disabilit|sexual orientation|transgender|pronouns?\b)/i;
 function cleanIssues(out, items) {
   const asked = new Set(items.map((x) => x.question));
   const held = new Map(items.map((x) => [x.question, String(x.answer ?? "").trim()]));
@@ -112,6 +113,10 @@ function cleanIssues(out, items) {
     // Where the person heard of the job is never a reason to hold back Submit
     // (xAI: "Other" flagged because the profile says Job Board, 2026-11-10).
     .filter((i) => !/how did you (hear|find|learn)|where did you (hear|find|learn)|hear about (us|this)|source of (your )?application|referral source/i.test(String(i.question)))
+    // Self-identification (gender, race, ethnicity, veteran, disability, orientation) is filled by rule from the
+    // Profile with the form's closest option; the review never holds Submit for it (CVS Health, 2026-12-09: "Asian
+    // (United States of America)" called a contradiction of the Profile's "Asian (South Asian)").
+    .filter((i) => !EEO_Q.test(String(i.question)))
     .slice(0, 10)
     .map((i) => ({ question: String(i.question).replace(/\s+/g, " ").trim(), problem: String(i.problem || "").slice(0, 300), fix: String(i.fix || "").slice(0, 600), severity: i.severity === "check" ? "check" : "wrong" }));
 }

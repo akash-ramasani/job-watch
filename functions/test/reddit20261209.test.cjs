@@ -21,3 +21,13 @@ test("relocation support with two No options: away from home, 'Yes, I would be r
   const E = await load();
   assert.equal(E.answerQuestion(rel, P("Culver City, CA"), null).answers[0].value, REL[0]);
 });
+
+test("the pre-Submit review never holds Submit for self-identification answers (CVS Health)", () => {
+  const { cleanIssues } = require("../lib/apply/review.cjs");
+  const items = [{ question: "Please select the ethnicity which most accurately describes how you identify yourself.", answer: "Asian (United States of America)" }, { question: "Salary expectation", answer: "Asian" }];
+  const out = { issues: [
+    { question: items[0].question, problem: "contradicts the profile's ethnicity, Asian (South Asian)", fix: "x", severity: "wrong" },
+    { question: "Salary expectation", problem: "not a number", fix: "130000", severity: "wrong" },
+  ] };
+  assert.deepEqual(cleanIssues(out, items).map((i) => i.question), ["Salary expectation"]);
+});
