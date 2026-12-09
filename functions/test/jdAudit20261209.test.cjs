@@ -53,3 +53,13 @@ test("a requirement naming only tools the posting does not name is dropped", () 
   const r = scoreAssessment({ roleFit: "same", requirements: [{ r: "Stripe billing", n: "must", c: "yes", e: "Stripe" }, { r: "React", n: "must", c: "no" }] }, "Built billing on Stripe.", { jobTitle: "Software Engineer", jobText: job });
   assert.deepEqual(r.requirements.map((q) => q.requirement), ["React"]);
 });
+
+test("job text headings: a bold line with an empty italic after it, a heading above sub-headings, LinkedIn tags", () => {
+  const X = require("../lib/jdExtract.cjs");
+  const run = (html) => X.extract([{ html }], X.profileOf(X.loadState(null)), null, "Engineer").jd;
+  const otter = run("<p><strong>What you’ll do</strong><em><br></em></p><ul><li>Build systems and features up and down the stack to ship a new product</li><li>Run experiments and derive insights from data and user feedback</li></ul><p><strong>What we’re looking for</strong></p><ul><li>Experience with Java, Typescript, and React (5+ years)</li></ul><p><strong>Ready to join us?</strong></p><p>#LI-Onsite</p>");
+  assert.match(otter, /^## What you’ll do\n- Build systems/);
+  assert.doesNotMatch(otter, /#LI-|Ready to join us/);
+  const parent = run("<h2>What You’ll Do</h2><h3>Customer Success &amp; Research Partnership</h3><ul><li>Act as a trusted research partner for customers during onboarding and pilots</li><li>Advise customers on study design and question framing</li></ul>");
+  assert.match(parent, /## What You’ll Do\n\n## Customer Success & Research Partnership\n- Act as/);
+});

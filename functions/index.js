@@ -5909,6 +5909,53 @@ exports.rescueField = onCall(
   }
 );
 
+// Applications > "Copy job description" (2026-12-09): the posting read again from its board and cut by
+// lib/jdExtract.cjs with the company's saved profile, so the copy matches the posting as it is now (headings
+// included); the saved job is corrected with it. A board JobWatch cannot read again, or a closed posting: the saved text.
+exports.freshJobText = onCall(
+  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 60 },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    const jobId = String(request.data?.jobId || "");
+    if (!jobId) throw new HttpsError("invalid-argument", "jobId is required.");
+    const ref = db.collection("users").doc(ADMIN_UID).collection("jobs").doc(jobId);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError("not-found", "This job is no longer saved in JobWatch.");
+    const job = snap.data();
+    const saved = { jd: job.jd || null, pay: job.pay || null, jdEligibility: job.jdEligibility || [], fresh: false };
+    try {
+      const feedId = job.companyKey;
+      const feed = feedId ? (await db.collection("users").doc(ADMIN_UID).collection("feeds").doc(feedId).get()).data() : null;
+      const slug = require("./lib/apply/autoApply.cjs").feedSlug(feed?.url || "");
+      const src = String(job.source || "").toLowerCase(), ext = String(job.externalId || "").split("_")[0];
+      let parts = null, apiPay = null;
+      if (src === "greenhouse" && slug?.source === "greenhouse") {
+        const j = await fetchJson(`https://boards-api.greenhouse.io/v1/boards/${slug.slug}/jobs/${encodeURIComponent(ext)}`);
+        if (j?.content) parts = descPartsOf(j, "greenhouse");
+      } else if (src.includes("ashby") && slug?.source === "ashby") {
+        const j = await fetchJson(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug.slug)}?includeCompensation=true`);
+        const p = (j?.jobs || []).find((x) => x.id === ext);
+        if (p) { parts = descPartsOf(p, "ashbyhq"); apiPay = p.compensation?.compensationTierSummary || p.compensation?.scrapeableCompensationSalarySummary || null; }
+      } else if (src === "lever" && slug?.source === "lever") {
+        const p = await fetchJson(`https://api${slug.eu ? ".eu" : ""}.lever.co/v0/postings/${encodeURIComponent(slug.slug)}/${encodeURIComponent(ext)}?mode=json`);
+        if (p?.id) parts = descPartsOf({ list: p }, "lever");
+      }
+      if (!parts || !parts.some((x) => x?.html)) return saved;
+      const prof = feedId ? await db.collection("users").doc(ADMIN_UID).collection("jdProfiles").doc(feedId).get() : null;
+      const state = jdExtract.loadState(prof?.exists ? prof.data() : null);
+      const r = jdExtract.structure({ title: job.title, parts: parts.filter((x) => x && x.html), apiPay }, state);
+      if (!r.fields?.jd) return saved;
+      const { jd, pay, jdEligibility } = r.fields;
+      await ref.set({ jd, pay, jdEligibility }, { merge: true }).catch(() => {});
+      return { jd, pay, jdEligibility, fresh: true };
+    } catch (err) {
+      logger.warn(`freshJobText ${jobId}: ${err?.message || err}`);
+      return saved;
+    }
+  }
+);
+
 // The whole filled form, right before Submit: Claude lists the answers that
 // are wrong (a code in a question box, an empty signing date, a follow-up
 // that contradicts the answer before it); the extension fixes each one with

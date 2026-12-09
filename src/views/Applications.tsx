@@ -305,12 +305,18 @@ export default function Applications({ user }: { user: AuthUser }) {
     try {
       const id = String(a.jobId || "");
       if (!id) throw new Error("gone");
-      const [jobSnap, scoreSnap] = await Promise.all([
+      // The posting read again from its board (freshJobText), so the copy matches it as it is now; the saved text
+      // when the board cannot be read again.
+      const fresh = httpsCallable<{ jobId: string }, Pick<SavedJob, "jd" | "pay" | "jdEligibility">>(functions, "freshJobText", { timeout: 60_000 })({ jobId: id })
+        .then((r) => r.data).catch(() => null);
+      const [jobSnap, scoreSnap, now] = await Promise.all([
         getDoc(doc(db, "users", ADMIN_UID, "jobs", id)),
         getDoc(doc(db, "users", user.uid, "jobScores", id)).catch(() => null),
+        fresh,
       ]);
       if (!jobSnap.exists()) throw new Error("gone");
-      const text = jobDescriptionText(a, jobSnap.data() as SavedJob, (scoreSnap?.exists() ? scoreSnap.data() : null) as SavedScore | null);
+      const job = { ...(jobSnap.data() as SavedJob), ...(now?.jd ? { jd: now.jd, pay: now.pay ?? null, jdEligibility: now.jdEligibility || [] } : {}) };
+      const text = jobDescriptionText(a, job, (scoreSnap?.exists() ? scoreSnap.data() : null) as SavedScore | null);
       await navigator.clipboard.writeText(text);
       showToast("Job description copied", "success");
     } catch (e) {
@@ -706,7 +712,9 @@ const money = (n: number, cur = "USD") => {
 };
 const textOf = (html: string) => html.replace(/<\s*(br|\/p|\/li|\/h\d|\/div)\b[^>]*>/gi, "\n").replace(/<li[^>]*>/gi, "• ").replace(/<[^>]+>/g, " ")
   .replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"')
-  .split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean).join("\n");
+  .split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean)
+  // Headings ("## What you’ll do") as their own line with a blank line before them.
+  .map((l, i) => (/^## /.test(l) ? `${i ? "\n" : ""}${l.slice(3)}` : l)).join("\n");
 
 function jobDescriptionText(a: ApplicationRow, j: SavedJob, s: SavedScore | null): string {
   const out: string[] = [];
@@ -719,14 +727,20 @@ function jobDescriptionText(a: ApplicationRow, j: SavedJob, s: SavedScore | null
     out.push(`Pay: ${money(p.min as number, p.currency)}${p.max !== p.min ? ` to ${money(p.max as number, p.currency)}` : ""}${per}`);
   } else if (p?.text?.length) out.push(`Pay: ${p.text.join(" ")}`);
   if (j.jobUrl || a.jobUrl) out.push(`Link: ${j.jobUrl || a.jobUrl}`);
+  // 1. The posting's own words: the job text (the company's repeated about-us, benefits and legal wording left out),
+  // then its sentences on who can apply and where (sponsorship, citizenship, clearance, on-site).
+  const body = textOf(String(j.jd || j.fullDescription || ""));
+  if (body) out.push("", "Job description (from the posting)", body);
+  const elig = (j.jdEligibility || []).map((e) => e.sentence).filter(Boolean) as string[];
+  if (elig.length) out.push("", "Who can apply and where (from the posting)", ...[...new Set(elig)].map((x) => `• ${x}`));
+  // 2. JobWatch's AI summary of the posting's requirements, as it scored the job: labelled, never mixed with the posting.
   const reqs = s?.fit?.requirements || [];
   const must = reqs.filter((q) => q.need !== "nice" && q.requirement), nice = reqs.filter((q) => q.need === "nice" && q.requirement);
-  if (s?.fit?.minYears) out.push(`Experience asked: ${s.fit.minYears}+ years`);
-  if (must.length) out.push("", "Requirements", ...must.map((q) => `• ${q.requirement}`));
-  if (nice.length) out.push("", "Nice to have", ...nice.map((q) => `• ${q.requirement}`));
-  const elig = (j.jdEligibility || []).map((e) => e.sentence).filter(Boolean) as string[];
-  if (elig.length) out.push("", "Who can apply", ...[...new Set(elig)].map((x) => `• ${x}`));
-  const body = textOf(String(j.jd || j.fullDescription || ""));
-  if (body) out.push("", "Job description", body);
+  if (must.length || nice.length || s?.fit?.minYears) {
+    out.push("", "Requirements in short (JobWatch's AI summary of the posting)");
+    if (s?.fit?.minYears) out.push(`Experience asked: ${s.fit.minYears}+ years`);
+    if (must.length) out.push("Must have:", ...must.map((q) => `• ${q.requirement}`));
+    if (nice.length) out.push("Nice to have:", ...nice.map((q) => `• ${q.requirement}`));
+  }
   return out.join("\n").trim() + "\n";
 }

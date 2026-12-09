@@ -29,7 +29,10 @@ function blocks(html) {
     const raw = h.slice(last, end);
     for (const piece of raw.split(/\n{1,}/)) {
       const t = text(piece); if (!t) continue;
-      const inner = piece.replace(/<(?!\/?(strong|b|u|em|i|span)\b)[^>]+>/gi, "").trim();
+      // Empty or dangling italic/underline/span tags around a bold line do not make it a sentence (Otter, 2026-12-09:
+      // "<strong>What you’ll do</strong><em><br></em>" was read as text and set aside with the company section above it).
+      const inner = piece.replace(/<(?!\/?(strong|b|u|em|i|span)\b)[^>]+>/gi, "").replace(/<(em|i|u|span)\b[^>]*>\s*<\/\1>/gi, "")
+        .replace(/(<(em|i|u|span)\b[^>]*>\s*)+$/i, "").replace(/^(\s*<\/(em|i|u|span)>)+/i, "").trim();
       const bold = /^(\s*<(span|em|i|u)[^>]*>)*\s*<(strong|b)\b[^>]*>[\s\S]*<\/(strong|b)>\s*(<\/(span|em|i|u)>\s*)*:?\s*$/i.test(inner) && !/<\/(strong|b)>[\s\S]*\S[\s\S]*<(strong|b)\b/i.test(inner.replace(/<\/(strong|b)>\s*<(strong|b)\b[^>]*>/gi, ""));
       out.push({ tag: cur.tag, cls: stack.map((s) => s.cls).filter(Boolean).join(" "), text: t, bold, li: stack.some((s) => s.tag === "li") });
     }
@@ -153,6 +156,9 @@ function run(parts, profile, apiPay, title) {
     let cur = { head: part.head || null, kind: k0, blocks: [] }; sections.push(cur); if (JOB_KINDS.has(k0)) sawJobKind = true;
     for (const b of blocks(part.html || "")) {
       if (isHeading(b)) { cur = { head: b.text, kind: classify(norm(b.text).replace(/[: ]+$/, "")), blocks: [] }; sections.push(cur); if (JOB_KINDS.has(cur.kind)) sawJobKind = true; continue; }
+      // LinkedIn's recruiter tags ("#LI-Onsite", "#LI-DNI") are no part of the job (Otter, 2026-12-09: the tag kept a
+      // closing "Ready to join us…?" heading in the job text).
+      if (/^(#LI-[\w-]+[\s,]*)+$/i.test(b.text)) continue;
       const key = hash(b.text);
       // Legal wording: the broad test when the company repeats the paragraph (two signals agree), the strict test when it does not.
       const legal = b.text.length >= 25 && profile.shared.has(key) ? LEGAL.test(b.text) : !legalJob && legalStrict(b.text);
@@ -161,8 +167,11 @@ function run(parts, profile, apiPay, title) {
       for (const e of eligibility(b.text)) elig.push(e); // copied to the job wherever the sentence sits
     }
   }
-  // 2. Decide section by section.
+  // 2. Decide section by section. A heading with nothing under it before the next heading ("What You’ll Do" right
+  // above a bold sub-heading) is kept with the section that follows, when that section stays.
+  let emptyHead = null;
   for (const sec of sections) {
+    if (!sec.blocks.length) { if (sec.head) emptyHead = sec.head; continue; }
     const keep = [], aside = (b, k) => company.push({ k, t: b.text, key: b.key, head: sec.head || undefined });
     const total = sec.blocks.reduce((n, b) => n + b.text.length, 0) || 1, sharedChars = sec.blocks.reduce((n, b) => n + (b.shared ? b.text.length : 0), 0);
     const inWrapper = sec.blocks.length > 0 && sec.blocks.every((b) => b.wrapper);
@@ -184,7 +193,12 @@ function run(parts, profile, apiPay, title) {
       if (!b.li && b.legal && (!JOB_KINDS.has(sec.kind) || b.shared)) { aside(b, "legal"); continue; }
       keep.push(b);
     }
-    if (keep.length) { if (sec.head) kept.push({ h: true, t: sec.head }); for (const b of keep) kept.push(b.li ? { li: true, t: b.text } : { t: b.text }); }
+    if (keep.length) {
+      if (emptyHead && JOB_KINDS.has(classify(norm(emptyHead).replace(/[: ]+$/, "")) || sec.kind)) kept.push({ h: true, t: emptyHead });
+      if (sec.head) kept.push({ h: true, t: sec.head });
+      for (const b of keep) kept.push(b.li ? { li: true, t: b.text } : { t: b.text });
+    }
+    emptyHead = null;
   }
   const jd = kept.map((x) => (x.h ? `\n## ${x.t}` : x.li ? `- ${x.t}` : x.t)).join("\n").trim();
   return { jd, kept, company, pay: [...new Set([...(apiPay ? [apiPay] : []), ...pay])], eligibility: elig, sawJobKind };
