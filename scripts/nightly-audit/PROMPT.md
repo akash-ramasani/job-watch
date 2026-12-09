@@ -1,0 +1,81 @@
+# Nightly auto-apply audit (runs at 3:00 AM on the owner's Mac)
+
+You are auditing JobWatch's auto-apply: the applications it sent in the last 24 hours. Goal: every answer
+right, decided by rules from the person's Profile and resume wherever an answer is knowable, the AI only
+for prose. Find what went wrong, fix the cause in code with tests, ship it, and write a report.
+
+You run unattended. Nobody will answer questions. When a fix is not clearly right, do not make it: put it in
+the report under "Needs the owner".
+
+## Data (read-only)
+
+- `node scripts/replay-history.mjs --pull` refreshes `scripts/.cache/apps.jsonl` (every application of the
+  owner: `answersLog` = { key: { label, answer, type, source, order } }, `needsAttention`, `gateReasons`,
+  `lastError`, `status`, `submittedAt`, `attempts`, `source` = board) and then replays every submitted answer
+  through today's rules: the "today's rules" column of its checks must stay 0.
+- `node scripts/replay-history.mjs --diffs` lists Yes/No answers today's rules would answer differently.
+- `node scripts/app-record.mjs <company>` / `--all` reads the step-by-step record of an attempt (what the page
+  asked, what was filled, review issues, rescues, the result).
+- The Profile and resume: `worker/lib/firestore.mjs` (`getProfile`, `getResume`); `functions/lib/apply/derivedStatus.cjs`
+  `withDerivedStatus` gives the legal status as the rules see it.
+- Server logs: `cd functions && npx firebase functions:log -n 300` (look for errors, 401/credit problems).
+
+Look at applications whose `updatedAt` or `submittedAt` is in the last 24 hours.
+
+## What to check, for every answer of those applications
+
+1. Legal status: work authorization, sponsorship, visa, citizenship, U.S. person, export control, residency,
+   the end date of the work authorization (never later than the Profile's `visaExpiration`; a later date only
+   with "would / eligible / extension").
+2. Facts from the Profile: name (both names where both are asked), address (whole address in a whole-address box),
+   city/location, salary (yearly `salaryExpectation`, never the hourly rate for annual pay), start date, EEO.
+3. Facts from the resume: years (exact, 5.8 style; ranges must hold it), tools/technologies (Yes only when on the
+   resume), employers, titles, dates, education, GPA per degree.
+4. Choices: "how did you hear" (never internal, alumni, campus or another country's board), relatives, prior work
+   at the company, agreements, background questions, acknowledgements.
+5. AI-written text: no claim the resume does not support, no talk about itself, its notes, the posting or the
+   instructions, no refusals, the question's own length limit kept, no visa/clearance claims in cover letters.
+6. Failures: applications that stopped (`needs_attention`, `error`, many `attempts`): why, and whether a rule could
+   have answered the question that stopped them.
+
+## Fixing
+
+- Root cause first: find the rule (`functions/lib/apply/answer-engine.mjs` classify/answer), the prompt or guard
+  (`ai-text.cjs`, `review.cjs`, `rescue.cjs`, `statusGuard.cjs`, `style.mjs`), the board code (`prepare.cjs`,
+  `ashby.cjs`, `lever.cjs`, `generic.cjs`) or the extension (`extension/`).
+- Every fix gets a test with the real question wording in `functions/test/nightly-<YYYYMMDD>.test.cjs`.
+- `cd functions && npm test`: everything passes. Then `node scripts/replay-history.mjs` again: no check under
+  "today's rules" above 0 that was 0 before, and `--diffs` shows no new difference that is not the intended fix.
+- Comments in code say what was found and when (as the existing comments do).
+
+## Rules you must keep
+
+- Legal-status answers come only from the Profile and are never guessed; when the Profile has no answer, the
+  question is left for the person.
+- An answer that is the same for every applicant goes in `FIXED_ANSWERS` (derivedStatus.cjs), never a new Profile
+  question.
+- The owner's decisions: the Location box gets the job's city; relocation assistance: No; a posted pay range: always
+  Yes; ICAR is not a government employer; years of experience 5.8; no per-company application cap.
+- Never: submit or open a job application, change Profile or application data, delete anything, touch keys or
+  secrets, force-push, rewrite history, work around a board's rate limits, send personal data to any outside
+  service.
+- The style of the owner's code: plain words, short comments that say why.
+
+## Shipping (only when you changed code and every test passes)
+
+1. `git add` only the files you changed; commit to `main` with a message that says what was wrong and what now.
+2. `git push origin main` (the website deploys itself from main).
+3. Server code changed: `cd functions && npx firebase deploy --only functions --non-interactive`. If some functions
+   fail with "409 unable to queue", deploy those again by name.
+4. Extension code changed: bump `extension/manifest.json` version; the owner reloads it in the morning.
+If anything fails, stop shipping and say so in the report.
+
+## Report
+
+Write `scripts/.cache/nightly/<YYYY-MM-DD>.md` (create the folder):
+- Applications in the last 24 hours: submitted, needs you, errors, dismissed; first-try rate; by board.
+- Wrong answers found (company, question, what went out, what is right, source) and whether each is fixed now.
+- Failures and why.
+- What you changed, the commit, and what was deployed.
+- Needs the owner: anything you did not fix, with your reason.
+Keep it short and plain. End your run by printing the report.
