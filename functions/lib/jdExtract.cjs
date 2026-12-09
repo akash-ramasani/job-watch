@@ -118,7 +118,9 @@ const RANGE_UNIT = new RegExp(`(${CUR})\\s?(${NUM})\\s*(?:\\/|per|an?)\\s*(?:hou
 const RANGE_AFTER = new RegExp(`\\b(${NUM})\\s*(?:-|–|—|to)\\s*(${NUM})\\s?(USD|CAD|AUD|GBP|EUR|SGD)\\b`, "i");
 const PAY_WORDS = /\b(salary|base pay|pay range|pay scale|compensation range|salary range|hourly (rate|range|wage)|annual (base|salary)|on[- ]target earnings|\bOTE\b|pay transparency|starting (pay|salary|rate)|target (base|salary|cash)|base (salary|compensation))\b/i;
 const NOT_PAY = /\b(budget|stipend|reimburse|allowance|relocation|revenue|arr\b|funding|raised|valuation|series [a-f]\b|customers|learning|referral bonus|sign[- ]on)\b/i;
-function isPayPara(t) { if (t.length > 900) return false; const r = RANGE.test(t) || RANGE_AFTER.test(t) || RANGE_UNIT.test(t); if (r && (PAY_WORDS.test(t) || !NOT_PAY.test(t))) return true; return PAY_WORDS.test(t) && /\d/.test(t) && new RegExp(CUR).test(t) && !NOT_PAY.test(t); }
+// A long paragraph is pay only through one of its sentences (2026-12-09: Skydio's "The annual base salary range
+// for this position is $105,000 - 125,000*" sits in a 1,100-character compensation paragraph and was lost).
+function isPayPara(t) { if (t.length > 900) return t.split(/(?<=[.!?])\s+/).some((x) => x.length <= 900 && PAY_WORDS.test(x) && isPayPara(x)); const r = RANGE.test(t) || RANGE_AFTER.test(t) || RANGE_UNIT.test(t); if (r && (PAY_WORDS.test(t) || !NOT_PAY.test(t))) return true; return PAY_WORDS.test(t) && /\d/.test(t) && new RegExp(CUR).test(t) && !NOT_PAY.test(t); }
 const PLAIN_HEAD = (b) => !b.li && b.text.length <= 60 && (/^[A-Z0-9][A-Z0-9 &/,'’:-]{4,}$/.test(b.text) || /^About [A-Z]/.test(b.text)) && !/[.!?]$/.test(b.text);
 const isHeading = (b) => isH(b) || PLAIN_HEAD(b);
 const SET_ASIDE = new Set(["legal", "process", "benefits", "company"]);
@@ -225,19 +227,46 @@ function profileOf(state) {
 
 // ---------------------------------------------------------------- pay as numbers
 const num = (s) => { const t = String(s).replace(/\s/g, ""); if (/k$/i.test(t)) return parseFloat(t) * 1000; return parseFloat(/[.,]\d{3}\b/.test(t) ? t.replace(/[.,](?=\d{3}\b)/g, "") : t); };
-const CUR_CODE = [[/CAD|C\$|CA\$/i, "CAD"], [/AUD|A\$/i, "AUD"], [/GBP|£/, "GBP"], [/EUR|€/, "EUR"], [/SGD|S\$/i, "SGD"], [/INR|₹/, "INR"], [/USD|US\$|\$/i, "USD"]];
+// Codes as whole words, US$ before S$ (2026-12-09: "academic" read as CAD, "US$ 116,633" as SGD).
+const CUR_CODE = [[/\bUSD\b|\bUS\$/, "USD"], [/\bCAD\b|\bC\$|\bCA\$/, "CAD"], [/\bAUD\b|\bA\$/, "AUD"], [/\bGBP\b|£/, "GBP"], [/\bEUR\b|€/, "EUR"], [/\bSGD\b|\bS\$/, "SGD"], [/\bINR\b|₹/, "INR"], [/\$/, "USD"]];
+// A range right after these words is not the job's pay: a 401(k) or HSA amount, insurance premiums, an award, a deal
+// size, a donor gift, a stipend or relocation money. OTE, commission, bonus or total-compensation ranges count only
+// when no base range is given beside them (2026-12-09 audit of 26,086 jobs).
+const BENEFIT_BEFORE = /(401|\bhsa\b|health|premiums|insurance|award|\bacv\b|\bdeals?\b|donor|gift|stipend|relocation|sign[- ]on|reimburs|tuition)[^$€£]{0,40}$/i;
+const VARIABLE_BEFORE = /(equity|commission|\bote\b|on[- ]target|bonus|total comp|incentive)[^$€£]{0,40}$/i;
+const curOf = (cur) => (CUR_CODE.find(([re]) => re.test(cur)) || [null, null])[1];
 /** Numbers only when the pay wording holds exactly one range; several ranges (by place, by level) stay as text. */
 function payNumbers(texts) {
-  const found = new Map();
+  let list = [];
   for (const t of texts) {
     const g = new RegExp(RANGE.source, "gi"); let m;
-    while ((m = g.exec(t))) { const min = num(m[2]), max = num(m[4]); if (!(min > 0) || !(max >= min) || max > min * 20) continue; found.set(`${min}-${max}`, { min, max, cur: `${m[1]} ${m[3] || ""} ${t}` }); }
-    const a = RANGE_AFTER.exec(t); if (a) { const min = num(a[1]), max = num(a[2]); if (min > 0 && max >= min) found.set(`${min}-${max}`, { min, max, cur: a[3] }); }
+    while ((m = g.exec(t))) {
+      const before = t.slice(Math.max(0, m.index - 60), m.index);
+      if (BENEFIT_BEFORE.test(before)) continue;
+      let min = num(m[2]); const max = num(m[4]);
+      // "$200 - $300k", "$115-155k": the k of the top applies to the bottom.
+      if (/k$/i.test(m[4].trim()) && !/k$/i.test(m[2].trim()) && min < 1000 && max >= 1000) min *= 1000;
+      if (!(min > 0) || !(max >= min) || max > min * 20) continue;
+      list.push({ min, max, cur: `${m[1]} ${m[3] || ""} ${t.slice(m.index, m.index + m[0].length + 12)}`, before, after: t.slice(m.index + m[0].length, m.index + m[0].length + 25) });
+    }
+    const a = RANGE_AFTER.exec(t);
+    if (a) {
+      let min = num(a[1]); const max = num(a[2]);
+      if (/k$/i.test(a[2].trim()) && !/k$/i.test(a[1].trim()) && min < 1000 && max >= 1000) min *= 1000;
+      if (min > 0 && max >= min) list.push({ min, max, cur: a[3], before: t.slice(Math.max(0, a.index - 60), a.index), after: t.slice(a.index + a[0].length, a.index + a[0].length + 25) });
+    }
   }
+  // OTE / bonus ranges drop out when a base range is there too; ranges in several currencies: the US dollar one.
+  // "($160-$250k total comp)", "($202- 265k OTE)": the words after the range say it too.
+  const variable = (r) => VARIABLE_BEFORE.test(r.before) || /^[^$€£.;]{0,12}\b(total comp|ote|on[- ]target|bonus|commission)/i.test(r.after || "");
+  if (new Set(list.map((r) => curOf(r.cur))).size > 1 && list.some((r) => curOf(r.cur) === "USD")) list = list.filter((r) => curOf(r.cur) === "USD");
+  if (list.some(variable) && list.some((r) => !variable(r))) list = list.filter((r) => !variable(r));
+  const found = new Map(list.map((r) => [`${r.min}-${r.max}`, r]));
   if (found.size !== 1) return null;
   const { min, max, cur } = [...found.values()][0]; const all = texts.join(" ");
-  const currency = (CUR_CODE.find(([re]) => re.test(cur)) || [null, null])[1];
-  const period = /\b(per hour|an hour|hourly|\/\s?h(ou)?r)\b/i.test(all) || max < 500 ? "hour" : /\b(per month|monthly|\/\s?mo(nth)?)\b/i.test(all) ? "month" : /\b(per year|annual|annually|yearly|per annum|\/\s?y(ea)?r)\b/i.test(all) || min >= 15000 ? "year" : null;
+  const currency = curOf(cur);
+  // A yearly figure stays yearly even when the text also offers an hourly range ("Salary/Hourly Range $165,000—$180,000").
+  const period = min >= 15000 ? "year" : /\b(per hour|an hour|hourly|\/\s?h(ou)?r)\b/i.test(all) || max < 500 ? "hour" : /\b(per week|weekly|\/\s?w(ee)?k)\b/i.test(all) ? "week" : /\b(per day|daily|\/\s?day)\b/i.test(all) ? "day" : /\b(per month|monthly|\/\s?mo(nth)?)\b/i.test(all) ? "month" : /\b(per year|annual|annually|yearly|per annum|\/\s?y(ea)?r)\b/i.test(all) || min >= 15000 ? "year" : null;
   return { min, max, currency, period };
 }
 

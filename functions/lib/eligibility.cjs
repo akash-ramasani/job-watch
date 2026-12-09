@@ -99,7 +99,17 @@ const PHRASES = {
     re(`\\bw(?:ith|\\/)\\s*(?:an? )?(?:active|current) (?:ts\\/{1,2}sci|top secret|secret)(?:\\s+clearance)?\\s*(?=$|[-–—|,(.)])`),
   ],
   no_sponsorship: [
-    re(`\\b(?:unable|not able|cannot|can ?not|can't|won't|will not|do not|does not|don't|doesn't|is not|are not|aren't|isn't|must not|should not)\\b[^.;]{0,70}\\bsponsor(?:ship|ing)?\\b`),
+    re(`\\b(?:unable|not able|cannot|can ?not|can't|won't|will not|do not|does not|don't|doesn't|is not|are not|aren't|isn't|must not|should not)\\b[^.;]{0,70}\\bsponsor(?:ships?|ing|ed)?\\b`),
+    // The 2026-12-09 audit of 26,086 jobs: refusals with words in between ("Sponsorship and future sponsorship are
+    // not available", "Visa sponsorship through PayPal is not available", "No visa or immigration sponsorship",
+    // "does not qualify for employer-sponsored work authorization", "will not be sponsored for work authorization",
+    // "not require sponsorship for employment now or in the future", "not currently hiring ... who ... require sponsorship").
+    re(`\\bsponsorships?\\b[^.;]{0,90}\\b(?:is|are|will be) not (?:currently )?(?:available|offered|provided|possible|supported|an option)\\b`),
+    re(`\\bno (?:visa|immigration|work|employment)(?: (?:or|and|\\/) (?:visa|immigration|work|employment))+ sponsorship\\b`),
+    re(`\\b(?:does|do|will) not (?:qualify|be eligible) for (?:an? )?employer[- ]sponsored\\b`),
+    re(`\\bwill not be sponsored\\b[^.;]{0,40}\\b(?:work|visa|employment|immigration)\\b`),
+    re(`\\b(?:and|or) not (?:require|need) (?:employer |visa |company )?sponsorship\\b`),
+    re(`\\bnot (?:currently )?hiring\\b[^.;]{0,90}\\brequire\\b[^.;]{0,40}\\bsponsorship\\b`),
     re(`\\bnot (?:currently )?sponsoring\\b`),
     re(`\\bno (?:visa |immigration |h-?1b |employment |employer )?sponsorship\\b`),
     re(`\\b(?:visa |immigration |h-?1b |employment |work )?sponsorship (?:is |will )?(?:(?:not|n't) (?:be )?(?:available|offered|provided|possible|supported|an option)|unavailable)\\b`),
@@ -175,7 +185,12 @@ function eligibilityOf(description) {
       // "not eligible for employment-based permanent residency sponsorship").
       // Sponsoring a security clearance is not a visa ("Bluestaq will sponsor eligible
       // candidates through the clearance process"), and "does not guarantee" is no refusal.
-      if (flag === "no_sponsorship" && (/\bsponsor\w*\b[^.;]{0,60}\bclearance\b/i.test(sentence) || /\bnot guarantee\b/i.test(sentence))) continue;
+      if (flag === "no_sponsorship" && (/\bsponsor\w*\b[^.;]{0,60}\bclearance\b/i.test(sentence) || /\b(?:not|cannot|can't) guarantee\b/i.test(sentence)
+        // 2026-12-09: a generated summary ("does not specify ... visa sponsorship", "details were not provided") is no
+        // refusal; "uwpd will sponsor you to go through the police academy" is no visa.
+        || /\bdoes not specify\b|\b(?:details|information|policy|figures)\b[^.;]{0,20}\b(?:were|was|is|are) not (?:provided|stated|specified|included)\b|\bnot included in this sample\b/i.test(sentence) || /\bwill sponsor you\b/i.test(sentence)
+        // "not ... sponsored to act on behalf of", "company-sponsored benefits": no word about visas or work authorization.
+        || !/\bsponsor(?:s|ing|ships?)?\b|visa|immigra|work authori|employment authori|h-?1|\bopt\b|\bf-?1\b|\btn\b/i.test(sentence))) continue;
       if (flag === "no_sponsorship" && /\b(?:permanent residen\w*|green card) sponsorship\b/i.test(sentence) && !/\b(?:visa|h-?1b|work authori[sz]ation|opt|tn)\b/i.test(sentence)) continue;
       evidence[flag] = sentence.slice(0, 300);
     }

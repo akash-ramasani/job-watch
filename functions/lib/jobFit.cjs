@@ -156,8 +156,40 @@ const COVER_VALUE = { yes: 1, partial: 0.5, no: 0 };
 const STRETCH_YEARS = 4;
 const STRETCH_CAP = 55;
 
+// Named tools, with the other names a posting may use. 2026-12-09 audit of 4,107 scored jobs: in 256 the model listed a
+// tool from the person's resume as a job requirement ("Stripe billing", "Terraform", "Next.js / React frontend") that
+// the posting never names, and marked it covered, which raised the score. A requirement naming only tools the
+// posting does not name is dropped here.
+const TOOL_NAMES = [
+  ["stripe"], ["terraform"], ["kubernetes", "k8s"], ["docker"], ["aws", "amazon web services"], ["gcp", "google cloud"], ["azure"],
+  ["llm", "llms", "large language model", "language models"], ["rag", "retrieval"], ["next.js", "nextjs"], ["react", "react.js", "reactjs"],
+  ["typescript"], ["javascript"], ["node.js", "nodejs", "node"], ["python"], ["java"], ["golang", "go"], ["rust"], ["c++", "cpp"], ["scala"],
+  ["kotlin"], ["swift"], ["ruby", "rails"], ["php"], ["tensorflow"], ["pytorch", "torch"], ["kafka"], ["spark", "pyspark"], ["airflow"],
+  ["temporal"], ["graphql"], ["grpc"], ["redis"], ["postgres", "postgresql"], ["mysql"], ["mongodb", "mongo"], ["snowflake"], ["dbt"],
+  ["bigquery"], ["databricks"], ["elasticsearch", "elastic"], ["mcp", "model context protocol"], ["langchain"], ["vercel"], ["firebase"],
+  ["salesforce"], ["sap"], ["tableau"], ["looker"], ["power bi", "powerbi"], ["ansible"], ["jenkins"], ["github actions"], ["datadog"],
+  ["prometheus"], ["grafana"], ["opentelemetry"], ["istio"], ["helm"], ["argo", "argocd"], ["ray"], ["cuda"], ["triton"], ["vllm"],
+];
+const toolRe = (name) => new RegExp(`(?:^|[^a-z0-9+#.])${name.replace(/[.+#]/g, (c) => "\\" + c)}(?=$|[^a-z0-9+#])`, "i");
+const TOOL_RES = TOOL_NAMES.map((names) => names.map(toolRe));
+/**
+ * Does the requirement name tools, none of which the posting names, with its other words mostly not in the posting
+ * either? ("Stripe billing / payments" for an investing app: dropped; "Building LLM and AI agent applications" for a
+ * posting about agents that never writes "LLM": kept.)
+ */
+function toolsNotInJob(requirement, jobText) {
+  const named = TOOL_RES.filter((res) => res.some((re) => re.test(requirement)));
+  if (!named.length || named.some((res) => res.some((re) => re.test(jobText)))) return false;
+  let rest = String(requirement);
+  for (const res of named) for (const re of res) rest = rest.replace(new RegExp(re.source, "gi"), " ");
+  const words = contentWords(rest);
+  if (!words.length) return true;
+  const job = new Set(contentWords(jobText));
+  return words.filter((w) => job.has(w)).length / words.length < 0.5;
+}
+
 /** Pure: turn the model's raw answer into a checked, scored assessment. */
-function scoreAssessment(raw, profileText, { jobTitle = "", candidateYears = null, softwareCandidate = true, analystCandidate = false } = {}) {
+function scoreAssessment(raw, profileText, { jobTitle = "", candidateYears = null, softwareCandidate = true, analystCandidate = false, jobText = "" } = {}) {
   const profileWords = new Set(contentWords(profileText));
   const reqs = (Array.isArray(raw?.requirements) ? raw.requirements : [])
     .map((q) => ({
@@ -167,6 +199,7 @@ function scoreAssessment(raw, profileText, { jobTitle = "", candidateYears = nul
       evidence: String(q.evidence || q.e || "").trim(),
     }))
     .filter((q) => q.requirement && !SOFT_REQ_RE.test(q.requirement))
+    .filter((q) => !jobText || !toolsNotInJob(q.requirement, `${jobTitle} ${jobText}`))
     .slice(0, 14);
 
   let downgraded = 0;
@@ -381,7 +414,7 @@ async function assessJobFit({ client, model, profileText, jobTitle, jobDescripti
     return null;
   }
   if (!Array.isArray(raw?.requirements) || raw.requirements.length === 0) return null;
-  const fit = scoreAssessment(raw, profileText, { jobTitle, candidateYears, softwareCandidate, analystCandidate: isAnalystCandidate(candidateTitles, softwareCandidate) });
+  const fit = scoreAssessment(raw, profileText, { jobTitle, candidateYears, softwareCandidate, analystCandidate: isAnalystCandidate(candidateTitles, softwareCandidate), jobText: `${jobJd || ""} ${jobDescription || ""}` });
   return fit && { ...fit, prompt: PROMPT_VERSION, model };
 }
 /** The candidate's most recent job titles, newest first (the AI judges roleFit against them). */
@@ -432,4 +465,5 @@ module.exports = {
   evidenceSupported,
   reasonFor,
   contentWords,
+  toolsNotInJob,
 };

@@ -64,7 +64,7 @@ test("Claude request: cached candidate prefix, job as a second block, thinking o
 
 test("Claude reply wrapped in a code fence or prose still parses", async () => {
   const client = claudeClient("Here is the assessment:\n```json\n" + ANSWER + "\n```\nDone.");
-  const fit = await assessJobFit({ client, model: "claude-haiku-5-5", profileText, jobTitle: "Backend Engineer", jobDescription: "x" });
+  const fit = await assessJobFit({ client, model: "claude-haiku-5-5", profileText, jobTitle: "Backend Engineer", jobDescription: "PostgreSQL, Kubernetes; Kafka a plus." });
   assert.equal(fit.requirements.length, 3);
 });
 
