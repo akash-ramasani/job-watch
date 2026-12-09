@@ -5913,7 +5913,7 @@ exports.rescueField = onCall(
 // lib/jdExtract.cjs with the company's saved profile, so the copy matches the posting as it is now (headings
 // included); the saved job is corrected with it. A board JobWatch cannot read again, or a closed posting: the saved text.
 exports.freshJobText = onCall(
-  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 60 },
+  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 60, invoker: "public" },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
