@@ -155,7 +155,10 @@ function applyEvent(existing, ev, nowISO) {
       patch: {
         ...meta,
         status: cur.status === SUBMITTED ? SUBMITTED : (attention.length ? "needs_attention" : "ready"),
-        answersLog: answers,
+        // Every attempt's answers, the newest winning: Workday keeps the pages an earlier attempt filled as a draft,
+        // and the next attempt fills only what was left, so its log alone was most of the form missing (Capital
+        // One, 2026-12-08: 17 answers, no work history). A new attempt after a submit starts over.
+        answersLog: cur.status !== SUBMITTED && cur.answersLog && typeof cur.answersLog === "object" && !Array.isArray(cur.answersLog) ? { ...cur.answersLog, ...answers } : answers,
         needsAttention: attention,
         filledCount: int(ev.filledCount ?? Object.keys(answers).length),
         totalFields: int(ev.totalFields),

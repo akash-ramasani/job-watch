@@ -966,7 +966,10 @@ async function tailoredResumeNow(ref, key) {
 }
 // The AI account is out of credits: nothing tailored, no AI answers. Auto-apply
 // waits instead of sending generic applications (2026-11-03: ran out at 9:30 AM).
-const AI_DOWN = /out of credits|credit balance|billing|resource-exhausted/i;
+// The key itself refused (401 "invalid x-api-key", 2026-12-08 from 10:12 PM PT): the same wait, or every job
+// fails at its tailored resume and uses up a try.
+const AI_DOWN = /out of credits|credit balance|billing|resource-exhausted|invalid x-api-key|authentication_error|\b401\b/i;
+const AI_KEY_BAD = /invalid x-api-key|authentication_error|\b401\b/i;
 const AI_DOWN_WAIT_MS = 15 * 60 * 1000;
 // ─── Workday in a minimized window: focus emulation ───────────────────────────
 // Workday only commits dates (and some other widgets) when the page has focus,
@@ -1510,7 +1513,7 @@ async function autoTick() {
             });
             focusRelease(tab.id);
             chrome.tabs.remove(tab.id).catch(() => {});
-            if (first) notify("Auto-apply paused: the AI is out of credits", "No tailored resumes or AI answers until credits are added (console.anthropic.com → Billing). JobWatch checks again every 15 minutes and carries on by itself.");
+            if (first) notify(AI_KEY_BAD.test(tailored.error) ? "Auto-apply paused: the AI key was refused" : "Auto-apply paused: the AI is out of credits", AI_KEY_BAD.test(tailored.error) ? "The Anthropic API key is no longer valid (console.anthropic.com → API keys). No tailored resumes or AI answers until a new key is set. JobWatch checks again every 15 minutes and carries on by itself." : "No tailored resumes or AI answers until credits are added (console.anthropic.com → Billing). JobWatch checks again every 15 minutes and carries on by itself.");
             return;
           }
           // Only with its tailored resume: no generic applications. The job

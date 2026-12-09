@@ -380,9 +380,10 @@ export default function Applications({ user }: { user: AuthUser }) {
                   {items.length === 0 ? (
                     <p className="py-4 text-sm text-gray-500">No answers recorded.</p>
                   ) : (
-                    <ol className="divide-y divide-gray-900/5">
+                    <ol>
                       {items.map((x, i) => (
-                        <li key={`${x.key}-${i}`} className={cn("grid gap-1 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6", x.needs && "-mx-3 bg-red-50/60 px-3")}>
+                        // The line above each row; under one heading (the second job on), it starts a quarter in.
+                        <li key={`${x.key}-${i}`} className={cn("relative grid gap-1 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6", i > 0 && "before:absolute before:right-0 before:top-0 before:h-px before:bg-gray-900/5", i > 0 && (x.cont ? "before:left-1/4" : "before:left-0"), x.needs && "-mx-3 bg-red-50/60 px-3")}>
                           <div className={cn("text-sm/6", x.needs ? "font-medium text-red-700" : "text-gray-500")}>{x.label}</div>
                           <div className="min-w-0 text-sm/6">
                             {x.needs ? (
@@ -396,7 +397,18 @@ export default function Applications({ user }: { user: AuthUser }) {
                               </button>
                             ) : (
                               <>
-                                <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
+                                {x.links ? (
+                                  <p className="break-words text-gray-900">
+                                    {x.links.map((u, k) => (
+                                      <React.Fragment key={u}>
+                                        {k > 0 && <span className="mx-2 text-gray-300">|</span>}
+                                        {linkify(u)}
+                                      </React.Fragment>
+                                    ))}
+                                  </p>
+                                ) : (
+                                  <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
+                                )}
                                 {x.detail && <p className="text-gray-500">{x.detail}</p>}
                                 {x.more && <p className="mt-1 line-clamp-2 text-gray-500">{x.more}</p>}
                               </>
@@ -482,7 +494,7 @@ export default function Applications({ user }: { user: AuthUser }) {
 
 // ── The form, in order ───────────────────────────────────────────────────────
 
-interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string }
+interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string; links?: string[]; cont?: boolean }
 
 // Records from before the form's order was saved: the person's details, then
 // the board's questions by id (Greenhouse numbers them down the form), then
@@ -517,7 +529,7 @@ function formItems(a: ApplicationRow): FormItem[] {
   // voluntary self-identification questions are left out; anything still open is always shown.
   // A cover letter recorded before its text was kept ("<cover letter>") has nothing to show.
   const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label) || x.answer.trim() === "<cover letter>"));
-  return groupAddress(groupWorkday(shown));
+  return groupLinks(groupAddress(groupWorkday(shown)));
 }
 
 const PERSONAL = /^(legal |preferred |full |given |family )?(first |last |middle )?name\b(?!.*\b(school|company|employer|university|reference)\b)|^(e-?mail|email address|confirm email)\b|^(phone|mobile|cell)( number| device type| type| extension)?\b|^(country )?phone code\b|^(preferred name|surname)\b/i;
@@ -572,8 +584,8 @@ function groupWorkday(items: FormItem[]): FormItem[] {
   degs.forEach(([n], i) => { if (eduFroms[i]) degrees.get(n)!.from = eduFroms[i][1]; });
   let t = 0;
   for (const [n, r] of jobs) if (!r.current && tos[t]) roles.get(n)!.to = tos[t++][1];
-  const workRows: FormItem[] = jobs.map(([n, r]) => ({
-    key: `work-${n}`, label: "Work experience", type: "text", needs: false, note: "",
+  const workRows: FormItem[] = jobs.map(([n, r], i) => ({
+    key: `work-${n}`, label: i === 0 ? "Work experience" : "", cont: i > 0, type: "text", needs: false, note: "",
     answer: [[r.title, r.company].filter(Boolean).join(", "), r.location].filter(Boolean).join(" - "),
     detail: r.from || r.to || r.current ? `${monthYear(r.from || "")}${r.from ? " to " : ""}${r.current ? "Present" : monthYear(r.to || "")}`.trim() : "",
     more: r.desc || "",
@@ -596,6 +608,19 @@ function groupWorkday(items: FormItem[]): FormItem[] {
   if (!work) out.push(...workRows);
   if (!edu) out.push(...eduRows);
   return out;
+}
+
+// Links (LinkedIn, GitHub, a website: Workday asks "URL" three times) as one
+// "Links" row where the first was, separated by "|".
+const LINK_ONLY = /^(?:https?:\/\/|www\.)\S+$|^(?:[a-z0-9-]+\.)?(?:linkedin|github|gitlab)\.com\/\S+$/i;
+function groupLinks(items: FormItem[]): FormItem[] {
+  const links = items.filter((x) => !x.needs && LINK_ONLY.test(x.answer.trim()) && /\b(url|link|website|web site|portfolio|linkedin|github|gitlab|profile|site|blog)\b/i.test(x.label));
+  if (links.length < 2) return items;
+  const first = items.indexOf(links[0]);
+  const rest = items.filter((x) => !links.includes(x));
+  const urls = [...new Set(links.map((x) => x.answer.trim()))];
+  rest.splice(Math.min(first, rest.length), 0, { key: "links", label: "Links", answer: urls.join(" | "), links: urls, type: "text", needs: false, note: "" });
+  return rest;
 }
 
 // The address boxes (Workday asks line 1, line 2, city, state, postal code in
