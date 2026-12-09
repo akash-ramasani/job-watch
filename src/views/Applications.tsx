@@ -618,7 +618,10 @@ function groupLinks(items: FormItem[]): FormItem[] {
   if (links.length < 2) return items;
   const first = items.indexOf(links[0]);
   const rest = items.filter((x) => !links.includes(x));
-  const urls = [...new Set(links.map((x) => x.answer.trim()))];
+  // One link once, however it was written: Workday's "LinkedIn" box and its "URL" box both got the profile, as
+  // "https://www.linkedin.com/in/…" and "https://linkedin.com/in/…".
+  const same = (u: string) => u.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+  const urls = links.map((x) => x.answer.trim()).filter((u, i, all) => all.findIndex((v) => same(v) === same(u)) === i);
   rest.splice(Math.min(first, rest.length), 0, { key: "links", label: "Links", answer: urls.join(" | "), links: urls, type: "text", needs: false, note: "" });
   return rest;
 }
