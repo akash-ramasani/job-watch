@@ -395,7 +395,11 @@ export default function Applications({ user }: { user: AuthUser }) {
                                 {x.answer || "Resume"} <Download className="size-3.5 shrink-0" aria-hidden />
                               </button>
                             ) : (
-                              <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
+                              <>
+                                <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
+                                {x.detail && <p className="text-gray-500">{x.detail}</p>}
+                                {x.more && <p className="mt-1 line-clamp-2 text-gray-500">{x.more}</p>}
+                              </>
                             )}
                           </div>
                         </li>
@@ -478,7 +482,7 @@ export default function Applications({ user }: { user: AuthUser }) {
 
 // ── The form, in order ───────────────────────────────────────────────────────
 
-interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string }
+interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string }
 
 // Records from before the form's order was saved: the person's details, then
 // the board's questions by id (Greenhouse numbers them down the form), then
@@ -513,11 +517,86 @@ function formItems(a: ApplicationRow): FormItem[] {
   // voluntary self-identification questions are left out; anything still open is always shown.
   // A cover letter recorded before its text was kept ("<cover letter>") has nothing to show.
   const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label) || x.answer.trim() === "<cover letter>"));
-  return groupAddress(shown);
+  return groupAddress(groupWorkday(shown));
 }
 
 const PERSONAL = /^(legal |preferred |full |given |family )?(first |last |middle )?name\b(?!.*\b(school|company|employer|university|reference)\b)|^(e-?mail|email address|confirm email)\b|^(phone|mobile|cell)( number| device type| type| extension)?\b|^(country )?phone code\b|^(preferred name|surname)\b/i;
 const SELF_ID = /\b(gender|race\b|ethnicit|hispanic|latin[oax]\b|veteran|disabilit|sexual orientation|transgender|pronoun|how do you identify)/i;
+
+// Workday's work experience and education: a set of numbered boxes per job
+// ("job-title:text#2", "company:text#2", "from:date#2" …) and per degree, shown
+// as one row each: "Job Title, Company - Location", then "From … to Present"
+// (I currently work here) or "From … to …"; "Degree, Field of Study" under the
+// school. The "To" boxes skip the current job (Workday hides its "To"), so they
+// go to the jobs in order that are not current; "From" boxes past the last job
+// are the degrees' own.
+const WD_KEY = /^([a-z0-9-]+):[a-z]+#(\d+)$/;
+const monthYear = (v: string) => {
+  const m = String(v || "").trim().match(/^(\d{1,2})\/(\d{4})$/);
+  return m ? new Date(Number(m[2]), Number(m[1]) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : String(v || "").trim();
+};
+function groupWorkday(items: FormItem[]): FormItem[] {
+  type Role = { title?: string; company?: string; location?: string; from?: string; to?: string; current?: boolean; desc?: string };
+  type Degree = { school?: string; degree?: string; field?: string; from?: string; to?: string };
+  const roles = new Map<number, Role>(), degrees = new Map<number, Degree>();
+  const tos: [number, string][] = [], froms: [number, string][] = [];
+  const used = new Set<FormItem>();
+  const role = (n: number) => roles.get(n) || roles.set(n, {}).get(n)!;
+  const degree = (n: number) => degrees.get(n) || degrees.set(n, {}).get(n)!;
+  for (const x of items) {
+    const m = !x.needs ? x.key.match(WD_KEY) : null;
+    if (!m) continue;
+    const [, name, num] = m; const n = Number(num), v = x.answer.trim();
+    if (name === "job-title") role(n).title = v;
+    else if (name === "company") role(n).company = v;
+    else if (name === "location" && /^location$/i.test(x.label.trim())) role(n).location = v;
+    else if (name === "i-currently-work-here") role(n).current = /^(checked|yes|true)$/i.test(v);
+    else if (name === "role-description") role(n).desc = v;
+    else if (name === "from") froms.push([n, v]);
+    else if (name === "to") tos.push([n, v]);
+    else if (/^school-or-university$/.test(name)) degree(n).school = v;
+    else if (name === "degree") degree(n).degree = v;
+    else if (name === "field-of-study") degree(n).field = v;
+    else if (/^to-actual-or-expected$/.test(name)) degree(n).to = v;
+    else continue;
+    used.add(x);
+  }
+  // Only real jobs and degrees ("Location" alone, "From" alone are not a group).
+  const jobs = [...roles].filter(([, r]) => r.title || r.company).sort((a, b) => a[0] - b[0]);
+  const degs = [...degrees].filter(([, d]) => d.school || d.degree || d.field).sort((a, b) => a[0] - b[0]);
+  if (!jobs.length && !degs.length) return items;
+  froms.sort((a, b) => a[0] - b[0]);
+  tos.sort((a, b) => a[0] - b[0]);
+  jobs.forEach(([n], i) => { const f = froms.find(([k]) => k === n) || froms[i]; if (f) roles.get(n)!.from = f[1]; });
+  const eduFroms = froms.filter(([k]) => !jobs.some(([n]) => n === k)).slice(0, degs.length);
+  degs.forEach(([n], i) => { if (eduFroms[i]) degrees.get(n)!.from = eduFroms[i][1]; });
+  let t = 0;
+  for (const [n, r] of jobs) if (!r.current && tos[t]) roles.get(n)!.to = tos[t++][1];
+  const workRows: FormItem[] = jobs.map(([n, r]) => ({
+    key: `work-${n}`, label: "Work experience", type: "text", needs: false, note: "",
+    answer: [[r.title, r.company].filter(Boolean).join(", "), r.location].filter(Boolean).join(" - "),
+    detail: r.from || r.to || r.current ? `${monthYear(r.from || "")}${r.from ? " to " : ""}${r.current ? "Present" : monthYear(r.to || "")}`.trim() : "",
+    more: r.desc || "",
+  }));
+  const eduRows: FormItem[] = degs.map(([n, d]) => ({
+    key: `education-${n}`, label: d.school || "Education", type: "text", needs: false, note: "",
+    answer: [d.degree, d.field].filter(Boolean).join(", "),
+    detail: d.from || d.to ? [monthYear(d.from || ""), monthYear(d.to || "")].filter(Boolean).join(" to ") : "",
+  }));
+  // Each block where its first box was.
+  const out: FormItem[] = [];
+  let work = false, edu = false;
+  for (const x of items) {
+    if (!used.has(x)) { out.push(x); continue; }
+    const m = x.key.match(WD_KEY)!;
+    const isEdu = /^(school-or-university|degree|field-of-study|to-actual-or-expected)$/.test(m[1]) || (m[1] === "from" && !jobs.some(([n]) => n === Number(m[2])));
+    if (isEdu && !edu) { out.push(...eduRows); edu = true; }
+    if (!isEdu && !work) { out.push(...workRows); work = true; }
+  }
+  if (!work) out.push(...workRows);
+  if (!edu) out.push(...eduRows);
+  return out;
+}
 
 // The address boxes (Workday asks line 1, line 2, city, state, postal code in
 // turn) as one "Address" line where the first of them was.
