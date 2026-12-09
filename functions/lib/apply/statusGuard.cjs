@@ -41,4 +41,35 @@ function statusConflict(profile, answer, question = "") {
   return "";
 }
 
-module.exports = { statusConflict };
+/**
+ * Why a written answer (a sentence the AI wrote, a cover letter, a rescue's typed text) misstates the person's
+ * status, or "". 2026-12-09 audit: "I am authorized to work in the U.S. through August 2029" (the Profile's permit
+ * ends July 2027; 2029 is only where a STEM extension would run to), "I currently hold STEM OPT", "I hold an H-1B and
+ * need a transfer" went out in about 60 answers. A later year is fine when the sentence says would, could, if,
+ * eligible or extension.
+ */
+function statusTextConflict(profile, text) {
+  const p = profile || {};
+  // "U.S. Through August 2029" (the style cleanup's capital) must stay one sentence.
+  const t = String(text || "").replace(/\bU\.\s?S\.(\s?A\.)?/gi, "US");
+  if (!t) return "";
+  const endYear = Number(String(p.visaExpiration || "").match(/\b(20\d\d)\b/)?.[1]) || 0;
+  const student = !!(p.visaStatus && p.visaStatus.student);
+  const stemNow = /stem/i.test(String(p.optStage || ""));
+  for (const raw of t.split(/(?<=[.!?])\s+|\n+/)) {
+    const s = raw.toLowerCase();
+    if (!s.trim()) continue;
+    const hedged = /\b(would|could|if|eligible|eligibility|extension|extend|can apply|may|might|plan to|once)\b/.test(s);
+    if (endYear && /\b(authori[sz]|work permit|opt\b|visa|ead\b|employment authori|legally (work|able)|valid (through|until|till)|expires?)/.test(s)) {
+      const years = [...s.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1])).filter((y) => y > endYear);
+      if (years.length && !hedged) return `it gives ${years[0]} as the end of your work authorization, and the Profile says ${p.visaExpiration}`;
+    }
+    if (student && !stemNow && /\b(i (currently |now )?(hold|have|am on)|i'm on|my) (an? |the )?(f-?1 )?(with )?stem opt\b/.test(s) && !hedged && !/\bnot (yet )?(on|hold|have)\b/.test(s)) return "it says you are on STEM OPT now, and the Profile says initial OPT";
+    if (student && !yes(p.currentlyH1B) && /\b(i (currently |now )?(hold|have|am on)) (an? |the )?(valid |active )?h-?1b\b/.test(s) && !/\bnot\b/.test(s)) return "it says you hold an H-1B now, and the Profile says you are on F-1 OPT";
+    if (student && !yes(p.currentlyH1B) && /\bh-?1b transfer\b/.test(s) && !/\bnot\b/.test(s)) return "it says an H-1B transfer is needed, and you have no H-1B to transfer";
+    if (no(p.usPersonExportControl) && /\bi am (an? )?(u\.?s\.?|united states|american) citizen\b|\bi am a (lawful |legal )?permanent resident\b|\bi (have|hold) a green card\b/.test(s) && !/\bnot\b/.test(s)) return "it says U.S. citizen or permanent resident, and the Profile says you are neither";
+  }
+  return "";
+}
+
+module.exports = { statusConflict, statusTextConflict };

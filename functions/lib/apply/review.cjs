@@ -37,6 +37,22 @@ function trueNoToYears(question, answer, years) {
   return min != null && years != null && years < min && /^\s*no\b/i.test(String(answer || ""));
 }
 
+/** A years-of-experience answer that already agrees with the counted years: a range holding them ("3-5 years" for
+ *  5.8 was moved to "6-8 years" by the review), or Yes to a minimum they meet. The review may not change it. */
+function trueYearsAnswer(question, answer, years) {
+  if (years == null || !YEARS_Q.test(String(question || ""))) return false;
+  const a = String(answer || "").toLowerCase().trim();
+  if (!a) return false;
+  const min = minYearsAsked(question);
+  if (/^yes\b/.test(a)) return min != null && years >= min;
+  let m;
+  if ((m = a.match(/(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)/))) return years >= Number(m[1]) && years < Number(m[2]) + 1;
+  if ((m = a.match(/(\d+(?:\.\d+)?)\s*(?:\+|or more)/))) return years >= Number(m[1]);
+  if ((m = a.match(/(?:less than|under)\s*(\d+(?:\.\d+)?)/))) return years < Number(m[1]);
+  if ((m = a.match(/^(\d+(?:\.\d+)?)\s*(years?)?$/))) return Math.abs(Number(m[1]) - years) < 1;
+  return false;
+}
+
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -66,8 +82,8 @@ List only answers that are clearly wrong. Each issue names the question exactly 
 - "check": very likely wrong but needs a person to be sure.
 
 A choice from a fixed list is the closest option the form offers, not the applicant's wording. These are correct, never list them: a school's former or official name (California State University, Hayward is California State University, East Bay; Koneru Lakshmaiah is KL University), or "Other" for a school not on the list, or the university system's own entry when the campus is not offered (California State University System for California State University, East Bay); a degree option of the same level when the exact degree is not offered (Bachelor of Engineering or BTECH for a B.Tech, MTECH or Masters for a Master of Science); a range or "N+" bucket that contains the true number (4+ years for 5 years); a catch-all bucket ("Another State in the US", "Other", "Rest of US", "None of the above") for where the applicant lives or what applies, since the form lists only some places or statuses and the applicant's own is not among them (Waymo offered New York, Illinois, Another State in the US: held twice for it, 2026-11-12); "Not Applicable" or "None" picked from a list of relationships with the company (prior employee, contractor, intern) when the resume shows none (Elevance Health, 2026-11-11); a broader category that includes the true answer; a city or location answer that names another U.S. city, such as where the job is (the applicant enters the job's city on purpose, being willing to relocate; General Matter was held for "Los Angeles", 2026-11-11).
-Also correct, never list them (Workday Review held 11 forms for these, 2026-11-19): "No" to being authorized to work "for an indefinite period" or "without restrictions" when the applicant is on a visa or OPT and needs sponsorship; a start date or notice ("1 Week", "2 weeks", a date within the next month) when the profile says available immediately; the location, city or "Remote" given for a past or current job in the work history (it comes from the resume); a skills list in one field; "Not to my knowledge" or "No" to relationships with the company's employees or to outside work (Nike, 2026-11-19); H-1B as the sponsorship type needed, now or later, for an applicant on OPT. A question may be listed with its explanatory text (definitions, numbered options); judge the answer against the whole question, never one of its lines on its own.
-Also correct (the applicant's own rule, 2026-11-12; Chewy was held for it, 2026-12): "Yes" to being authorized to work in the United States "without sponsorship" or "without employer support" when the question asks only about now, since F-1 OPT allows work now; "No" when it names the future, an EAD or a work permit. Also correct: "Yes" to needing sponsorship now or in the future; "Yes" to "Are you currently employed?" when the resume shows a present role.
+Also correct, never list them (Workday Review held 11 forms for these, 2026-11-19): "No" to being authorized to work "for an indefinite period" or "without restrictions" when the applicant is on a visa or OPT and needs sponsorship; a start date or notice ("1 Week", "2 weeks", a date within the next month) whatever the profile's availability says; the location, city or "Remote" given for a past or current job in the work history (it comes from the resume); a skills list in one field; "Not to my knowledge" or "No" to relationships with the company's employees or to outside work (Nike, 2026-11-19); H-1B as the sponsorship type needed, now or later, for an applicant on OPT. A question may be listed with its explanatory text (definitions, numbered options); judge the answer against the whole question, never one of its lines on its own.
+Also correct (the applicant's own rule, 2026-11-12; Chewy was held for it, 2026-12): "Yes" to being authorized to work in the United States "without sponsorship" or "without employer support" when the question asks only about now, since F-1 OPT allows work now; "No" to that question only when it names the future. "Yes" to holding a valid work permit or work authorization now (the EAD is one; HPE's was changed to No, 2026-12-09). Also correct: "Yes" to needing sponsorship now or in the future; "Yes" to "Are you currently employed?" when the resume shows a present role. Never change an answer about work authorization, sponsorship, visa, citizenship or residency that already holds a value: those come from the applicant's Profile.
 Always "wrong": a box asking for the first and last name (or full name) holding only one of them; an address box asking for the whole address (legal, home, mailing, current address) holding only the street line. Always "wrong": an answer that says the applicant is an AI, a bot, a robot or an automated program, or that the application was written by AI when the form asks it not to be (the applicant is a human; the fix is the option or words saying so). Always "wrong": "No" to having the basic or minimum requirements of the job when the question names no number of years, or to meeting the minimum working age (the applicant is an adult whose resume was matched to this job).
 Years of experience are counted for you ("Experience by the resume's dates"). When a question asks for a number of years, compare that count with the number and nothing else: "No" is correct when the count is lower, even by a month ("nearly 6 years" is not 6 years; never round up), and "Yes" is correct when it is equal or higher. Never list either.
 The list is in the order the answers were filled, which is not always the page order: a follow-up ("If yes, please explain.") belongs to the question its text is about, not necessarily the item just above it; judge it against that question. Do not list: "How did you hear about us" and other source or referral choices ("Other" or the closest offered option is fine when the profile's source is not offered); an answer that reads like a page control rather than words ("on", "true", an id number) on a choice question (the reader could not see the choice; it is not wrong), optional questions left empty, voluntary self-identification answers the profile supports (including "decline to answer"), answers that are merely worded differently than you would, writing style, or anything you are unsure of. An empty list is the usual result.
@@ -81,11 +97,18 @@ function cleanItems(items) {
     .map((x) => ({ question: String(x.question).replace(/\s+/g, " ").trim().slice(0, 600), answer: String(x.answer ?? "").slice(0, 1500), required: !!x.required }));
 }
 
+// Answers the rules own: the review may flag one that is empty, never change one that holds a value. It turned
+// HPE's "valid work permit" to No and Replit's "3-5 years" to "6-8 years" (2026-12-09 audit).
+const STATUS_Q = /authori[sz]|sponsor|\bvisa\b|work permit|\bcitizen|permanent resident|green card|u\.?s\.? person|immigration|\bead\b|export control/i;
+const YEARS_Q = /\byears?\b.{0,60}\bexperience\b|\bexperience\b.{0,60}\byears?\b/i;
+
 /** Issues for questions that are on the form, at most 10. */
 function cleanIssues(out, items) {
   const asked = new Set(items.map((x) => x.question));
+  const held = new Map(items.map((x) => [x.question, String(x.answer ?? "").trim()]));
   return (Array.isArray(out?.issues) ? out.issues : [])
     .filter((i) => i && asked.has(String(i.question || "").replace(/\s+/g, " ").trim()))
+    .filter((i) => { const q = String(i.question).replace(/\s+/g, " ").trim(); return !(held.get(q) && STATUS_Q.test(q)); })
     // Where the person heard of the job is never a reason to hold back Submit
     // (xAI: "Other" flagged because the profile says Job Board, 2026-11-10).
     .filter((i) => !/how did you (hear|find|learn)|where did you (hear|find|learn)|hear about (us|this)|source of (your )?application|referral source/i.test(String(i.question)))
@@ -161,7 +184,7 @@ async function reviewForm(deps, input, user, resume) {
   let out;
   try { out = JSON.parse(text); } catch { return { issues: [] }; }
   const held = new Map(items.map((x) => [x.question, x.answer]));
-  const issues = cleanIssues(out, items).filter((i) => !trueNoToYears(i.question, held.get(i.question), years));
+  const issues = cleanIssues(out, items).filter((i) => !trueNoToYears(i.question, held.get(i.question), years) && !trueYearsAnswer(i.question, held.get(i.question), years));
   return { issues: withShapeChecks(withBotAnswers(issues, items), items, user) };
 }
 

@@ -132,12 +132,15 @@ export function sanitizeText(input) {
   // done", Partiful, 2026-11-10). "As my resume shows" is dropped from a
   // sentence; a sentence still about the resume is dropped whole.
   s = s.split(/(?<=\.)\s+/).map((x) => x.replace(/\b(as|like) (the|my) (resume|cv|profile) (shows|says|lists|notes)\b\s*/gi, "").replace(/^\s*([a-z])/, (m, c) => c.toUpperCase()))
-    .filter((x) => /[a-z0-9]/i.test(x) && !/\b(the|my|your|this) (resume|cv|profile|job description)\b|\bresume (shows|says|lists)\b/i.test(x)).join(" ").trim();
+    .filter((x) => /[a-z0-9]/i.test(x) && !/\b(the|my|your|this) (resume|cv|profile|job description)\b|\bresume (shows|says|lists)\b|\b(the|this) (job )?posting (says|mentions|lists|does not|doesn't)\b|\bin my notes\b|\bin front of me\b/i.test(x)).join(" ").trim();
   // "Which meant ..." left alone as a sentence joins the one before it.
   s = s.replace(/\.\s+(Which|Because) /g, (m, w) => ` ${w.toLowerCase()} `);
   s = s.replace(/KEEPSLASH(\d+)Q/gi, (m, i) => KEEP[Number(i)] ?? "");
   if (s && !/[.]$/.test(s)) s += ".";
   if (kept.length) s = s.replace(new RegExp(`${tag}(\\d+)Q`, "gi"), (m, i) => kept[Number(i)] ?? "");
+  // An abbreviation's period is not a sentence end: "in the U.S. Through August" went out in 59 answers
+  // (2026-12-09 audit). Only before a word that continues the sentence.
+  s = s.replace(/\b(U\.S\.A?\.?|e\.g\.|i\.e\.|Inc\.|Corp\.|Ltd\.|vs\.|etc\.) (Through|Until|Till|And|Or|But|On|In|For|With|To|From|Since|By|As|At|Based|Without|Because|Under|After|Before|During|Citizen|Market|Work|Government|Team|Customers?|Office|Operations)\b/g, (m, abbr, w) => `${abbr} ${w.toLowerCase()}`);
   return s;
 }
 

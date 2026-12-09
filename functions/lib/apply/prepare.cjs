@@ -113,11 +113,13 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
     const kind = q ? fieldKind(q.fields[0]) : "text";
     for (const ans of a.answers) {
       // `required` lets the page tell a missed optional field from a blocking one.
-      if (ans.isFile) { fills.push({ label: a.label, name: ans.name, kind: "file", required: !!q?.required }); continue; }
+      // `source`: where the answer came from (rule, profile, resume, ai …), kept for the record of the application
+      // (95% of Greenhouse answers were logged with none, 2026-12-09 audit).
+      if (ans.isFile) { fills.push({ label: a.label, name: ans.name, kind: "file", required: !!q?.required, source: "profile" }); continue; }
       const value = kind === "select" || kind === "multiselect" || kind === "boolean"
         ? (optLabelByValue[String(ans.value)] ?? ans.value)
         : ans.value;
-      fills.push({ label: a.label, name: ans.name, kind, value: ans.name === "phone" ? nationalPhone(value) : value, required: !!q?.required });
+      fills.push({ label: a.label, name: ans.name, kind, value: ans.name === "phone" ? nationalPhone(value) : value, required: !!q?.required, source: a.source || "rule" });
     }
   }
 
@@ -164,18 +166,19 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
     const place = parsePlace(locName, profile.city || profile.remoteLocation || REMOTE_LOCATION_DEFAULT) || parsePlace(profile.remoteLocation || REMOTE_LOCATION_DEFAULT);
     if (place) {
       const stateFull = place.state || US_STATES[(place.abbr || "").toUpperCase()] || "";
-      fills.push({ label: "Location", kind: "location", value: place.city, match: stateFull ? `${place.city}, ${stateFull}` : place.city, required: !!locQ.required });
+      fills.push({ label: "Location", kind: "location", value: place.city, match: stateFull ? `${place.city}, ${stateFull}` : place.city, required: !!locQ.required, source: "rule" });
     }
   }
 
   // 5c. Education (School / Degree / Discipline / End date year) from the resume.
-  fills.push(...await educationFills(token, form, resume));
+  const from = (src) => (f) => (f.source ? f : { ...f, source: src });
+  fills.push(...(await educationFills(token, form, resume)).map(from("resume")));
 
   // 5d. Voluntary demographic questions from the profile (decline when unset).
-  fills.push(...demographicFills(form, profile, answerQuestion));
+  fills.push(...demographicFills(form, profile, answerQuestion).map(from("profile")));
 
   // 5e. Standard EEOC compliance section (Gender / Race / Veteran / Disability).
-  fills.push(...complianceFills(form, profile));
+  fills.push(...complianceFills(form, profile).map(from("profile")));
 
   // 6. Cover letter (plain style) + resume bytes.
   let coverText = "";

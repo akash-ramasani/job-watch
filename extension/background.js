@@ -1213,7 +1213,11 @@ async function autoFinishNow(result, tabId, jobId) {
   }
   // Only the person can finish these (Centene's assessment ran three times):
   // no automatic retries; a newly saved answer still brings it back.
-  const personOnly = result.status === "needs_attention" && PERSON_ONLY.test(note);
+  // The same blocker twice in a row will be the same a third time: it waits for the person (or a newly saved
+  // answer) instead of another try. 173 applications with five or more attempts used 53% of all retries
+  // (FleetWorks 16, Seven Research 12 waiting on a transcript; 2026-12-09 audit).
+  const sameBlocker = result.status === "needs_attention" && prev?.status === "needs_attention" && !!note && String(prev.note || "") === note;
+  const personOnly = result.status === "needs_attention" && (PERSON_ONLY.test(note) || sameBlocker);
   st.results[cur.jobId] = {
     status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: cur.retryToken && prev?.retryToken !== cur.retryToken ? 1 : tries, submit: !!cur.submit, ...(cur.retryToken ? { retryToken: cur.retryToken } : {}), ...(personOnly ? { personOnly: true } : {}),
     ...(result.status === "error" ? { retryAt: Date.now() + (AUTO_RETRY_MS[Math.max(tries, 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]), closed: CLOSED_POSTING.test(note) } : {}),
