@@ -67,6 +67,19 @@ const roleKey = (company: unknown, title: unknown): string => {
 };
 
 
+/**
+ * The link a job opens. A Greenhouse job hosted on the company's own site ("storable.com/…/careers/?gh_jid=…") opened
+ * that site, where the extension does not run; it opens Greenhouse's own application form instead, which the
+ * extension fills (boards.greenhouse.io/embed/job_app?token=… sends it to the right company's form).
+ */
+function openUrlFor(source: unknown, id: string, url: string): string {
+  if (!/greenhouse/i.test(String(source || "")) || !url || /greenhouse\.io\//i.test(url)) return url || "#";
+  const fromUrl = url.match(/[?&]gh_jid=(\d+)/i)?.[1];
+  const fromId = (String(id).split("|").pop() || "").replace(/_[0-9a-f]{8}$/i, "");
+  const token = fromUrl || (/^\d+$/.test(fromId) ? fromId : "");
+  return token ? `https://boards.greenhouse.io/embed/job_app?token=${token}` : url;
+}
+
 const US_STATES = [
   { code: "AL", name: "Alabama" }, { code: "AK", name: "Alaska" }, { code: "AZ", name: "Arizona" },
   { code: "AR", name: "Arkansas" }, { code: "CA", name: "California" }, { code: "CO", name: "Colorado" },
@@ -210,7 +223,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
       companyName,
       locationName,
       stateCodes,
-      absolute_url: data.jobUrl || data.applyUrl || "#",
+      absolute_url: openUrlFor(data.source, id, data.jobUrl || data.applyUrl || ""),
       firstSeenAt: data.firstSeenAt || data.fetchedAt || null,
       _updatedShort: updatedShort,
     };
