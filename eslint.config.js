@@ -67,9 +67,9 @@ export default defineConfig([
     },
   },
 
-  // ── One-off Node scripts (CommonJS) ──────────────────────────────────────────
+  // ── MCP server + one-off Node scripts (CommonJS) ────────────────────────────
   {
-    files: ['scripts/**/*.cjs'],
+    files: ['mcp-server/**/*.js', 'scripts/**/*.cjs'],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,

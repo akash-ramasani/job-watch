@@ -1,7 +1,7 @@
 # worker/
 
 The runtime for the maintenance scripts in `scripts/` (run-sync-now,
-seed-workday-feeds, rescore-jobs, import-latex-resume,
+seed-workday-feeds, rescore-jobs, retain-week, import-latex-resume,
 ai-scoring-pause, check-board): `lib/firestore.mjs` opens Firestore as the
 admin with `service-account.json` (not committed), and `package.json` holds
 `firebase-admin`.
