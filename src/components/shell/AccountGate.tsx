@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { signOut } from "firebase/auth";
-import { auth } from "../../firebase";
 import { loadFirestore } from "../../lib/lazyFirestore";
+import { signOutThisDevice } from "../../hooks/useSessionGuard";
 import type { AuthUser, FirestoreDate, UserMeta } from "../../types";
 
 function toDate(value: FirestoreDate): Date {
@@ -17,7 +16,7 @@ function GateScreen({ tone, icon, title, children }: { tone: string; icon: React
         <div className={`mx-auto mb-6 h-16 w-16 rounded-2xl ${tone} flex items-center justify-center`}>{icon}</div>
         <h2 className="text-xl font-bold text-gray-900">{title}</h2>
         <p className="mt-2 text-sm text-gray-500">{children}</p>
-        <button onClick={() => signOut(auth)} className="mt-6 btn-secondary text-sm">Sign Out</button>
+        <button onClick={() => signOutThisDevice()} className="mt-6 btn-secondary text-sm">Sign Out</button>
       </div>
     </div>
   );

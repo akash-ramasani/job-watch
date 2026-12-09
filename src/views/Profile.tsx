@@ -155,6 +155,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const [togglingAi, setTogglingAi] = useState(false);
   const isAdmin = user?.uid === ADMIN_UID;
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  // This browser's session token (set by useSessionGuard at sign-in), to mark its row "This device".
+  const [localSessionToken] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("jw_session_token") || ""));
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   
   // Phone Auth Linking
@@ -179,7 +181,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     });
 
     const sessionsRef = collection(db, "users", user.uid, "sessionHistory");
-    const qSessions = query(sessionsRef, orderBy("loginAt", "desc"), limit(5));
+    const qSessions = query(sessionsRef, orderBy("loginAt", "desc"), limit(8));
     const unsubSessions = onSnapshot(qSessions, (snap) => {
       setSessions(snap.docs.map((d): SessionRecord => ({ id: d.id, ...d.data() })));
       setSessionsLoaded(true);
@@ -1029,7 +1031,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         <Reveal index={card++}>
           <SectionCard
             title="Login history"
-            description="One computer and one phone or tablet can be signed in at the same time. Signing in on another computer signs out the previous computer; the same for phones and tablets."
+            description="One computer and one phone or tablet can be signed in at the same time. Signing in on another computer replaces the previous computer; the same for phones and tablets. Signing out ends only that device."
             action={
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500">
                 <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden />
@@ -1043,35 +1045,43 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <p className="text-sm/6 text-gray-500">No session history available.</p>
             ) : (
               <ul className={cn("-my-4 divide-y", cardDividerCls)}>
-                {sessions.map((session, i) => {
+                {sessions.map((session) => {
                   // Read from nested deviceInfo (new) with fallback to top-level (old records)
                   const browser    = session.deviceInfo?.browser    || session.browser    || "Unknown Browser";
                   const os         = session.deviceInfo?.os         || session.os         || "Unknown OS";
                   const deviceType = session.deviceInfo?.deviceType || session.deviceType || "Desktop";
                   const location   = session.deviceInfo?.location   || session.location   || null;
+                  const state = sessionState(session, userMeta, localSessionToken);
+                  const live = state === "this" || state === "active";
+                  const when = (v: unknown) => hasToDate(v) ? new Date(v.toDate()).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
 
                   return (
                     <li key={session.id} className="flex items-center justify-between gap-4 py-4">
                       <div className="flex min-w-0 items-center gap-4">
-                        <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", i === 0 ? "bg-emerald-50 text-emerald-600" : "bg-gray-900/[0.03] text-gray-400")}>
+                        <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", live ? "bg-emerald-50 text-emerald-600" : "bg-gray-900/[0.03] text-gray-400")}>
                           {deviceIcon(deviceType, os)}
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm/6 font-semibold text-gray-900">
-                            {browser} <span className="font-normal text-gray-500">on</span> {os}
+                            {session.label || <>{browser} <span className="font-normal text-gray-500">on</span> {os}</>}
                           </p>
                           <p className="text-xs text-gray-500">
-                            {location ? `${location} (${session.ip})` : session.ip} &nbsp;·&nbsp;
-                            {hasToDate(session.loginAt)
-                              ? new Date(session.loginAt.toDate()).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
-                              : "Recently"}
+                            {location ? `${session.network ? "Near " : ""}${location} (${session.ip}${session.network ? `, ${session.network}` : ""})` : session.ip} &nbsp;·&nbsp;
+                            Signed in {when(session.loginAt) || "recently"}
+                            {!live && when(session.endedAt) ? (
+                              <> &nbsp;·&nbsp; {session.endReason === "replaced" ? `Replaced${session.endedBy ? ` by ${session.endedBy}` : ""}` : "Signed out"} {when(session.endedAt)}</>
+                            ) : null}
                           </p>
                         </div>
                       </div>
-                      {i === 0 ? (
-                        <Badge tone="positive">Current</Badge>
+                      {state === "this" ? (
+                        <Badge tone="positive">This device</Badge>
+                      ) : state === "active" ? (
+                        <Badge tone="positive">Signed in</Badge>
+                      ) : state === "replaced" ? (
+                        <Badge tone="negative">Replaced</Badge>
                       ) : (
-                        <Badge tone="negative">Revoked</Badge>
+                        <Badge tone="neutral">Signed out</Badge>
                       )}
                     </li>
                   );
@@ -1088,6 +1098,18 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 }
 
 // ─── Small pieces ──────────────────────────────────────────────────────────────
+
+/**
+ * Where a Login history row stands: signed in on this browser, signed in on another device (its token is one of
+ * users/{uid}.activeSessions), signed out there, or replaced by a newer sign-in of the same kind of device.
+ */
+function sessionState(session: SessionRecord, meta: UserMeta | null, localToken: string): "this" | "active" | "signed out" | "replaced" {
+  const live = [meta?.activeSession, ...Object.values(meta?.activeSessions || {})].filter((x) => x?.token);
+  const match = live.find((x) => x?.historyId === session.id || (!!session.sessionToken && `${x!.token!.slice(0, 8)}…` === session.sessionToken));
+  if (match) return match.token === localToken ? "this" : "active";
+  if (session.endReason === "signed out") return "signed out";
+  return session.endReason === "replaced" || !session.endReason ? "replaced" : "signed out";
+}
 // A titled group inside a FormCard: a hairline above, never a box.
 // The countries most international students in the U.S. come from (Open Doors 2025), and the U.S. itself.
 const CITIZENSHIPS = ["India", "China", "South Korea", "Nepal", "Pakistan", "United States"];

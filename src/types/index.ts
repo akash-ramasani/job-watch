@@ -25,6 +25,10 @@ export interface SessionDeviceInfo {
 
 export interface ActiveSession extends SessionDeviceInfo {
   token?: string;
+  /** Its row in users/{uid}/sessionHistory. */
+  historyId?: string;
+  deviceId?: string | null;
+  label?: string;
 }
 
 /** `users/{uid}`: account state plus the Personal Information form. */

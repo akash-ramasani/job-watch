@@ -3,13 +3,11 @@
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { signOut } from "firebase/auth";
-import { auth } from "../../firebase";
 import { ADMIN_UID } from "../../lib/constants";
 import { trackPageView } from "../../lib/analytics";
 import { useAuth } from "../../contexts/AuthContext";
 import { liftRestoringCover } from "../../contexts/signedInHint";
-import { useSessionGuard } from "../../hooks/useSessionGuard";
+import { signOutThisDevice, useSessionGuard } from "../../hooks/useSessionGuard";
 import TopBar from "../TopBar";
 import Footer from "../Footer";
 import { PageFallback } from "../auth/guards";
@@ -98,7 +96,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <TopBar
           user={user}
           userMeta={userMeta}
-          onLogout={() => signOut(auth)}
+          onLogout={() => signOutThisDevice()}
           extInstalled={extInstalled}
         />
       )}

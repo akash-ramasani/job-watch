@@ -172,6 +172,16 @@ export interface SessionRecord extends SessionDeviceInfo {
   deviceInfo?: SessionDeviceInfo & { location?: string | null };
   location?: string | null;
   loginAt?: FirestoreDate | null;
+  /** "abcd1234…": the start of the session token, which matches a live session in users/{uid}.activeSessions. */
+  sessionToken?: string;
+  /** "Safari 18 on iPhone (iOS 18.2)" (sign-ins since 2026-12-09). */
+  label?: string;
+  /** iCloud Private Relay, a VPN: the city is only roughly where the person was. */
+  network?: string | null;
+  /** When the session ended, and why: signed out on that device, or replaced by a newer sign-in. */
+  endedAt?: FirestoreDate | null;
+  endReason?: "signed out" | "replaced" | (string & {});
+  endedBy?: string;
 }
 
 /** The answer-related fields of `users/{uid}` (SavedAnswersCard). */

@@ -28,6 +28,7 @@ import { auth } from "../firebase";
 // (This hook runs in the app shell, on every page: Firestore comes through lib/lazyFirestore, once someone is
 // signed in, not from an import at the top, which would make every visitor download it.)
 import { loadFirestore } from "../lib/lazyFirestore";
+import { clientDevice } from "../lib/deviceInfo";
 import type { AuthUser, SessionDeviceInfo, UserMeta } from "../types";
 
 export interface SessionGuard {
@@ -49,6 +50,36 @@ const HEARTBEAT_MS      = 60_000; // check every 60s (was 30s — less aggressiv
 const REGISTER_URL      =
   process.env.NEXT_PUBLIC_REGISTER_SESSION_URL ||
   "https://us-central1-greenhouse-jobs-scrapper.cloudfunctions.net/registerSession";
+const END_URL           = REGISTER_URL.replace(/registerSession$/, "endSession");
+
+/** True while this tab signs itself out: its own session leaving the live list is not an ejection. */
+let signingOut = false;
+
+/**
+ * Sign out on this device only: the server drops this device's session and marks its Login history row
+ * "Signed out" (the other device stays signed in), then Firebase signs out here. Waits at most 3s for the server.
+ */
+export async function signOutThisDevice(): Promise<void> {
+  signingOut = true;
+  const token = localStorage.getItem(SESSION_KEY);
+  const u = auth.currentUser;
+  if (token && u) {
+    try {
+      const idToken = await u.getIdToken();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3000);
+      await fetch(END_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ sessionToken: token }),
+        signal: ctrl.signal,
+      }).catch(() => {});
+      clearTimeout(timer);
+    } catch {}
+  }
+  localStorage.removeItem(SESSION_KEY);
+  try { await signOut(auth); } finally { signingOut = false; }
+}
 
 /**
  * The tokens of the account's live sessions: one computer and one phone/tablet may be signed in at once
@@ -78,6 +109,7 @@ export function useSessionGuard(user: AuthUser | null): SessionGuard {
   // ── Eject (show modal only — do NOT call signOut) ─────────────────────────
   const ejectSession = useCallback((deviceInfo: SessionDeviceInfo | null = null) => {
     if (ejectedRef.current)     return; // already ejected
+    if (signingOut)             return; // this tab is signing itself out
     if (registeringRef.current) return; // mid-registration — ignore
 
     ejectedRef.current = true;
@@ -168,7 +200,7 @@ export function useSessionGuard(user: AuthUser | null): SessionGuard {
           "Content-Type": "application/json",
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({ screenWidth: window.innerWidth }),
+        body: JSON.stringify({ screenWidth: window.innerWidth, device: await clientDevice() }),
       });
 
       if (!resp.ok) {

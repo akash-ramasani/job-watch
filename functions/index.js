@@ -122,6 +122,7 @@ function requireScorer() {
 }
 
 const { normalizeToMapLocation } = require("./lib/locationNormalizer.cjs");
+const { describeDevice, relayName } = require("./lib/deviceInfo.cjs");
 const { tectonicAvailable, validateResumeTex, compileResumeTex } = require("./lib/resumePdf.cjs");
 const { chooseResumeLocation } = require("./lib/resumeLocation.cjs");
 const { FIT_VERSION, assessJobFit, buildProfileText, profileStampOf, candidateYearsOf, screenedFit, isSoftwareCandidate, recentTitlesOf, PROMPT_VERSION } = require("./lib/jobFit.cjs");
@@ -491,67 +492,44 @@ exports.registerSession = onRequest(
 
       const userAgent = req.headers["user-agent"] || "";
 
-      const screenWidth = req.body?.screenWidth;
+      // ── Device: the user-agent plus what the browser reports about itself (lib/deviceInfo.cjs) ──
+      const device = describeDevice(userAgent, req.body?.device, { extension: decoded.source === "extension" });
+      const { browser, browserVersion, os, osVersion, deviceType, model, label, fingerprint, deviceId } = device;
 
-      // ── Device type ──
-      const isMobile    = /mobile|android|iphone|ipad|ipod/i.test(userAgent) || (screenWidth && screenWidth < 768);
-      const isTablet    = (/ipad|tablet/i.test(userAgent) && !/mobile/i.test(userAgent)) || (screenWidth && screenWidth >= 768 && screenWidth < 1024);
-      const isExtension = /chrome-extension|moz-extension/i.test(userAgent) ||
-        decoded.source === "extension";
-
-      let deviceType = "Desktop";
-      if (isExtension)   deviceType = "Extension";
-      else if (isTablet) deviceType = "Tablet";
-      else if (isMobile) deviceType = "Mobile";
-
-      // ── OS detection ──
-      // Order matters — check specific versions before generic names
-      let os = "Unknown OS";
-      if (/windows nt 10\.0.*win64/i.test(userAgent))      os = "Windows 11"; // Win11 still reports NT 10
-      else if (/windows nt 10/i.test(userAgent))            os = "Windows 10";
-      else if (/windows nt 6\.3/i.test(userAgent))         os = "Windows 8.1";
-      else if (/windows/i.test(userAgent))                  os = "Windows";
-      else if (/iphone/i.test(userAgent))                   os = "iOS";
-      else if (/ipad/i.test(userAgent))                     os = "iPadOS";
-      else if (/mac os x|macintosh/i.test(userAgent))       os = "macOS";
-      else if (/android/i.test(userAgent))                  os = "Android";
-      else if (/cros/i.test(userAgent))                     os = "ChromeOS";
-      else if (/linux/i.test(userAgent))                    os = "Linux";
-
-      // ── Browser detection ──
-      // Order matters — Edge and Opera contain "Chrome" in their UA strings
-      let browser = "Unknown Browser";
-      if (/edg\//i.test(userAgent))                                          browser = "Edge";
-      else if (/opr\/|opera/i.test(userAgent))                               browser = "Opera";
-      else if (/chrome\/[\d.]+/i.test(userAgent) && !/chromium/i.test(userAgent)) browser = "Chrome";
-      else if (/chromium\/[\d.]+/i.test(userAgent))                         browser = "Chromium";
-      else if (/firefox\/[\d.]+/i.test(userAgent))                          browser = "Firefox";
-      else if (/safari\/[\d.]+/i.test(userAgent))                           browser = "Safari";
-      else if (/msie|trident/i.test(userAgent))                             browser = "Internet Explorer";
-
-      // ── Location detection via GeoIP ──
+      // ── Location detection via GeoIP ── (a privacy relay's city is only roughly where the person is)
       let locationStr = null;
+      let network = "";
       if (ip && ip !== "unknown" && ip !== "127.0.0.1" && ip !== "::1") {
         try {
-          const geoRes = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,regionName,city`);
+          const geoRes = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,regionName,city,isp,org,as,proxy`);
           const geo = await geoRes.json();
           if (geo.status === "success") {
             const parts = [geo.city, geo.regionName, geo.country].filter(Boolean);
             if (parts.length > 0) locationStr = parts.join(", ");
+            network = relayName(geo);
           }
         } catch (e) {
           logger.warn(`registerSession: GeoIP lookup failed for ${ip}: ${e.message}`);
         }
       }
 
-
+      const userRef = db.collection("users").doc(uid);
+      const historyRef = userRef.collection("sessionHistory").doc();
       const sessionData = {
         token: sessionToken,
+        historyId: historyRef.id,
+        deviceId: deviceId || null,
+        fingerprint,
         ip,
         location: locationStr,
+        network: network || null,
         userAgent: userAgent.slice(0, 300),
         browser,
+        browserVersion: browserVersion || null,
         os,
+        osVersion: osVersion || null,
+        model: model || null,
+        label,
         deviceType,
         registeredAt: admin.firestore.FieldValue.serverTimestamp(),
         version: Date.now(),
@@ -559,20 +537,36 @@ exports.registerSession = onRequest(
 
       // ── Write new session to Firestore FIRST ──
       // One computer and one phone/tablet at a time (2026-12-09, the owner: signing in on the phone signed the laptop
-      // out): a login replaces only the session of its own kind. activeSession stays the newest, for display.
-      const userRef = db.collection("users").doc(uid);
+      // out): a login replaces the session of its own kind, and any session of this same device (its stored id or
+      // fingerprint), whatever kind it was filed under. activeSession stays the newest, for display.
+      const kind = sessionKind(deviceType);
       const before = (await userRef.get()).data() || {};
-      const sessions = { [sessionKind(deviceType)]: sessionData };
+      const current = { ...(before.activeSessions || {}) };
       const prev = before.activeSession;
-      if (prev?.token && !before.activeSessions?.[sessionKind(prev.deviceType)] && sessionKind(prev.deviceType) !== sessionKind(deviceType)) sessions[sessionKind(prev.deviceType)] = prev;
-      await userRef.set({ activeSession: sessionData, activeSessions: sessions }, { merge: true });
+      if (prev?.token && !Object.values(current).some((x) => x?.token === prev.token)) current[sessionKind(prev.deviceType)] ||= prev;
+      const sameDevice = (x) => (deviceId && x?.deviceId === deviceId) || (fingerprint && x?.fingerprint === fingerprint);
+      const sessions = {};
+      const replaced = [];
+      for (const [k, x] of Object.entries(current)) {
+        if (!x?.token) continue;
+        if (k === kind || sameDevice(x)) replaced.push(x);
+        else sessions[k] = x;
+      }
+      sessions[kind] = sessionData;
+      await userRef.set({ activeSession: sessionData, activeSessions: sessions }, { mergeFields: ["activeSession", "activeSessions"] });
 
       // ── LAYER 5: Audit log ──
       const deviceInfo = { browser, os, deviceType, location: locationStr };
-      const historyRef = userRef.collection("sessionHistory").doc();
       await historyRef.set({
         action: "login",
         sessionToken: sessionToken.slice(0, 8) + "…",
+        deviceId: deviceId || null,
+        fingerprint,
+        label,
+        model: model || null,
+        browserVersion: browserVersion || null,
+        osVersion: osVersion || null,
+        network: network || null,
         ip,
         location: locationStr, // top level
         deviceInfo,            // nested — read by Profile.jsx
@@ -583,13 +577,15 @@ exports.registerSession = onRequest(
         loginAt:   admin.firestore.FieldValue.serverTimestamp(),
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
       });
+      // The sessions this sign-in replaced end now, in their own history rows.
+      await Promise.all(replaced.map((x) => endHistoryRow(userRef, x, { endReason: "replaced", endedBy: label })));
 
-      logger.info(`registerSession: uid=${uid} ip=${ip} device=${deviceType} browser=${browser}`);
+      logger.info(`registerSession: uid=${uid} ip=${ip} device=${deviceType} ${label} replaced=${replaced.length}`);
 
       res.json({
         ok: true,
         sessionToken,
-        device: { browser, deviceType, ip: ip.slice(0, 3) + "***" },
+        device: { browser, deviceType, label, ip: ip.slice(0, 3) + "***" },
       });
     } catch (err) {
       logger.error("registerSession error:", err);
@@ -604,6 +600,49 @@ function sessionKind(deviceType) {
   return /mobile|tablet/i.test(String(deviceType || "")) ? "mobile" : /extension/i.test(String(deviceType || "")) ? "extension" : "desktop";
 }
 /** Is this token one of the user's live sessions? True when no session is recorded yet. */
+/** Mark the history row of a session that ended: signed out here, or replaced by a newer sign-in. */
+async function endHistoryRow(userRef, session, fields) {
+  try {
+    let ref = session?.historyId ? userRef.collection("sessionHistory").doc(session.historyId) : null;
+    if (!ref && session?.token) {
+      const q = await userRef.collection("sessionHistory").where("sessionToken", "==", session.token.slice(0, 8) + "…").limit(1).get();
+      ref = q.empty ? null : q.docs[0].ref;
+    }
+    if (ref) await ref.set({ ...fields, endedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  } catch (e) {
+    logger.warn(`endHistoryRow: ${e.message}`);
+  }
+}
+
+/**
+ * Sign-out on this device: its session leaves the live list (the other device stays signed in) and its history row
+ * says "Signed out". Called by the page just before Firebase signs it out.
+ */
+exports.endSession = onRequest(
+  { region: REGION, maxInstances: 10, cors: CORS_ORIGINS },
+  async (req, res) => {
+    if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST only" });
+    try {
+      const decoded = await verifyToken(req);
+      const token = String(req.body?.sessionToken || "");
+      if (!/^[a-f0-9]{64}$/.test(token)) return res.status(400).json({ ok: false, error: "No session." });
+      const userRef = db.collection("users").doc(decoded.uid);
+      const data = (await userRef.get()).data() || {};
+      const sessions = { ...(data.activeSessions || {}) };
+      const ended = [data.activeSession, ...Object.values(sessions)].find((x) => x?.token === token) || null;
+      for (const [k, x] of Object.entries(sessions)) if (x?.token === token) delete sessions[k];
+      const newest = Object.values(sessions).filter((x) => x?.token).sort((x, y) => (y.version || 0) - (x.version || 0))[0] || null;
+      const activeSession = data.activeSession?.token === token ? newest : data.activeSession || null;
+      await userRef.set({ activeSessions: sessions, activeSession }, { mergeFields: ["activeSessions", "activeSession"] });
+      await endHistoryRow(userRef, ended || { token }, { endReason: "signed out" });
+      res.json({ ok: true });
+    } catch (err) {
+      logger.error("endSession error:", err);
+      res.status(err.statusCode || 500).json({ ok: false, error: err.message });
+    }
+  }
+);
+
 function sessionTokenLive(userData, token) {
   const all = [userData?.activeSession, ...Object.values(userData?.activeSessions || {})].map((x) => x?.token).filter(Boolean);
   return !all.length || all.includes(token);
