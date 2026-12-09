@@ -637,7 +637,9 @@ function classify(label, kind = "") {
   if (/please initial\b|\binitial (here|below|that|this|to)\b|(enter|type|provide) your initials|^initials?$/.test(l)) return "initials";
   // "…belonging to any current or previous employer" names no employer to fill
   // in (Samsung's confidentiality statement got "Runn Technologies").
-  if (!/\bany (current|former|previous|past|prior)\b/.test(l) && /\b(current|most recent|present)\s*((\/|or)\s*(previous|past|most recent|last)\s+)?(company|employer)\b/.test(l) || /most recently worked|list your most recent employer|^current company$/.test(l)) return "currentCompany";
+  // 2026-12-09 Reddit: "the name of your current (or most recent) company": the brackets hid it from the rule.
+  const lp = l.replace(/[()]/g, " ").replace(/\s+/g, " ");
+  if (!/\bany (current|former|previous|past|prior)\b/.test(lp) && /\b(current|most recent|present)\s*((\/|or)\s*(previous|past|most recent|last)\s+)?(company|employer)\b/.test(lp) || /most recently worked|list your most recent employer|^current company$/.test(lp)) return "currentCompany";
   if (/security clearance/.test(l)) return "securityClearance";
   // "Select a response that describes your level of experience with AI tools"
   // (Exploratory / Individual / Team / Cross-functional): picked from the resume.
@@ -2534,6 +2536,13 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const jl = norm(profile.jobLocationName || "");
     const near = !jl || /\bremote\b/.test(jl) || cityTerms(profile).some((t) => placeHit(jl, t)) || (profile.metroCities || []).some((c) => placeHit(jl, norm(c)));
     const assist = /assist|support|package|reimburs|benefit|stipend|bonus|financial/.test(norm(label));
+    // 2026-12-09 Scopely: two "No" options ("No – I am already based in the required location", "No - I am not
+    // willing to relocate"): near the job, the "already based" one; away from it, left for the person.
+    const opts = isSelect ? (primary.values || primary.options || []) : [];
+    if (opts.filter((o) => /^no\b/.test(norm(o.label))).length > 1) {
+      const based = near && findOnly(primary, [/^no\b.*\b(already (based|live|living|located|reside)|currently (live|reside|based))/]);
+      return based ? out([{ name, value: based.value }], SOURCE.PROFILE, 0.85, "lives near the job") : unanswered("Only you can answer: relocation for a job away from home");
+    }
     return pickYesNo(assist || near ? "No" : "Yes", assist ? "no relocation assistance needed" : near ? "lives near the job" : "would move for the job", SOURCE.PROFILE, 0.85);
   }
   if (key === "universityEmail") {
