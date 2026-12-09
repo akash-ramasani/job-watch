@@ -23,3 +23,19 @@ test("a where-are-you question does not split the legal address into parts", asy
   const parts = mapForm([text("Address", "a1"), text("City", "c"), text("Postal Code", "z")], profile, null);
   assert.strictEqual(parts.answers[0].answers[0]?.value, "1025 Sutter St");
 });
+
+test("the review holds a one-name answer to a both-names box and a street-only legal address", () => {
+  const { withShapeChecks } = require("../lib/apply/review.cjs");
+  const items = [
+    { question: "Please list legal first and last name", answer: "Ramasani" },
+    { question: "Legal Address", answer: "1025 Sutter St" },
+    { question: "Address Line 1", answer: "1025 Sutter St" },
+    { question: "Last Name", answer: "Ramasani" },
+    { question: "Full legal name", answer: "Akash Ramasani" },
+    { question: "Home address", answer: "1025 Sutter St, Apt 20, San Francisco, CA 94109" },
+    { question: "Email address", answer: "a@b.com" },
+  ];
+  const out = withShapeChecks([], items, profile);
+  assert.deepStrictEqual(out.map((i) => i.question).sort(), ["Legal Address", "Please list legal first and last name"]);
+  assert.ok(out.every((i) => i.severity === "wrong"));
+});
