@@ -220,6 +220,9 @@ async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, 
 // (2026-12-05: in 30 days half of all applications went to 133 companies with
 // five or more each: Databricks 56, Waymo 48, Clera 35.)
 const PER_COMPANY = 3;
+/** A dismissal for the job's score alone (the clean-up's reasons). Closed postings, eligibility, the person's own and
+ *  reasonless dismissals are not this. */
+const SCORE_DISMISS = /^(match score \d+ is below \d+|score below \d+ \(match score \d+\)|match score below \d+ \(top matches only\)|not a match for your job types or score)$/i;
 const CAP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 /** A company's name as ledger.roleKeyOf reads it: "Databricks (US)" and "databricks" are one company. */
 const companyKeyOf = (name) => String(name || "").replace(/\(.*?\)/g, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -295,6 +298,11 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
       if (prk && !pendingRoles.has(prk)) pendingRoles.set(prk, String(a.formKey || d.id));
     }
     // Dismissed: the person (or the clean-up) gave up on it; never queued again.
+    // Except one dismissed only for its score ("match score 55 is below 60",
+    // "top matches only"): it comes back when its score now meets the minimum,
+    // which the checks below decide (Echo, 2026-12-08: dismissed at a low score
+    // on Oct 30, re-posted at 68, listed on the Jobs page and never applied to).
+    if (a.status === "dismissed" && SCORE_DISMISS.test(String(a.dismissReason || ""))) continue;
     if (a.status === "dismissed") {
       if (a.jobId) applied.ids.add(String(a.jobId));
       if (a.formKey) applied.forms.add(String(a.formKey));
