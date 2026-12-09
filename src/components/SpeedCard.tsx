@@ -1,7 +1,7 @@
 "use client";
 
 import { Skeleton } from "./kit";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firestore";
 import type { FirestoreDate } from "../types";
@@ -139,6 +139,45 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
   const steps = STEPS.map((st) => ({ ...st, stat: all[st.id] })).filter((st): st is typeof st & { stat: StageStat } => known(st.stat));
   const slowest = steps.length ? steps.reduce((a, b) => (b.stat.p50 > a.stat.p50 ? b : a)).id : null;
   const best = week.reduce<number | null>((m, v) => (v !== null && (m === null || v < m) ? v : m), null);
+  const trackRef = useRef<HTMLOListElement>(null);
+  const runnerRef = useRef<HTMLSpanElement>(null);
+  // The light spends on each stretch its share of the whole time (Posted to Found is most of it), not its share of
+  // the line's width: a stretch is never narrower than its words, so short steps drew as wide as long ones.
+  const pace = steps.map((st) => st.stat.p50).join(",");
+  useEffect(() => {
+    const track = trackRef.current, runner = runnerRef.current;
+    if (!track || !runner || typeof runner.animate !== "function") return undefined;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const times = pace.split(",").map(Number);
+    const total = times.reduce((a, b) => a + b, 0);
+    if (!(total > 0)) return undefined;
+    let anim: Animation | null = null;
+    const start = () => {
+      anim?.cancel();
+      const width = track.getBoundingClientRect().width;
+      const items = [...track.children] as HTMLElement[];
+      if (!width || items.length !== times.length) return;
+      // Each stretch at least MIN_SHARE of the run, so the short ones are still seen; the rest by its share of the time.
+      const MIN_SHARE = 0.06, RUN = 0.86; // the light runs for 86% of the cycle, fading in before and out after
+      const shares = times.map((t) => t / total);
+      const extra = shares.reduce((n, x) => n + Math.max(0, MIN_SHARE - x), 0);
+      const big = shares.filter((x) => x > MIN_SHARE).reduce((a, b) => a + b, 0) || 1;
+      const timed = shares.map((x) => (x <= MIN_SHARE ? MIN_SHARE : x - (extra * x) / big));
+      const frames: Keyframe[] = [{ transform: "translateX(0)", opacity: 0, offset: 0 }, { transform: "translateX(0)", opacity: 1, offset: 0.04 }];
+      let at = 0.04;
+      items.forEach((li, i) => {
+        at += timed[i] * RUN;
+        const x = ((li.offsetLeft + li.offsetWidth) / width) * 100;
+        frames.push({ transform: `translateX(${x}%)`, opacity: 1, offset: Math.min(at, 0.95) });
+      });
+      frames.push({ transform: "translateX(100%)", opacity: 0, offset: 1 });
+      anim = runner.animate(frames, { duration: 9000, iterations: Infinity, easing: "linear" });
+    };
+    start();
+    const ro = new ResizeObserver(start);
+    ro.observe(track);
+    return () => { ro.disconnect(); anim?.cancel(); };
+  }, [pace]);
   return (
     <div className="relative overflow-hidden rounded-3xl bg-[#1a1919] p-7 text-white sm:p-10">
       {/* the hero's dot grid, faint, fading out to the left */}
@@ -186,7 +225,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
               screens a stretch is as long as the step takes (never narrower than its words) and a light runs along
               the line; on small screens the same line runs downwards. */}
           <div className="relative mt-5 hidden lg:block">
-            <ol className="flex pt-8">
+            <ol ref={trackRef} className="flex pt-8">
               {steps.map((st, i) => {
                 const first = i === 0, last = i === steps.length - 1;
                 return (
@@ -205,8 +244,8 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
                 );
               })}
             </ol>
-            {/* The light: at the left end of a track as wide as the line, which slides its own width (index.css). */}
-            <span aria-hidden className="speed-runner pointer-events-none absolute inset-x-0 top-[calc(2rem+3px)] block h-0">
+            {/* The light: at the left end of a track as wide as the line, which slides along it, timed by the steps (above). */}
+            <span ref={runnerRef} aria-hidden className="pointer-events-none absolute inset-x-0 top-[calc(2rem+3px)] block h-0 opacity-0 motion-reduce:translate-x-full motion-reduce:opacity-100">
               <span className="absolute left-0 top-0 block size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.55)]" />
             </span>
           </div>

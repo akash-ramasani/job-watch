@@ -388,13 +388,6 @@ a[role="button"]:active,
   }
 }
 
-/* The light that runs along "One application's journey" on the dashboard. .speed-runner is a track as wide as the
-   line, with the light at its left end; the track slides its own width (a transform, which costs no layout: moving
-   the light's `left` laid the page out again on every frame). */
-.speed-runner { animation: speed-run 4.5s cubic-bezier(.45,.05,.55,.95) infinite; }
-@keyframes speed-run { 0% { transform: translateX(0); opacity: 0; } 6% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .speed-runner { animation: none; transform: translateX(100%); } }
-
 /* v0-optimus-delta.vercel.app's buttons are pills: every solid ink button or button-link in the app (Sign in, Save,
    Apply ...) gets its full round, whatever corner its classes set. Panels and tiles in ink are not buttons. */
 button:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gray-900/"]):not([class*="bg-neutral-900/"]),
