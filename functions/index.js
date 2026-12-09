@@ -558,8 +558,14 @@ exports.registerSession = onRequest(
       };
 
       // ── Write new session to Firestore FIRST ──
+      // One computer and one phone/tablet at a time (2026-12-09, the owner: signing in on the phone signed the laptop
+      // out): a login replaces only the session of its own kind. activeSession stays the newest, for display.
       const userRef = db.collection("users").doc(uid);
-      await userRef.set({ activeSession: sessionData }, { merge: true });
+      const before = (await userRef.get()).data() || {};
+      const sessions = { [sessionKind(deviceType)]: sessionData };
+      const prev = before.activeSession;
+      if (prev?.token && !before.activeSessions?.[sessionKind(prev.deviceType)] && sessionKind(prev.deviceType) !== sessionKind(deviceType)) sessions[sessionKind(prev.deviceType)] = prev;
+      await userRef.set({ activeSession: sessionData, activeSessions: sessions }, { merge: true });
 
       // ── LAYER 5: Audit log ──
       const deviceInfo = { browser, os, deviceType, location: locationStr };
@@ -593,6 +599,16 @@ exports.registerSession = onRequest(
 );
 
 
+/** The kind of device a session belongs to: one of each may be signed in at once. */
+function sessionKind(deviceType) {
+  return /mobile|tablet/i.test(String(deviceType || "")) ? "mobile" : /extension/i.test(String(deviceType || "")) ? "extension" : "desktop";
+}
+/** Is this token one of the user's live sessions? True when no session is recorded yet. */
+function sessionTokenLive(userData, token) {
+  const all = [userData?.activeSession, ...Object.values(userData?.activeSessions || {})].map((x) => x?.token).filter(Boolean);
+  return !all.length || all.includes(token);
+}
+
 /**
  * Validate that a request's session token matches the user's active session.
  * Call this from any authenticated endpoint to enforce single-session on the API layer.
@@ -607,10 +623,7 @@ async function verifySessionToken(req, uid) {
   const userSnap = await db.collection("users").doc(uid).get();
   if (!userSnap.exists) return true;
 
-  const activeToken = userSnap.data()?.activeSession?.token;
-  if (!activeToken) return true; // No session enforcement configured yet
-
-  if (activeToken !== sessionToken) {
+  if (!sessionTokenLive(userSnap.data(), sessionToken)) {
     const err = new Error("Session expired. You have been signed out because another login was detected.");
     err.statusCode = 401;
     err.code = "SESSION_EJECTED";
@@ -4863,8 +4876,7 @@ exports.generateTailoredResume = onCall(
     const sessionToken = request.rawRequest?.headers?.["x-session-token"];
     if (sessionToken) {
       const userSnap = await db.collection("users").doc(uid).get();
-      const activeToken = userSnap.exists ? userSnap.data()?.activeSession?.token : null;
-      if (activeToken && activeToken !== sessionToken) {
+      if (userSnap.exists && !sessionTokenLive(userSnap.data(), sessionToken)) {
         throw new HttpsError("unauthenticated", "Session expired. You have been signed out because another login was detected.");
       }
     }
@@ -6062,8 +6074,7 @@ exports.compileResumePdf = onCall(
     const sessionToken = request.rawRequest?.headers?.["x-session-token"];
     if (sessionToken) {
       const userSnap = await db.collection("users").doc(uid).get();
-      const activeToken = userSnap.exists ? userSnap.data()?.activeSession?.token : null;
-      if (activeToken && activeToken !== sessionToken) {
+      if (userSnap.exists && !sessionTokenLive(userSnap.data(), sessionToken)) {
         throw new HttpsError("unauthenticated", "Session expired. You have been signed out because another login was detected.");
       }
     }

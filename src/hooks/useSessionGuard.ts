@@ -50,6 +50,14 @@ const REGISTER_URL      =
   process.env.NEXT_PUBLIC_REGISTER_SESSION_URL ||
   "https://us-central1-greenhouse-jobs-scrapper.cloudfunctions.net/registerSession";
 
+/**
+ * The tokens of the account's live sessions: one computer and one phone/tablet may be signed in at once
+ * (activeSessions, 2026-12-09); activeSession is the newest. A tab is signed out only when its token is in neither.
+ */
+function liveTokens(d: UserMeta | undefined): string[] {
+  return [d?.activeSession, ...Object.values(d?.activeSessions || {})].map((x) => x?.token).filter((t): t is string => !!t);
+}
+
 export function useSessionGuard(user: AuthUser | null): SessionGuard {
   const [ejected, setEjected]                     = useState(false);
   const [ejectedDeviceInfo, setEjectedDeviceInfo] = useState<SessionDeviceInfo | null>(null);
@@ -113,17 +121,18 @@ export function useSessionGuard(user: AuthUser | null): SessionGuard {
       const { db, doc, getDoc } = await loadFirestore();
       const snap = await getDoc(doc(db, "users", u.uid));
       if (!snap.exists()) return;
-      const serverToken = (snap.data() as UserMeta | undefined)?.activeSession?.token;
+      const live = liveTokens(snap.data() as UserMeta | undefined);
+      const match = live.includes(localToken);
 
-      console.log(`[SessionGuard] checkToken(${source}) — serverToken: ${serverToken ? serverToken.slice(0, 8) + "…" : "none"} match:${serverToken === localToken}`);
+      console.log(`[SessionGuard] checkToken(${source}) — live sessions: ${live.length} match:${match}`);
 
-      if (serverToken && serverToken === localToken) {
+      if (match) {
         // Quietly update memory in case a sibling tab updated localStorage while we slept
         tokenRef.current = localToken;
         registeredRef.current = true;
       }
 
-      if (serverToken && serverToken !== localToken) {
+      if (live.length && !match) {
         const d = snap.data() as UserMeta;
         console.warn(`[SessionGuard] TOKEN MISMATCH via ${source}! Ejecting.`);
         ejectSession({
@@ -243,20 +252,21 @@ export function useSessionGuard(user: AuthUser | null): SessionGuard {
             return;
           }
 
-          const serverToken = (snap.data() as UserMeta | undefined)?.activeSession?.token;
+          const live = liveTokens(snap.data() as UserMeta | undefined);
           // ALWAYS prefer localStorage over memory to catch sibling tab updates
           const localToken  = localStorage.getItem(SESSION_KEY) || tokenRef.current;
+          const match = !!localToken && live.includes(localToken);
 
-          console.log(`[SessionGuard] snapshot — localToken:${localToken ? localToken.slice(0,8)+"…" : "NONE"} serverToken:${serverToken ? serverToken.slice(0,8)+"…" : "NONE"} match:${serverToken === localToken}`);
+          console.log(`[SessionGuard] snapshot — localToken:${localToken ? localToken.slice(0,8)+"…" : "NONE"} live sessions:${live.length} match:${match}`);
 
           if (!localToken) return; // still initialising — skip
 
-          if (serverToken && serverToken === localToken) {
+          if (match) {
              tokenRef.current = localToken;
              registeredRef.current = true;
           }
 
-          if (serverToken && serverToken !== localToken) {
+          if (live.length && !match) {
             console.warn("[SessionGuard] snapshot TOKEN MISMATCH — ejecting!");
             const d = snap.data() as UserMeta;
             ejectSession({

@@ -1029,7 +1029,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         <Reveal index={card++}>
           <SectionCard
             title="Login history"
-            description="Logging into a new device automatically and immediately revokes access for all other active devices to protect your account."
+            description="One computer and one phone or tablet can be signed in at the same time. Signing in on another computer signs out the previous computer; the same for phones and tablets."
             action={
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500">
                 <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden />

@@ -12,6 +12,7 @@ import {
   multiFactor,
   reauthenticateWithCredential,
   sendEmailVerification,
+  signInWithEmailAndPassword,
   TotpMultiFactorGenerator,
   updatePassword,
   type MultiFactorResolver,
@@ -194,6 +195,9 @@ export function TwoFactorCard() {
   async function turnOff(u: User) {
     if (!factor) return;
     await multiFactor(u).unenroll(factor);
+    // Removing a second factor makes Firebase cancel every sign-in of the account, this tab's too: the page went to
+    // the landing page minutes later (2026-12-09). Signed straight back in with the password just confirmed.
+    if (u.email && password) await signInWithEmailAndPassword(auth, u.email, password).catch(() => {});
     track("two_factor_disabled");
     showToast("Two-factor authentication is off.", "success");
     cancel(); refresh((n) => n + 1);

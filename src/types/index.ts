@@ -37,6 +37,8 @@ export interface UserMeta {
   aiAccess?: boolean;
   avatarUrl?: string;
   activeSession?: ActiveSession;
+  /** One live session per kind of device (desktop, mobile, extension). */
+  activeSessions?: Record<string, ActiveSession | undefined>;
   createdAt?: FirestoreDate;
   lastSignInTime?: FirestoreDate | string;
   /** When the user's jobs were last fetched; null until the first fetch. */
