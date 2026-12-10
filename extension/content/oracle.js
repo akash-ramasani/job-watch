@@ -154,7 +154,8 @@
 
   /** Options shown now: those of one control's own list (its aria-controls listbox) when given, else any open list.
    *  (Round 1, 2026-12-10: every list read the first open list's options, "2nd Lt. / Capt." for ZIP Code.) */
-  const OPTION_SEL = "[role=option], .cx-select__list-item, li.oj-listview-item, .oj-listbox-result, .oj-listbox-result-label";
+  // ("how did you hear" lists open a grid: rows of cells, aria-haspopup="grid".)
+  const OPTION_SEL = "[role=option], [role=gridcell], .cx-select__list-item, li.oj-listview-item, .oj-listbox-result, .oj-listbox-result-label";
   function listboxOf(ctl) {
     const id = ctl?.getAttribute?.("aria-controls") || ctl?.getAttribute?.("aria-owns");
     return id ? document.getElementById(id) : null;
@@ -342,6 +343,7 @@
     }
     return null;
   }
+  const STATE_CODES = { alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE", florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI", minnesota: "MN", mississippi: "MS", missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY", "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC", "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY", "district of columbia": "DC" };
   const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
   function dateParts(v) {
     const s = String(v || "").trim();
@@ -367,7 +369,7 @@
     if ((!opts.length || !bestOption(opts, want, alternates)) && c.tagName === "INPUT") { typeSearch(c, want); await sleep(1200); opts = await waitOptions(4000, c); }
     const o = bestOption(opts, want, alternates);
     if (!o) { const seen = opts.map(textOf).slice(0, 15); await closeAndWait(c); return { ok: false, error: "no matching option", seen }; }
-    press(o.closest("[role=option], li") || o);
+    press(o.closest("[role=option], [role=gridcell], li") || o);
     await sleep(500);
     if (c.getAttribute("aria-expanded") === "true") await closeAndWait(c);
     const st = stateOf(row, "select");
@@ -460,8 +462,13 @@
         return { ok: out.length > 0, picked: out.join("/") };
       }
       if (type === "typeahead") {
-        const inp = row.querySelector("input[role=combobox]") || row.querySelector("input:not([type=hidden])");
-        if (!inp) return { ok: false, error: "no input" };
+        // A list still loading shows a placeholder (Country: "cx-select--loading"): wait for its box.
+        let inp = null;
+        for (let i = 0; i < 40 && !inp; i++) {
+          inp = row.querySelector("input[role=combobox]") || row.querySelector("input:not([type=hidden])");
+          if (!inp) { await sleep(500); row = rowOf(f.path) || row; }
+        }
+        if (!inp) return { ok: false, error: "no input (the list did not load)", html: rowHtml(row) };
         if (stateOf(row, "typeahead").filled && nrm(stateOf(row, "typeahead").text).includes(nrm(want))) return { ok: true, picked: inp.value, kept: true };
         const geo = row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element");
         const zip = /zip|postal/i.test(f.label || "");
@@ -474,18 +481,29 @@
         const home = geoHome();
         const inHome = (x) => !geo || !home.city || nrm(textOf(x)).includes(nrm(home.city)) || (home.zip && nrm(textOf(x)).includes(home.zip));
         const street = geo && /address line 1|street/i.test(f.label || "");
+        const county = geo && /county/i.test(f.label || "");
+        const stateBox = geo && /^state\b|province/i.test(f.label || "");
+        // A street suggestion must carry the Profile's ZIP: "1025 SUTTER STREET, SAN FRANCISCO BAY AREA, CALIFORNIA,
+        // 94590" names San Francisco yet is Vallejo (2026-12-10, round 6). None: the street stays typed, the ZIP list
+        // does the rest.
+        const streetWords = String(want).toLowerCase().replace(/\bst\b/, "").split(/\s+/).filter((w) => w.length >= 2);
+        const alts = [...(f.alternates || []), ...(stateBox ? [STATE_CODES[nrm(want)] || ""] : []), ...(county && home.city ? [home.city] : [])].filter(Boolean);
         const o = zip
           ? opts.find((x) => nrm(textOf(x)).startsWith(nrm(want)) && inHome(x))
           : street
-            ? opts.find((x) => inHome(x) && String(want).toLowerCase().split(/\s+/).filter((w) => w.length >= 2).every((w) => nrm(textOf(x)).includes(w)))
-            : bestOption(opts.filter(inHome), String(want), f.alternates || []) || (opts.length === 1 && inHome(opts[0]) ? opts[0] : null);
+            ? (home.zip ? opts.find((x) => nrm(textOf(x)).includes(home.zip) && streetWords.every((w) => nrm(textOf(x)).includes(w))) : null)
+            : county || stateBox
+              ? bestOption(opts, String(want), alts) || (opts.length === 1 ? opts[0] : null)
+              : bestOption(opts.filter(inHome), String(want), alts) || (opts.length === 1 && inHome(opts[0]) ? opts[0] : null);
         if (o) {
-          press(o.closest("[role=option], li") || o);
+          press(o.closest("[role=option], [role=gridcell], li") || o);
           await sleep(geo ? 2500 : 600);
           await settle(6000);
           const st = stateOf(row, "typeahead");
           return { ok: st.filled, picked: textOf(o), shown: st.text, ...(st.filled ? {} : { error: "picked but the box stayed empty", html: rowHtml(row) }) };
         }
+        // No suggestion taken: the list is closed with the typed text kept (a street) or emptied (a list).
+        await closeAndWait(inp);
         inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
         inp.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
         await sleep(400);
@@ -669,6 +687,10 @@
     const order = new Map(fields.map((f, i) => [f.id, i]));
     for (const f of (pkg?.fills || []).filter((x) => order.has(x.path)).sort((a, b) => order.get(a.path) - order.get(b.path))) {
       const row = rowOf(f.path);
+      // An optional box asking for a length or a number never takes words ("Length of Willing to Relocate": "Yes" was
+      // refused with "Enter a whole number").
+      const fd = fields.find((x) => x.id === f.path);
+      if (fd && !fd.required && /^(length|duration)\b|how (long|many)|number of|percentage|\bpercent\b/i.test(f.label || "") && !/^\s*\d/.test(String(f.value ?? ""))) { results[f.path] = { ok: true, skipped: "optional number box, answer is not a number", value: f.value, source: f.source || "" }; continue; }
       // City, State, County: filled by the ZIP Code's pick; not typed over.
       if (geoRow(row) && !/address line 1|zip|postal/i.test(f.label || "") && stateOf(row, "typeahead").filled) { results[f.path] = { ok: true, kept: true, picked: stateOf(row, "typeahead").text, value: f.value, source: f.source || "" }; continue; }
       const t1 = Date.now();
