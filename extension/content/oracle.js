@@ -34,7 +34,9 @@
   // The test tab sits in a minimized window, where Chrome lets a page's timers fire as seldom as once a minute: every
   // wait of 400 ms became up to a minute (page 1 took 11 minutes, runs hung "filling Preferred First Name"). Waits are
   // timed by the background instead (its timers are not throttled) and come back as a message.
-  const sleep = (ms) => (ms < 25 ? new Promise((r) => setTimeout(r, ms)) : sendMsg({ type: "ORC_SLEEP", ms: Math.min(ms, 120000) }).then((r) => (r?.ok ? r : new Promise((res) => setTimeout(res, ms)))));
+  const sleep1 = (ms) => (ms < 25 ? new Promise((r) => setTimeout(r, ms)) : sendMsg({ type: "ORC_SLEEP", ms }).then((r) => (r?.ok ? r : new Promise((res) => setTimeout(res, ms)))));
+  // The background times a wait of up to 2 minutes at a time: longer ones in turns (the 6-minute PIN wait ended at 2).
+  const sleep = async (ms) => { let left = ms; while (left > 120000) { await sleep1(120000); left -= 120000; } return sleep1(left); };
   const nrm = (s) => String(s || "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
   const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
   const visible = (el) => !!el && el.isConnected && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
@@ -134,7 +136,9 @@
       if (!visible(el)) continue;
       const t = textOf(el);
       if (!t || t.length > 300) continue;
-      const row = el.closest(".input-row, .datepicker-row, [data-jw-orc]");
+      let row = el.closest(".input-row, .datepicker-row, [data-jw-orc]");
+      // A message outside its field's row: the field that names it in aria-describedby (Crawford).
+      if (!row && el.id) row = document.querySelector(`[aria-describedby~="${CSS.escape(el.id)}"]`)?.closest(".input-row, .datepicker-row, [data-jw-orc]") || null;
       out.push({ label: row ? labelOf(row) : "", text: t, id: row?.getAttribute?.(ID_ATTR) || row?.closest?.(`[${ID_ATTR}]`)?.getAttribute(ID_ATTR) || "" });
     }
     return out.filter((e, i, a) => a.findIndex((x) => x.label === e.label && x.text === e.text) === i);
