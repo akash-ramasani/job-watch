@@ -139,7 +139,8 @@
       let row = el.closest(".input-row, .datepicker-row, [data-jw-orc]");
       // A message outside its field's row: the field that names it in aria-describedby (Crawford).
       if (!row && el.id) row = document.querySelector(`[aria-describedby~="${CSS.escape(el.id)}"]`)?.closest(".input-row, .datepicker-row, [data-jw-orc]") || null;
-      out.push({ ...(row ? {} : { ctx: (el.parentElement?.parentElement?.outerHTML || "").replace(/ data-bind="[^"]*"/g, "").replace(/\s+/g, " ").slice(0, 1500) }), label: row ? labelOf(row) : "", text: t, id: row?.getAttribute?.(ID_ATTR) || row?.closest?.(`[${ID_ATTR}]`)?.getAttribute(ID_ATTR) || "" });
+      const partner = !row && el.closest(".inline-partner") ? el.closest(".apply-flow-block") : null;
+      out.push({ ...(partner ? { partner: textOf(partner.querySelector(".apply-flow-block__title, h2, h3")).slice(0, 80) || "partner step", partnerButtons: [...partner.querySelectorAll("button, a")].filter(visible).map(textOf).slice(0, 6) } : {}), ...(row ? {} : { ctx: (el.parentElement?.parentElement?.outerHTML || "").replace(/ data-bind="[^"]*"/g, "").replace(/\s+/g, " ").slice(0, 1500) }), label: row ? labelOf(row) : "", text: t, id: row?.getAttribute?.(ID_ATTR) || row?.closest?.(`[${ID_ATTR}]`)?.getAttribute(ID_ATTR) || "" });
     }
     return out.filter((e, i, a) => a.findIndex((x) => x.label === e.label && x.text === e.text) === i);
   }
@@ -438,6 +439,10 @@
         }
         const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
         const name = f.file === "cover" ? pkg.coverName : pkg.resumeName;
+        if (!input && b64) {
+          const add = [...document.querySelectorAll("button, [role=button], a")].find((b) => visible(b) && new RegExp(`(add|upload|attach)\\b.{0,20}${f.file === "cover" || /cover/i.test(f.label) ? "cover letter" : "(resume|cv)"}`, "i").test(textOf(b)) && !submitLike(b));
+          if (add) { click(add); await sleep(1500); input = document.querySelector(/cover/i.test(f.label) ? "cover-letter-upload-button input[type=file]" : "resume-upload-button input[type=file]") || [...document.querySelectorAll("input[type=file]")].pop() || null; }
+        }
         if (!input || !b64) {
           const near = [...document.querySelectorAll(".apply-flow-block, section, [class*='upload']")].filter(visible).find((x) => nrm(x.innerText || "").includes(nrm(f.label).replace(/^upload\s+/, "")));
           return { ok: false, error: b64 ? "no file input" : "no resume bytes", html: near ? rowHtml(near) : "", inputs: [...document.querySelectorAll("input[type=file]")].map((i) => `${i.id}|${i.closest("[class]")?.className?.slice?.(0, 60)}`).slice(0, 8) };
@@ -910,7 +915,11 @@
       if (!f.filled || !HOME.city) continue;
       const v = nrm(f.current);
       const wrong = (/^city\b/i.test(f.label) && !v.includes(nrm(HOME.city))) || (/zip|postal/i.test(f.label) && HOME.zip && !v.includes(HOME.zip)) || (/^county\b/i.test(f.label) && !v.includes(nrm(HOME.city)) && /san francisco/i.test(HOME.city));
-      if (wrong) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
+      // A State kept from before while the City is still empty (Nokia: "Texas", so no San Francisco in the City list):
+      // answered again with the rest of the address.
+      const cityEmpty = fields.some((x) => /^city\b/i.test(x.label) && !x.filled);
+      const staleState = /^state\b|province/i.test(f.label) && cityEmpty && (!HOME.state || !v.includes(nrm(HOME.state)));
+      if (wrong || staleState) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
     }
     const results = {};
     if (imported?.ok) for (const p of importPaths) results[p] = { ...imported };
