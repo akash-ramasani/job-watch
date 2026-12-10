@@ -1058,7 +1058,7 @@
     // "Saved" is a notice, not an error.
     // (The profile import's banner, "Profile successfully imported. The Address1 field is required. …", stays after
     // those fields are filled; a field still empty is counted as empty on its own.)
-    errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading|^profile (was )?successfully imported/i.test(e.text));
+    errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading|^profile (was )?successfully imported|^we couldn.t import your profile/i.test(e.text));
     // Also left for the person: what the answer engine declined honestly ("AI could not answer honestly from the
     // profile", a credential the person does not hold), but not a status question it has no rule for.
     // (and a list where no option is true for the person: "none of the listed options fit", only internal sources)

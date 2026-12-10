@@ -3954,6 +3954,7 @@ self.jwOrcTest = {
 /** The PIN Oracle emails a returning candidate: the newest one received after `since`, not handed out before. */
 async function orcPin(since, host, company) {
   const end = Date.now() + 5 * 60 * 1000; // Oracle's PIN mail can take over 3 minutes (Baylor, 2026-12-10)
+  const examined = new Set();
   const co = String(company || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const pod = String(host || "").split(".")[0].toLowerCase();
   while (Date.now() < end) {
@@ -3962,11 +3963,18 @@ async function orcPin(since, host, company) {
     const q = encodeURIComponent("newer_than:1d (verification OR verify OR PIN OR passcode OR code OR identity OR confirm)");
     // Each Gmail call is given 15 s (a hung fetch kept a Rice run waiting until its 16-minute timeout).
     const timed = (url) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 15000); return fetch(url, { ...auth, signal: c.signal }).then((r) => r.json()).finally(() => clearTimeout(t)); };
-    const list = await timed(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=20`).catch((e) => ({ messages: [], hung: e.message }));
+    // The newest inbox messages, listed without a search: Gmail's search index can lag minutes behind new mail (GM
+    // Financial's PIN arrived before it was asked for and was never found by the search). The search as well.
+    const recent = await timed(`https://gmail.googleapis.com/gmail/v1/users/me/messages?labelIds=INBOX&maxResults=25`).catch(() => ({ messages: [] }));
+    const searched = await timed(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=20`).catch((e) => ({ messages: [], hung: e.message }));
+    const seenIds = new Set();
+    const list = { ...searched, messages: [...(recent.messages || []), ...(searched.messages || [])].filter((m) => !seenIds.has(m.id) && seenIds.add(m.id)) };
     if (list.error) throw new Error(`Gmail: ${list.error.message || list.error.code} (reconnect Gmail in the JobWatch popup)`);
     const { jwOrcCodes = {} } = await chrome.storage.local.get("jwOrcCodes");
     const found = [];
     for (const m of list.messages || []) {
+      if (examined.has(m.id)) continue; // read on an earlier pass
+      examined.add(m.id);
       const msg = await timed(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`).catch(() => null);
       if (!msg) continue;
       if (Number(msg.internalDate) < since) continue;
