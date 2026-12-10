@@ -139,7 +139,7 @@
       let row = el.closest(".input-row, .datepicker-row, [data-jw-orc]");
       // A message outside its field's row: the field that names it in aria-describedby (Crawford).
       if (!row && el.id) row = document.querySelector(`[aria-describedby~="${CSS.escape(el.id)}"]`)?.closest(".input-row, .datepicker-row, [data-jw-orc]") || null;
-      out.push({ label: row ? labelOf(row) : "", text: t, id: row?.getAttribute?.(ID_ATTR) || row?.closest?.(`[${ID_ATTR}]`)?.getAttribute(ID_ATTR) || "" });
+      out.push({ ...(row ? {} : { ctx: (el.parentElement?.parentElement?.outerHTML || "").replace(/ data-bind="[^"]*"/g, "").replace(/\s+/g, " ").slice(0, 1500) }), label: row ? labelOf(row) : "", text: t, id: row?.getAttribute?.(ID_ATTR) || row?.closest?.(`[${ID_ATTR}]`)?.getAttribute(ID_ATTR) || "" });
     }
     return out.filter((e, i, a) => a.findIndex((x) => x.label === e.label && x.text === e.text) === i);
   }
@@ -171,7 +171,10 @@
   }
   function openOptions(ctl = null) {
     const box = ctl ? listboxOf(ctl) : null;
-    const scope = box || (ctl ? null : document);
+    // A grid popup Oracle draws without the id the input names (Nokia's City, County, Postal Code): the open list on
+    // the page, when the input says it is open (other lists are closed by then).
+    const open = ctl && (ctl.getAttribute("aria-expanded") === "true" || document.getElementById(`${ctl.id}-toggle-button`)?.getAttribute("aria-expanded") === "true");
+    const scope = box || (ctl ? (open ? document : null) : document);
     if (!scope) return [];
     return [...scope.querySelectorAll(OPTION_SEL)]
       .filter(visible).filter((o) => textOf(o) && !/^(no (results|matches|items)|loading|searching)/i.test(textOf(o)));
@@ -435,7 +438,10 @@
         }
         const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
         const name = f.file === "cover" ? pkg.coverName : pkg.resumeName;
-        if (!input || !b64) return { ok: false, error: b64 ? "no file input" : "no resume bytes" };
+        if (!input || !b64) {
+          const near = [...document.querySelectorAll(".apply-flow-block, section, [class*='upload']")].filter(visible).find((x) => nrm(x.innerText || "").includes(nrm(f.label).replace(/^upload\s+/, "")));
+          return { ok: false, error: b64 ? "no file input" : "no resume bytes", html: near ? rowHtml(near) : "", inputs: [...document.querySelectorAll("input[type=file]")].map((i) => `${i.id}|${i.closest("[class]")?.className?.slice?.(0, 60)}`).slice(0, 8) };
+        }
         const section = input.closest(".file-upload-wrapper__section, resume-upload-button, cover-letter-upload-button") || input.closest(".apply-flow-block") || document.body;
         const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
         const dt = new DataTransfer();
