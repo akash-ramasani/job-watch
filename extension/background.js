@@ -3900,6 +3900,9 @@ function orcTick() {
       if (alive && !silent && Date.now() - st.current.startedAt < ORC_RUN_TIMEOUT_MS) return;
       st = await orcEnd(st, "error", !alive ? "the tab closed or the browser restarted" : silent ? `the page stopped responding (no sign of life for 4 minutes)` : "timed out (16 minutes)");
     }
+    // A reload asked for during a run: now, between runs; the runs carry on after it.
+    const { jwOrcReloadWanted } = await chrome.storage.local.get("jwOrcReloadWanted");
+    if (jwOrcReloadWanted) { await chrome.storage.local.remove("jwOrcReloadWanted"); setTimeout(() => chrome.runtime.reload(), 300); return; }
     const now = Date.now();
     const pending = st.queue.filter((j) => !st.results[j.jobId] && !st.badTenants[j.tenant]);
     if (!pending.length) {
@@ -4033,8 +4036,12 @@ async function orcControl() {
       await chrome.storage.local.set({ jwOrcCtlDone: ctl.token });
       acted = String(ctl.cmd || "");
       if (ctl.cmd === "reload") {
-        await fsPatch(path, { ackToken: ctl.token, ackAt: new Date().toISOString(), version: chrome.runtime.getManifest().version }, idToken).catch(() => {});
-        setTimeout(() => chrome.runtime.reload(), 500);
+        // Not in the middle of a run (a reload then left Moravian's page without its script, ended as "stopped
+        // responding", 2026-12-10): after the current run, before the next one starts (orcTick).
+        const busy = (await orcState()).current;
+        await fsPatch(path, { ackToken: ctl.token, ackAt: new Date().toISOString(), version: chrome.runtime.getManifest().version, reloadAfterRun: !!busy }, idToken).catch(() => {});
+        if (busy) await chrome.storage.local.set({ jwOrcReloadWanted: Date.now() });
+        else setTimeout(() => chrome.runtime.reload(), 500);
         return;
       }
       if (ctl.cmd === "stop") await self.jwOrcTest.stop();

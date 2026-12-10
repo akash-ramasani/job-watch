@@ -447,14 +447,30 @@
         const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
         const name = f.file === "cover" ? pkg.coverName : pkg.resumeName;
         if (!input && b64) {
-          const add = [...document.querySelectorAll("button, [role=button], a")].find((b) => visible(b) && new RegExp(`(add|upload|attach)\\b.{0,20}${f.file === "cover" || /cover/i.test(f.label) ? "cover letter" : "(resume|cv)"}`, "i").test(textOf(b)) && !submitLike(b));
-          if (add) { click(add); await sleep(1500); input = document.querySelector(/cover/i.test(f.label) ? "cover-letter-upload-button input[type=file]" : "resume-upload-button input[type=file]") || [...document.querySelectorAll("input[type=file]")].pop() || null; }
+          // A button that makes its file input only when pressed and opens the system dialog (Bank Street, St. Olaf):
+          // pressed with the page-world helper armed (content/oracle-main.js), which keeps that input instead of
+          // opening the dialog.
+          const comp = /cover/i.test(f.label) ? "cover-letter-upload-button" : /resume|cv/i.test(f.label) ? "resume-upload-button" : "";
+          const add = [...document.querySelectorAll("button, [role=button], a")].find((b) => visible(b) && new RegExp(`(add|upload|attach)\\b.{0,20}${f.file === "cover" || /cover/i.test(f.label) ? "cover letter" : "(resume|cv)"}`, "i").test(textOf(b)) && !submitLike(b))
+            || (comp ? [...document.querySelectorAll(`${comp} button, ${comp} [role=button], ${comp} a`)].find((b) => visible(b) && !submitLike(b)) : null);
+          if (add) {
+            document.querySelectorAll("[data-jw-orc-picked]").forEach((x) => x.removeAttribute("data-jw-orc-picked"));
+            document.documentElement.setAttribute("data-jw-orc-arm", "1");
+            click(add);
+            for (let i = 0; i < 8 && !input; i++) {
+              await sleep(400);
+              input = document.querySelector("input[type=file][data-jw-orc-picked]") || (comp && document.querySelector(`${comp} input[type=file]`)) || null;
+            }
+            document.documentElement.removeAttribute("data-jw-orc-arm");
+            if (!input) input = [...document.querySelectorAll("input[type=file]")].pop() || null;
+          }
         }
         if (!input || !b64) {
           const near = [...document.querySelectorAll(".apply-flow-block, section, [class*='upload']")].filter(visible).find((x) => nrm(x.innerText || "").includes(nrm(f.label).replace(/^upload\s+/, "")));
           return { ok: false, error: b64 ? "no file input" : "no resume bytes", html: near ? rowHtml(near) : "", inputs: [...document.querySelectorAll("input[type=file]")].map((i) => `${i.id}|${i.closest("[class]")?.className?.slice?.(0, 60)}`).slice(0, 8) };
         }
-        const section = input.closest(".file-upload-wrapper__section, resume-upload-button, cover-letter-upload-button") || input.closest(".apply-flow-block") || document.body;
+        const section = input.closest(".file-upload-wrapper__section, resume-upload-button, cover-letter-upload-button") || input.closest(".apply-flow-block")
+          || (input.hasAttribute("data-jw-orc-picked") && document.querySelector(/cover/i.test(f.label) ? "cover-letter-upload-button" : /resume|cv/i.test(f.label) ? "resume-upload-button" : "nothing-matches")?.closest(".apply-flow-block")) || document.body;
         const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
         const dt = new DataTransfer();
         dt.items.add(new File([bytes], name || "resume.pdf", { type: "application/pdf" }));

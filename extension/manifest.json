@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobWatch Auto Apply",
-  "version": "1.12.116",
+  "version": "1.12.117",
   "description": "Apply to jobs from JobWatch: auto-apply on Ashby, Greenhouse, Lever and Workday with a tailored resume, and Autofill on every other job board.",
   "permissions": [
     "storage",
@@ -131,12 +131,24 @@
     },
     {
       "matches": [
-        "https://*.oraclecloud.com/hcmUI/CandidateExperience/*"
+        "https://*.oraclecloud.com/hcmUI/CandidateExperience/*",
+        "https://*/hcmUI/CandidateExperience/*"
       ],
       "js": [
         "content/oracle.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.oraclecloud.com/hcmUI/CandidateExperience/*",
+        "https://*/hcmUI/CandidateExperience/*"
+      ],
+      "js": [
+        "content/oracle-main.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
     },
     {
       "matches": [
