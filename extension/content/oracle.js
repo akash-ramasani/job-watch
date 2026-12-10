@@ -828,6 +828,17 @@
       gate.push(...(pkg.reasons || []));
       await fillAll(pkg, fields, results);
     }
+    // A required "where did you hear about this position" box the server read as something else (Memphis: "the
+    // website or professional publication through which you heard…"): the Profile's own answer (until the server's
+    // fix is deployed).
+    if (HOME.heard) {
+      for (const f of fields.filter((x) => x.required && ["text", "textarea"].includes(x.type) && /(heard|learn(ed)?) (about|of) (this|the) (position|job|opening|role)|through which you (heard|learned)/i.test(x.label))) {
+        const row = rowOf(f.id);
+        if (!row || stateOf(row, f.type).filled) continue;
+        const r = await applyFill({ path: f.id, label: f.label, value: HOME.heard }, pkgCache || {});
+        results[f.id] = { ...r, value: HOME.heard, source: "profile", note: "how did you hear (Profile), extension fallback" };
+      }
+    }
     atStep("checking the address");
     const wrongPlace = await limit(checkHome(fields, results), 90000, "checking the address").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
     const tt = Date.now();

@@ -4040,7 +4040,7 @@ async function orcMessage(message, sender, sendResponse) {
     const email = String((await gmailState()).email || jwCachedUserDoc?.email || "").trim();
     // The last name too: a returning candidate may be asked to confirm it ("Confirm Your Identity", Verisk).
     const u = jwCachedUserDoc || {};
-    const home = { city: String(u.city || "").trim(), zip: String(u.postalCode || u.zip || "").replace(/\D/g, "").slice(0, 5), street: String(u.addressLine1 || "").trim(), state: String(u.state || u.region || "").trim() };
+    const home = { city: String(u.city || "").trim(), zip: String(u.postalCode || u.zip || "").replace(/\D/g, "").slice(0, 5), street: String(u.addressLine1 || "").trim(), state: String(u.state || u.region || "").trim(), heard: String(u.heardAboutUs || "").trim() };
     return sendResponse(email ? { ok: true, email, lastName: String(u.lastName || "").trim(), home } : { ok: false, error: "no email: connect Gmail in the popup or sign in to JobWatch" });
   }
   if (message.type === "ORC_PIN") {
