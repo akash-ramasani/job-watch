@@ -782,6 +782,7 @@
     const order = new Map(fields.map((f, i) => [f.id, i]));
     for (const f of (pkg?.fills || []).filter((x) => order.has(x.path)).sort((a, b) => order.get(a.path) - order.get(b.path))) {
       const row = rowOf(f.path);
+      if (importPaths.has(f.path) || row?.closest?.(".apply-flow-block--profile-import")) { if (!results[f.path]) results[f.path] = { ok: !!importDone, skipped: "profile import block", source: f.source || "" }; continue; }
       // An optional box asking for a length or a number never takes words ("Length of Willing to Relocate": "Yes" was
       // refused with "Enter a whole number").
       const fd = fields.find((x) => x.id === f.path);
@@ -797,6 +798,39 @@
     }
   }
 
+  // Oracle's profile import ("apply-flow-block--profile-import"): a résumé dropped there is read into the form and the
+  // page then empties fields filled before it (Citizens, Coherent, 2026-12-10: "Profile successfully imported." then
+  // "The Full Name field is required"). So it goes first on the page, the import is confirmed by that message, and
+  // everything is read and filled after it.
+  const importPaths = new Set();
+  let importDone = false;
+  async function doImport(fields) {
+    const block = [...document.querySelectorAll(".apply-flow-block--profile-import")].find(visible);
+    const input = block?.querySelector("input[type=file]");
+    if (!block || !input || importDone) return null;
+    for (const f of fields) { const r = rowOf(f.id); if (r && block.contains(r)) importPaths.add(f.id); }
+    if (!pkgCache?.resumeB64) {
+      const imp = fields.filter((f) => importPaths.has(f.id));
+      const { error } = await limit(compute(imp.length ? imp : fields.slice(0, 1), fields), 150000, "asking the server");
+      if (error && !pkgCache?.resumeB64) return { ok: false, error: `no résumé for the import: ${error}` };
+    }
+    if (!pkgCache?.resumeB64) return { ok: false, error: "no résumé bytes for the import" };
+    const bytes = Uint8Array.from(atob(pkgCache.resumeB64), (ch) => ch.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], pkgCache.resumeName || "resume.pdf", { type: "application/pdf" }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    for (let i = 0; i < 60; i++) {
+      await sleep(750);
+      const text = document.body?.innerText || "";
+      if (/profile (was )?successfully imported|successfully imported/i.test(text)) { importDone = true; await settle(10000); await sleep(1500); return { ok: true, verified: true, picked: pkgCache.resumeName, imported: true }; }
+      const err = [...block.querySelectorAll("[id^='file-upload-errors'], [role=alert], .notification--error")].map(textOf).find((t) => t && !/uploading|loading|please wait|importing/i.test(t));
+      if (err) return { ok: false, error: `import refused: ${err.slice(0, 160)}` };
+    }
+    return { ok: false, error: "the page did not confirm the profile import", html: rowHtml(block) };
+  }
+
   async function doForm() {
     await settle(15000);
     pageNo++;
@@ -808,6 +842,15 @@
     let fields = await limit(scan({ readOptions: true }), 120000, "reading the page");
     if (!Array.isArray(fields)) { trace("page", { pageNo, title, error: fields.error }); return finish("error", `${fields.error} (page ${pageNo})`); }
     for (const f of fields) fieldTypes.set(f.id, f.type);
+    atStep("profile import");
+    const imported = await limit(doImport(fields), 90000, "profile import");
+    if (imported) {
+      trace("profile-import", imported);
+      // The page after the import: read again from the top.
+      const again = await limit(scan({ readOptions: true }), 120000, "reading the page after the import");
+      if (Array.isArray(again)) { fields = again; for (const f of fields) fieldTypes.set(f.id, f.type); }
+      for (const f of fields) { const r = rowOf(f.id); const blk = r?.closest(".apply-flow-block--profile-import"); if (blk) importPaths.add(f.id); }
+    }
     // An address the employer kept from before (JPMorgan showed City "Palo Alto"): a City / ZIP / street box that
     // already holds something else than the Profile's is answered again.
     for (const f of fields) {
@@ -817,6 +860,7 @@
       if (wrong) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
     }
     const results = {};
+    if (imported?.ok) for (const p of importPaths) results[p] = { ...imported };
     const timing = [{ scan: Date.now() - started }];
     const allFills = [];
     const review = [];
