@@ -182,3 +182,16 @@ test("'Minimum Pay' is the salary expectation as a number (DePaul on Oracle)", a
   assert.equal(eng.answerQuestion(txt("Minimum Salary Requirement"), Q, null).answers?.[0]?.value, "130000");
   assert.notEqual(eng.classifyQuestion(txt("Minimum qualifications met?")), "salaryExpectation");
 });
+
+test("Oracle round 28: work authorization as statements (SUNY), 'Street Number and Name or P.O. Box' (Ford)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const opts = ["I have unrestricted work authorization now and would NOT require sponsorship.", "I have work authorization now but would require sponsorship in the future", "I would require sponsorship for a work visa"];
+  const q = sel("Do you currently have unrestricted work authorization for the US ?", opts);
+  const opt = { ...P, workAuthorized: "Yes", requiresSponsorship: "Yes", visaStatus: { ...(P.visaStatus || {}), student: true } };
+  assert.equal(eng.answerQuestion(q, opt, null).answers?.[0]?.value, opts[1]);
+  const citizen = { ...P, workAuthorized: "Yes", requiresSponsorship: "No", visaStatus: { student: false, sponsored: false } };
+  assert.equal(eng.answerQuestion(q, citizen, null).answers?.[0]?.value, opts[0]);
+  const abroad = { ...P, workAuthorized: "No", requiresSponsorship: "Yes", visaStatus: { student: false, sponsored: false } };
+  assert.equal(eng.answerQuestion(q, abroad, null).answers?.[0]?.value, opts[2]);
+  assert.equal(eng.classifyQuestion(txt("Street Number and Name or P.O. Box")), "addressLine1");
+});

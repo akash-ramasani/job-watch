@@ -668,3 +668,14 @@ test("AI free text: a 'why do you want to work at …' question declined twice i
   assert.equal(r2.answer, null);
   assert.equal(calls.length, 1);
 });
+
+test("AI free text: a 'Diversity Statement' declined twice is asked once more as the person's own view (Messiah on Oracle)", async () => {
+  const st = await import("../lib/apply/style.mjs");
+  const calls = [];
+  const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: replies.shift() } }] }; } } } });
+  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Analyst", companyName: "Messiah University", jobDescription: "Support systems." };
+  const r = await answerFreeText({ label: "Diversity Statement" }, ctx, deps(fake(["NEEDS_REVIEW", "I build tools that work for every kind of user."])));
+  assert.equal(r.answer, "I build tools that work for every kind of user.");
+  assert.match(calls[calls.length - 1].messages[0].content, /Never claim a race/);
+});

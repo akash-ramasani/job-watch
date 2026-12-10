@@ -752,6 +752,8 @@ function classify(label, kind = "") {
   if (/^(?:(?:legal|home|mailing|current|residential|permanent|full|physical|primary|your)\s+)*address(?:\s*\([^)]*\))?\??$/.test(l.trim())) return "fullAddress";
   // "Home Address Country" is the country, not the street (Greenhouse got "1025 Sutter St", 2026-12).
   if (/\baddress\b.{0,20}\bcountry\??$|^country of (home |mailing |residential )?address\b/.test(l)) return "country";
+  // "Street Number and Name or P.O. Box" (Ford on Oracle): the street line.
+  if (/^street (number|no\.?) and (street )?name\b|^(house|street) number and street\b|^number and street\b/.test(l.trim())) return "addressLine1";
   if (any("address line 1", "street address") || (l.includes("address") && !l.includes("email") && !l.includes("ip") && !ADDRESS_VERB.test(l))) return "addressLine1";
   // "Hear about" only as the source of the application: "We would love to
   // hear about why you are interested" (Scale AI) is a motivation question.
@@ -2018,6 +2020,24 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const req = norm(profile.requiresSponsorship), auth = norm(profile.workAuthorized), vs = profile.visaStatus || {};
     const ans = req === "yes" || vs.student || vs.sponsored ? "No" : req === "no" && auth === "yes" ? "Yes" : null;
     if (!ans) return unanswered("cannot resolve unrestricted work authorization from profile");
+    // Options that are statements, not Yes/No (SUNY on Oracle): "I have unrestricted work authorization now and would
+    // NOT require sponsorship." / "I have work authorization now but would require sponsorship in the future" / "I
+    // would require sponsorship for a work visa". Picked by what the Profile says about now and about sponsorship.
+    const sOpts = isSelect ? (primary.values || primary.options || []) : [];
+    if (sOpts.length >= 2 && !sOpts.some((o) => /^(yes|no)\b/i.test(String(o.label || "").trim()))) {
+      const authNow = auth === "yes", needSpon = req === "yes" || !!vs.student || !!vs.sponsored;
+      const kind = (t) => {
+        const x = norm(t);
+        const noSpon = /\b(not|never|no)\b.{0,25}\b(require|need)\w*\b.{0,20}\bsponsor|without (requiring |needing |the need for )?(visa )?sponsor/.test(x);
+        const spon = !noSpon && /\b(require|need)\w*\b.{0,40}\bsponsor/.test(x);
+        const now = /\b(now|currently|current|presently|at this time)\b|\bi have\b/.test(x) && !/\b(do not|don.t|not currently) have\b/.test(x);
+        return noSpon ? "free" : spon && now ? "now-later" : spon ? "need" : "";
+      };
+      const want = authNow && !needSpon ? "free" : authNow && needSpon ? "now-later" : needSpon ? "need" : "";
+      const hits = sOpts.filter((o) => kind(o.label) === want);
+      if (want && hits.length === 1) return out([{ name, value: hits[0].value }], SOURCE.PROFILE, 1, `work authorization ${authNow ? "now" : "not yet"}, sponsorship ${needSpon ? "needed" : "not needed"}`);
+      return unanswered("work authorization options do not match the Profile's status one to one");
+    }
     if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, "time-limited status") : unanswered(`no "${ans}" option`); }
     return out([{ name, value: ans }], SOURCE.PROFILE, 1);
   }
