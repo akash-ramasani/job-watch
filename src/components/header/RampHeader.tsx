@@ -130,8 +130,8 @@ export default function RampHeader({
   return (
     <ScrolledContext.Provider value={scrolled}>
       {/* The bar is fixed; this keeps its 80px in the page flow. */}
-      {!flush && <div aria-hidden className="h-20" />}
-      <header className={`fixed z-[60] font-header text-hd-fg transition-all ${EASE} ${scrolled ? "top-4 left-4 right-4" : "top-0 left-0 right-0"}`}>
+      {!flush && <div aria-hidden className="h-[calc(5rem+env(safe-area-inset-top))]" />}
+      <header className={`fixed z-[60] font-header text-hd-fg transition-all ${EASE} ${scrolled ? "top-[calc(1rem+env(safe-area-inset-top))] left-4 right-4" : "top-0 left-0 right-0 pt-[env(safe-area-inset-top)]"}`}>
         <nav
           aria-label="Main"
           // At rest the hairline has no width and the reference's border grey (#dad7d0) as its colour, as there: while
@@ -184,14 +184,15 @@ export default function RampHeader({
         </nav>
       </header>
 
-      {/* Phones: the menu covers the window. */}
+      {/* Phones: the menu covers the window. Hidden (not only see-through) while closed: iPhone Safari paints the strip
+          under the status bar with the colour of a full-window fixed layer, even an invisible one (2026-12-09). */}
       <div
         id="site-menu"
         aria-hidden={!open}
         inert={!open}
-        className={`fixed inset-0 z-[55] bg-hd-bg font-header text-hd-fg transition-all ${EASE} md:hidden ${open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
+        className={`fixed inset-0 z-[55] bg-hd-bg font-header text-hd-fg transition-all ${EASE} md:hidden ${open ? "visible pointer-events-auto opacity-100" : "invisible pointer-events-none opacity-0"}`}
       >
-        <div className="flex h-full flex-col px-8 pb-8 pt-28">
+        <div className="flex h-full flex-col px-8 pb-8 pt-[calc(7rem+env(safe-area-inset-top))]">
           <div className="flex flex-1 flex-col justify-center gap-8">
             {links.map((l, i) => (
               <Link

@@ -10,7 +10,6 @@ import {
   INDEX_ROBOTS,
   OG_IMAGE,
   SITE_NAME,
-  THEME_COLOR,
 } from "@/lib/seo/site";
 import { SignedInSkeleton } from "@/components/skeletons/PageSkeletons";
 import { RESTORING_SCRIPT } from "@/contexts/signedInHint";
@@ -88,7 +87,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: THEME_COLOR,
+  // The page runs under the phone's status bar (no solid strip there): the header adds the status bar's height.
+  viewportFit: "cover",
   colorScheme: "light",
 };
 
