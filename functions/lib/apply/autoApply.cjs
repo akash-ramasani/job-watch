@@ -115,6 +115,12 @@ function resumeFileName(fullName, jobTitle) {
  */
 // A job JobWatch first saw this recently is applied to before the backlog.
 const FRESH_MS = 2 * 60 * 60 * 1000;
+// A posting first published longer ago than this is not applied to, whatever its date on the list says: a company
+// editing its board (Verkada, 349 postings in one second, 2026-12-09) makes every posting look new, and the runner
+// applied to roles open 20 to 1,125 days. The owner's choice (A): skip them.
+const STALE_MS = 30 * 24 * 60 * 60 * 1000;
+// "Fresh" (applied to first) also needs the posting itself to be new, not only new to JobWatch.
+const FRESH_PUBLISHED_MS = 24 * 60 * 60 * 1000;
 // An attempt started this recently is still being filled.
 const IN_FLIGHT_MS = 2 * 60 * 60 * 1000;
 // The ledger fields the queue reads (not answersLog, the bulk of each record).
@@ -137,7 +143,7 @@ const BACKLOG_MAX = 400; // job docs read by one scan, the best scores first
 // applications read fresh, so a stale scan can delay a job, never repeat one.
 const BACKLOG_CACHE_MS = 10 * 60 * 1000;
 const SCORE_FIELDS = ["score", "fit.version", "fit.profileStamp", "fit.screened", "fit.method", "fit.targetsKey", "fit.aiPending", "fit.roleFit"];
-const JOB_FIELDS = ["title", "companyKey", "companyName", "locationName", "source", "externalId", "jobUrl", "sourceUpdatedTs", "firstSeenAt", "fetchedAt", "el"];
+const JOB_FIELDS = ["title", "companyKey", "companyName", "locationName", "source", "externalId", "jobUrl", "sourceUpdatedTs", "firstSourceUpdatedTs", "firstSeenAt", "fetchedAt", "el"];
 const backlogCache = new WeakMap(); // db -> Map(key -> { at, rows, scanned, fetched })
 
 const msOf = (ts) => (ts?.toMillis ? ts.toMillis() : ts?._seconds ? ts._seconds * 1000 : ts?.seconds ? ts.seconds * 1000 : (Date.parse(ts) || 0));
@@ -205,6 +211,7 @@ async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, 
         id: part[k].id, title: x.title || "", companyKey: x.companyKey || "", companyName: x.companyName || "Unknown",
         locationName: x.locationName || "", source: x.source || "", externalId: x.externalId || "", jobUrl: x.jobUrl || "",
         sourceUpdatedTs: x.sourceUpdatedTs || null, firstSeenAt: x.firstSeenAt || null, fetchedAt: x.fetchedAt || null,
+        ...(x.firstSourceUpdatedTs ? { pub: x.firstSourceUpdatedTs } : {}),
         fam: classifyTitle(x.title), ...(Array.isArray(x.el) && x.el.length ? { el: x.el } : {}),
       } });
     });
@@ -368,15 +375,17 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     const rk = ledger.roleKeyOf(j.companyName, j.title);
     if (rk && applied.roles.has(rk)) { st.applied++; return no("applied: role"); }
     if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "") && pendingRoles.get(rk) !== (key?.altKey || key?.formKey || "")) { st.applied++; return no("role waiting under another posting"); }
-    // When the job came out: the board's date, or when JobWatch first saw it
-    // if that is earlier (Greenhouse's date moves on every edit).
+    // When the job came out: its first publication when the board gives one (Greenhouse's date moves on every
+    // edit), else the board's date, or when JobWatch first saw it if that is earlier.
     const ms = msOf;
-    const postedAt = Math.min(...[ms(j.sourceUpdatedTs), ms(j.firstSeenAt)].filter((t) => t > 0)) || 0;
+    const published = ms(j.pub);
+    if (!test && published > 0 && Date.now() - published > STALE_MS) return no(`first published ${Math.round((Date.now() - published) / 864e5)} days ago (an old posting edited, not a new one)`);
+    const postedAt = Math.min(...[published, ms(j.sourceUpdatedTs), ms(j.firstSeenAt)].filter((t) => t > 0)) || 0;
     const score = typeof scores[j.id]?.score === "number" ? scores[j.id].score : -1;
     // Fresh: JobWatch first saw it within FRESH_MS. These go first (2026-11-11:
     // a job posted 10 minutes ago waited hours behind the day's Workday backlog).
     const seenAt = ms(j.firstSeenAt) || postedAt;
-    const fresh = !test && seenAt > 0 && Date.now() - seenAt <= FRESH_MS;
+    const fresh = !test && seenAt > 0 && Date.now() - seenAt <= FRESH_MS && !(published > 0 && Date.now() - published > FRESH_PUBLISHED_MS);
     out.push({
       jobId: j.id, source: board, applyUrl,
       title: j.title || "", companyName: j.companyName || "", externalId: String(j.externalId || ""),

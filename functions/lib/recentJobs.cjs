@@ -49,6 +49,9 @@ function projectJob(id, x) {
     sourceUpdatedTs: x.sourceUpdatedTs || null,
     firstSeenAt: x.firstSeenAt || null,
     fetchedAt: x.fetchedAt || null,
+    // First published more than a day before its date: an old posting the company edited (Greenhouse dates a
+    // posting by its last edit; Verkada's whole board of 349 "moved" to 2026-12-09). Only then, to keep the list small.
+    ...(publishedEarlier(x) ? { pub: x.firstSourceUpdatedTs } : {}),
     fam: classifyTitle(x.title), // job types, so the Jobs page can hide unrelated jobs before they're scored
     // Visa / citizenship / clearance flags (lib/eligibility.cjs), only when present.
     ...(Array.isArray(x.el) && x.el.length ? { el: x.el } : {}),
@@ -60,6 +63,13 @@ function projectJob(id, x) {
  * field) to keep the aggregation doc small. `locationName` + `stateCodes` are
  * already denormalized, so the UI doesn't need the raw tokens to render.
  */
+/** Was this posting first published more than a day before the date it is listed under? */
+function publishedEarlier(x) {
+  const ms = (v) => (v && typeof v.toMillis === "function" ? v.toMillis() : v && typeof v._seconds === "number" ? v._seconds * 1000 : Date.parse(v) || 0);
+  const first = ms(x.firstSourceUpdatedTs), dated = ms(x.sourceUpdatedTs);
+  return first > 0 && dated > 0 && dated - first > 24 * 3600 * 1000;
+}
+
 function projectJobLean(id, x) {
   return {
     id,
@@ -77,6 +87,9 @@ function projectJobLean(id, x) {
     sourceUpdatedTs: x.sourceUpdatedTs || null,
     firstSeenAt: x.firstSeenAt || null,
     fetchedAt: x.fetchedAt || null,
+    // First published more than a day before its date: an old posting the company edited (Greenhouse dates a
+    // posting by its last edit; Verkada's whole board of 349 "moved" to 2026-12-09). Only then, to keep the list small.
+    ...(publishedEarlier(x) ? { pub: x.firstSourceUpdatedTs } : {}),
     fam: classifyTitle(x.title), // job types, so the Jobs page can hide unrelated jobs before they're scored
     // Visa / citizenship / clearance flags (lib/eligibility.cjs), only when present.
     ...(Array.isArray(x.el) && x.el.length ? { el: x.el } : {}),
@@ -221,6 +234,8 @@ async function listedJobIds(dbInstance, ownerUid) {
 }
 
 module.exports = {
+  projectJob,
+  projectJobLean,
   mergeIntoJobLists,
   mergeLists,
   listedJobIds,
