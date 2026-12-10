@@ -412,7 +412,9 @@
         // it: the input is found again by its label ("Upload Resume", "Upload Cover Letter").
         let input = row.querySelector("input[type=file]");
         if (!input || !input.isConnected) {
-          const lab = [...document.querySelectorAll("label.file-form-element__label, label[for]")].find((l) => nrm(textOf(l)) === nrm(f.label));
+          const want = nrm(f.label).replace(/^upload\s+/, "");
+          const lab = [...document.querySelectorAll("label.file-form-element__label, label[for]")].find((l) => nrm(textOf(l)) === nrm(f.label))
+            || [...document.querySelectorAll("label.file-form-element__label")].find((l) => nrm(textOf(l)).includes(want));
           input = lab ? document.getElementById(lab.getAttribute("for")) : null;
         }
         const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
@@ -427,10 +429,11 @@
         input.dispatchEvent(new Event("change", { bubbles: true }));
         // Attached only when the page shows the file (its name in the upload section) or says why not; up to 20 s.
         const base = nrm(String(name || "").replace(/\.[a-z0-9]+$/i, "")).slice(0, 24);
-        for (let i = 0; i < 28; i++) {
-          await sleep(700);
+        for (let i = 0; i < 40; i++) {
+          await sleep(750);
           const sec = section.isConnected ? section : document.body;
-          const errs = [...sec.querySelectorAll("[id^='file-upload-errors'], .attachment-upload-button__error, [role=alert]")].map(textOf).filter(Boolean);
+          // "Uploading..." and "Loading screen" are progress, not a refusal.
+          const errs = [...sec.querySelectorAll("[id^='file-upload-errors'], .attachment-upload-button__error, [role=alert]")].map(textOf).filter((t) => t && !/uploading|loading|please wait/i.test(t));
           if (errs.length) return { ok: false, error: `upload refused: ${errs.join("; ").slice(0, 160)}`, picked: name };
           if (base && nrm(sec.innerText || "").includes(base)) return { ok: true, picked: name, verified: true };
         }
@@ -499,7 +502,7 @@
       if (type === "typeahead") {
         // A list still loading shows a placeholder (Country: "cx-select--loading"): wait for its box.
         let inp = null;
-        for (let i = 0; i < 40 && !inp; i++) {
+        for (let i = 0; i < 80 && !inp; i++) {
           inp = row.querySelector("input[role=combobox]") || row.querySelector("input:not([type=hidden])");
           if (!inp) { await sleep(500); row = rowOf(f.path) || row; }
         }
@@ -888,7 +891,7 @@
     }
     if (Object.values(results).some((r) => r.cleared)) { await sleep(500); after = await scan({ readOptions: false }); errors = pageErrors(); }
     // "Saved" is a notice, not an error.
-    errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded/i.test(e.text));
+    errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading/i.test(e.text));
     // Also left for the person: what the answer engine declined honestly ("AI could not answer honestly from the
     // profile", a credential the person does not hold), but not a status question it has no rule for.
     const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)/i.test(r.note || "")).map((r) => r.label));
