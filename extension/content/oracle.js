@@ -730,7 +730,7 @@
     }
     if (Object.values(results).some((r) => r.cleared)) { await sleep(500); after = await scan({ readOptions: false }); errors = pageErrors(); }
     // "Saved" is a notice, not an error.
-    errors = errors.filter((e) => !/^saved$/i.test(e.text));
+    errors = errors.filter((e) => !/^saved$|details added|form loaded/i.test(e.text));
     const parked = after.filter((f) => f.required && !f.filled && PERSON_ONLY.test(f.label)).map((f) => f.label);
     const diag = after.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
