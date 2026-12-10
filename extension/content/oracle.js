@@ -420,6 +420,8 @@
   async function applyFill(f, pkg) {
     let row = rowOf(f.path);
     if (!row) { row = rowByLabel(f.label); if (row) row.setAttribute(ID_ATTR, f.path); }
+    // Redrawn after a failed profile import (Cantor Fitzgerald): a moment, then the page is read again.
+    if (!row && f.kind !== "file") { await settle(5000); await sleep(1500); row = rowByLabel(f.label); if (row) row.setAttribute(ID_ATTR, f.path); }
     // An upload is found by its label below, whatever became of its row.
     if (!row && f.kind === "file") row = document.body;
     if (!row) return { ok: false, error: "field not on page" };
@@ -801,6 +803,26 @@
         if (st.filled && !nrm(st.text).includes(nrm(HOME.city))) wrong.push({ id: f.id, label: f.label, value: st.text });
       }
       if (!wrong.length) return [];
+      // A City list that named another county (Nokia: "San Francisco, San Mateo, California"): the City again, the
+      // option whose county is the city's own, or any other than the one taken.
+      const cityF = fields.find((f) => /^city\b/i.test(f.label) && geoRow(rowOf(f.id)));
+      const cityRow = cityF && rowOf(cityF.id);
+      const cinp = cityRow?.querySelector("input[role=combobox]");
+      if (cinp && wrong.some((w) => /county/i.test(w.label))) {
+        const before = nrm(cinp.value);
+        typeSearch(cinp, HOME.city); await sleep(2000);
+        const opts = await waitOptions(6000, cinp);
+        const cityN = nrm(HOME.city);
+        const twice = opts.find((o) => nrm(textOf(o)).split(cityN).length > 2);
+        const other = opts.find((o) => nrm(textOf(o)).startsWith(cityN) && nrm(textOf(o)) !== before);
+        const pick = twice || other;
+        if (pick) { press(pick.closest("[role=option], [role=gridcell], li") || pick); await sleep(2500); await settle(6000); }
+        results[cityF.id] = { ...(results[cityF.id] || {}), repick: pick ? textOf(pick) : "none", seen: opts.map(textOf).slice(0, 8) };
+        // The Postal Code list follows the city: once more.
+        const pf = fields.find((f) => /zip|postal/i.test(f.label) && geoRow(rowOf(f.id)));
+        if (pf && HOME.zip && !stateOf(rowOf(pf.id), "typeahead").filled) results[pf.id] = { ...(results[pf.id] || {}), recheck: await applyFill({ path: pf.id, label: pf.label, value: HOME.zip }, pkgCache || {}) };
+        continue;
+      }
       // Pick the ZIP again, the option that names the city.
       const zipF = fields.find((f) => /zip|postal/i.test(f.label) && geoRow(rowOf(f.id)));
       if (!zipF || !HOME.zip) break;
@@ -1044,8 +1066,10 @@
     const personal = (f) => personOnly(f) || declined.has(f.label);
     const parked = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.label);
     const parkedIds = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.id);
-    // An error on a field left for the person is that field's, not a failure.
-    errors = errors.filter((e) => !(e.id && parkedIds.includes(e.id)));
+    // An error on a field left for the person is that field's, not a failure. An embedded third-party step (Crawford:
+    // "Tax Credits - TAKE TAX CREDIT ASSESSMENT", a questionnaire on another site) is the person's too, by its title.
+    for (const e of errors) if (e.partner) { const l = `Third-party step: ${e.partner}`; if (!parked.includes(l)) parked.push(l); PARKED.add(l); }
+    errors = errors.filter((e) => !(e.id && parkedIds.includes(e.id)) && !e.partner);
     for (const l of parked) PARKED.add(l);
     const diag = after.filter((f) => f.required && !f.filled && !personal(f)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
