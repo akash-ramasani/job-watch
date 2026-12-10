@@ -4024,6 +4024,8 @@ setTimeout(orcControl, 5000);
 
 /** The ORC_* messages (content/oracle.js; the popup and console use jwOrcTest). */
 async function orcMessage(message, sender, sendResponse) {
+  // A wait for a test tab (content/oracle.js): timed here, where timers are not throttled as in a minimized window.
+  if (message.type === "ORC_SLEEP") { await new Promise((r) => setTimeout(r, Math.max(0, Math.min(Number(message.ms) || 0, 120000)))); return sendResponse({ ok: true }); }
   const tabId = sender?.tab?.id;
   const st = await orcState();
   const mine = st.on && st.current && st.current.tabId != null && st.current.tabId === tabId ? st.current : null;

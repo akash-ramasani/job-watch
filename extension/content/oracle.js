@@ -26,12 +26,15 @@
 
   const TAG = "[JobWatch/Oracle]";
   /** A step that may hang (a list that never answers, a lost message): given up after ms. */
-  const limit = (p, ms, what) => Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: `${what}: no answer after ${Math.round(ms / 1000)} s`, timedOut: true }), ms))]);
+  const limit = (p, ms, what) => Promise.race([p, sleep(ms).then(() => ({ ok: false, error: `${what}: no answer after ${Math.round(ms / 1000)} s`, timedOut: true }))]);
   let lastStep = "";
   const atStep = (what) => { lastStep = what; };
   const log = (...a) => console.log(TAG, ...a);
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const sendMsg = (msg) => new Promise((res) => { try { chrome.runtime.sendMessage(msg, (r) => res(r || { ok: false, error: chrome.runtime.lastError?.message || "no answer" })); } catch (e) { res({ ok: false, error: e.message }); } });
+  // The test tab sits in a minimized window, where Chrome lets a page's timers fire as seldom as once a minute: every
+  // wait of 400 ms became up to a minute (page 1 took 11 minutes, runs hung "filling Preferred First Name"). Waits are
+  // timed by the background instead (its timers are not throttled) and come back as a message.
+  const sleep = (ms) => (ms < 25 ? new Promise((r) => setTimeout(r, ms)) : sendMsg({ type: "ORC_SLEEP", ms: Math.min(ms, 120000) }).then((r) => (r?.ok ? r : new Promise((res) => setTimeout(res, ms)))));
   const nrm = (s) => String(s || "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
   const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
   const visible = (el) => !!el && el.isConnected && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
