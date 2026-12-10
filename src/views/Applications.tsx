@@ -99,6 +99,21 @@ function fmtAgo(v: FirestoreDate | null | undefined): string {
   return "just now";
 }
 
+/**
+ * How soon after the posting went up the application went in: "4 min", "2h 10m", "3 days". Null when the board gives
+ * only the day it was posted (Workday) or either time is missing.
+ */
+function submittedAfter(a: ApplicationRow, submitted: FirestoreDate | null | undefined): string | null {
+  if (a.postedDayOnly) return null;
+  const p = toDate(a.postedAt), d = toDate(submitted);
+  if (!p || !d || Number.isNaN(p.getTime()) || Number.isNaN(d.getTime())) return null;
+  const mins = Math.max(1, Math.ceil((d.getTime() - p.getTime()) / 60000));
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 48) return mins % 60 ? `${hours}h ${mins % 60}m` : `${hours}h`;
+  return `${Math.round(hours / 24)} days`;
+}
+
 /** When the job was posted: "Posted 3h ago"; Workday gives only the day, so as Workday says it ("Posted Today", "Posted 3 Days Ago"). */
 function postedLabel(a: ApplicationRow): string {
   const d = toDate(a.postedAt);
@@ -348,9 +363,14 @@ export default function Applications({ user }: { user: AuthUser }) {
             <h3 className="mt-1 truncate text-base/6 font-medium text-gray-900">{a.jobTitle || "Untitled role"}</h3>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
               {(tab === "all" || tab === "attention") && <Badge tone={st.tone}>{st.label}</Badge>}
-              {postedLabel(a) && <span>{postedLabel(a)}</span>}
-              <span>{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
-              {Number.isFinite(a.filledCount) && <span>{a.filledCount}{a.totalFields ? ` of ${a.totalFields}` : ""} filled</span>}
+              {a.status === "submitted" && submittedAfter(a, stamp) ? (
+                <span>Submitted within {submittedAfter(a, stamp)} of posting</span>
+              ) : (
+                <>
+                  {postedLabel(a) && <span>{postedLabel(a)}</span>}
+                  <span>{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
+                </>
+              )}
               {open_.length > 0 && <span className="font-medium text-red-700">{open_.length} need{open_.length === 1 ? "s" : ""} you</span>}
               {(a.attempts ?? 0) > 1 && <span>{a.attempts} attempts</span>}
             </div>
