@@ -4039,7 +4039,9 @@ async function orcMessage(message, sender, sendResponse) {
     const { jwCachedUserDoc } = await chrome.storage.local.get("jwCachedUserDoc");
     const email = String((await gmailState()).email || jwCachedUserDoc?.email || "").trim();
     // The last name too: a returning candidate may be asked to confirm it ("Confirm Your Identity", Verisk).
-    return sendResponse(email ? { ok: true, email, lastName: String(jwCachedUserDoc?.lastName || "").trim() } : { ok: false, error: "no email: connect Gmail in the popup or sign in to JobWatch" });
+    const u = jwCachedUserDoc || {};
+    const home = { city: String(u.city || "").trim(), zip: String(u.postalCode || u.zip || "").replace(/\D/g, "").slice(0, 5), street: String(u.addressLine1 || "").trim(), state: String(u.state || u.region || "").trim() };
+    return sendResponse(email ? { ok: true, email, lastName: String(u.lastName || "").trim(), home } : { ok: false, error: "no email: connect Gmail in the popup or sign in to JobWatch" });
   }
   if (message.type === "ORC_PIN") {
     try { const code = await orcPin(Number(message.since) || Date.now() - 180000, message.host, message.companyName || mine.companyName); return sendResponse(code ? { ok: true, code } : { ok: false, error: "no PIN email in 3 minutes" }); }

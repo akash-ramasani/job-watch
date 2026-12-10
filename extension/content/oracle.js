@@ -244,6 +244,8 @@
       let id = row.getAttribute(ID_ATTR);
       if (!id) { id = `${slug(labelOf(row))}:${type}#${++idCount}`; row.setAttribute(ID_ATTR, id); }
       const st = stateOf(row, type);
+      // "Y" / "N" are sent as "Yes" / "No" (the answer engine reads words).
+      if (options.length === 2 && options.every((o) => /^[yn]$/i.test(o.label))) options = options.map((o) => ({ label: /^y/i.test(o.label) ? "Yes" : "No", value: o.value }));
       const f = { id, label: labelOf(row) || (type === "file" ? "Resume" : ""), type, required: requiredOf(row), options, filled: st.filled, current: st.text, section: textOf(row.closest(".apply-flow-block")?.querySelector(".apply-flow-block__title, .apply-flow-block-title")).slice(0, 80) };
       if (!f.label) continue;
       fields.push(f);
@@ -332,7 +334,9 @@
   }
   /** The best option for a wanted answer: exact, then starts with, then holds every word. */
   function bestOption(opts, want, alternates = []) {
-    for (const w of [want, ...alternates].filter(Boolean)) {
+    // A Yes/No list written "Y" / "N" (Butler).
+    const yn = /^(yes|no)$/i.test(String(want || "").trim()) ? [String(want).trim()[0]] : [];
+    for (const w of [want, ...alternates, ...yn].filter(Boolean)) {
       const n = nrm(w);
       const exact = opts.find((o) => nrm(textOf(o)) === n);
       if (exact) return exact;
@@ -372,6 +376,11 @@
     let opts = await waitOptions(3000, c);
     // A searchable list: type the answer to narrow it.
     if ((!opts.length || !bestOption(opts, want, alternates)) && c.tagName === "INPUT") { typeSearch(c, want); await sleep(1200); opts = await waitOptions(4000, c); }
+    // A search list that knows the answer by another name ("Masters" for "Master of Science"): those names typed in turn.
+    for (const alt of alternates.slice(0, 5)) {
+      if (bestOption(opts, want, alternates) || c.tagName !== "INPUT") break;
+      typeSearch(c, alt); await sleep(1000); opts = await waitOptions(3000, c);
+    }
     const o = bestOption(opts, want, alternates);
     if (!o) { const seen = opts.map(textOf).slice(0, 15); await closeAndWait(c); return { ok: false, error: "no matching option", seen }; }
     press(o.closest("[role=option], [role=gridcell], li") || o);
@@ -507,6 +516,15 @@
           const st = stateOf(row, "typeahead");
           return { ok: st.filled, picked: textOf(o), shown: st.text, ...(st.filled ? {} : { error: "picked but the box stayed empty", html: rowHtml(row) }) };
         }
+        // Other names typed in turn (a degree list), when the answer itself found nothing.
+        if (!street && !zip) {
+          for (const alt of (f.alternates || []).slice(0, 5)) {
+            typeSearch(inp, alt); await sleep(1000);
+            const more = await waitOptions(3000, inp);
+            const m = bestOption(more, alt) || (more.length === 1 ? more[0] : null);
+            if (m) { press(m.closest("[role=option], [role=gridcell], li") || m); await sleep(600); const st2 = stateOf(row, "typeahead"); if (st2.filled) return { ok: true, picked: textOf(m), shown: st2.text, via: alt }; }
+          }
+        }
         // No suggestion taken: the list is closed with the typed text kept (a street) or emptied (a list).
         await closeAndWait(inp);
         inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
@@ -537,6 +555,7 @@
     if (emailDone) { await sleep(1500); if (pageKind() === "email") { const errs = pageErrors(); if (errs.length) return finish("needs_attention", `email step refused: ${errs.map((e) => e.text).join("; ").slice(0, 200)}`); } return; }
     const r = await sendMsg({ type: "ORC_EMAIL" });
     if (!r?.ok || !r.email) return finish("error", `no email to apply with: ${r?.error || "none"}`);
+    if (r.home) HOME = { ...r.home, ...Object.fromEntries(Object.entries(HOME).filter(([, v]) => v)) };
     const inp = [...document.querySelectorAll("input[name='primary-email'], input[id^='primary-email']")].find(visible);
     typeInto(inp, r.email);
     const box = document.querySelector("#legal-disclaimer-checkbox, .legal-disclaimer-container input[type=checkbox]");
@@ -616,7 +635,8 @@
             fieldTypes.set(fd.id, fd.type);
             const v = timelineValue(fd, kind, entry);
             if (v == null) { results.push({ label: fd.label, type: fd.type, required: fd.required, skipped: true, options: fd.options.slice(0, 15).map((o) => o.label) }); continue; }
-            const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v }, pkgCache || {});
+            const degreeAlts = /degree|qualification|level/i.test(fd.label) ? degreeNames(v) : [];
+            const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v, alternates: degreeAlts }, pkgCache || {});
             results.push({ label: fd.label, type: fd.type, required: fd.required, value: v, ...r });
           }
           const SAVE = /^(save|add|done|ok|update|save and close|add (education|experience|item)|save (education|experience))$/i;
@@ -630,6 +650,14 @@
       }
     }
     if (added.length) trace("timeline", { added });
+  }
+  /** Other names a degree list may use ("Master of Science" -> "Master's Degree", "Masters", "MS"). */
+  function degreeNames(v) {
+    const d = nrm(v);
+    if (/master|m\.?s\b|mba/.test(d)) return ["Master's Degree", "Masters Degree", "Masters", "Master's", "Master", "MS", "M.S.", "Graduate Degree"];
+    if (/bachelor|b\.?tech|b\.?s\b|b\.?e\b/.test(d)) return ["Bachelor's Degree", "Bachelors Degree", "Bachelors", "Bachelor's", "Bachelor", "BS", "B.S.", "Undergraduate Degree"];
+    if (/ph\.?d|doctor/.test(d)) return ["Doctorate", "Doctoral Degree", "PhD", "Ph.D."];
+    return [];
   }
   function timelineValue(fd, kind, e) {
     const l = nrm(fd.label);
@@ -732,11 +760,20 @@
     pageNo++;
     const started = Date.now();
     const title = pageTitle();
+    if (!HOME.city) { const r = await sendMsg({ type: "ORC_EMAIL" }); if (r?.home) HOME = { ...r.home }; }
     atStep("reading the page");
     trace("page-start", { pageNo, title });
     let fields = await limit(scan({ readOptions: true }), 120000, "reading the page");
     if (!Array.isArray(fields)) { trace("page", { pageNo, title, error: fields.error }); return finish("error", `${fields.error} (page ${pageNo})`); }
     for (const f of fields) fieldTypes.set(f.id, f.type);
+    // An address the employer kept from before (JPMorgan showed City "Palo Alto"): a City / ZIP / street box that
+    // already holds something else than the Profile's is answered again.
+    for (const f of fields) {
+      if (!f.filled || !HOME.city) continue;
+      const v = nrm(f.current);
+      const wrong = (/^city\b/i.test(f.label) && !v.includes(nrm(HOME.city))) || (/zip|postal/i.test(f.label) && HOME.zip && !v.includes(HOME.zip)) || (/^county\b/i.test(f.label) && !v.includes(nrm(HOME.city)) && /san francisco/i.test(HOME.city));
+      if (wrong) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
+    }
     const results = {};
     const timing = [{ scan: Date.now() - started }];
     const allFills = [];
@@ -795,7 +832,7 @@
     }
     if (Object.values(results).some((r) => r.cleared)) { await sleep(500); after = await scan({ readOptions: false }); errors = pageErrors(); }
     // "Saved" is a notice, not an error.
-    errors = errors.filter((e) => !/^saved$|details added|form loaded|^apply-flow\.|a11y|fields loaded/i.test(e.text));
+    errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded/i.test(e.text));
     const parked = after.filter((f) => f.required && !f.filled && PERSON_ONLY.test(f.label)).map((f) => f.label);
     const diag = after.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
