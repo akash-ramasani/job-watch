@@ -174,3 +174,11 @@ test("'What kind of visa do you currently hold?' is the Profile's status (Emerso
   const eng = await import("../lib/apply/answer-engine.mjs");
   assert.equal(eng.answerQuestion(sel("What kind of visa do you currently hold?", ["H-1B", "J-1", "TN", "F-1", "Other"]), P, null).answers?.[0]?.value, "F-1");
 });
+
+test("'Minimum Pay' is the salary expectation as a number (DePaul on Oracle)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const Q = { ...P, salaryExpectation: "130000" };
+  assert.equal(eng.answerQuestion(txt("Minimum Pay"), Q, null).answers?.[0]?.value, "130000");
+  assert.equal(eng.answerQuestion(txt("Minimum Salary Requirement"), Q, null).answers?.[0]?.value, "130000");
+  assert.notEqual(eng.classifyQuestion(txt("Minimum qualifications met?")), "salaryExpectation");
+});

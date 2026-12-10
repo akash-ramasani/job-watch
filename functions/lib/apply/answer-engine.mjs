@@ -778,6 +778,8 @@ function classify(label, kind = "") {
   if (!prose && /\b(race|races|racial|ethnicity|ethnic (background|origin|group|identity))\b/.test(l) && !/race conditions?|\brace (to|against)\b|\b(arms|rat|drag|boat|car|horse) race\b/.test(l)) return "eeoEthnicity";
   if (!prose && l.includes("veteran")) return "eeoVeteran";
   if (!prose && l.includes("disability") && !/\b(users|customers|people|patients|students|clients) with\b/.test(l)) return "eeoDisability";
+  // "Minimum Pay" (DePaul on Oracle): the lowest pay the person would take, their salary expectation.
+  if (/^(minimum|lowest|min\.?) (acceptable |desired |expected |required )?(annual )?(pay|salary|compensation|base pay|base salary|wage)\b/.test(l)) return "salaryExpectation";
   if (any("salary", "compensation expectation", "expected pay", "desired salary", "ideal compensation", "compensation (usd", "base compensation", "pay expectation", "expected compensation", "target compensation", "compensation range", "desired compensation", "desired pay", "desired base")) return "salaryExpectation";
   if (any("notice period", "when can you start", "availability", "start date") || /how soon (can|could|would) you (start|begin|join)|earliest.{0,25}\b(start|join|begin|available)|when (could|can|would|are|will) you (be )?(able to )?(start|begin|join|available)|(available|availability) to (start|begin|join)|(desired|target|anticipated|preferred|ideal|expected|possible) start|date (you )?(can|could|would) (start|join|begin)/.test(l)) return "availability";
   if (has("willing", "relocate") || l.includes("relocation")) return "willingToRelocate";
@@ -2811,7 +2813,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
   // A number box, or a text box asking for the amount ("Please Enter Salary
   // amount", NCR: the hourly rate "75" went in, 2026-11-11/13).
-  if (key === "salaryExpectation" && (kinds[0] === "number" || /\bamount\b|\bnumber\b|numeric|in usd|\(usd\)|\$/.test(norm(label)))) {
+  if (key === "salaryExpectation" && (kinds[0] === "number" || /\bamount\b|\bnumber\b|numeric|in usd|\(usd\)|\$|^(minimum|lowest|min\.?) /.test(norm(label)))) {
     const digits = String(profile.salaryExpectation || profile.desiredSalary || "").replace(/[^0-9]/g, "");
     if (digits) return out([{ name, value: digits }], SOURCE.PROFILE, 1);
     // No number saved: the posting's own range, at its upper quarter.
