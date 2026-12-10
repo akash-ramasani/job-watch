@@ -141,3 +141,10 @@ test("Oracle round 19: one-option attestation, under-18 work permit, sponsorship
   assert.equal(a(one("What is your expected year of graduation?"), ed), "2026");
   assert.equal(eng.classifyQuestion(one("2nd address line")), "addressLine2");
 });
+
+test("'Please share any potential conflicts of interest or outside activities…' is answered from the Profile (Akamai on Oracle)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const q = txt("Please share any potential conflicts of interest or outside activities that could affect—or appear to affect— your work at Akamai.");
+  assert.equal(eng.classifyQuestion(q), "outsideActivities");
+  assert.equal(eng.answerQuestion(q, P, null).answers?.[0]?.value, "None.");
+});

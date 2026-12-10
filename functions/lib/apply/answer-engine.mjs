@@ -348,6 +348,9 @@ function classify(label, kind = "") {
   if (choice && /please acknowledge|acknowledge receipt|confirm (your|that you) understand/.test(l) && /outside (business|activit)|secondary employment|conflict of interest|code of (business )?conduct/.test(l)) return "acknowledgement";
   // Board seats, an outside business, a second job, an elected office (Micron, Cigna, U.S. Bank, University of Miami).
   if (choice && /board of directors|board positions?|outside (business|activities|employment)|secondary employment|other business or employment|ownership interest in a business|own (or have )?.{0,30}business|publicly elected|run for .{0,20}office/.test(l)) return "outsideActivities";
+  // "Please share any potential conflicts of interest or outside activities that could affect … your work at Akamai"
+  // in a box: the Profile's answer in words ("None."), not AI prose (2026-12-10, Oracle runs).
+  if (text && /\bconflicts? of interest\b|\boutside (business )?activities\b/.test(l) && /\b(share|describe|list|disclose|explain|identify|provide|detail)\b/.test(l) && !/\backnowledg|\bagree\b|\bcode of conduct\b/.test(l)) return "outsideActivities";
   // Other names: maiden name, earlier legal names (Cadence, Truist).
   if (/other names|maiden name|names? (used|you have used)|under (another|a different) name|previous(ly)? (used )?names?/.test(l) && !/company name|preferred name|full (legal )?name/.test(l)) return "otherNames";
 
@@ -780,7 +783,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -2934,7 +2937,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const raw = FIXED_ANSWERS[PROFILE_YESNO[key]] ?? profile[PROFILE_YESNO[key]];
     let v = raw === true || /^y/i.test(String(raw ?? "")) ? "Yes" : raw === false || /^n/i.test(String(raw ?? "")) ? "No" : ({ terminatedBefore: "No", futureRolesConsent: "Yes" })[key] || null;
     if (!v) return unanswered(`${key}: not answered in the Profile`);
-    if (!isSelect) return out([{ name, value: v }], SOURCE.PROFILE, 1);
+    // A box asking to describe them: "None." when the answer is No.
+    if (!isSelect) return out([{ name, value: key === "outsideActivities" && v === "No" && kinds[0] !== "boolean" ? "None." : v }], SOURCE.PROFILE, 1);
     const YES = [/^yes\b|^opt.?in\b|^i (consent|agree|accept|permit|allow)\b|^i am (willing|able)\b/, /\b(consent|agree|opt.?in)\b(?!.{0,10}not)/];
     const NO = [/^no\b|^opt.?out\b|^i do not\b|^i don.t\b|^i decline\b/, /\b(do not|don.t) (consent|agree)|opt.?out/];
     const m = matchOption(primary, v) || findOnly(primary, v === "Yes" ? YES : NO);
