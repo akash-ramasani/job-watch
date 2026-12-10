@@ -66,6 +66,9 @@ const PHRASES = {
     re(`^(?:[-•*]\\s*)?(?:are |be |is )?an? ${US}[- ]person\\.?$`),
     re(`\\b(?:requires?|requiring|required:?) (?:an? )?${US}[- ]person(?:s|ship)?(?: status)?\\b`),
     re(`\\b(?:${US}[- ]persons? only|only ${US}[- ]persons?)\\b`),
+    // "our policy is to only hire “U.S. persons” who are permitted to have access to our technology without an export
+    // license" (Varda, 2026-12-09: listed for an F-1 applicant).
+    re(`\\b(?:only|exclusively) (?:hire|hires|hiring|employ|employs|consider|considers|accept|accepts|recruit|recruits) ["“]?${US}[- ]persons?\\b|\\b(?:hire|employ|consider) only ["“]?${US}[- ]persons?\\b`),
     re(`\\b${US} visa does not qualify as an? ${US}[- ]person\\b`),
   ],
   clearance: [

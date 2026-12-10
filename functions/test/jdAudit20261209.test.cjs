@@ -63,3 +63,9 @@ test("job text headings: a bold line with an empty italic after it, a heading ab
   const parent = run("<h2>What You’ll Do</h2><h3>Customer Success &amp; Research Partnership</h3><ul><li>Act as a trusted research partner for customers during onboarding and pilots</li><li>Advise customers on study design and question framing</li></ul>");
   assert.match(parent, /## What You’ll Do\n\n## Customer Success & Research Partnership\n- Act as/);
 });
+
+test("'only hire U.S. persons' is a U.S.-person rule (Varda, 2026-12-09)", () => {
+  const { eligibilityOf } = require("../lib/eligibility.cjs");
+  assert.deepEqual(eligibilityOf("Because our employees are provided access to export-controlled items, our policy is to only hire “U.S. persons” who are permitted to have access to our technology without an export license.").flags, ["us_person"]);
+  assert.deepEqual(eligibilityOf("“US person” means: U.S. citizen, U.S. lawful permanent resident, or protected individual as defined by 8 U.S.C. 1324b(a)(3).").flags, []);
+});
