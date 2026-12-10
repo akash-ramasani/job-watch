@@ -430,6 +430,8 @@
           const lab = [...document.querySelectorAll("label.file-form-element__label, label[for]")].find((l) => nrm(textOf(l)) === nrm(f.label))
             || [...document.querySelectorAll("label.file-form-element__label")].find((l) => nrm(textOf(l)).includes(want));
           input = lab ? document.getElementById(lab.getAttribute("for")) : null;
+          // By its component when the label moved (St. Olaf's cover letter: "no file input").
+          if (!input) input = document.querySelector(/cover/i.test(f.label) ? "cover-letter-upload-button input[type=file]" : /resume|cv/i.test(f.label) ? "resume-upload-button input[type=file]" : "nothing-matches") || null;
         }
         const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
         const name = f.file === "cover" ? pkg.coverName : pkg.resumeName;
@@ -583,7 +585,7 @@
         inp.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
         await sleep(400);
         const st = stateOf(row, "typeahead");
-        return { ok: st.filled, picked: inp.value, typedOnly: true, seen: opts.map(textOf).slice(0, 10), ...(st.filled ? {} : { error: "no suggestion matched", html: rowHtml(row) }) };
+        return { ok: st.filled, picked: inp.value, typedOnly: true, seen: opts.map(textOf).slice(0, 10), ...(st.filled ? {} : { error: "no suggestion matched", html: rowHtml(row), listbox: (listboxOf(inp)?.outerHTML || "").replace(/\s+/g, " ").slice(0, 2000) }) };
       }
       const inp = row.querySelector("textarea, input:not([type=hidden]):not([type=file])");
       if (!inp) return { ok: false, error: "no input" };
@@ -1001,7 +1003,8 @@
     errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading|^profile (was )?successfully imported/i.test(e.text));
     // Also left for the person: what the answer engine declined honestly ("AI could not answer honestly from the
     // profile", a credential the person does not hold), but not a status question it has no rule for.
-    const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)/i.test(r.note || "")).map((r) => r.label));
+    // (and a list where no option is true for the person: "none of the listed options fit", only internal sources)
+    const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)|none of the (listed )?options|no source option that fits/i.test(r.note || "")).map((r) => r.label));
     const personal = (f) => PERSON_ONLY.test(f.label) || declined.has(f.label);
     const parked = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.label);
     const parkedIds = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.id);
