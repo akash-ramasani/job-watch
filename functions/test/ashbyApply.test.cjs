@@ -652,3 +652,19 @@ test("parsePlace finds the city behind office names, brackets, stores and street
   assert.equal(city("Stennis Space Center, MS"), "Stennis Space Center, MS");
   assert.equal(city("United States"), null);
 });
+
+test("AI free text: a 'why do you want to work at …' question declined twice is asked once more as motivation (NWCC on Oracle)", async () => {
+  const st = await import("../lib/apply/style.mjs");
+  const calls = [];
+  const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); const r = replies.shift(); return { choices: [{ message: { content: r } }] }; } } } });
+  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Systems Analyst", companyName: "Northwest Mississippi Community College", jobDescription: "Support campus systems." };
+  const r = await answerFreeText({ label: "Why do you want to work at NWCC?" }, ctx, deps(fake(["NEEDS_REVIEW", "NEEDS_REVIEW", "Supporting the systems a college runs on fits the backend work I do."])));
+  assert.equal(r.answer, "Supporting the systems a college runs on fits the backend work I do.");
+  assert.equal(calls.length, 3);
+  assert.match(calls[2].messages[0].content, /why you want this role/);
+  calls.length = 0;
+  const r2 = await answerFreeText({ label: "Reference contact email" }, ctx, deps(fake(["NEEDS_REVIEW"])));
+  assert.equal(r2.answer, null);
+  assert.equal(calls.length, 1);
+});

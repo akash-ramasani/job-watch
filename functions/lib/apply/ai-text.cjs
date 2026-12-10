@@ -119,6 +119,9 @@ async function chatWithRetry(openai, req, tries = 3) {
   throw last;
 }
 
+// "Why do you want to work at NWCC?" (Northwest Mississippi CC on Oracle, 2026-12-10): declined twice as needing a
+// private fact. Motivation is the person's own view of the role and the employer, always answerable from them.
+const MOTIVATION_Q = /\bwhy\b.{0,40}\b(want|wish|like|hope|choose|chose|interested|apply|applying|join|work (at|for|with))\b|\bwhat (draws|attracts|interests|excites|motivates) you\b|\binterest(ed)? in (this|the|working|joining)\b/i;
 const OPINION_Q = /^(why|how|what|describe|tell|share|explain|which|in what|walk us|give us|is there|do you|would you|where do you see)\b/i;
 const EXPERIENCE_Q = /\b(experience|have you (ever )?(worked|led|built|used|done|taken|managed|shipped|designed|run)|familiar(ity)? with|background in|exposure to|worked (with|on)|describe (a|an|your|the|how|when|any)|tell us about|walk us through|examples? of)\b/i;
 // Questions that ask for an example from the person's own work: never left
@@ -276,6 +279,9 @@ async function answerFreeText(q, ctx, { openai, writeModel = WRITE_MODEL, saniti
   if (raw && META_REPLY.test(raw)) {
     raw = await ask("Your previous draft asked a question back instead of answering. Never do that. Answer the question directly, as the applicant, from the experience above.", 0.4);
     if (raw && META_REPLY.test(raw)) return { answer: null, reason: "AI did not understand the question; needs you" };
+  }
+  if ((!raw || /NEEDS_REVIEW/i.test(raw)) && MOTIVATION_Q.test(q.label)) {
+    raw = await ask("This question asks why you want this role or this employer. That is your own view, not a private fact. In two or three sentences, say what in the job description and the employer's work draws you, and which real work from your experience above fits it. Do not invent facts about the employer beyond the job description. Do not reply NEEDS_REVIEW.", 0.5);
   }
   if (!raw || /NEEDS_REVIEW/i.test(raw)) return { answer: null, reason: "AI could not answer honestly from the profile; needs you" };
   // Opened on what the person has not done (68 of 439 long answers,
