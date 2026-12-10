@@ -462,7 +462,16 @@
         await sleep(geo ? 2000 : 1200);
         const opts = await waitOptions(geo ? 6000 : 4000, inp);
         // ZIP: the option that starts with the code; a street: the suggestion that holds the number and street name.
-        const o = (zip ? opts.find((x) => nrm(textOf(x)).startsWith(nrm(want))) : null) || bestOption(opts, String(want), f.alternates || []) || (opts.length === 1 ? opts[0] : null);
+        // In the address block a suggestion must also name the Profile's own city (or ZIP): "1025 Sutter St" took
+        // Folsom, CA and "94109" could take a neighbour (2026-12-10, Baylor: City Folsom, County Sacramento).
+        const home = geoHome();
+        const inHome = (x) => !geo || !home.city || nrm(textOf(x)).includes(nrm(home.city)) || (home.zip && nrm(textOf(x)).includes(home.zip));
+        const street = geo && /address line 1|street/i.test(f.label || "");
+        const o = zip
+          ? opts.find((x) => nrm(textOf(x)).startsWith(nrm(want)) && inHome(x))
+          : street
+            ? opts.find((x) => inHome(x) && String(want).toLowerCase().split(/\s+/).filter((w) => w.length >= 2).every((w) => nrm(textOf(x)).includes(w)))
+            : bestOption(opts.filter(inHome), String(want), f.alternates || []) || (opts.length === 1 && inHome(opts[0]) ? opts[0] : null);
         if (o) {
           press(o.closest("[role=option], li") || o);
           await sleep(geo ? 2500 : 600);
@@ -599,6 +608,45 @@
   const PERSON_ONLY = /religio|national identifier|national id\b|social security|\bssn\b|last (four|4) digits|driver'?s? licen[cs]e|passport number|reference #?\s*\d|references?\b.{0,40}\b(name|phone|e-?mail|contact)|transcript|^upload attachment$|^attachments?$|supporting documents?$|certification number|licen[cs]e number/i;
   const geoRow = (row) => !!row && (row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element"));
 
+  /** The Profile's own place, from the server's answers for the address block (City, ZIP Code, State, County). */
+  let HOME = {};
+  function geoHome() { return HOME; }
+  function learnHome(fills) {
+    for (const f of fills || []) {
+      const l = nrm(f.label);
+      const v = String(Array.isArray(f.values) ? f.values[0] : f.value ?? "").trim();
+      if (!v) continue;
+      if (/^city\b|\btown\b/.test(l) && !HOME.city) HOME.city = v;
+      else if (/zip|postal/.test(l) && !HOME.zip) HOME.zip = v.replace(/\D/g, "").slice(0, 5);
+      else if (/^state\b|province/.test(l) && !HOME.state) HOME.state = v;
+    }
+  }
+  /** After the address block is filled: City and County must be the Profile's city (wrong city = failure). */
+  async function checkHome(fields, results) {
+    if (!HOME.city) return [];
+    const wrong = [];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      wrong.length = 0;
+      for (const f of fields) {
+        const row = rowOf(f.id);
+        if (!geoRow(row) || !/^(city|county)\b/i.test(f.label)) continue;
+        const st = stateOf(row, "typeahead");
+        if (st.filled && !nrm(st.text).includes(nrm(HOME.city))) wrong.push({ id: f.id, label: f.label, value: st.text });
+      }
+      if (!wrong.length) return [];
+      // Pick the ZIP again, the option that names the city.
+      const zipF = fields.find((f) => /zip|postal/i.test(f.label) && geoRow(rowOf(f.id)));
+      if (!zipF || !HOME.zip) break;
+      const zrow = rowOf(zipF.id);
+      const inp = zrow?.querySelector("input[role=combobox]");
+      if (inp) { typeInto(inp, ""); await sleep(400); }
+      const r = await applyFill({ path: zipF.id, label: zipF.label, value: HOME.zip }, pkgCache || {});
+      results[zipF.id] = { ...(results[zipF.id] || {}), recheck: r, wrongBefore: wrong.map((w) => `${w.label}: ${w.value}`) };
+      await settle(6000);
+    }
+    return wrong.map((w) => `${w.label} is ${w.value}, not ${HOME.city}`);
+  }
+
   /** Answers for these fields from the server (one call), merged into pkgCache. */
   async function compute(fields, all) {
     const payload = all.map(({ section: _s, filled: _f, current, searchList: _sl, ...f }) => (fields.some((x) => x.id === f.id) ? f : { ...f, options: [], given: current }));
@@ -659,10 +707,12 @@
       timing.push({ round, compute: Date.now() - tc, fields: send.length });
       if (error) { trace("page", { pageNo, title, fields, error }); return finish("error", `could not compute the answers: ${error}`); }
       allFills.push(...(pkg.fills || []));
+      learnHome(pkg.fills);
       review.push(...(pkg.review || []));
       gate.push(...(pkg.reasons || []));
       await fillAll(pkg, fields, results);
     }
+    const wrongPlace = await checkHome(fields, results).catch(() => []);
     const tt = Date.now();
     await addTimeline().catch((e) => trace("timeline-error", { error: e.message }));
     timing.push({ timeline: Date.now() - tt, total: Date.now() - started });
@@ -690,9 +740,9 @@
       fills: allFills.map((f) => ({ path: f.path, label: f.label, kind: f.kind, value: Array.isArray(f.values) ? f.values : typeof f.value === "string" ? f.value.slice(0, 400) : f.value, source: f.source || "", note: f.note || "" })),
       results, review, gate,
       after: after.map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required, filled: f.filled, value: f.current })),
-      errors, parked, diag, timing, html: snapshot,
+      errors, parked, diag, timing, wrongPlace, home: { city: HOME.city || "", zip: HOME.zip || "" }, html: snapshot,
     });
-    return { fields: after, errors, parked };
+    return { fields: after, errors, parked, wrongPlace };
   }
   function formHtml() {
     const root = document.querySelector(".apply-flow-section, .apply-flow-content, apply-flow-section") || document.querySelector(".apply-flow, apply-flow, main") || document.body;
@@ -719,6 +769,7 @@
   }
 
   const emptyEarlier = [];
+  const wrongTotal = [];
   const parkedTotal = [];
   async function run() {
     let samePage = 0;
@@ -744,11 +795,12 @@
       if (lastPageVisible() && ![...document.querySelectorAll(".apply-flow-pagination__button")].some((b) => visible(b) && /^next$/i.test(textOf(b)))) {
         const open = page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label));
         const parkedAll = [...parkedTotal, ...(page.parked || [])];
-        return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}${parkedAll.length ? `; left for you: ${parkedAll.join("; ").slice(0, 200)}` : ""}`, { emptyRequired: open.length, errorCount: page.errors.length, parked: parkedAll.length, emptyEarlier: emptyEarlier.length, emptyEarlierLabels: emptyEarlier.slice(0, 20) });
+        return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}${parkedAll.length ? `; left for you: ${parkedAll.join("; ").slice(0, 200)}` : ""}${[...wrongTotal, ...(page.wrongPlace || [])].length ? `; WRONG ADDRESS: ${[...wrongTotal, ...(page.wrongPlace || [])].join("; ")}` : ""}`, { wrongPlace: [...wrongTotal, ...(page.wrongPlace || [])], emptyRequired: open.length, errorCount: page.errors.length, parked: parkedAll.length, emptyEarlier: emptyEarlier.length, emptyEarlierLabels: emptyEarlier.slice(0, 20) });
       }
       if (samePage >= 2) return finish("needs_attention", `stopped on "${pageTitle()}": Next did not move on after two tries (${page.errors.map((e) => `${e.label}: ${e.text}`).join("; ").slice(0, 300)})`);
       // Required fields left empty on this page (Oracle lets some pages move on with them empty; Submit would refuse).
       emptyEarlier.push(...page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).map((f) => `p${pageNo}: ${f.label}`));
+      wrongTotal.push(...(page.wrongPlace || []));
       parkedTotal.push(...(page.parked || []));
       const moved = await nextPage();
       if (moved === false) return finish("needs_attention", `no Next or Submit button on "${pageTitle()}"`);
