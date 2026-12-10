@@ -103,6 +103,13 @@ function fmtAgo(v: FirestoreDate | null | undefined): string {
  * How soon after the posting went up the application went in: "4 min", "2h 10m", "3 days". Null when the board gives
  * only the day it was posted (Workday) or either time is missing.
  */
+/** The day it was submitted, written out: "December 10, 2026". */
+function fullDate(v: FirestoreDate | null | undefined): string | null {
+  const d = toDate(v);
+  if (!d || Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+
 function submittedAfter(a: ApplicationRow, submitted: FirestoreDate | null | undefined): string | null {
   if (a.postedDayOnly) return null;
   const p = toDate(a.postedAt), d = toDate(submitted);
@@ -363,8 +370,11 @@ export default function Applications({ user }: { user: AuthUser }) {
             <h3 className="mt-1 truncate text-base/6 font-medium text-gray-900">{a.jobTitle || "Untitled role"}</h3>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
               {(tab === "all" || tab === "attention") && <Badge tone={st.tone}>{st.label}</Badge>}
-              {a.status === "submitted" && submittedAfter(a, stamp) ? (
-                <span>Submitted within {submittedAfter(a, stamp)} of posting</span>
+              {a.status === "submitted" && fullDate(stamp) ? (
+                <span>
+                  {fullDate(stamp)}
+                  {submittedAfter(a, stamp) && <><span aria-hidden className="px-1.5 text-gray-300">·</span>Submitted within {submittedAfter(a, stamp)} of posting</>}
+                </span>
               ) : (
                 <>
                   {postedLabel(a) && <span>{postedLabel(a)}</span>}
