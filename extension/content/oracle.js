@@ -232,6 +232,8 @@
     for (const row of rows) {
       if (row.closest(".pin-code-form, .cookie-consent, .app-header")) continue;
       const ctl = row.querySelector("input, textarea, select, [role=combobox], oj-select-single, oj-combobox-one, button");
+      // A notice drawn as a row with only a label (Emerson's SMS warning, whose "***" read as required): not a field.
+      if (!ctl && !row.matches("resume-upload-button, cover-letter-upload-button, .attachment-upload-button, document-types-upload-button")) continue;
       const nameish = `${ctl?.name || ""} ${ctl?.id || ""} ${labelOf(row)}`;
       if (/honey/i.test(nameish)) continue; // the bot trap
       let type = "text";
@@ -1073,7 +1075,8 @@
     // Also left for the person: what the answer engine declined honestly ("AI could not answer honestly from the
     // profile", a credential the person does not hold), but not a status question it has no rule for.
     // (and a list where no option is true for the person: "none of the listed options fit", only internal sources)
-    const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)|none of the (listed )?options|no source option that fits/i.test(r.note || "")).map((r) => r.label));
+    // Never an address part: the Profile has the address (Cantor Fitzgerald's County was counted as declined).
+    const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)|none of the (listed )?options|no source option that fits/i.test(r.note || "") && !/^(country|address|city|state|province|county|zip|postal)/i.test(r.label || "")).map((r) => r.label));
     const personal = (f) => personOnly(f) || declined.has(f.label);
     const parked = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.label);
     const parkedIds = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.id);
