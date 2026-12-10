@@ -2119,7 +2119,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     }
     // "Have you ever held a J-1 visa?" got Yes for an F-1 student: J-1 asked on its own is its own status.
     const j1Only = /\bj-?1\b/.test(ll) && !/\bf-?1\b|\bopt\b|\bcpt\b|\bstudent\b/.test(ll);
-    const isStudent = !j1Only && /\bf-?1\b|\bopt\b|\bcpt\b|\bstudent\b|\btrainee\b|\bj-?1\b/.test(ll);
+    // ("Do you currently hold a visa for education or employment sponsorship?": a study visa is one, Oracle runs.)
+    const isStudent = !j1Only && /\bf-?1\b|\bopt\b|\bcpt\b|\bstudent\b|\btrainee\b|\bj-?1\b|\bvisa for (education|study|studies|school)\b|\b(study|education(al)?) visa\b/.test(ll);
     const isSponsored = /\bo-?1\b|\bh-?1b\b|\btn\b|\be-?3\b|sponsored status/.test(ll);
     let ans = j1Only ? (/\bj-?1\b/i.test(`${profile.currentVisaStatus || ""} ${profile.visaType || ""}`) ? "Yes" : "No") : null;
     const h1b = profile.currentlyH1B;

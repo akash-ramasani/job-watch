@@ -148,3 +148,8 @@ test("'Please share any potential conflicts of interest or outside activities…
   assert.equal(eng.classifyQuestion(q), "outsideActivities");
   assert.equal(eng.answerQuestion(q, P, null).answers?.[0]?.value, "None.");
 });
+
+test("'Do you currently hold a visa for education or employment sponsorship?' is Yes on F-1 (Oracle runs)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  assert.equal(eng.answerQuestion(sel("Do you currently hold a visa for education or employment sponsorship?", ["Yes", "No"]), P, null).answers?.[0]?.value, "Yes");
+});
