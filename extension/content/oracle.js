@@ -269,12 +269,15 @@
     if (type === "select") {
       const pillOn = pillsOf(row).filter((p) => p.getAttribute("aria-pressed") === "true" || p.getAttribute("aria-checked") === "true" || p.getAttribute("aria-selected") === "true" || /selected|active|checked/i.test(p.className));
       if (pillOn.length) return { filled: true, text: pillOn.map(textOf).join("; ") };
+      // A "check all that apply" list shows its picks as chips under the box.
+      const chips = [...row.querySelectorAll(".cx-multi-select-pill__values li, .cx-multi-select-pill__values [class*='pill']")].map(textOf).filter(Boolean);
+      if (chips.length) return { filled: true, text: chips.join("; ") };
       const ctl = row.querySelector("input[role=combobox]");
       const shown = clean(ctl?.value) || textOf(row.querySelector(".oj-select-chosen, .cx-select__value, .oj-select-choice, [role=combobox], input.input-row__control, [class*='single-value'], [class*='selected-value']"));
       return { filled: !!shown && !/^(select|choose|--)/i.test(shown), text: shown };
     }
     if (type === "typeahead" || type === "tel") {
-      const inp = row.querySelector(type === "tel" ? "input[type=tel]" : "input[role=combobox], input:not([type=hidden])");
+      const inp = row.querySelector(type === "tel" ? "input[type=tel], .phone-row__number input" : "input[role=combobox], input:not([type=hidden])");
       return { filled: !!clean(inp?.value), text: clean(inp?.value).slice(0, 300) };
     }
     if (type === "date") {
@@ -363,8 +366,15 @@
     const st = stateOf(row, "select");
     return { ok: st.filled, picked: textOf(o), shown: st.text, ...(st.filled ? {} : { error: "picked but the box stayed empty", html: rowHtml(row) }) };
   }
+  /** The row of a field that Oracle drew again (its mark is lost): the visible row with the same label. */
+  function rowByLabel(label) {
+    if (!label) return null;
+    const rows = [...document.querySelectorAll(".input-row, .datepicker-row, .file-form-element, resume-upload-button, cover-letter-upload-button, file-form-element, .attachment-upload-button")].filter(visible);
+    return rows.filter((r) => labelOf(r) === label).pop() || null;
+  }
   async function applyFill(f, pkg) {
-    const row = rowOf(f.path);
+    let row = rowOf(f.path);
+    if (!row) { row = rowByLabel(f.label); if (row) row.setAttribute(ID_ATTR, f.path); }
     if (!row) return { ok: false, error: "field not on page" };
     const want = Array.isArray(f.values) ? f.values[0] : f.value;
     try {
@@ -383,6 +393,18 @@
         return { ok: true, picked: name };
       }
       const type = fieldTypes.get(f.path) || "";
+      if (type === "tel") {
+        // The country code list first ("United States +1"), then the national number in its own box.
+        const prefix = row.querySelector(".phone-row__prefix");
+        const code = prefix?.querySelector("input[role=combobox]");
+        if (prefix && code && !clean(code.value)) await pickFromList(prefix, "United States", ["United States +1", "+1", "US"]).catch(() => null);
+        const num = row.querySelector("input[type=tel], .phone-row__number input");
+        if (!num) return { ok: false, error: "no phone box" };
+        const digits = String(want || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+        typeInto(num, digits);
+        await sleep(300);
+        return { ok: !!clean(num.value), picked: `${clean(code?.value)} ${num.value}`.trim() };
+      }
       if (type === "radio") {
         const radios = [...row.querySelectorAll("input[type=radio]")];
         const labels = radios.map((r) => document.querySelector(`label[for="${CSS.escape(r.id)}"]`)).filter(Boolean);
@@ -574,7 +596,7 @@
 
   // Fields only the person has: left for them, counted as parked (not a failure). Generic required attachments beyond
   // the résumé and cover letter (transcripts, references, certificates) are the person's too.
-  const PERSON_ONLY = /national identifier|national id\b|social security|\bssn\b|last (four|4) digits|driver'?s? licen[cs]e|passport number|reference #?\s*\d|references?\b.{0,40}\b(name|phone|e-?mail|contact)|transcript|^upload attachment$|^attachments?$|supporting documents?$|certification number|licen[cs]e number/i;
+  const PERSON_ONLY = /religio|national identifier|national id\b|social security|\bssn\b|last (four|4) digits|driver'?s? licen[cs]e|passport number|reference #?\s*\d|references?\b.{0,40}\b(name|phone|e-?mail|contact)|transcript|^upload attachment$|^attachments?$|supporting documents?$|certification number|licen[cs]e number/i;
   const geoRow = (row) => !!row && (row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element"));
 
   /** Answers for these fields from the server (one call), merged into pkgCache. */
@@ -594,9 +616,10 @@
       const row = rowOf(f.path);
       // City, State, County: filled by the ZIP Code's pick; not typed over.
       if (geoRow(row) && !/address line 1|zip|postal/i.test(f.label || "") && stateOf(row, "typeahead").filled) { results[f.path] = { ok: true, kept: true, picked: stateOf(row, "typeahead").text, value: f.value, source: f.source || "" }; continue; }
+      const t1 = Date.now();
       let r = await applyFill(f, pkgCache);
       if (!r.ok && !/no resume bytes/.test(r.error || "")) { await sleep(700); r = await applyFill(f, pkgCache); }
-      results[f.path] = { ...r, value: Array.isArray(f.values) ? f.values : f.value, source: f.source || "", note: f.note || "" };
+      results[f.path] = { ...r, value: Array.isArray(f.values) ? f.values : f.value, source: f.source || "", note: f.note || "", ms: Date.now() - t1 };
       await sleep(120);
     }
   }
@@ -609,32 +632,40 @@
     let fields = await scan({ readOptions: true });
     for (const f of fields) fieldTypes.set(f.id, f.type);
     const results = {};
+    const timing = [{ scan: Date.now() - started }];
     const allFills = [];
     const review = [];
     const gate = [];
     const seen = new Set();
     // Up to four rounds: fields that appear after an answer (the address block after Country, follow-up questions)
     // are read and answered too.
-    for (let round = 0; round < 4 && !finished; round++) {
+    for (let round = 0; round < 3 && !finished; round++) {
       if (round > 0) {
         await settle(6000);
+        const ts = Date.now();
         const now = await scan({ readOptions: true });
+        timing.push({ round, rescan: Date.now() - ts });
         for (const f of now) fieldTypes.set(f.id, f.type);
-        const fresh = now.filter((f) => !seen.has(f.id) && !f.filled);
+        // Only new required fields are worth another round trip to the server (each takes tens of seconds).
+        const fresh = now.filter((f) => !seen.has(f.id) && !f.filled && f.required);
         fields = [...fields, ...now.filter((f) => !fields.some((x) => x.id === f.id))];
         if (!fresh.length) break;
       }
       const send = fields.filter((f) => !seen.has(f.id) && (!f.filled || f.type === "file"));
       for (const f of fields) seen.add(f.id);
       if (!send.length) { if (round > 0) break; continue; }
+      const tc = Date.now();
       const { pkg, error } = await compute(send, fields);
+      timing.push({ round, compute: Date.now() - tc, fields: send.length });
       if (error) { trace("page", { pageNo, title, fields, error }); return finish("error", `could not compute the answers: ${error}`); }
       allFills.push(...(pkg.fills || []));
       review.push(...(pkg.review || []));
       gate.push(...(pkg.reasons || []));
       await fillAll(pkg, fields, results);
     }
+    const tt = Date.now();
     await addTimeline().catch((e) => trace("timeline-error", { error: e.message }));
+    timing.push({ timeline: Date.now() - tt, total: Date.now() - started });
     await sleep(600);
     let after = await scan({ readOptions: false });
     let errors = pageErrors();
@@ -659,7 +690,7 @@
       fills: allFills.map((f) => ({ path: f.path, label: f.label, kind: f.kind, value: Array.isArray(f.values) ? f.values : typeof f.value === "string" ? f.value.slice(0, 400) : f.value, source: f.source || "", note: f.note || "" })),
       results, review, gate,
       after: after.map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required, filled: f.filled, value: f.current })),
-      errors, parked, diag, html: snapshot,
+      errors, parked, diag, timing, html: snapshot,
     });
     return { fields: after, errors, parked };
   }
