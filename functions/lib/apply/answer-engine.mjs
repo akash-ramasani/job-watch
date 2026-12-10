@@ -2527,7 +2527,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   if (key === "backgroundNo") return pickYesNo("No", "not the case", SOURCE.RULE, 0.9);
   if (key === "englishYes") return pickYesNo("Yes", "works in English", SOURCE.RULE, 0.9);
   if (key === "hasLinkedin") return profile.linkedin ? pickYesNo("Yes", "LinkedIn profile on file", SOURCE.PROFILE, 1) : unanswered("no LinkedIn link in the Profile");
-  if (key === "residencyPermit") return unanswered("Only you can answer: a residency permit (not in the Profile)");
+  // The person's own answer, saved on the Profile (users/{uid}.residencyPermit; the owner: "No", 2026-12-09).
+  if (key === "residencyPermit") {
+    const v = String(profile.residencyPermit || "").trim();
+    if (!/^(yes|no)$/i.test(v)) return unanswered("Only you can answer: a residency permit (not in the Profile)");
+    return pickYesNo(/^y/i.test(v) ? "Yes" : "No", "residency permit (Profile)", SOURCE.PROFILE, 1);
+  }
   if (key === "securitiesLicense") {
     const held = /\bfinra\b|\bseries (6|7|24|27|63|65|66|79|99)\b/.test(norm(profile.resumeText || ""));
     return held ? unanswered("Only you can answer: your securities licences") : pickYesNo("No", "no securities licence on the resume", SOURCE.RESUME, 0.9);

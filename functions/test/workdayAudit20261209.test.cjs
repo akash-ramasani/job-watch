@@ -104,3 +104,10 @@ test("a reference box is the person's: parked, not sent to the AI", async () => 
   const r = await prepareGenericApplication("u", { db: stubDb(USER), openai: null, model: "x", fetch: async () => { throw new Error("offline"); } }, { source: "workday", domFields, companyName: "SHI" });
   assert.match(r.review.find((x) => x.path === "r")?.note || "", /^Only you can answer: references/);
 });
+
+test("a residency permit comes from the Profile's own answer, else waits for the person", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const q = sel("Do you possess a valid residency permit in the country for which the position resides?", ["Yes", "No", "Not Applicable"]);
+  assert.equal(eng.answerQuestion(q, { ...P, residencyPermit: "No" }, null).answers?.[0]?.value, "No");
+  assert.equal(eng.answerQuestion(q, P, null).answers?.length || 0, 0);
+});
