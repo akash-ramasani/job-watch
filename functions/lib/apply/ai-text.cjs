@@ -285,6 +285,9 @@ async function answerFreeText(q, ctx, { openai, writeModel = WRITE_MODEL, saniti
   // The model's own reasoning, a refusal or talk about its inputs: once more, then the person.
   if (LEAK.test(raw)) {
     raw = await ask("Your previous draft talked about the instructions, your notes, the posting or what you cannot claim. Never do that. Answer the question itself in first person from your real work, leading with what comes closest.", 0.4);
+    // A refusal for want of real experience ("I can't answer this honestly", "I will not invent one") is an honest
+    // decline, and is reported as one (Flagler on Oracle, 2026-12-10).
+    if (raw && /\b(cannot|can't) (answer this honestly|point to)\b|\bi will not (invent|make up|claim)\b|\bso i (will not|won't|cannot|can't) (claim|answer|invent|make)\b/i.test(raw)) return { answer: null, reason: "AI could not answer honestly from the profile; needs you" };
     if (!raw || /NEEDS_REVIEW/i.test(raw) || LEAK.test(raw)) return { answer: null, reason: "AI wrote about itself instead of answering; needs you" };
   }
   // A sentence that misstates the person's status (statusGuard.cjs): once more, then the person.
