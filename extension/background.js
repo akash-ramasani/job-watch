@@ -3881,8 +3881,10 @@ function orcTick() {
     if (!st.on) return;
     if (st.current) {
       const alive = st.current.tabId != null && await chrome.tabs.get(st.current.tabId).then(() => true).catch(() => false);
-      if (alive && Date.now() - st.current.startedAt < ORC_RUN_TIMEOUT_MS) return;
-      st = await orcEnd(st, "error", alive ? "timed out (16 minutes)" : "the tab closed or the browser restarted");
+      // A run whose page has sent nothing for 4 minutes (a frozen tab: Trinity, Rice) ends then, not at 16 minutes.
+      const silent = Date.now() - (st.current.lastTraceAt || st.current.startedAt) > 4 * 60 * 1000;
+      if (alive && !silent && Date.now() - st.current.startedAt < ORC_RUN_TIMEOUT_MS) return;
+      st = await orcEnd(st, "error", !alive ? "the tab closed or the browser restarted" : silent ? `the page stopped responding (no sign of life for 4 minutes)` : "timed out (16 minutes)");
     }
     const now = Date.now();
     const pending = st.queue.filter((j) => !st.results[j.jobId] && !st.badTenants[j.tenant]);
@@ -3943,12 +3945,15 @@ async function orcPin(since, host, company) {
     const token = await gmailToken(false);
     const auth = { headers: { Authorization: `Bearer ${token}` } };
     const q = encodeURIComponent("newer_than:1d (verification OR verify OR PIN OR passcode OR code OR identity OR confirm)");
-    const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=20`, auth).then((r) => r.json());
+    // Each Gmail call is given 15 s (a hung fetch kept a Rice run waiting until its 16-minute timeout).
+    const timed = (url) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 15000); return fetch(url, { ...auth, signal: c.signal }).then((r) => r.json()).finally(() => clearTimeout(t)); };
+    const list = await timed(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=20`).catch((e) => ({ messages: [], hung: e.message }));
     if (list.error) throw new Error(`Gmail: ${list.error.message || list.error.code} (reconnect Gmail in the JobWatch popup)`);
     const { jwOrcCodes = {} } = await chrome.storage.local.get("jwOrcCodes");
     const found = [];
     for (const m of list.messages || []) {
-      const msg = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`, auth).then((r) => r.json());
+      const msg = await timed(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`).catch(() => null);
+      if (!msg) continue;
       if (Number(msg.internalDate) < since) continue;
       const subject = (msg.payload?.headers || []).find((h) => /^subject$/i.test(h.name))?.value || "";
       const from = (msg.payload?.headers || []).find((h) => /^from$/i.test(h.name))?.value || "";
@@ -4047,7 +4052,11 @@ async function orcMessage(message, sender, sendResponse) {
     try { const code = await orcPin(Number(message.since) || Date.now() - 180000, message.host, message.companyName || mine.companyName); return sendResponse(code ? { ok: true, code } : { ok: false, error: "no PIN email in 5 minutes" }); }
     catch (e) { return sendResponse({ ok: false, error: e.message }); }
   }
-  if (message.type === "ORC_TRACE") { orcTrace(mine, message.kind || "step", { seq: message.seq, ms: message.ms, ...(message.data || {}) }); return sendResponse({ ok: true }); }
+  if (message.type === "ORC_TRACE") {
+    orcTrace(mine, message.kind || "step", { seq: message.seq, ms: message.ms, ...(message.data || {}) });
+    if (mine) orcLocked(async () => { const s2 = await orcState(); if (s2.current && s2.current.runId === mine.runId) { s2.current.lastTraceAt = Date.now(); await orcSave(s2); } }).catch(() => {});
+    return sendResponse({ ok: true });
+  }
   if (message.type === "ORC_RESULT") {
     await orcLocked(async () => { const s = await orcState(); if (s.current && s.current.runId === mine.runId) await orcEnd(s, message.status || "error", message.note || "", { ms: message.ms, blocked: message.blocked, pages: message.pages, emptyRequired: message.emptyRequired, errorCount: message.errorCount, parked: message.parked, emptyEarlier: message.emptyEarlier, emptyEarlierLabels: message.emptyEarlierLabels, wrongPlace: message.wrongPlace }); });
     setTimeout(orcTick, 5000);

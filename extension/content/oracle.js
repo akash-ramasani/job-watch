@@ -269,7 +269,9 @@
         if (!c) continue;
         try {
           click(c);
-          const opts = await waitOptions(2500, c);
+          let opts = await waitOptions(2500, c);
+          // Slow to open (a grid list, Citizens): its arrow button, and longer.
+          if (!opts.length) { const tog = document.getElementById(`${c.id}-toggle-button`); if (tog) { tog.click(); opts = await waitOptions(5000, c); } }
           f.options = opts.slice(0, 200).map((o) => ({ label: textOf(o), value: textOf(o) }));
         } catch (_) { /* read as a closed list */ }
         await closeAndWait(c);
@@ -550,6 +552,18 @@
           const st = stateOf(row, "typeahead");
           return { ok: st.filled, picked: textOf(o), shown: st.text, ...(st.filled ? {} : { error: "picked but the box stayed empty", html: rowHtml(row) }) };
         }
+        // A list that does not search by typing: opened with its arrow button, the answer picked from all of it.
+        if (!street && !zip) {
+          const tog = document.getElementById(`${inp.id}-toggle-button`);
+          if (tog) {
+            setNative(inp, ""); await sleep(300);
+            tog.click();
+            const all = await waitOptions(5000, inp);
+            const m = bestOption(all, String(want), alts);
+            if (m) { press(m.closest("[role=option], [role=gridcell], li") || m); await sleep(700); const st2 = stateOf(row, "typeahead"); if (st2.filled) return { ok: true, picked: textOf(m), shown: st2.text, via: "full list" }; }
+            await closeAndWait(inp);
+          }
+        }
         // Other names typed in turn (a degree list), when the answer itself found nothing.
         if (!street && !zip) {
           for (const alt of (f.alternates || []).slice(0, 5)) {
@@ -644,7 +658,7 @@
     if (pinTries > 2) return finish("needs_attention", "PIN refused twice");
     const since = Date.now() - 3 * 60 * 1000;
     trace("pin-asked", { digits: document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']").length });
-    const r = await sendMsg({ type: "ORC_PIN", since, host: location.hostname, companyName: JOB.companyName || "" });
+    const r = await limit(sendMsg({ type: "ORC_PIN", since, host: location.hostname, companyName: JOB.companyName || "" }), 6 * 60 * 1000, "waiting for the PIN");
     if (!r?.ok || !r.code) { trace("pin-missing", { error: r?.error || "no code" }); return finish("needs_attention", `PIN email not found: ${r?.error || "no code in Gmail after 5 minutes"}`); }
     const boxes = [...document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']")].filter(visible);
     const code = String(r.code);
@@ -798,7 +812,7 @@
       if (fd && !fd.required && /^(length|duration)\b|how (long|many)|number of|percentage|\bpercent\b/i.test(f.label || "") && !/^\s*\d/.test(String(f.value ?? ""))) { results[f.path] = { ok: true, skipped: "optional number box, answer is not a number", value: f.value, source: f.source || "" }; continue; }
       // An optional "I choose not to disclose …" box is left alone (Trinity: ticking it froze the page; the answer is
       // already given in its own list).
-      if (fd && !fd.required && fd.type === "yesno" && /not to disclose|prefer not|decline to (answer|state|identify)/i.test(f.label || "")) { results[f.path] = { ok: true, skipped: "optional decline box left alone", source: f.source || "" }; continue; }
+      if (fd && !fd.required && /not to disclose|prefer not|decline to (answer|state|identify)/i.test(f.label || "")) { results[f.path] = { ok: true, skipped: "optional decline box left alone", source: f.source || "" }; continue; }
       // City, State, County: filled by the ZIP Code's pick; not typed over.
       if (geoRow(row) && !/address line 1|zip|postal/i.test(f.label || "") && stateOf(row, "typeahead").filled) { results[f.path] = { ok: true, kept: true, picked: stateOf(row, "typeahead").text, value: f.value, source: f.source || "" }; continue; }
       const t1 = Date.now();
