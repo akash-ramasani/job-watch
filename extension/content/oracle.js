@@ -761,7 +761,12 @@
 
   // Fields only the person has: left for them, counted as parked (not a failure). Generic required attachments beyond
   // the résumé and cover letter (transcripts, references, certificates) are the person's too.
-  const PERSON_ONLY = /religio|national identifier|national id\b|social security|\bssn\b|last (four|4) digits|driver'?s? licen[cs]e|passport number|reference #?\s*\d|references?\b.{0,40}\b(name|phone|e-?mail|contact)|transcript|^upload attachment$|^attachments?$|supporting documents?$|certification number|licen[cs]e number/i;
+  const PERSON_ONLY = /religio|national identifier|national id\b|social security|\bssn\b|last (four|4) digits|driver'?s? licen[cs]e|passport number|reference #?\s*\d|references?\b.{0,40}\b(name|phone|e-?mail|contact)|transcript|certification number|licen[cs]e number/i;
+  // A generic upload ("Upload Attachment") is the person's only when its section names such a document (Tennessee:
+  // "Unofficial Transcripts"); elsewhere a required one gets the résumé.
+  const GENERIC_UPLOAD = /^(upload )?attachments?$|^supporting documents?$|^additional documents?$/i;
+  const PERSON_SECTION = /transcript|reference|licen[cs]e|certif|writing sample|portfolio|teaching|research statement|diploma|dissertation|publication|letter of recommendation|recommendation/i;
+  const personOnly = (f) => PERSON_ONLY.test(f.label || "") || (GENERIC_UPLOAD.test(f.label || "") && PERSON_SECTION.test(f.section || ""));
   const PARKED = new Set(); // labels left for the person on any page
   const geoRow = (row) => !!row && (row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element"));
 
@@ -844,6 +849,7 @@
   // everything is read and filled after it.
   const importPaths = new Set();
   let importDone = false;
+  let importRetried = false;
   async function doImport(fields) {
     const block = [...document.querySelectorAll(".apply-flow-block--profile-import")].find(visible);
     const input = block?.querySelector("input[type=file]");
@@ -866,7 +872,14 @@
       const text = document.body?.innerText || "";
       if (/profile (was )?successfully imported|successfully imported/i.test(text)) { importDone = true; await settle(10000); await sleep(1500); return { ok: true, verified: true, picked: pkgCache.resumeName, imported: true }; }
       const err = [...block.querySelectorAll("[id^='file-upload-errors'], [role=alert], .notification--error")].map(textOf).find((t) => t && !/uploading|loading|please wait|importing/i.test(t));
-      if (err) return { ok: false, error: `import refused: ${err.slice(0, 160)}` };
+      if (err) {
+        // "We couldn't import your profile … IMPORT PROFILE AGAIN" (Virginia Wesleyan): once more, then the form is filled
+        // without it.
+        const again = [...block.querySelectorAll("button, [role=button], a")].find((b) => visible(b) && /import (profile )?again|try again/i.test(textOf(b)) && !submitLike(b));
+        if (again && !importRetried) { importRetried = true; click(again); await sleep(2500); i = 0; continue; }
+        importDone = true;
+        return { ok: false, error: `import refused: ${err.slice(0, 160)}`, carriedOn: true };
+      }
     }
     return { ok: false, error: "the page did not confirm the profile import", html: rowHtml(block) };
   }
@@ -953,6 +966,14 @@
         results[f.id] = { ...r, value: HOME.heard, source: "profile", note: "how did you hear (Profile), extension fallback" };
       }
     }
+    // A required generic upload whose section asks for nothing only the person has: the résumé.
+    for (const f of fields.filter((x) => x.type === "file" && x.required && GENERIC_UPLOAD.test(x.label) && !personOnly(x))) {
+      if (results[f.id]?.ok) continue;
+      const row = rowOf(f.id);
+      if (row && stateOf(row, "file").filled) continue;
+      const r = await limit(applyFill({ path: f.id, label: f.label, kind: "file", file: "resume" }, pkgCache || {}), 60000, `uploading to ${f.label}`);
+      results[f.id] = { ...r, source: "profile", note: "required attachment, section names no other document: résumé" };
+    }
     // "If Yes, please provide …" shown although the question before it was answered No (Crawford): "N/A".
     for (let i = 1; i < fields.length; i++) {
       const f = fields[i];
@@ -1011,7 +1032,7 @@
     // profile", a credential the person does not hold), but not a status question it has no rule for.
     // (and a list where no option is true for the person: "none of the listed options fit", only internal sources)
     const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)|none of the (listed )?options|no source option that fits/i.test(r.note || "")).map((r) => r.label));
-    const personal = (f) => PERSON_ONLY.test(f.label) || declined.has(f.label);
+    const personal = (f) => personOnly(f) || declined.has(f.label);
     const parked = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.label);
     const parkedIds = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.id);
     // An error on a field left for the person is that field's, not a failure.
@@ -1087,13 +1108,13 @@
       const page = await doForm();
       if (!page || finished) return;
       if (lastPageVisible() && ![...document.querySelectorAll(".apply-flow-pagination__button")].some((b) => visible(b) && /^next$/i.test(textOf(b)))) {
-        const open = page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label) && !PARKED.has(f.label));
+        const open = page.fields.filter((f) => f.required && !f.filled && !personOnly(f) && !PARKED.has(f.label));
         const parkedAll = [...parkedTotal, ...(page.parked || [])];
         return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}${parkedAll.length ? `; left for you: ${parkedAll.join("; ").slice(0, 200)}` : ""}${[...wrongTotal, ...(page.wrongPlace || [])].length ? `; WRONG ADDRESS: ${[...wrongTotal, ...(page.wrongPlace || [])].join("; ")}` : ""}`, { wrongPlace: [...wrongTotal, ...(page.wrongPlace || [])], emptyRequired: open.length, errorCount: page.errors.length, parked: parkedAll.length, emptyEarlier: emptyEarlier.length, emptyEarlierLabels: emptyEarlier.slice(0, 20) });
       }
       if (samePage >= 2) return finish("needs_attention", `stopped on "${pageTitle()}": Next did not move on after two tries (${page.errors.map((e) => `${e.label}: ${e.text}`).join("; ").slice(0, 300)})`);
       // Required fields left empty on this page (Oracle lets some pages move on with them empty; Submit would refuse).
-      emptyEarlier.push(...page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label) && !PARKED.has(f.label)).map((f) => `p${pageNo}: ${f.label}`));
+      emptyEarlier.push(...page.fields.filter((f) => f.required && !f.filled && !personOnly(f) && !PARKED.has(f.label)).map((f) => `p${pageNo}: ${f.label}`));
       wrongTotal.push(...(page.wrongPlace || []));
       parkedTotal.push(...(page.parked || []));
       const moved = await nextPage();
