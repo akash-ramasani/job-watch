@@ -402,6 +402,8 @@
   async function applyFill(f, pkg) {
     let row = rowOf(f.path);
     if (!row) { row = rowByLabel(f.label); if (row) row.setAttribute(ID_ATTR, f.path); }
+    // An upload is found by its label below, whatever became of its row.
+    if (!row && f.kind === "file") row = document.body;
     if (!row) return { ok: false, error: "field not on page" };
     const want = Array.isArray(f.values) ? f.values[0] : f.value;
     try {
