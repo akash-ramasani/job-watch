@@ -53,7 +53,9 @@
     return SUBMIT_TEXT.test(textOf(b));
   }
   function lastPageVisible() {
-    return [...document.querySelectorAll(".apply-flow-pagination__submit-button")].some(visible);
+    if ([...document.querySelectorAll(".apply-flow-pagination__submit-button")].some(visible)) return true;
+    // Easy-apply (one page, Verisk): its own Submit button, outside the multi-page footer.
+    return /\/easy-apply/.test(location.pathname) && [...document.querySelectorAll("button, input[type=submit]")].some((b) => visible(b) && submitLike(b));
   }
   function guard(e) {
     if (!TEST) return;
@@ -490,7 +492,9 @@
         const zip = /zip|postal/i.test(f.label || "");
         typeSearch(inp, String(want));
         await sleep(geo ? 2000 : 1200);
-        const opts = await waitOptions(geo ? 6000 : 4000, inp);
+        let opts = await waitOptions(geo ? 6000 : 4000, inp);
+        // The address form can still be loading after Country is set (Flagler: every address list empty): once more.
+        if (geo && !opts.length) { await settle(8000); await sleep(2500); typeSearch(inp, String(want)); await sleep(2500); opts = await waitOptions(8000, inp); }
         // ZIP: the option that starts with the code; a street: the suggestion that holds the number and street name.
         // In the address block a suggestion must also name the Profile's own city (or ZIP): "1025 Sutter St" took
         // Folsom, CA and "94109" could take a neighbour (2026-12-10, Baylor: City Folsom, County Sacramento).
@@ -948,7 +952,7 @@
       wrongTotal.push(...(page.wrongPlace || []));
       parkedTotal.push(...(page.parked || []));
       const moved = await nextPage();
-      if (moved === false) return finish("needs_attention", `no Next or Submit button on "${pageTitle()}"`);
+      if (moved === false) { trace("no-buttons", { buttons: [...document.querySelectorAll("button, [role=button], input[type=submit]")].filter(visible).map((b) => `${textOf(b).slice(0, 40)} .${String(b.className).slice(0, 60)}`).slice(0, 25), html: formHtml().slice(0, 60000) }); return finish("needs_attention", `no Next or Submit button on "${pageTitle()}"`); }
       trace("next", { from: pageNo, result: moved === true ? "moved" : moved, errors: moved === true ? [] : pageErrors() });
     }
     if (!finished) finish("error", "too many steps");
