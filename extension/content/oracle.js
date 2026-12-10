@@ -684,7 +684,9 @@
         || /must add at least one (experience|education|entry)/i.test(block.innerText || "") || /must add at least one (experience|education|entry)/i.test(pageErrors().map((e) => e.text).join(" "));
       const items = block.querySelectorAll(".timeline-item, .beautiful-timeline-item, .profile-item-tile:not(.apply-flow-profile-item-tile__new-tile), .apply-flow-profile-item-tile__summary").length;
       if (items || !required || !history) continue;
-      const kinds = /educat/i.test(title) ? ["education"] : /experien|employ|work/i.test(title) ? ["work", "education"] : [];
+      // "Work and Education History" asks for both (Trinity: only education was added, "You must add at least one
+      // experience and one education").
+      const kinds = /experien|employ|work/i.test(title) ? ["work", "education"] : /educat/i.test(title) ? ["education"] : [];
       for (const kind of kinds) {
         const list = kind === "work" ? (history.roles || []).slice(0, 3) : (history.education || []).slice(0, 2);
         for (const entry of list) {
