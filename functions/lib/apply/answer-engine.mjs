@@ -237,6 +237,8 @@ function classify(label, kind = "") {
   if (text && /through which you (heard|learned|found)|\b(website|site|publication|source)\b.{0,60}\b(heard|learned|found out) (about|of) (this|the) (position|job|opening|role|vacancy)/.test(l)) return "heardAboutUs";
   // "Please confirm your visa type?" (PayPal, read as an acknowledgement 14 times) and Salesforce's "…please select
   // your current visa type": the Profile's current visa status, from the list (2026-12-09 Workday audit).
+  // "What kind of visa do you currently hold?" (Emerson on Oracle): the Profile's current visa status.
+  if (/\b(what|which) (kind|type) of visa\b.{0,30}\b(do you )?(currently )?(hold|have|on)\b/.test(l) && !/sponsor|need|require/.test(l)) return "currentVisaStatus";
   if (/\b(confirm|select|choose|indicate|identify|specify)\b.{0,40}\b((visa|immigration) (type|status|category)|work authori[sz]ation (type|category))\b/.test(l) && !/\b(type|kind) of sponsorship\b|export|\bu\.?s\.? persons?\b/.test(l)) return "currentVisaStatus";
   // A box asking to explain the sponsorship needed (its type, timeframe, details): one sentence from the Profile
   // (Ally, Bloomberg, RELX, Citi: the AI wrote "through August 2029", 2026-12-09 Workday audit).

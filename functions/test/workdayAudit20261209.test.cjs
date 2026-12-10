@@ -169,3 +169,8 @@ test("Oracle round 25: the job board's name, professional memberships", async ()
   assert.equal(eng.answerQuestion(txt("Please provide the name of the job board"), P, null).answers?.[0]?.value, "LinkedIn");
   assert.equal(eng.answerQuestion(txt("List any membership and/or positions you hold in any state, local, and/or national professional organizations."), P, null).answers?.[0]?.value, "None");
 });
+
+test("'What kind of visa do you currently hold?' is the Profile's status (Emerson on Oracle)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  assert.equal(eng.answerQuestion(sel("What kind of visa do you currently hold?", ["H-1B", "J-1", "TN", "F-1", "Other"]), P, null).answers?.[0]?.value, "F-1");
+});
