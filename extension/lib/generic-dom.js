@@ -28,6 +28,13 @@
 (function () {
   if (window.__jwGeneric) return;
 
+  // A campus, alumni, career-fair or internal source is never a fit for a search without that word: "Job Board" took
+  // "Career Fair / Expo/University/College Job Board" on Enter (General Motors, nightly audit 2026-12-10).
+  const SCHOOLISH = /\b(university|college|campus|alumni|career fair|internal|intern(ship)?s?)\b/i;
+  function schoolishMismatch(term, got) {
+    return SCHOOLISH.test(String(got || "")) && !SCHOOLISH.test(String(term || ""));
+  }
+
   const sleep = (ms) => (window.__jwMainWait ? window.__jwMainWait(ms) : new Promise((r) => setTimeout(r, ms)));
   const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
   // While the check before Submit / Save and Continue walks the page
@@ -649,6 +656,7 @@
     const fits = (term, got) => {
       // "Other" is not "Other - Afghanistan": a country's "Other" fits only when searched by name.
       if (/^other$/i.test(String(term).trim()) && /^other\s*[-–]\s*\S/i.test(String(got).trim())) return false;
+      if (schoolishMismatch(term, got)) return false;
       const g = ` ${nrm(got).replace(/[^a-z0-9]+/g, " ")} `;
       const words = nrm(term).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2 && !STOP.test(w));
       // A short word must be whole: "KL" is not "KLE" (CrowdStrike got "KLE
@@ -1400,5 +1408,5 @@
     }
     return { filled: !!clean(el.value), text: String(el.value ?? "") };
   }
-  window.__jwGeneric = { fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
+  window.__jwGeneric = { schoolishMismatch, fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
 })();

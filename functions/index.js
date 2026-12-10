@@ -3591,10 +3591,17 @@ function jobMatchesLocationFilter(job) {
 }
 
 // The places in a location string: "A; B | C / D" and "A or B", "US and Canada".
+// "City / Region / Country" is one place: a bare code beside a foreign country is that country's region, not a US
+// state ("Bogota D.C. / DC / Colombia; Mexico City / CDMX / Mexico": DC passed as Washington and Clara's three
+// LATAM-only roles were applied to, nightly audit 2026-12-10).
 function placesOf(raw) {
   return String(raw || "")
-    .split(/[;|/]+|\s+(?:or|and|&)\s+/i)
-    .map((p) => p.trim())
+    .split(/[;|]+/)
+    .flatMap((seg) => {
+      const parts = seg.split(/\/+|\s+(?:or|and|&)\s+/i).map((p) => p.trim()).filter(Boolean);
+      if (parts.length > 1 && parts.some((p) => /^[A-Z]{2,4}$/.test(p)) && parts.some((p) => !/^[A-Z]{2,4}$/.test(p) && placeIsForeign(p))) return [parts.join(", ")];
+      return parts;
+    })
     .filter(Boolean);
 }
 

@@ -54,16 +54,23 @@ function lengthLimit(text) {
   if ((m = t.match(/\b(?:in|within|under|max(?:imum)?(?: of)?|no more than|up to|limit(?:ed)? to|fewer than|less than)\s+(\d{1,4})\s+words\b/)) || (m = t.match(/\b(\d{1,4})\s+words?\s+(?:or (?:less|fewer)|max(?:imum)?|limit)\b/))) return { words: Number(m[1]) };
   return null;
 }
+/** The sentences of a text, every character kept: a sentence ends at . ! ? followed by a space or the end.
+ *  The old match(/[^.!?]+[.!?]+(\s+|$)/g) skipped all text before a period inside a word, so "a Fastify API and
+ *  Next.js apps" became "js apps" and "99.9 percent uptime" became "9 percent uptime" in 23 cover letters
+ *  (nightly audit 2026-12-10). */
+function sentencesOf(text) {
+  return String(text || "").split(/(?<=[.!?])\s+/).filter((x) => x.trim());
+}
 /** Keep an answer inside the question's limit: whole sentences first, then words. */
 function fitLimit(text, limit) {
   if (!limit || !text) return text;
   let out = String(text).trim();
-  const sentences = out.match(/[^.!?]+[.!?]+(\s+|$)|[^.!?]+$/g) || [out];
-  if (limit.sentences && sentences.length > limit.sentences) out = sentences.slice(0, limit.sentences).join("").trim();
+  const sentences = sentencesOf(out);
+  if (limit.sentences && sentences.length > limit.sentences) out = sentences.slice(0, limit.sentences).join(" ").trim();
   if (limit.words) {
     const words = out.split(/\s+/);
     if (words.length > limit.words) {
-      const whole = (out.match(/[^.!?]+[.!?]+(\s+|$)/g) || []).reduce((acc, x) => ((acc + x).trim().split(/\s+/).length <= limit.words ? acc + x : acc), "").trim();
+      const whole = sentencesOf(out).filter((x) => /[.!?]$/.test(x)).reduce((acc, x) => { const next = acc ? `${acc} ${x}` : x; return next.split(/\s+/).length <= limit.words ? next : acc; }, "").trim();
       out = whole || words.slice(0, limit.words).join(" ").replace(/[,;:]+$/, "");
     }
   }
@@ -328,9 +335,9 @@ function coverLetterWords(texts) {
 function tidyCoverLetter(text, profile) {
   let paras = String(text || "").split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean);
   paras = paras.filter((p) => !/^(dear|hello|hi|to whom|greetings)\b.{0,60}$/i.test(p) && !/^(sincerely|best|regards|kind regards|best regards|thank you|thanks|yours|warmly|cheers)\b.{0,60}$/i.test(p));
-  paras = paras.map((p) => (p.match(/[^.!?]+[.!?]+(\s+|$)|[^.!?]+$/g) || [p])
+  paras = paras.map((p) => sentencesOf(p)
     .filter((x) => !/\b(security )?clearance\b|\b(u\.?s\.?|united states) citizen/i.test(x) && !(profile && statusTextConflict(profile, x)))
-    .join("").trim()).filter(Boolean);
+    .join(" ").trim()).filter(Boolean);
   // More than three: the first stays, the last stays, what is between becomes the middle one.
   if (paras.length > 3) paras = [paras[0], paras.slice(1, -1).join(" "), paras[paras.length - 1]];
   return paras.join("\n\n");

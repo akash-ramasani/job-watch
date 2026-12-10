@@ -354,7 +354,11 @@ function classify(label, kind = "") {
   // "Is your citizenship / residency / location in one of: Cuba, Iran, North Korea, Syria…?"
   if (choice && SANCTIONED.test(l) && /\b(one of|any of|following|located|reside|residen|citizen)/.test(l)) return "sanctionedCountry";
   // "Please list the type of support you may require": the visa itself.
-  if (text && /\b(type|kind) of (support|sponsorship|assistance|visa)\b|which (visa|sponsorship) (would|will|do) you (need|require)|what (visa |immigration )?sponsorship (would|will|do) you (need|require)/.test(l)) return "sponsorshipType";
+  // "If you are currently on a VISA sponsorship, what type of VISA?" asks the visa held now, not the one needed
+  // (Fastly got "H-1B visa sponsorship" for an F-1 OPT profile, nightly audit 2026-12-10).
+  const asksHeldVisa = /\bcurrent(ly)?\b.{0,25}\b(on|hold|holding|have|in)\b.{0,20}\bvisa\b/.test(l) && !/\b(need|require|would|will)\b/.test(l);
+  if (text && asksHeldVisa && /\bwhat (type|kind) of visa\b|\bwhich visa\b/.test(l)) return "currentVisaStatus";
+  if (text && !asksHeldVisa && /\b(type|kind) of (support|sponsorship|assistance|visa)\b|which (visa|sponsorship) (would|will|do) you (need|require)|what (visa |immigration )?sponsorship (would|will|do) you (need|require)/.test(l)) return "sponsorshipType";
   // ── Ashby corpus additions (2026-10-09) ────────────────────────────────────
   // Follow-ups that only apply when an earlier answer was Other/Yes: a blank
   // text box is the honest answer. Only text kinds take this exit, since a
@@ -505,7 +509,12 @@ function classify(label, kind = "") {
   // Not a real question that merely asks for no AI ("Why are you interested in this role? (... please do not use AI)"
   // got "Yes", Chainguard 2026-12-03): that question is answered as itself.
   if (!/^(why|what|how|describe|tell|explain|share|please (describe|share|explain|tell|provide))\b/.test(l) && /(reflect|are|is|represent) (my|your) own (work|words|answers|writing)|without (the )?(use|assistance|help) of (ai|generative|an? (llm|language model))|not (use|used|using) (ai|generative)/.test(l)) return "ownWorkStatement";
-  if (text && /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l) && !/password/.test(l)) return "typeToken";
+  // A word to type only in one case ("What is the address from which you plan on working? If you would need to
+  // relocate, please type "relocating"") is not a check: the question is answered (Anthropic got "relocating" for a
+  // San Francisco job from a San Francisco home, nightly audit 2026-12-10).
+  if (text && /\baddress\b.{0,30}\b(from which|where) you('ll| will| would)?\s*(plan|intend|expect)?\s*(on|to)?\s*(be )?work/.test(l)) return "workAddress";
+  const ifType = /\bif\b[^.?!]{0,80}\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l);
+  if (text && !ifType && /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l) && !/password/.test(l)) return "typeToken";
   if (text && /what('s| is) (\d+)\s*(\+|plus|-|minus|\*|x|times|multiplied by)\s*(\d+)/.test(l)) return "arithmetic";
   if (/(did|have|do) you use(d)? (any |an |generative |gen )?(ai|llms?|chatgpt|language models?|ai tools?)\b.{0,80}\b(application|answers?|responses?|apply|form|fill|complete|writ|prepare)|(was|were) (this|these|your|the) (application|answers?|responses?) (written|generated|completed|filled|prepared|drafted) (with|by|using)\b|\b(ai|chatgpt|an? llm)\b.{0,40}\bto (write|complete|fill|prepare|draft) (this|your|the) (application|answers?|responses?)/.test(l)) return "aiUsageDisclosure";
   // "How do you pronounce your name?", "phonetic spelling of your name": Profile > Name pronunciation. Never
@@ -812,6 +821,9 @@ export function languagesAnswer(label, profile) {
 // (Humana asked about "containerization" and "version-control" and got No
 // while the resume lists Docker, Kubernetes and GitHub, 2026-12-03).
 const SKILL_ALIASES = {
+  // "How many years of Web Development Experience do you have?" got 0 from a resume with React, Next.js and REST
+  // APIs (Gen Digital, nightly audit 2026-12-10).
+  web: ["react", "next.js", "nextjs", "html", "css", "frontend", "front-end", "rest api", "websocket", "node.js", "fastify", "flask", "fastapi", "spring boot", "django"],
   containerization: ["docker", "kubernetes", "container", "ecs", "eks", "podman"],
   containers: ["docker", "kubernetes", "container", "ecs", "eks"],
   orchestration: ["kubernetes", "ecs", "eks", "airflow", "nomad"],
@@ -969,7 +981,10 @@ function experienceEvidenceOne(label, rt) {
  *  "experience working as an Infrastructure Engineer" → ["infrastructure"]).
  *  null when the question names nothing checkable. Generic role words
  *  (engineer, developer) are dropped so the specific part has to match. */
-const EXPERIENCE_STOP = new Set(["more", "technologies", "participating", "peer", "supporting", "testing", "enterprise", "corporate", "commercial", "specific", "stack", "before", "ever", "previously", "currently", "a", "an", "the", "and", "or", "of", "in", "at", "to", "for", "with", "using", "on", "your", "any", "building", "deploying", "working", "production", "professional", "setting", "environment", "software", "solutions", "customers", "experience", "years", "year", "not", "including", "internships", "tools", "such", "as", "etc", "e", "g", "i", "that", "this", "is", "are", "you", "have", "do", "does", "role", "roles", "company", "companies", "technology", "tech", "house", "team", "teams", "large", "scale", "models", "model", "applications", "application", "work", "new", "current", "past", "relevant", "minimum", "least", "full-time", "fulltime", "industry", "related", "directly", "hands-on", "hands", "practical", "prior", "previous", "paid", "including", "excluding", "outside", "academia", "internship", "internships", "developing", "designing", "writing", "managing", "leading", "sales", "closing", "delivering", "engineer", "engineers", "engineering", "developer", "developers", "specialist", "position", "job", "development", "programming", "language", "languages", "maintaining", "services", "service", "systems", "system", "environment", "environments", "code", "coding", "their", "its", "our", "all", "various", "multiple", "modern", "platforms", "platform", "within", "across", "scale", "scalable", "complex", "strong", "deep", "solid", "proven", "demonstrated", "extensive", "significant", "hands", "on"]);
+const EXPERIENCE_STOP = new Set(["more", "technologies", "participating", "peer", "supporting", "testing", "enterprise", "corporate", "commercial", "specific", "stack", "before", "ever", "previously", "currently", "a", "an", "the", "and", "or", "of", "in", "at", "to", "for", "with", "using", "on", "your", "any", "building", "deploying", "working", "production", "professional", "setting", "environment", "software", "solutions", "customers", "experience", "years", "year", "not", "including", "internships", "tools", "such", "as", "etc", "e", "g", "i", "that", "this", "is", "are", "you", "have", "do", "does", "role", "roles", "company", "companies", "technology", "tech", "house", "team", "teams", "large", "scale", "models", "model", "applications", "application", "work", "new", "current", "past", "relevant", "minimum", "least", "full-time", "fulltime", "industry", "related", "directly", "hands-on", "hands", "practical", "prior", "previous", "paid", "including", "excluding", "outside", "academia", "internship", "internships", "developing", "designing", "writing", "managing", "leading", "sales", "closing", "delivering", "engineer", "engineers", "engineering", "developer", "developers", "specialist", "position", "job", "development", "programming", "language", "languages", "maintaining", "services", "service", "systems", "system", "environment", "environments", "code", "coding", "their", "its", "our", "all", "various", "multiple", "modern", "platforms", "platform", "within", "across", "scale", "scalable", "complex", "strong", "deep", "solid", "proven", "demonstrated", "extensive", "significant", "hands", "on",
+  // Plain words beside a skill, not skills ("writing SQL queries and validating database results" counted 2 of 5
+  // and went out No, TeleTracking, nightly audit 2026-12-10).
+  "queries", "query", "results", "result", "validating", "verifying", "checking"]);
 export function experienceTerms(label) {
   // Parentheses and trailing "including …", "such as …", "e.g. …" clauses
   // list extras, not the skill itself.
@@ -1086,6 +1101,12 @@ export function aiTrapIn(text) {
  *  "1025 Sutter St". Both get street, unit, city, state and ZIP; a form with its own City / State / ZIP boxes gets
  *  the street line (mapForm). "Address line 1/2", "... address country" and "address a conflict" are not it. */
 const ADDRESS_VERB = /\baddress(?:ed|ing)? (?:a|an|the|this|that|these|those|any|issues?|conflicts?|concerns?|problems?|challenges?|feedback|questions?|you|them|it)\b/;
+function wholeAddressOf(profile) {
+  return profile.addressLine1 ? [profile.addressLine1, profile.addressLine2, profile.city,
+    [US_STATES[norm(profile.region || profile.state)]?.toUpperCase() || profile.region || profile.state, profile.postalCode || profile.zip].filter(Boolean).join(" ")]
+    .map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
+}
+
 function asksWholeAddress(l) {
   // One part of it: "Home Address - City", "Address State", "the zip code of your address", "first/second line of
   // your address", "street name and number", "Home Address CEP (Brazil Only)".
@@ -1400,9 +1421,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     postalCode: profile.postalCode || profile.zip,
     addressLine1: profile.addressLine1,
     // "1025 Sutter St, Apt 5, San Francisco, CA 94109": what a one-box address wants.
-    fullAddress: profile.addressLine1 ? [profile.addressLine1, profile.addressLine2, profile.city,
-      [US_STATES[norm(profile.region || profile.state)]?.toUpperCase() || profile.region || profile.state, profile.postalCode || profile.zip].filter(Boolean).join(" ")]
-      .map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "",
+    fullAddress: wholeAddressOf(profile),
     addressLine2: profile.addressLine2,
     heardAboutUs: profile.heardAboutUs,
     smsConsent: FIXED_ANSWERS.smsConsent,
@@ -1528,6 +1547,20 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // experience with Kotlin?". Years come from the resume dates; a technology
   // counts only if the resume text mentions it. Absent evidence PARKS rather
   // than claiming (a No could be true but the resume may be incomplete).
+  // "Do you have experience with React, GraphQL, HTML, CSS?" as a list of those tools: each one the resume shows,
+  // else "None of the above" (SmithRx: the AI picked None for a resume with React and Tailwind CSS, nightly audit
+  // 2026-12-10).
+  if (key === "experienceGate" && kinds[0] === "multiselect") {
+    const opts = primary.values || primary.options || [];
+    const rt = norm(profile.resumeText || "");
+    const none = opts.find((o) => /^(none|no experience|not applicable|n\/a)\b|none of (the above|these)/.test(norm(o.label)));
+    const tools = opts.filter((o) => o !== none && norm(o.label).length <= 30 && norm(label).includes(norm(o.label)));
+    if (tools.length >= 2 && tools.length >= opts.length - 2) {
+      const have = tools.filter((o) => hasSkill(rt, norm(o.label)));
+      if (have.length) return out(have.map((o) => ({ name, value: o.value })), SOURCE.RESUME, 0.85, `on the resume: ${have.map((o) => o.label).join(", ")}`);
+      if (none) return out([{ name, value: none.value }], SOURCE.RESUME, 0.85, "none of them on the resume");
+    }
+  }
   if (key === "experienceGate") {
     const years = Number(profile.yearsOfExperience);
     const minY = minYearsIn(label);
@@ -1769,6 +1802,15 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       .replace(/\b(do|does) you (currently )?(have|possess)\b|\bhave you (had|got)\b/g, " ")
       .replace(/\s+/g, " ").trim().replace(/^(in|with|as|at|on|of|doing)\s+/, "");
     const domainQ = `experience in ${what}`;
+    // A support desk is its own line of work: "IT" and "support" each turn up in an engineer's resume, so the phrase
+    // itself has to be there ("years of professional IT Support experience" got 5+, Robots and Pencils, nightly audit
+    // 2026-12-10).
+    const desk = what.match(/\b(it|technical|tech|desktop|customer|end.user) support\b|\b(help|service) ?desk\b/);
+    if (desk && !inResume(norm(profile.resumeText || ""), desk[0])) {
+      if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
+      const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
+      return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of that on the resume") : unanswered(`${desk[0]} years: none on the resume, and no zero option`);
+    }
     if (what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
       if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
       const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
@@ -2464,9 +2506,15 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // "Choose your proficiency level in AutoCAD": from the resume, never "Expert".
   if (key === "skillLevel" && isSelect) {
     const ll = norm(label).replace(/[:?*]+\s*$/, "");
-    const tool = (ll.match(/(?:with|in|using|of)\s+([a-z0-9+#.\/ -]{1,40}?)\s*$/) || [])[1] || "";
+    // Whole words only, and a list of skills is judged on most of its parts: "proficiency level with API design,
+    // data modeling, and developing distributed systems" read "g distributed systems" (the "in" of "developing")
+    // and went out as "No experience" for a backend engineer (Rula, nightly audit 2026-12-10).
+    const tool = (ll.match(/\b(?:with|in|using|of)\s+([a-z0-9+#.\/ ,-]{1,90}?)\s*$/) || [])[1] || "";
     const rt = norm(profile.resumeText || "");
-    const onResume = tool && tool.split(/\s*(?:\/|,|\bor\b|\band\b)\s*/).some((t) => t.trim().length >= 2 && inResume(rt, t.trim()));
+    const parts = tool.split(/\s*(?:\/|,|\bor\b|\band\b)\s*/).map((t) => t.trim()).filter((t) => t.length >= 2);
+    const shown = (t) => inResume(rt, t) || experienceEvidence(`experience with ${t}`, profile.resumeText || "") === true;
+    const onResume = parts.length > 0 && parts.filter(shown).length * 2 >= parts.length;
+    if (!tool) return unanswered("no skill named: for the AI, from the resume");
     const m = onResume
       ? findOnly(primary, [/advanced|proficient|very comfortable|strong/, /intermediate|comfortable|moderate|working knowledge/])
       : findOnly(primary, [/^none\b|no experience|not (at all )?(comfortable|familiar)|never used/, /beginner|basic|novice|limited|some familiarity|little/]);
@@ -2567,6 +2615,16 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // A degree ending this month or later is still under way.
     const enrolled = Math.max(...ends) > Date.now();
     return pickYesNo(enrolled ? "Yes" : "No", enrolled ? "a degree still under way" : "the latest degree is finished", SOURCE.PROFILE, 0.9);
+  }
+  // "What is the address from which you plan on working? If you would need to relocate, please type "relocating"":
+  // the home address when the job is near home (or remote), the asked word when the person would move for it.
+  if (key === "workAddress") {
+    const jl = norm(profile.jobLocationName || "");
+    const near = !jl || /\bremote\b/.test(jl) || cityTerms(profile).some((t) => placeHit(jl, t)) || (profile.metroCities || []).some((c) => placeHit(jl, norm(c)));
+    const word = String(label).match(/\bif\b[^.?!]{0,80}\breloca[^.?!]{0,60}\b(?:type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘]([^"'”’]{1,40})["'”’]/i)?.[1];
+    if (!near && word) return out([{ name, value: word }], SOURCE.RULE, 0.9, "would move for the job");
+    const addr = wholeAddressOf(profile);
+    return addr ? out([{ name, value: addr }], SOURCE.PROFILE, 0.95, near ? "lives near the job" : "home address") : unanswered("no address in the Profile");
   }
   if (key === "relocationNeed") {
     // Assistance, a package or reimbursement: not required. Relocation itself: only when the job is not near home.
@@ -2688,6 +2746,13 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       }
     }
   }
+  // A monthly figure: the yearly expectation over 12 (Clara's "Please share your monthly salary expectation" got the
+  // yearly 130000, nightly audit 2026-12-10).
+  if (key === "salaryExpectation" && !isSelect && /\bmonthly\b|\bper month\b|\ba month\b|\/\s*month\b/.test(norm(label)) && !/\b(annual|yearly|per year|a year)\b/.test(norm(label))) {
+    const y = Number(String(profile.salaryExpectation || profile.desiredSalary || "").replace(/[^0-9]/g, "")) || 0;
+    if (y >= 20000) return out([{ name, value: String(Math.round(y / 12 / 100) * 100) }], SOURCE.PROFILE, 0.9, `${y} a year over 12 months`);
+    return unanswered("a monthly salary needs profile.salaryExpectation");
+  }
   // A number box, or a text box asking for the amount ("Please Enter Salary
   // amount", NCR: the hourly rate "75" went in, 2026-11-11/13).
   if (key === "salaryExpectation" && (kinds[0] === "number" || /\bamount\b|\bnumber\b|numeric|in usd|\(usd\)|\$/.test(norm(label)))) {
@@ -2754,7 +2819,15 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const places = listed.replace(/[?.]/g, "").split(/\s*(?:\bor\b|\/|,|;|\bthe\b)\s*/).map((s) => s.trim()).filter((s) => s.length > 1).map((s) => SHORT[s] || s);
     const yes = places.some((p) => mine.some((t) => placeHit(p, t)) || /\b(united states|usa|us)\b/.test(p) && norm(profile.country || "") === "united states");
     const ans = yes ? "Yes" : "No";
-    if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 0.95, yes ? "lives there" : "lives elsewhere") : unanswered(`no "${ans}" option`); }
+    if (isSelect) {
+      const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")])
+        || (yes ? null : findOnly(primary, [/^(neither|none|other|elsewhere)\b|none of (the above|these)|not (located|within|near)|outside/]));
+      if (m) return out([{ name, value: m.value }], SOURCE.PROFILE, 0.95, yes ? "lives there" : "lives elsewhere");
+      // Only the places themselves to pick from, and the person lives in none: nothing true to pick, so it is not the
+      // AI's to guess (FanDuel "Are you located within 120 miles of the New York City or Jersey City?" got "Jersey
+      // City" from San Francisco, the AI reading the job's city as the person's, nightly audit 2026-12-10).
+      return unanswered(yes ? `no "Yes" option` : "Only you can answer: you live in none of the places offered");
+    }
     return out([{ name, value: ans }], SOURCE.PROFILE, 0.95);
   }
   // "Where are you located?" as a pick list: the applicant's city, region or

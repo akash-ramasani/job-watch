@@ -396,6 +396,15 @@ function stateFill(path, label, description, profile) {
   return { path, kind: "location", label, value: own.state, match: `${own.state}, ${profile.country || "United States"}`, alternates: [own.abbr].filter(Boolean), source: "profile" };
 }
 
+/** The job's city for the Location box. A foreign city beside a U.S. remote option is not the job's city for this
+ *  applicant: the remote one is, so null (Ensono "Gdansk, Poland; Remote - United States; United Kingdom" typed
+ *  "Gdansk", nightly audit 2026-12-10). */
+function jobPlaceOf(jobLocationName, prefer = "", company = "") {
+  const p = parsePlace(jobLocationName, prefer, company);
+  const usRemote = /\bremote\b[^;|]*\b(us|u\.s\.?|usa|united states)\b|\b(us|u\.s\.?|usa|united states)\b[^;|]*\bremote\b/i.test(String(jobLocationName || ""));
+  return p && !p.state && !p.abbr && usRemote ? null : p;
+}
+
 function locationFill(path, jobLocationName, profile, company = "") {
   const own = parsePlace([profile.city, profile.region].filter(Boolean).join(", "));
   // Remote postings (or no city on the posting): the person's chosen city for
@@ -404,7 +413,8 @@ function locationFill(path, jobLocationName, profile, company = "") {
   // users/{uid}.locationStrategy = "profile" switches the widget to the
   // applicant's own city on every form (the engine's text answers already are).
   const prefer = profile.city || profile.remoteLocation || REMOTE_LOCATION_DEFAULT;
-  const place = profile.locationStrategy === "profile" ? (own || parsePlace(jobLocationName, prefer, company) || remote) : (parsePlace(jobLocationName, prefer, company) || remote || own);
+  const jobPlace = jobPlaceOf(jobLocationName, prefer, company);
+  const place = profile.locationStrategy === "profile" ? (own || jobPlace || remote) : (jobPlace || remote || own);
   if (!place) return null;
   // Queries to try when the typeahead finds nothing for the bare city
   // (Virta's widget had "No results" for "Hayward"): city + state code, city +
@@ -786,5 +796,5 @@ module.exports = {
   REMOTE_LOCATION_DEFAULT,
   prepareAshbyApplication,
   // exported for tests
-  answerFreeText, ashbyToQuestions, domFieldsToSections, buildProfileForJob, locationFill, parsePlace, metroTerms, fillsFrom, fetchAshbyPosting, aiContext,
+  answerFreeText, ashbyToQuestions, domFieldsToSections, buildProfileForJob, locationFill, parsePlace, jobPlaceOf, metroTerms, fillsFrom, fetchAshbyPosting, aiContext,
 };

@@ -5,7 +5,7 @@
 // form (option LABELS for comboboxes so the script can pick them by text).
 
 const { withDerivedStatus } = require("./derivedStatus.cjs");
-const { buildProfileForJob, parsePlace, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
+const { buildProfileForJob, parsePlace, jobPlaceOf, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
 const { eligibilityOf, formEligibility, blockedReason, standingOf } = require("../eligibility.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { storedJobText, aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
@@ -163,7 +163,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
   // A remote posting (or one with no real city) gets the person's city for
   // remote roles, users/{uid}.remoteLocation, default San Francisco, CA.
   if (locQ) {
-    const place = parsePlace(locName, profile.city || profile.remoteLocation || REMOTE_LOCATION_DEFAULT) || parsePlace(profile.remoteLocation || REMOTE_LOCATION_DEFAULT);
+    const place = jobPlaceOf(locName, profile.city || profile.remoteLocation || REMOTE_LOCATION_DEFAULT) || parsePlace(profile.remoteLocation || REMOTE_LOCATION_DEFAULT);
     if (place) {
       const stateFull = place.state || US_STATES[(place.abbr || "").toUpperCase()] || "";
       fills.push({ label: "Location", kind: "location", value: place.city, match: stateFull ? `${place.city}, ${stateFull}` : place.city, required: !!locQ.required, source: "rule" });
