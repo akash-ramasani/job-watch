@@ -135,7 +135,7 @@
       const t = textOf(el);
       if (!t || t.length > 300) continue;
       const row = el.closest(".input-row, .datepicker-row, [data-jw-orc]");
-      out.push({ label: row ? labelOf(row) : "", text: t });
+      out.push({ label: row ? labelOf(row) : "", text: t, id: row?.getAttribute?.(ID_ATTR) || row?.closest?.(`[${ID_ATTR}]`)?.getAttribute(ID_ATTR) || "" });
     }
     return out.filter((e, i, a) => a.findIndex((x) => x.label === e.label && x.text === e.text) === i);
   }
@@ -443,7 +443,7 @@
           await sleep(750);
           const sec = section.isConnected ? section : document.body;
           // "Uploading..." and "Loading screen" are progress, not a refusal.
-          const errs = [...sec.querySelectorAll("[id^='file-upload-errors'], .attachment-upload-button__error, [role=alert]")].map(textOf).filter((t) => t && !/uploading|loading|please wait/i.test(t));
+          const errs = [...sec.querySelectorAll("[id^='file-upload-errors'], .attachment-upload-button__error, [role=alert]")].map(textOf).filter((t) => t && !/uploading|loading|please wait|^saved\.?$|^saving/i.test(t));
           if (errs.length) return { ok: false, error: `upload refused: ${errs.join("; ").slice(0, 160)}`, picked: name };
           if (base && nrm(sec.innerText || "").includes(base)) return { ok: true, picked: name, verified: true };
         }
@@ -941,6 +941,28 @@
         results[f.id] = { ...r, value: HOME.heard, source: "profile", note: "how did you hear (Profile), extension fallback" };
       }
     }
+    // "If Yes, please provide …" shown although the question before it was answered No (Crawford): "N/A".
+    for (let i = 1; i < fields.length; i++) {
+      const f = fields[i];
+      if (!f.required || !["text", "textarea"].includes(f.type) || !/^if\s*["“']?yes\b/i.test(f.label)) continue;
+      const row = rowOf(f.id);
+      if (!row || stateOf(row, f.type).filled) continue;
+      const prev = fields.slice(0, i).reverse().find((x) => ["select", "radio", "yesno", "typeahead"].includes(x.type));
+      const prevVal = prev ? stateOf(rowOf(prev.id) || row, prev.type).text : "";
+      if (/^no\b/i.test(prevVal)) { const r = await applyFill({ path: f.id, label: f.label, value: "N/A" }, pkgCache || {}); results[f.id] = { ...r, value: "N/A", source: "rule", note: `follows "${prev.label.slice(0, 50)}" = ${prevVal.slice(0, 30)}` }; }
+    }
+    // A required answer the page emptied after it was given (a follow-up list loading under it, Citizens): once more.
+    {
+      const nowAll = await limit(scan({ readOptions: false }), 60000, "reading the page");
+      if (Array.isArray(nowAll)) {
+        for (const f of nowAll.filter((x) => x.required && !x.filled)) {
+          const prevFill = allFills.find((x) => x.path === f.id) || allFills.find((x) => x.label === f.label);
+          if (!prevFill || !results[prevFill.path]?.ok) continue;
+          const r = await limit(applyFill({ ...prevFill, path: f.id }, pkgCache), 60000, `filling ${f.label} again`);
+          results[f.id] = { ...(results[f.id] || {}), refill: r };
+        }
+      }
+    }
     atStep("checking the address");
     const wrongPlace = await limit(checkHome(fields, results), 90000, "checking the address").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
     const tt = Date.now();
@@ -976,6 +998,9 @@
     const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)/i.test(r.note || "")).map((r) => r.label));
     const personal = (f) => PERSON_ONLY.test(f.label) || declined.has(f.label);
     const parked = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.label);
+    const parkedIds = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.id);
+    // An error on a field left for the person is that field's, not a failure.
+    errors = errors.filter((e) => !(e.id && parkedIds.includes(e.id)));
     for (const l of parked) PARKED.add(l);
     const diag = after.filter((f) => f.required && !f.filled && !personal(f)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";

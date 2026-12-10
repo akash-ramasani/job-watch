@@ -3868,6 +3868,7 @@ async function orcEnd(st, status, note, extra = {}) {
   }
   st.current = null;
   await orcSave(st);
+  if (cur.tabId != null) focusRelease(cur.tabId);
   orcTrace(cur, "result", { status, note, ...extra, counts: orcCounts(st) });
   if (cur.tabId != null) {
     await recFlush(cur.tabId, "result", { status, note: String(note || "").slice(0, 300) }, { jobId: cur.jobId, title: cur.title, companyName: cur.companyName, applyUrl: cur.url, source: "oracle", test: true }).catch(() => {});
@@ -3875,12 +3876,25 @@ async function orcEnd(st, status, note, extra = {}) {
   }
   return st;
 }
+/**
+ * Keep a test tab awake: the browser puts a long-hidden tab to sleep (Edge's sleeping tabs), and Trinity's and Rice's
+ * runs froze 4-5 minutes in. Never discarded, focus emulated (as Workday auto-apply does) and its page lifecycle set
+ * to active again on every tick.
+ */
+async function orcAwake(tabId, first = false) {
+  if (tabId == null) return;
+  try {
+    if (first) { await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {}); await focusEmulate(tabId).catch(() => false); }
+    if (focusTabs.has(tabId)) await chrome.debugger.sendCommand({ tabId }, "Page.setWebLifecycleState", { state: "active" }).catch(() => {});
+  } catch (_) { /* best effort */ }
+}
 function orcTick() {
   return orcLocked(async () => {
     let st = await orcState();
     if (!st.on) return;
     if (st.current) {
       const alive = st.current.tabId != null && await chrome.tabs.get(st.current.tabId).then(() => true).catch(() => false);
+      if (alive) await orcAwake(st.current.tabId);
       // A run whose page has sent nothing for 4 minutes (a frozen tab: Trinity, Rice) ends then, not at 16 minutes.
       const silent = Date.now() - (st.current.lastTraceAt || st.current.startedAt) > 4 * 60 * 1000;
       if (alive && !silent && Date.now() - st.current.startedAt < ORC_RUN_TIMEOUT_MS) return;
@@ -3910,6 +3924,7 @@ function orcTick() {
     st.current.tabId = tab?.id ?? null;
     await orcSave(st);
     if (!tab) { await orcEnd(st, "error", "could not open a tab"); setTimeout(orcTick, 3000); return; }
+    orcAwake(tab.id, true);
     orcTrace(run, "start", { url: job.url, firstOfTenant: run.firstOfTenant, counts: orcCounts(st) });
   });
 }
