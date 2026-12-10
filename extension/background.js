@@ -3811,7 +3811,7 @@ function orcSiteOf(url) {
   } catch { return null; }
 }
 /** The postings to test: US postings of every Oracle feed, newest first, round-robin across sites. */
-async function orcBuild(target) {
+async function orcBuild(target, exclude = null) {
   const { idToken, uid } = await getFreshToken();
   const filt = [{ fieldFilter: { field: { fieldPath: "source" }, op: "EQUAL", value: { stringValue: "oracle" } } }];
   let feeds = await fsQuery(`users/${uid}`, "feeds", filt, idToken).catch(() => []);
@@ -3829,7 +3829,7 @@ async function orcBuild(target) {
       const res = await fetch(url, { headers: { accept: "application/json" } });
       if (!res.ok) { console.warn(`[JobWatch/ORC] ${s.host}/${s.site}: HTTP ${res.status}`); continue; }
       const json = await res.json();
-      const rows = (json?.items?.[0]?.requisitionList || []).filter((r) => r.Id != null && (!r.PrimaryLocationCountry || r.PrimaryLocationCountry === "US"));
+      const rows = (json?.items?.[0]?.requisitionList || []).filter((r) => r.Id != null && (!r.PrimaryLocationCountry || r.PrimaryLocationCountry === "US") && !(exclude && exclude.has(`oracle|${s.host}|${r.Id}`)));
       perSite.push(rows.map((r) => ({
         jobId: `oracle|${s.host}|${r.Id}`, id: String(r.Id), host: s.host, site: s.site, tenant: `${s.host}/${s.site}`,
         careerUrl: s.careerUrl, url: `${s.careerUrl}/job/${encodeURIComponent(r.Id)}/apply/email`,
@@ -3969,6 +3969,59 @@ async function orcPin(since, host, company) {
   }
   return "";
 }
+// ── Remote control (2026-12-09, the owner: "I don't want to paste something in service worker") ──────────────────
+// Once a minute the extension reads users/{uid}/settings/orcControl, written by the owner's own tools:
+//   { cmd: "batch", n: 50, token }  a new batch of n postings not tested before (earlier results stay in oracleTraces)
+//   { cmd: "stop", token }          stop the runs
+//   { cmd: "reload", token }        reload the extension from its folder (new code), the runs carry on after it
+// Each token is acted on once. The extension writes its progress back: status (JSON), version, statusAt.
+// Test runs only: none of these can submit an application (content/oracle.js blocks Submit in code).
+async function orcBatch(n) {
+  return orcLocked(async () => {
+    let st = await orcState();
+    if (st.current) st = await orcEnd(st, "error", "replaced by a new batch");
+    const tested = new Set([...(st.tested || []), ...Object.keys(st.results || {})]);
+    st.tested = [...tested].slice(-5000);
+    st.queue = await orcBuild(n, tested);
+    st.builtFor = n;
+    st.results = {};
+    st.batchAt = Date.now();
+    st.on = true;
+    st.target = n;
+    await orcSave(st);
+    chrome.alarms.create("jwOrcTick", { periodInMinutes: 1 });
+  }).then(() => orcTick());
+}
+async function orcControl() {
+  try {
+    const { idToken, uid } = await getFreshToken();
+    const path = `users/${uid}/settings/orcControl`;
+    const ctl = await fsGet(path, idToken);
+    const { jwOrcCtlDone } = await chrome.storage.local.get("jwOrcCtlDone");
+    let acted = "";
+    if (ctl.token && ctl.token !== jwOrcCtlDone) {
+      await chrome.storage.local.set({ jwOrcCtlDone: ctl.token });
+      acted = String(ctl.cmd || "");
+      if (ctl.cmd === "reload") {
+        await fsPatch(path, { ackToken: ctl.token, ackAt: new Date().toISOString(), version: chrome.runtime.getManifest().version }, idToken).catch(() => {});
+        setTimeout(() => chrome.runtime.reload(), 500);
+        return;
+      }
+      if (ctl.cmd === "stop") await self.jwOrcTest.stop();
+      if (ctl.cmd === "batch") await orcBatch(Math.max(1, Math.min(200, Number(ctl.n) || 50)));
+    }
+    // After a reload the runs carry on.
+    const st = await orcState();
+    if (st.on) chrome.alarms.get("jwOrcTick").then((a) => { if (!a) { chrome.alarms.create("jwOrcTick", { periodInMinutes: 1 }); orcTick(); } }).catch(() => {});
+    const status = await orcStatus();
+    const results = Object.entries(st.results || {}).map(([jobId, r]) => ({ jobId, status: r.status, note: String(r.note || "").slice(0, 200), tenant: r.tenant }));
+    await fsPatch(path, { status: JSON.stringify({ ...status, batchAt: st.batchAt || null, results }).slice(0, 200000), version: chrome.runtime.getManifest().version, statusAt: new Date().toISOString(), ...(acted ? { ackToken: ctl.token, ackAt: new Date().toISOString() } : {}) }, idToken);
+  } catch (e) { console.warn("[JobWatch/ORC] control:", e.message); }
+}
+chrome.alarms.create("jwOrcCtl", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "jwOrcCtl") orcControl(); });
+setTimeout(orcControl, 5000);
+
 /** The ORC_* messages (content/oracle.js; the popup and console use jwOrcTest). */
 async function orcMessage(message, sender, sendResponse) {
   const tabId = sender?.tab?.id;
