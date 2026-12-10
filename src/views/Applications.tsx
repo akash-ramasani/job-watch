@@ -585,7 +585,7 @@ function formItems(a: ApplicationRow): FormItem[] {
   // worth reading again.
   const terms = (x: FormItem) => a.source === "workday" && /\bterms (and|&) conditions\b/i.test(x.label) && /^(checked|yes|true)$/i.test(x.answer.trim());
   const shown = sorted.filter((x) => x.needs || !(PERSONAL.test(x.label.trim()) || SELF_ID.test(x.label) || x.answer.trim() === "<cover letter>" || terms(x)));
-  return groupLinks(groupAddress(groupWorkday(shown)));
+  return groupLinks(groupAddress(groupGreenhouse(groupWorkday(shown))));
 }
 
 const PERSONAL = /^(legal |preferred |full |given |family )?(first |last |middle )?name\b(?!.*\b(school|company|employer|university|reference)\b)|^(e-?mail|email address|confirm email)\b|^(phone|mobile|cell)( number| device type| type| extension)?\b|^(country )?phone code\b|^(preferred name|surname)\b/i;
@@ -601,7 +601,17 @@ const SELF_ID = /\b(gender|race\b|ethnicit|hispanic|latin[oax]\b|veteran|disabil
 const WD_KEY = /^([a-z0-9-]+):[a-z]+#(\d+)$/;
 const monthYear = (v: string) => {
   const m = String(v || "").trim().match(/^(\d{1,2})\/(\d{4})$/);
-  return m ? new Date(Number(m[2]), Number(m[1]) - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : String(v || "").trim();
+  return m ? new Date(Number(m[2]), Number(m[1]) - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : String(v || "").trim();
+};
+
+// One job or one degree, the same on every board: "Senior Software Engineer at Runn Technologies", then
+// "June 2026 to Present" (and the place, when the form asked it); "Master's Degree in Computer Science at
+// California State University, East Bay", then its dates.
+const roleLine = (title?: string, company?: string) => [title, company].filter(Boolean).join(" at ");
+const degreeLine = (degree?: string, field?: string, school?: string) => [[degree, field].filter(Boolean).join(" in "), school].filter(Boolean).join(" at ");
+const spanLine = (from?: string, to?: string, current?: boolean, place?: string) => {
+  const f = monthYear(from || ""), t = current ? "Present" : monthYear(to || "");
+  return [f && t ? `${f} to ${t}` : f ? `From ${f}` : t ? `Until ${t}` : "", place].filter(Boolean).join(" · ");
 };
 function groupWorkday(items: FormItem[]): FormItem[] {
   type Role = { title?: string; company?: string; location?: string; from?: string; to?: string; current?: boolean; desc?: string };
@@ -642,15 +652,15 @@ function groupWorkday(items: FormItem[]): FormItem[] {
   for (const [n, r] of jobs) if (!r.current && tos[t]) roles.get(n)!.to = tos[t++][1];
   const workRows: FormItem[] = jobs.map(([n, r], i) => ({
     key: `work-${n}`, label: i === 0 ? "Work experience" : "", cont: i > 0, type: "text", needs: false, note: "",
-    answer: [[r.title, r.company].filter(Boolean).join(", "), r.location].filter(Boolean).join(" - "),
-    detail: r.from || r.to || r.current ? `${monthYear(r.from || "")}${r.from ? " to " : ""}${r.current ? "Present" : monthYear(r.to || "")}`.trim() : "",
+    answer: roleLine(r.title, r.company),
+    detail: spanLine(r.from, r.to, r.current, r.location),
     more: r.desc || "",
   }));
   // As the jobs: one "Education" heading, "Degree, Field of Study - School", the dates under it.
   const eduRows: FormItem[] = degs.map(([n, d], i) => ({
     key: `education-${n}`, label: i === 0 ? "Education" : "", cont: i > 0, type: "text", needs: false, note: "",
-    answer: [[d.degree, d.field].filter(Boolean).join(", "), d.school].filter(Boolean).join(" - "),
-    detail: d.from || d.to ? [monthYear(d.from || ""), monthYear(d.to || "")].filter(Boolean).join(" to ") : "",
+    answer: degreeLine(d.degree, d.field, d.school),
+    detail: spanLine(d.from, d.to),
   }));
   // Each block where its first box was.
   const out: FormItem[] = [];
@@ -664,6 +674,73 @@ function groupWorkday(items: FormItem[]): FormItem[] {
   }
   if (!work) out.push(...workRows);
   if (!edu) out.push(...eduRows);
+  return out;
+}
+
+// Greenhouse's employment and education boxes, one per field ("Company name", "Title", "Start date month",
+// "Start date year"…, keyed jw:company-name-0, jw:start-date-year-0 for the jobs and jw:start-year--0 for the
+// schools; School, Degree and Discipline by their labels): shown as Workday's are, one row per job and per degree.
+// A job with no end month or year filled is the current one ("Present": the form hides its end date).
+const GH_JOB = /^jw:(company-name|title|start-date-month|start-date-year|end-date-month|end-date-year)-(\d+)$/;
+const GH_EDU_DATE = /^jw:(start-month|start-year|end-month|end-year)--(\d+)$/;
+const GH_EDU_FIELD = /^(rescue:)?(school|degree|discipline)$/i;
+const GH_PLAIN_DATE = /^(rescue:)?(start|end) date (month|year)$/i;
+function groupGreenhouse(items: FormItem[]): FormItem[] {
+  type Job = { company?: string; title?: string; sm?: string; sy?: string; em?: string; ey?: string };
+  type Edu = { school?: string; degree?: string; field?: string; sm?: string; sy?: string; em?: string; ey?: string };
+  const jobs = new Map<number, Job>(), edus = new Map<number, Edu>();
+  const used = new Set<FormItem>();
+  const kindOf = new Map<FormItem, "job" | "edu">();
+  const job = (n: number) => jobs.get(n) || jobs.set(n, {}).get(n)!;
+  const edu = (n: number) => edus.get(n) || edus.set(n, {}).get(n)!;
+  const KEY: Record<string, keyof Job> = { "company-name": "company", title: "title", "start-date-month": "sm", "start-date-year": "sy", "end-date-month": "em", "end-date-year": "ey" };
+  const EKEY: Record<string, keyof Edu> = { "start-month": "sm", "start-year": "sy", "end-month": "em", "end-year": "ey" };
+  for (const x of items) {
+    if (x.needs) continue;
+    const v = x.answer.trim();
+    let m = x.key.match(GH_JOB);
+    if (m) { job(Number(m[2]))[KEY[m[1]]] = v; used.add(x); kindOf.set(x, "job"); continue; }
+    m = x.key.match(GH_EDU_DATE);
+    if (m) { edu(Number(m[2]))[EKEY[m[1]]] = v; used.add(x); kindOf.set(x, "edu"); continue; }
+    m = x.key.match(GH_EDU_FIELD);
+    if (m && x.label.trim().toLowerCase() === m[2].toLowerCase()) {
+      const e = edu(0); const f = m[2].toLowerCase();
+      if (f === "school") e.school = v; else if (f === "degree") e.degree = v; else e.field = v;
+      used.add(x); kindOf.set(x, "edu"); continue;
+    }
+    // Greenhouse's own education dates (the server's fill, by label): the first school's, when the boxes above
+    // did not give them already.
+    m = x.key.match(GH_PLAIN_DATE);
+    if (m && edus.size + items.filter((y) => GH_EDU_FIELD.test(y.key)).length > 0) {
+      const e = edu(0); const k = `${m[2][0].toLowerCase()}${m[3][0].toLowerCase()}` as "sm" | "sy" | "em" | "ey";
+      if (!e[k]) e[k] = v;
+      used.add(x); kindOf.set(x, "edu"); continue;
+    }
+  }
+  const jobList = [...jobs].filter(([, j]) => j.title || j.company).sort((a, b) => a[0] - b[0]);
+  const eduList = [...edus].filter(([, e]) => e.school || e.degree || e.field).sort((a, b) => a[0] - b[0]);
+  if (!jobList.length && !eduList.length) return items;
+  const when = (mo?: string, yr?: string) => [mo, yr].filter(Boolean).join(" ");
+  const workRows: FormItem[] = jobList.map(([n, j], i) => ({
+    key: `gh-work-${n}`, label: i === 0 ? "Work experience" : "", cont: i > 0, type: "text", needs: false, note: "",
+    answer: roleLine(j.title, j.company),
+    detail: spanLine(when(j.sm, j.sy), when(j.em, j.ey), !j.em && !j.ey && !!(j.sm || j.sy)),
+  }));
+  const eduRows: FormItem[] = eduList.map(([n, e], i) => ({
+    key: `gh-education-${n}`, label: i === 0 ? "Education" : "", cont: i > 0, type: "text", needs: false, note: "",
+    answer: degreeLine(e.degree, e.field, e.school),
+    detail: spanLine(when(e.sm, e.sy), when(e.em, e.ey)),
+  }));
+  // Each block where its first box was; boxes of a block that has no row (dates alone) stay as they were.
+  const out: FormItem[] = [];
+  let work = false, ed = false;
+  for (const x of items) {
+    if (!used.has(x)) { out.push(x); continue; }
+    const k = kindOf.get(x);
+    if (k === "job" && jobList.length) { if (!work) { out.push(...workRows); work = true; } continue; }
+    if (k === "edu" && eduList.length) { if (!ed) { out.push(...eduRows); ed = true; } continue; }
+    out.push(x);
+  }
   return out;
 }
 
