@@ -111,6 +111,8 @@
     const body = (document.body?.innerText || "").slice(0, 6000);
     if ([...document.querySelectorAll("input[name='primary-email'], input[id^='primary-email']")].some(visible)) return "email";
     if ([...document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']")].some(visible)) return "pin";
+    // Easy-apply's "Welcome Back <name>: we have the profile you shared on …" (Verisk): use that profile.
+    if (/welcome back/i.test(body) && [...document.querySelectorAll("button, [role=button], a")].some((b) => visible(b) && /^use (my )?profile\b/i.test(textOf(b)))) return "welcome";
     if (/confirm your identity/i.test(body) && /verify your last name/i.test(body) && [...document.querySelectorAll("input")].some((i) => visible(i) && !/email/i.test(i.name || i.id || ""))) return "identity";
     if (/you('ve| have) already applied|existing (application|submission)|already submitted an application/i.test(body) && !document.querySelector(".apply-flow-block")) return "existing";
     if (/job (is )?no longer available|this job has expired|job (posting )?(was )?not found|page not found|requisition is no longer/i.test(body)) return "closed";
@@ -551,8 +553,23 @@
   let emailDone = false;
   let pinTries = 0;
 
+  let emailStuck = 0;
   async function doEmail() {
-    if (emailDone) { await sleep(1500); if (pageKind() === "email") { const errs = pageErrors(); if (errs.length) return finish("needs_attention", `email step refused: ${errs.map((e) => e.text).join("; ").slice(0, 200)}`); } return; }
+    if (emailDone) {
+      await sleep(1500);
+      if (pageKind() !== "email") return;
+      const errs = pageErrors();
+      if (errs.length) return finish("needs_attention", `email step refused: ${errs.map((e) => e.text).join("; ").slice(0, 200)}`);
+      // Next pressed and the email page stays (JPMorgan, 2026-12-10: 40 loops in two minutes): a CAPTCHA the page
+      // shows on top, or a check it runs; recorded and stopped, never worked around.
+      if (++emailStuck >= 5) {
+        const captcha = !!document.querySelector("iframe[src*='hcaptcha'], iframe[src*='recaptcha'], iframe[title*='captcha' i], .h-captcha, .g-recaptcha");
+        trace("email-stuck", { captcha, text: (document.body?.innerText || "").slice(0, 2000), html: formHtml().slice(0, 20000) });
+        return finish("needs_attention", captcha ? "CAPTCHA shown after the email step" : "the email step did not move on after Next");
+      }
+      await sleep(4000);
+      return;
+    }
     const r = await sendMsg({ type: "ORC_EMAIL" });
     if (!r?.ok || !r.email) return finish("error", `no email to apply with: ${r?.error || "none"}`);
     if (r.home) HOME = { ...r.home, ...Object.fromEntries(Object.entries(HOME).filter(([, v]) => v)) };
@@ -684,6 +701,7 @@
   // Fields only the person has: left for them, counted as parked (not a failure). Generic required attachments beyond
   // the résumé and cover letter (transcripts, references, certificates) are the person's too.
   const PERSON_ONLY = /religio|national identifier|national id\b|social security|\bssn\b|last (four|4) digits|driver'?s? licen[cs]e|passport number|reference #?\s*\d|references?\b.{0,40}\b(name|phone|e-?mail|contact)|transcript|^upload attachment$|^attachments?$|supporting documents?$|certification number|licen[cs]e number/i;
+  const PARKED = new Set(); // labels left for the person on any page
   const geoRow = (row) => !!row && (row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element"));
 
   /** The Profile's own place, from the server's answers for the address block (City, ZIP Code, State, County). */
@@ -833,8 +851,13 @@
     if (Object.values(results).some((r) => r.cleared)) { await sleep(500); after = await scan({ readOptions: false }); errors = pageErrors(); }
     // "Saved" is a notice, not an error.
     errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded/i.test(e.text));
-    const parked = after.filter((f) => f.required && !f.filled && PERSON_ONLY.test(f.label)).map((f) => f.label);
-    const diag = after.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
+    // Also left for the person: what the answer engine declined honestly ("AI could not answer honestly from the
+    // profile", a credential the person does not hold), but not a status question it has no rule for.
+    const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)/i.test(r.note || "")).map((r) => r.label));
+    const personal = (f) => PERSON_ONLY.test(f.label) || declined.has(f.label);
+    const parked = after.filter((f) => f.required && !f.filled && personal(f)).map((f) => f.label);
+    for (const l of parked) PARKED.add(l);
+    const diag = after.filter((f) => f.required && !f.filled && !personal(f)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
     trace("page", {
       pageNo, title, ms: Date.now() - started,
@@ -890,6 +913,13 @@
       if (kind === "email") { await doEmail(); continue; }
       if (kind === "pin") { await doPin(); continue; }
       if (kind === "identity") { await doIdentity(); continue; }
+      if (kind === "welcome") {
+        const b = [...document.querySelectorAll("button, [role=button], a")].find((x) => visible(x) && /^use (my )?profile\b/i.test(textOf(x)) && !submitLike(x));
+        trace("welcome", { button: textOf(b).slice(0, 60) });
+        if (b) click(b);
+        await sleep(3000); await settle(15000);
+        continue;
+      }
       // A form page.
       const sig = `${pageTitle()}|${location.pathname}`;
       samePage = sig === lastSig ? samePage + 1 : 0;
@@ -897,13 +927,13 @@
       const page = await doForm();
       if (!page || finished) return;
       if (lastPageVisible() && ![...document.querySelectorAll(".apply-flow-pagination__button")].some((b) => visible(b) && /^next$/i.test(textOf(b)))) {
-        const open = page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label));
+        const open = page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label) && !PARKED.has(f.label));
         const parkedAll = [...parkedTotal, ...(page.parked || [])];
         return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}${parkedAll.length ? `; left for you: ${parkedAll.join("; ").slice(0, 200)}` : ""}${[...wrongTotal, ...(page.wrongPlace || [])].length ? `; WRONG ADDRESS: ${[...wrongTotal, ...(page.wrongPlace || [])].join("; ")}` : ""}`, { wrongPlace: [...wrongTotal, ...(page.wrongPlace || [])], emptyRequired: open.length, errorCount: page.errors.length, parked: parkedAll.length, emptyEarlier: emptyEarlier.length, emptyEarlierLabels: emptyEarlier.slice(0, 20) });
       }
       if (samePage >= 2) return finish("needs_attention", `stopped on "${pageTitle()}": Next did not move on after two tries (${page.errors.map((e) => `${e.label}: ${e.text}`).join("; ").slice(0, 300)})`);
       // Required fields left empty on this page (Oracle lets some pages move on with them empty; Submit would refuse).
-      emptyEarlier.push(...page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).map((f) => `p${pageNo}: ${f.label}`));
+      emptyEarlier.push(...page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label) && !PARKED.has(f.label)).map((f) => `p${pageNo}: ${f.label}`));
       wrongTotal.push(...(page.wrongPlace || []));
       parkedTotal.push(...(page.parked || []));
       const moved = await nextPage();
