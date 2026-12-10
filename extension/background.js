@@ -44,7 +44,7 @@ async function getStoredAuth() {
 // Akash's counts, Gmail and Workday password, and would have applied with them
 // and written his mail into her record. On a change of account, the old
 // account's data is put away and the new one's comes back.
-const PER_ACCOUNT_KEYS = ["jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwRescueMemo", "jwDailyReport", "jwPopupCache", "jwLedgerCounts", "jwQueue"];
+const PER_ACCOUNT_KEYS = ["jwOrcTest", "jwOrcCodes", "jwAuto", "jwWorkday", "jwWdAuth", "jwGmail", "jwCachedUserDoc", "jwCachedResumeDoc", "jwGhCodes", "jwWdLinks", "jwRescueMemo", "jwDailyReport", "jwPopupCache", "jwLedgerCounts", "jwQueue"];
 let accountLock = Promise.resolve();
 function useAccount(uid) {
   const run = accountLock.then(() => useAccountNow(uid));
@@ -1963,12 +1963,13 @@ chrome.alarms.onAlarm.addListener((a) => {
 const REC_TYPES = new Set(["GET_FILL_DATA", "GET_GH_FILL_DATA", "GET_ASHBY_FILL_DATA", "GET_ASHBY_SCHEMA", "GET_LEVER_FILL_DATA", "GET_GENERIC_FILL_DATA",
   "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RIPPLING", "EXEC_RESCUE", "APPLICATION_EVENT", "APPLICATION_DONE",
   "AUTO_JOB", "AUTO_RESULT", "AUTO_SUBMITTING", "REVIEW_FORM", "RESCUE_FIELD", "LEARN_ANSWERS", "GET_GH_CODE",
-  "WORKDAY_TRACE", "WORKDAY_ACCOUNT", "WORKDAY_VERIFY_LINK", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
+  "WORKDAY_TRACE", "WORKDAY_ACCOUNT", "WORKDAY_VERIFY_LINK", "WORKDAY_STATUS", "WORKDAY_FOCUS",
+  "ORC_TEST_JOB", "ORC_EMAIL", "ORC_PIN", "ORC_TRACE", "ORC_RESULT"]);
 // Only these start a record in a tab auto-apply does not run: the person asked
 // JobWatch to fill (every page sends AUTO_JOB, and Workday WORKDAY_STATUS, on
 // load, so a posting merely looked at became a saved record, 2026-12-05). The
 // other messages wait in a small in-memory buffer and join the record if one starts.
-const REC_NOT_START = new Set(["AUTO_JOB", "AUTO_RESULT", "APPLICATION_EVENT", "APPLICATION_DONE", "GET_ASHBY_SCHEMA", "LEARN_ANSWERS", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
+const REC_NOT_START = new Set(["ORC_TEST_JOB", "AUTO_JOB", "AUTO_RESULT", "APPLICATION_EVENT", "APPLICATION_DONE", "GET_ASHBY_SCHEMA", "LEARN_ANSWERS", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
 const REC_MAX_ENTRIES = 3000;
 // Chrome's session storage holds 10 MB for everything, the tailored-resume
 // PDFs (tr:*) included: the journals together stay under REC_TOTAL_CHARS.
@@ -2038,6 +2039,7 @@ async function recAddNow(tabId, dir, type, data, url) {
   // The emailed code: masked everywhere it appears from here on.
   const codes = [];
   if (type === "GET_GH_CODE" && dir === "out" && data?.code) codes.push(String(data.code));
+  if (type === "ORC_PIN" && dir === "out" && data?.code) codes.push(String(data.code));
   if (type === "EXEC_MAIN_WORLD" && dir === "in" && data?.action === "ghCode") { const c = typeof data.value === "string" ? data.value : data.value?.code; if (c) codes.push(String(c)); }
   secrets.push(...codes);
   const allCodes = [...((r?.secrets) || []), ...codes];
@@ -2214,6 +2216,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   (async () => {
     try {
+      // ── Oracle Recruiting Cloud test runs (the "ORC test runner" at the end of this file) ──
+      if (typeof message?.type === "string" && message.type.startsWith("ORC_")) { await orcMessage(message, sender, sendResponse); return; }
       // ── Unattended auto-apply ───────────────────────────────────────────
       if (message.type === "AUTO_JOB") {
         const job = await autoJobForTab(sender?.tab?.id);
@@ -3768,3 +3772,228 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   return true; // keep message channel open for async response
 });
+
+// ─── ORC test runner (Oracle Recruiting Cloud), 2026-12-09 ───────────────────
+// Test runs on Oracle Recruiting Cloud postings, NEVER submitted: each run opens one posting's apply page
+// (<career site>/job/<id>/apply/email) in the job window, and content/oracle.js signs in with the email (PIN from
+// Gmail when Oracle asks), fills every page, and stops on the last one, before Submit (which it cannot press: see
+// the guard in oracle.js). Every step goes to users/{uid}/oracleTraces; the tab's journal goes to the application
+// records (applicationRecords/{uid}/...). Kept apart from the auto-apply runner: its own state (jwOrcTest), its own
+// alarm, its own tabs.
+//
+// Pacing: one run at a time; the postings are taken round-robin across the career sites, and a site is not run again
+// within ORC_GAP_TENANT_MS of its last run. A site that shows a CAPTCHA twice, or refuses the email step twice, is
+// skipped from then on (never worked around).
+//
+// Start from the service worker console (chrome://extensions > JobWatch > "service worker"):
+//   jwOrcTest.start(650)   build the list (if none yet) and start
+//   jwOrcTest.status()     progress
+//   jwOrcTest.stop()       stop after nothing (the open run is closed)
+//   jwOrcTest.rebuild(650) a new list of postings (results kept)
+const ORC_KEY = "jwOrcTest";
+const ORC_GAP_TENANT_MS = 60 * 1000;
+const ORC_RUN_TIMEOUT_MS = 16 * 60 * 1000;
+const ORC_PER_SITE = 40;
+let orcLock = Promise.resolve();
+const orcLocked = (fn) => { const run = orcLock.then(fn, fn); orcLock = run.catch(() => {}); return run; };
+async function orcState() {
+  const { jwOrcTest } = await chrome.storage.local.get(ORC_KEY);
+  return { on: false, queue: [], results: {}, tenantAt: {}, tenantSeen: {}, tenantStrikes: {}, badTenants: {}, current: null, target: 0, ...(jwOrcTest || {}) };
+}
+const orcSave = (st) => chrome.storage.local.set({ [ORC_KEY]: st });
+function orcSiteOf(url) {
+  try {
+    const u = new URL(String(url || "").trim());
+    if (!/\.oraclecloud\.com$/i.test(u.hostname)) return null;
+    const m = u.pathname.match(/\/hcmUI\/CandidateExperience\/([a-z]{2}(?:-[A-Z]{2})?)\/sites\/([^/?#]+)/i);
+    if (!m) return null;
+    return { host: u.hostname, site: m[2], careerUrl: `https://${u.hostname}/hcmUI/CandidateExperience/en/sites/${m[2]}` };
+  } catch { return null; }
+}
+/** The postings to test: US postings of every Oracle feed, newest first, round-robin across sites. */
+async function orcBuild(target) {
+  const { idToken, uid } = await getFreshToken();
+  const filt = [{ fieldFilter: { field: { fieldPath: "source" }, op: "EQUAL", value: { stringValue: "oracle" } } }];
+  let feeds = await fsQuery(`users/${uid}`, "feeds", filt, idToken).catch(() => []);
+  if (!feeds.length && uid !== ADMIN_UID) feeds = await fsQuery(`users/${ADMIN_UID}`, "feeds", filt, idToken).catch(() => []);
+  const sites = new Map();
+  for (const f of feeds) {
+    if (f.archivedAt) continue;
+    const s = orcSiteOf(f.url);
+    if (s && !sites.has(`${s.host}/${s.site}`)) sites.set(`${s.host}/${s.site}`, { ...s, companyName: f.company || f.companyName || s.host.split(".")[0] });
+  }
+  const perSite = [];
+  for (const s of sites.values()) {
+    try {
+      const url = `https://${s.host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=${encodeURIComponent(s.site)},sortBy=POSTING_DATES_DESC,limit=${ORC_PER_SITE},offset=0`;
+      const res = await fetch(url, { headers: { accept: "application/json" } });
+      if (!res.ok) { console.warn(`[JobWatch/ORC] ${s.host}/${s.site}: HTTP ${res.status}`); continue; }
+      const json = await res.json();
+      const rows = (json?.items?.[0]?.requisitionList || []).filter((r) => r.Id != null && (!r.PrimaryLocationCountry || r.PrimaryLocationCountry === "US"));
+      perSite.push(rows.map((r) => ({
+        jobId: `oracle|${s.host}|${r.Id}`, id: String(r.Id), host: s.host, site: s.site, tenant: `${s.host}/${s.site}`,
+        careerUrl: s.careerUrl, url: `${s.careerUrl}/job/${encodeURIComponent(r.Id)}/apply/email`,
+        companyName: s.companyName, title: String(r.Title || ""), locationName: String(r.PrimaryLocation || ""),
+      })));
+    } catch (e) { console.warn(`[JobWatch/ORC] ${s.host}/${s.site}:`, e.message); }
+    await new Promise((r) => setTimeout(r, 800)); // one list request at a time, gently
+  }
+  const queue = [];
+  for (let i = 0; queue.length < target && perSite.some((l) => l[i]); i++) for (const l of perSite) if (l[i] && queue.length < target) queue.push(l[i]);
+  console.log(`[JobWatch/ORC] ${queue.length} postings from ${perSite.filter((l) => l.length).length} of ${sites.size} career sites`);
+  return queue;
+}
+function orcCounts(st) {
+  const c = { total: st.queue.length, done: 0 };
+  for (const r of Object.values(st.results)) { c.done++; c[r.status] = (c[r.status] || 0) + 1; }
+  return c;
+}
+async function orcTrace(job, kind, data) {
+  try {
+    const { idToken, uid } = await getFreshToken();
+    let json = JSON.stringify(data ?? {});
+    if (json.length > 400000) json = JSON.stringify({ truncated: true, head: json.slice(0, 390000) });
+    await fsAdd(`users/${uid}`, "oracleTraces", { kind, run: job?.runId || "", jobId: job?.jobId || "", tenant: job?.tenant || "", companyName: job?.companyName || "", title: job?.title || "", test: true, at: new Date().toISOString(), version: chrome.runtime.getManifest().version, json }, idToken);
+  } catch (e) { console.warn("[JobWatch/ORC] trace not saved:", e.message); }
+}
+async function orcEnd(st, status, note, extra = {}) {
+  const cur = st.current;
+  if (!cur) return st;
+  st.results[cur.jobId] = { status, note: String(note || "").slice(0, 300), at: Date.now(), ms: Date.now() - cur.startedAt, tenant: cur.tenant };
+  st.tenantAt[cur.tenant] = Date.now();
+  // A site that shows a CAPTCHA, or will not take the email, twice is left alone from then on.
+  if (/captcha|email step refused|too many requests|\b429\b|rate limit/i.test(note || "")) {
+    st.tenantStrikes[cur.tenant] = (st.tenantStrikes[cur.tenant] || 0) + 1;
+    if (st.tenantStrikes[cur.tenant] >= 2) st.badTenants[cur.tenant] = note;
+  }
+  st.current = null;
+  await orcSave(st);
+  orcTrace(cur, "result", { status, note, ...extra, counts: orcCounts(st) });
+  if (cur.tabId != null) {
+    await recFlush(cur.tabId, "result", { status, note: String(note || "").slice(0, 300) }, { jobId: cur.jobId, title: cur.title, companyName: cur.companyName, applyUrl: cur.url, source: "oracle", test: true }).catch(() => {});
+    setTimeout(() => chrome.tabs.remove(cur.tabId).catch(() => {}), 1500);
+  }
+  return st;
+}
+function orcTick() {
+  return orcLocked(async () => {
+    let st = await orcState();
+    if (!st.on) return;
+    if (st.current) {
+      const alive = st.current.tabId != null && await chrome.tabs.get(st.current.tabId).then(() => true).catch(() => false);
+      if (alive && Date.now() - st.current.startedAt < ORC_RUN_TIMEOUT_MS) return;
+      st = await orcEnd(st, "error", alive ? "timed out (16 minutes)" : "the tab closed or the browser restarted");
+    }
+    const now = Date.now();
+    const pending = st.queue.filter((j) => !st.results[j.jobId] && !st.badTenants[j.tenant]);
+    if (!pending.length) {
+      st.on = false;
+      await orcSave(st);
+      chrome.alarms.clear("jwOrcTick").catch(() => {});
+      const c = orcCounts(st);
+      console.log("[JobWatch/ORC] finished:", c);
+      chrome.notifications.create("jwOrcDone", { type: "basic", iconUrl: "icons/icon128.png", title: "JobWatch: Oracle test runs finished", message: `${c.done} runs: ${Object.entries(c).filter(([k]) => !["total", "done"].includes(k)).map(([k, v]) => `${v} ${k}`).join(", ")}`.slice(0, 250), priority: 0 });
+      return;
+    }
+    const job = pending.find((j) => now - (st.tenantAt[j.tenant] || 0) >= ORC_GAP_TENANT_MS);
+    if (!job) return; // every waiting site ran less than a minute ago: the alarm comes back
+    const run = { ...job, runId: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, firstOfTenant: !st.tenantSeen[job.tenant], startedAt: Date.now() };
+    st.tenantSeen[job.tenant] = true;
+    st.tenantAt[job.tenant] = Date.now();
+    st.current = { ...run, tabId: null };
+    await orcSave(st);
+    const tab = await openJobTab(job.url).catch(() => null);
+    st = await orcState();
+    if (!st.current || st.current.runId !== run.runId) return;
+    st.current.tabId = tab?.id ?? null;
+    await orcSave(st);
+    if (!tab) { await orcEnd(st, "error", "could not open a tab"); setTimeout(orcTick, 3000); return; }
+    orcTrace(run, "start", { url: job.url, firstOfTenant: run.firstOfTenant, counts: orcCounts(st) });
+  });
+}
+async function orcStart(target = 650) {
+  const st = await orcState();
+  if (!st.queue.length) { st.queue = await orcBuild(target); st.builtFor = target; }
+  st.on = true;
+  st.target = target;
+  await orcSave(st);
+  chrome.alarms.create("jwOrcTick", { periodInMinutes: 1 });
+  orcTick();
+  return orcStatus();
+}
+async function orcStatus() {
+  const st = await orcState();
+  const c = orcCounts(st);
+  return { on: st.on, ...c, current: st.current ? { company: st.current.companyName, title: st.current.title, since: new Date(st.current.startedAt).toLocaleTimeString() } : null, skippedSites: Object.keys(st.badTenants) };
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "jwOrcTick") orcTick(); });
+chrome.runtime.onStartup.addListener(() => { orcState().then((st) => { if (st.on) { chrome.alarms.create("jwOrcTick", { periodInMinutes: 1 }); orcTick(); } }); });
+self.jwOrcTest = {
+  start: (n = 650) => orcStart(n).then((s) => (console.log("[JobWatch/ORC]", s), s)),
+  status: () => orcStatus().then((s) => (console.log("[JobWatch/ORC]", s), s)),
+  stop: () => orcLocked(async () => { let st = await orcState(); st.on = false; if (st.current) st = await orcEnd(st, "error", "stopped"); await orcSave(st); chrome.alarms.clear("jwOrcTick"); return orcStatus(); }),
+  rebuild: (n = 650) => orcLocked(async () => { const st = await orcState(); st.queue = await orcBuild(n); st.builtFor = n; await orcSave(st); return orcStatus(); }),
+};
+/** The PIN Oracle emails a returning candidate: the newest one received after `since`, not handed out before. */
+async function orcPin(since, host, company) {
+  const end = Date.now() + 3 * 60 * 1000;
+  const co = String(company || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const pod = String(host || "").split(".")[0].toLowerCase();
+  while (Date.now() < end) {
+    const token = await gmailToken(false);
+    const auth = { headers: { Authorization: `Bearer ${token}` } };
+    const q = encodeURIComponent("newer_than:1d (verification OR verify OR PIN OR passcode OR code OR identity OR confirm)");
+    const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=10`, auth).then((r) => r.json());
+    if (list.error) throw new Error(`Gmail: ${list.error.message || list.error.code} (reconnect Gmail in the JobWatch popup)`);
+    const { jwOrcCodes = {} } = await chrome.storage.local.get("jwOrcCodes");
+    const found = [];
+    for (const m of list.messages || []) {
+      const msg = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`, auth).then((r) => r.json());
+      if (Number(msg.internalDate) < since) continue;
+      const subject = (msg.payload?.headers || []).find((h) => /^subject$/i.test(h.name))?.value || "";
+      const from = (msg.payload?.headers || []).find((h) => /^from$/i.test(h.name))?.value || "";
+      const text = `${subject} ${msg.snippet || ""} ${mailText(msg.payload)}`;
+      const hit = text.match(/(?:pin|code|passcode)\b[^0-9]{0,80}\b(\d{4,8})\b/i) || text.match(/\b(\d{6})\b/);
+      if (!hit || jwOrcCodes[hit[1]]) continue;
+      const flat = ` ${`${subject} ${from} ${text}`.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+      found.push({ code: hit[1], at: Number(msg.internalDate), names: (co && flat.includes(` ${co} `)) || flat.includes(` ${pod} `) || /oracle/.test(flat) });
+    }
+    const pick = found.sort((a, b) => b.at - a.at).find((f) => f.names) || found.sort((a, b) => b.at - a.at)[0];
+    if (pick) {
+      jwOrcCodes[pick.code] = Date.now();
+      for (const k of Object.keys(jwOrcCodes)) if (Date.now() - jwOrcCodes[k] > 864e5) delete jwOrcCodes[k];
+      await chrome.storage.local.set({ jwOrcCodes });
+      return pick.code;
+    }
+    await new Promise((r) => setTimeout(r, 10000));
+  }
+  return "";
+}
+/** The ORC_* messages (content/oracle.js; the popup and console use jwOrcTest). */
+async function orcMessage(message, sender, sendResponse) {
+  const tabId = sender?.tab?.id;
+  const st = await orcState();
+  const mine = st.on && st.current && st.current.tabId != null && st.current.tabId === tabId ? st.current : null;
+  if (message.type === "ORC_TEST_START") return sendResponse({ ok: true, status: await orcStart(Number(message.target) || 650) });
+  if (message.type === "ORC_TEST_STOP") return sendResponse({ ok: true, status: await self.jwOrcTest.stop() });
+  if (message.type === "ORC_TEST_STATUS") return sendResponse({ ok: true, status: await orcStatus() });
+  if (message.type === "ORC_TEST_JOB") return sendResponse({ ok: true, job: mine ? { jobId: mine.jobId, id: mine.id, companyName: mine.companyName, title: mine.title, locationName: mine.locationName, url: mine.url, firstOfTenant: !!mine.firstOfTenant } : null });
+  if (!mine) return sendResponse({ ok: false, error: "not an ORC test tab" });
+  if (message.type === "ORC_EMAIL") {
+    // The connected Gmail's address first: the PIN Oracle sends a returning candidate is read from that inbox.
+    const { jwCachedUserDoc } = await chrome.storage.local.get("jwCachedUserDoc");
+    const email = String((await gmailState()).email || jwCachedUserDoc?.email || "").trim();
+    return sendResponse(email ? { ok: true, email } : { ok: false, error: "no email: connect Gmail in the popup or sign in to JobWatch" });
+  }
+  if (message.type === "ORC_PIN") {
+    try { const code = await orcPin(Number(message.since) || Date.now() - 180000, message.host, message.companyName || mine.companyName); return sendResponse(code ? { ok: true, code } : { ok: false, error: "no PIN email in 3 minutes" }); }
+    catch (e) { return sendResponse({ ok: false, error: e.message }); }
+  }
+  if (message.type === "ORC_TRACE") { orcTrace(mine, message.kind || "step", { seq: message.seq, ms: message.ms, ...(message.data || {}) }); return sendResponse({ ok: true }); }
+  if (message.type === "ORC_RESULT") {
+    await orcLocked(async () => { const s = await orcState(); if (s.current && s.current.runId === mine.runId) await orcEnd(s, message.status || "error", message.note || "", { ms: message.ms, blocked: message.blocked, pages: message.pages, emptyRequired: message.emptyRequired, errorCount: message.errorCount }); });
+    setTimeout(orcTick, 5000);
+    return sendResponse({ ok: true });
+  }
+  return sendResponse({ ok: false, error: `unknown ${message.type}` });
+}

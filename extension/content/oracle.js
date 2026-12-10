@@ -1,0 +1,616 @@
+// oracle.js — Oracle Recruiting Cloud (Candidate Experience) test runs, 2026-12-09.
+//
+// Only in a tab the ORC test runner opened (background.js, "ORC test runner"): any other Oracle page is left to
+// universal.js as before. The run, on https://<pod>.fa.<region>.oraclecloud.com/hcmUI/CandidateExperience/en/sites/
+// <site>/job/<id>/apply/email:
+//   1. Email step: the address the runner names (the connected Gmail, else the Profile's), the terms box ticked.
+//      The hidden "honeypot" box is never touched.
+//   2. A returning candidate gets a PIN by email: read from Gmail by the background, typed into the PIN boxes.
+//   3. Each form page: every field read (label, kind, options, required, value), the answers computed by the server
+//      (prepareGenericApplication, source "oracle"), filled top to bottom, the page's errors read, then Next.
+//      Work and education entries are added from the résumé where the page asks for them.
+//   4. The last page (the one with Submit): STOP. Nothing is submitted.
+// Every step goes to the background as ORC_TRACE (users/{uid}/oracleTraces) and the end as ORC_RESULT.
+//
+// Submit is impossible here by code, not by convention: in a test tab, a capture listener on the window stops every
+// click, key press and form submit aimed at a Submit button (Oracle's .apply-flow-pagination__submit-button, or a
+// button reading Submit / Send / Apply / Finish), before the page's own handlers see it; and this script's own click
+// helper refuses such a button.
+
+(function () {
+  "use strict";
+  if (window.top !== window) return;
+  if (window.__jwOracle) return;
+  window.__jwOracle = true;
+  if (!/\/hcmUI\/CandidateExperience\//i.test(location.pathname)) return;
+
+  const TAG = "[JobWatch/Oracle]";
+  const log = (...a) => console.log(TAG, ...a);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sendMsg = (msg) => new Promise((res) => { try { chrome.runtime.sendMessage(msg, (r) => res(r || { ok: false, error: chrome.runtime.lastError?.message || "no answer" })); } catch (e) { res({ ok: false, error: e.message }); } });
+  const nrm = (s) => String(s || "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+  const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  const visible = (el) => !!el && el.isConnected && !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length) && getComputedStyle(el).visibility !== "hidden";
+  const textOf = (el) => clean(el?.innerText || el?.value || el?.getAttribute?.("aria-label") || "");
+
+  // ── The Submit guard ───────────────────────────────────────────────────────
+  // On from the first line in a tab that was a test tab before (sessionStorage survives the page's own reloads), and
+  // from the runner's answer otherwise.
+  let TEST = sessionStorage.getItem("jwOrcTest") === "1";
+  let blocked = 0;
+  const SUBMIT_TEXT = /^(submit|submit application|submit my application|send|send application|apply|apply now and submit|finish|complete|complete application|confirm and submit)$/i;
+  function submitLike(target) {
+    const b = target && target.closest ? target.closest("button, [role=button], input[type=submit], input[type=button], a") : null;
+    if (!b) return false;
+    if (b.matches(".apply-flow-pagination__submit-button, [data-qa*='submit' i], [class*='submit-button']")) return true;
+    return SUBMIT_TEXT.test(textOf(b));
+  }
+  function lastPageVisible() {
+    return [...document.querySelectorAll(".apply-flow-pagination__submit-button")].some(visible);
+  }
+  function guard(e) {
+    if (!TEST) return;
+    let hit = false;
+    if (e.type === "submit") hit = e.submitter ? submitLike(e.submitter) : lastPageVisible();
+    else if (e.type === "keydown") hit = /^(Enter| |Spacebar)$/.test(e.key) && submitLike(e.target);
+    else hit = submitLike(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    blocked++;
+    if (blocked <= 3) trace("blocked-submit", { event: e.type, button: textOf(e.target?.closest?.("button, [role=button], input, a")).slice(0, 60) });
+  }
+  for (const ev of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "keydown", "submit"]) window.addEventListener(ev, guard, true);
+  /** Click an element, never a Submit button. */
+  function click(el) {
+    if (!el) return false;
+    if (submitLike(el)) throw new Error("refused: that is a Submit button");
+    el.scrollIntoView?.({ block: "center" });
+    el.click();
+    return true;
+  }
+
+  // ── Runner messages ────────────────────────────────────────────────────────
+  let JOB = null;
+  const t0 = Date.now();
+  let seq = 0;
+  function trace(kind, data) {
+    if (!JOB) return;
+    sendMsg({ type: "ORC_TRACE", kind, seq: ++seq, ms: Date.now() - t0, data: { ...data, page: location.href.slice(0, 300) } });
+  }
+  let finished = false;
+  function finish(status, note, extra = {}) {
+    if (finished) return;
+    finished = true;
+    log("result:", status, note);
+    sendMsg({ type: "ORC_RESULT", status, note: String(note || "").slice(0, 500), ms: Date.now() - t0, blocked, pages: pageNo, ...extra });
+  }
+
+  // ── Reading the page ───────────────────────────────────────────────────────
+  const SPINNERS = ".apply-flow-pagination__spinner, spinner .spinner, dot-loader, .dot-loader, indeterminate-progress-bar, .app-loader, .loading-overlay, .oj-progress-circle";
+  const busyNow = () => [...document.querySelectorAll(SPINNERS)].some(visible);
+  async function settle(max = 15000) {
+    const end = Date.now() + max;
+    let quiet = 0;
+    while (Date.now() < end) {
+      if (busyNow()) { quiet = 0; await sleep(400); continue; }
+      quiet += 400;
+      if (quiet >= 1200) return true;
+      await sleep(400);
+    }
+    return false;
+  }
+  function pageKind() {
+    const body = (document.body?.innerText || "").slice(0, 6000);
+    if ([...document.querySelectorAll("input[name='primary-email'], input[id^='primary-email']")].some(visible)) return "email";
+    if ([...document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']")].some(visible)) return "pin";
+    if (/you('ve| have) already applied|existing (application|submission)|already submitted an application/i.test(body) && !document.querySelector(".apply-flow-block")) return "existing";
+    if (/job (is )?no longer available|this job has expired|job (posting )?(was )?not found|page not found|requisition is no longer/i.test(body)) return "closed";
+    if ([...document.querySelectorAll("iframe[src*='hcaptcha'], iframe[title*='hCaptcha' i], .h-captcha")].some(visible)) return "captcha";
+    if ([...document.querySelectorAll(".apply-flow-block, .apply-flow-section, .apply-flow-pagination")].some(visible)) return "form";
+    if (/thank you for (applying|your application)|application (has been )?submitted/i.test(body)) return "thanks";
+    if ([...document.querySelectorAll("button.apply-now-button")].some(visible)) return "posting";
+    return "loading";
+  }
+  function pageTitle() {
+    const h = [...document.querySelectorAll(".apply-flow-header h1, .apply-flow-header h2, .apply-flow-section__title, .apply-flow-navigation-multipage [aria-current], h1, h2")].find(visible);
+    return textOf(h).slice(0, 120);
+  }
+  function pageErrors() {
+    const out = [];
+    for (const el of document.querySelectorAll(".input-row__validation, .apply-flow-pagination__error-message, .pin-code-error, [role=alert], .oj-message-content, .notification--error, .apply-flow-block__error")) {
+      if (!visible(el)) continue;
+      const t = textOf(el);
+      if (!t || t.length > 300) continue;
+      const row = el.closest(".input-row, .datepicker-row, [data-jw-orc]");
+      out.push({ label: row ? labelOf(row) : "", text: t });
+    }
+    return out.filter((e, i, a) => a.findIndex((x) => x.label === e.label && x.text === e.text) === i);
+  }
+
+  function labelOf(row) {
+    const lab = row.querySelector(".input-row__label, label.input-row__label, form-element-label label, legend, label");
+    let t = textOf(lab) || row.getAttribute("aria-label") || row.querySelector("[aria-label]")?.getAttribute("aria-label") || "";
+    if (!t) {
+      const block = row.closest(".apply-flow-block");
+      t = textOf(block?.querySelector(".apply-flow-block__title, .apply-flow-block-title, h2, h3"));
+    }
+    return clean(t.replace(/\s*\*\s*$/, "").replace(/\(required\)/i, ""));
+  }
+  function requiredOf(row) {
+    return !!row.querySelector(".input-row__label--required, .cx-select__label--required, [aria-required='true'], [required]")
+      || /\*\s*$/.test(textOf(row.querySelector("label, .input-row__label")));
+  }
+  const ID_ATTR = "data-jw-orc";
+  let idCount = 0;
+  const slug = (s) => nrm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "field";
+
+  /** Options shown in the document right now (an open list). */
+  function openOptions() {
+    return [...document.querySelectorAll("[role=option], .cx-select__list-item, li.oj-listview-item, .oj-listbox-result, .oj-listbox-result-label")]
+      .filter(visible).filter((o) => textOf(o) && !/^(no (results|matches)|loading)/i.test(textOf(o)));
+  }
+  async function waitOptions(ms = 3000) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { const o = openOptions(); if (o.length) return o; await sleep(150); }
+    return [];
+  }
+  function closeList() {
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+  }
+  /** A select's own control: what opens its list. */
+  function selectControl(row) {
+    return row.querySelector("[role=combobox], oj-select-single input, .oj-select-choice, .cx-select button, .cx-select input, button[aria-haspopup], .input-row__control-container button, input.input-row__control");
+  }
+  /** The pills a small list shows (cx-select-pills): buttons in the row that are not its own controls. */
+  function pillsOf(row) {
+    return [...row.querySelectorAll(".cx-select-pills button, .cx-select-pills [role=button], .cx-select-pills [role=checkbox], .cx-select-pills [role=radio], .pill-form-element button, [class*='pills'] button")].filter(visible);
+  }
+
+  /** Every field on the page now, top to bottom. Options of closed lists are read by opening them (readOptions). */
+  async function scan({ readOptions = true, within = document } = {}) {
+    const rows = [...within.querySelectorAll(".input-row, .datepicker-row, .input-row--radiogroup, .file-form-element, resume-upload-button, cover-letter-upload-button, file-form-element, .attachment-upload-button, document-types-upload-button")]
+      .filter(visible)
+      // The innermost: a wrapper (the résumé button around its row, the phone box around country code and number)
+      // gives way to the rows inside it.
+      .filter((r, i, all) => !all.some((o) => o !== r && r.contains(o)));
+    const fields = [];
+    for (const row of rows) {
+      if (row.closest(".pin-code-form, .cookie-consent, .app-header")) continue;
+      const ctl = row.querySelector("input, textarea, select, [role=combobox], oj-select-single, oj-combobox-one, button");
+      const nameish = `${ctl?.name || ""} ${ctl?.id || ""} ${labelOf(row)}`;
+      if (/honey/i.test(nameish)) continue; // the bot trap
+      let type = "text";
+      let options = [];
+      const fileInput = row.querySelector("input[type=file]");
+      const radios = [...row.querySelectorAll("input[type=radio]")];
+      const checks = [...row.querySelectorAll("input[type=checkbox]")];
+      if (fileInput) type = "file";
+      else if (row.matches(".datepicker-row") || row.querySelector(".datepicker-row__input, .input-row-composite__inputs")) type = "date";
+      else if (radios.length) {
+        type = "radio";
+        options = radios.map((r) => ({ label: textOf(document.querySelector(`label[for="${CSS.escape(r.id)}"]`)) || r.value, value: r.value || r.id }));
+      } else if (checks.length === 1 && !row.querySelector("[role=combobox]")) type = "yesno";
+      else if (checks.length > 1) { type = "checkbox"; options = checks.map((c) => ({ label: textOf(document.querySelector(`label[for="${CSS.escape(c.id)}"]`)) || c.value, value: c.value || c.id })); }
+      else if (row.querySelector("textarea")) type = "textarea";
+      else if (row.matches(".input-row--has-picker") || row.querySelector("oj-select-single, [role=combobox][aria-haspopup='listbox'], .cx-select")) {
+        type = "select";
+        const pills = pillsOf(row);
+        if (pills.length) options = pills.map((p) => ({ label: textOf(p), value: textOf(p) }));
+      } else if (row.querySelector("oj-combobox-one, .input-row__search-input, [role=combobox]")) type = "typeahead";
+      else {
+        const inp = row.querySelector("input");
+        const t = (inp?.type || "text").toLowerCase();
+        type = t === "email" ? "email" : t === "tel" || /phone/i.test(nameish) ? "tel" : t === "number" ? "number" : t === "url" ? "url" : "text";
+      }
+      let id = row.getAttribute(ID_ATTR);
+      if (!id) { id = `${slug(labelOf(row))}:${type}#${++idCount}`; row.setAttribute(ID_ATTR, id); }
+      const st = stateOf(row, type);
+      const f = { id, label: labelOf(row) || (type === "file" ? "Resume" : ""), type, required: requiredOf(row), options, filled: st.filled, current: st.text, section: textOf(row.closest(".apply-flow-block")?.querySelector(".apply-flow-block__title, .apply-flow-block-title")).slice(0, 80) };
+      if (!f.label) continue;
+      fields.push(f);
+    }
+    if (readOptions) {
+      for (const f of fields.filter((x) => x.type === "select" && !x.options.length)) {
+        const row = rowOf(f.id);
+        const c = row && selectControl(row);
+        if (!c) continue;
+        try {
+          click(c);
+          const opts = await waitOptions(2500);
+          f.options = opts.slice(0, 200).map((o) => ({ label: textOf(o), value: textOf(o) }));
+        } catch (_) { /* read as a closed list */ }
+        closeList();
+        await sleep(200);
+      }
+    }
+    return fields;
+  }
+  const rowOf = (id) => document.querySelector(`[${ID_ATTR}="${CSS.escape(id)}"]`);
+  function stateOf(row, type) {
+    if (type === "file") {
+      const names = [...row.querySelectorAll(".file-upload__filename, .attachment-list-item__name, [class*='file-name'], [class*='filename'], .document-types-attachment-list-item")].map(textOf).filter(Boolean);
+      return { filled: names.length > 0 || !!row.querySelector("input[type=file]")?.files?.length, text: names.join("; ") };
+    }
+    if (type === "radio") { const on = row.querySelector("input[type=radio]:checked"); return { filled: !!on, text: on ? textOf(document.querySelector(`label[for="${CSS.escape(on.id)}"]`)) : "" }; }
+    if (type === "yesno") { const c = row.querySelector("input[type=checkbox]"); return { filled: !!c?.checked, text: c?.checked ? "checked" : "" }; }
+    if (type === "checkbox") { const on = [...row.querySelectorAll("input[type=checkbox]:checked")]; return { filled: on.length > 0, text: on.map((c) => textOf(document.querySelector(`label[for="${CSS.escape(c.id)}"]`))).join("; ") }; }
+    if (type === "select") {
+      const pillOn = pillsOf(row).filter((p) => p.getAttribute("aria-pressed") === "true" || p.getAttribute("aria-checked") === "true" || /selected|active/.test(p.className));
+      if (pillOn.length) return { filled: true, text: pillOn.map(textOf).join("; ") };
+      const shown = textOf(row.querySelector(".oj-select-chosen, .cx-select__value, .oj-select-choice, [role=combobox], input.input-row__control, [class*='single-value'], [class*='selected-value']"));
+      return { filled: !!shown && !/^(select|choose|--)/i.test(shown), text: shown };
+    }
+    if (type === "date") {
+      const parts = [...row.querySelectorAll("input, [role=combobox]")].map((x) => clean(x.value || textOf(x))).filter((x) => x && !/^(mm|dd|yyyy|month|day|year|select)/i.test(x));
+      return { filled: parts.length >= 2, text: parts.join("/") };
+    }
+    const inp = row.querySelector("textarea, input:not([type=hidden])");
+    return { filled: !!clean(inp?.value), text: clean(inp?.value).slice(0, 300) };
+  }
+
+  // ── Filling ────────────────────────────────────────────────────────────────
+  function setNative(el, value) {
+    const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function typeInto(el, value) {
+    el.focus();
+    setNative(el, "");
+    setNative(el, String(value));
+    el.dispatchEvent(new KeyboardEvent("keyup", { key: "a", bubbles: true }));
+    el.dispatchEvent(new Event("blur", { bubbles: false }));
+    el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  }
+  /** The best option for a wanted answer: exact, then starts with, then holds every word. */
+  function bestOption(opts, want, alternates = []) {
+    for (const w of [want, ...alternates].filter(Boolean)) {
+      const n = nrm(w);
+      const exact = opts.find((o) => nrm(textOf(o)) === n);
+      if (exact) return exact;
+      const starts = opts.filter((o) => nrm(textOf(o)).startsWith(n));
+      if (starts.length === 1) return starts[0];
+      const words = n.split(/[^a-z0-9]+/).filter((x) => x.length >= 2);
+      const all = opts.filter((o) => words.length && words.every((x) => nrm(textOf(o)).includes(x)));
+      if (all.length) return all.sort((a, b) => textOf(a).length - textOf(b).length)[0];
+    }
+    return null;
+  }
+  const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  function dateParts(v) {
+    const s = String(v || "").trim();
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return { y: m[1], m: +m[2], d: +m[3] };
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return { y: m[3], m: +m[1], d: +m[2] };
+    m = s.match(/^(\d{1,2})\/(\d{4})$/); if (m) return { y: m[2], m: +m[1], d: 1 };
+    m = s.match(/^([a-z]+)\s+(\d{4})$/i); if (m) { const i = MONTHS.indexOf(m[1].toLowerCase()); if (i >= 0) return { y: m[2], m: i + 1, d: 1 }; }
+    return null;
+  }
+  async function pickFromList(row, want, alternates = []) {
+    const pills = pillsOf(row);
+    if (pills.length) {
+      const p = bestOption(pills, want, alternates);
+      if (!p) return { ok: false, error: "no matching pill", seen: pills.map(textOf).slice(0, 12) };
+      click(p); await sleep(300);
+      return { ok: true, picked: textOf(p) };
+    }
+    const c = selectControl(row);
+    if (!c) return { ok: false, error: "no list control" };
+    click(c);
+    let opts = await waitOptions(3000);
+    // A searchable list: type the answer to narrow it.
+    if ((!opts.length || !bestOption(opts, want, alternates)) && c.tagName === "INPUT") { typeInto(c, want); await sleep(900); opts = await waitOptions(3000); }
+    const o = bestOption(opts, want, alternates);
+    if (!o) { const seen = opts.map(textOf).slice(0, 15); closeList(); return { ok: false, error: "no matching option", seen }; }
+    click(o.closest("[role=option], li") || o);
+    await sleep(400);
+    return { ok: true, picked: textOf(o) };
+  }
+  async function applyFill(f, pkg) {
+    const row = rowOf(f.path);
+    if (!row) return { ok: false, error: "field not on page" };
+    const want = Array.isArray(f.values) ? f.values[0] : f.value;
+    try {
+      if (f.kind === "file") {
+        const input = row.querySelector("input[type=file]");
+        const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
+        const name = f.file === "cover" ? pkg.coverName : pkg.resumeName;
+        if (!input || !b64) return { ok: false, error: b64 ? "no file input" : "no resume bytes" };
+        const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], name || "resume.pdf", { type: "application/pdf" }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        await sleep(2500);
+        return { ok: true, picked: name };
+      }
+      const type = fieldTypes.get(f.path) || "";
+      if (type === "radio") {
+        const radios = [...row.querySelectorAll("input[type=radio]")];
+        const labels = radios.map((r) => document.querySelector(`label[for="${CSS.escape(r.id)}"]`)).filter(Boolean);
+        const l = bestOption(labels, String(want));
+        if (!l) return { ok: false, error: "no matching option", seen: labels.map(textOf) };
+        click(l); await sleep(250);
+        return { ok: true, picked: textOf(l) };
+      }
+      if (type === "yesno") {
+        const c = row.querySelector("input[type=checkbox]");
+        const on = /^(yes|true|checked|1|agree|i agree)/i.test(String(want));
+        if (c && c.checked !== on) click(document.querySelector(`label[for="${CSS.escape(c.id)}"]`) || c);
+        await sleep(200);
+        return { ok: !!c && c.checked === on, picked: c?.checked ? "checked" : "unchecked" };
+      }
+      if (type === "checkbox") {
+        const wants = Array.isArray(f.values) ? f.values : [want];
+        const boxes = [...row.querySelectorAll("input[type=checkbox]")];
+        const picked = [];
+        for (const w of wants) {
+          const labs = boxes.map((b) => document.querySelector(`label[for="${CSS.escape(b.id)}"]`)).filter(Boolean);
+          const l = bestOption(labs, String(w));
+          const box = l && boxes.find((b) => b.id === l.getAttribute("for"));
+          if (box && !box.checked) { click(l); await sleep(200); }
+          if (box) picked.push(textOf(l));
+        }
+        return { ok: picked.length > 0, picked: picked.join("; ") };
+      }
+      if (type === "select") return await pickFromList(row, String(want), f.alternates || []);
+      if (type === "date") {
+        const p = dateParts(want);
+        if (!p) return { ok: false, error: `not a date: ${want}` };
+        const out = [];
+        for (const part of row.querySelectorAll(".datepicker-row__input, .input-row-composite__input")) {
+          const cls = part.className;
+          const which = /--month|month/i.test(cls) ? "m" : /--day|day/i.test(cls) ? "d" : /--year|year/i.test(cls) ? "y" : "";
+          if (!which) continue;
+          const val = which === "m" ? p.m : which === "d" ? p.d : p.y;
+          const text = part.querySelector("input:not([role=combobox])");
+          if (text && !part.querySelector("[role=combobox], .cx-select, button")) { typeInto(text, String(val)); out.push(val); continue; }
+          const r = await pickFromList(part, which === "m" ? MONTHS[p.m - 1].replace(/^./, (c) => c.toUpperCase()) : String(val), which === "m" ? [MONTHS[p.m - 1].slice(0, 3), String(p.m), String(p.m).padStart(2, "0")] : [String(val).padStart(2, "0")]);
+          if (!r.ok && text) { typeInto(text, String(val)); out.push(val); } else out.push(r.picked || "");
+        }
+        // A single text box ("MM/DD/YYYY").
+        if (!out.length) { const inp = row.querySelector("input"); if (inp) { typeInto(inp, `${String(p.m).padStart(2, "0")}/${String(p.d).padStart(2, "0")}/${p.y}`); out.push(inp.value); } }
+        return { ok: out.length > 0, picked: out.join("/") };
+      }
+      if (type === "typeahead") {
+        const inp = row.querySelector("input");
+        if (!inp) return { ok: false, error: "no input" };
+        typeInto(inp, String(want));
+        await sleep(1200);
+        const opts = await waitOptions(3500);
+        const o = bestOption(opts, String(want), f.alternates || []) || (opts.length === 1 ? opts[0] : null);
+        if (o) { click(o.closest("[role=option], li") || o); await sleep(400); return { ok: true, picked: textOf(o) }; }
+        return { ok: !!clean(inp.value), picked: inp.value, typedOnly: true, seen: opts.map(textOf).slice(0, 10) };
+      }
+      const inp = row.querySelector("textarea, input:not([type=hidden]):not([type=file])");
+      if (!inp) return { ok: false, error: "no input" };
+      typeInto(inp, String(want ?? ""));
+      await sleep(150);
+      return { ok: clean(inp.value) === clean(want), picked: inp.value.slice(0, 300) };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e).slice(0, 200) };
+    }
+  }
+
+  // ── The steps ──────────────────────────────────────────────────────────────
+  let pageNo = 0;
+  const fieldTypes = new Map(); // id -> our type (the server's fill kinds differ)
+  let pkgCache = null;
+  let history = null;
+  let emailDone = false;
+  let pinTries = 0;
+
+  async function doEmail() {
+    if (emailDone) { await sleep(1500); if (pageKind() === "email") { const errs = pageErrors(); if (errs.length) return finish("needs_attention", `email step refused: ${errs.map((e) => e.text).join("; ").slice(0, 200)}`); } return; }
+    const r = await sendMsg({ type: "ORC_EMAIL" });
+    if (!r?.ok || !r.email) return finish("error", `no email to apply with: ${r?.error || "none"}`);
+    const inp = [...document.querySelectorAll("input[name='primary-email'], input[id^='primary-email']")].find(visible);
+    typeInto(inp, r.email);
+    const box = document.querySelector("#legal-disclaimer-checkbox, .legal-disclaimer-container input[type=checkbox]");
+    if (box && !box.checked) click(document.querySelector("label[for='legal-disclaimer-checkbox'], .legal-disclaimer-container") || box);
+    await sleep(500);
+    trace("email", { terms: !!box, termsChecked: !!box?.checked, emailDomain: String(r.email).split("@")[1] || "" });
+    const next = [...document.querySelectorAll(".apply-flow-pagination__button, button[type=submit]")].find((b) => visible(b) && /^next$/i.test(textOf(b)));
+    if (!next) return finish("needs_attention", "email step: no Next button");
+    emailDone = true;
+    click(next);
+    await sleep(2500);
+    await settle(20000);
+  }
+
+  async function doPin() {
+    pinTries++;
+    if (pinTries > 2) return finish("needs_attention", "PIN refused twice");
+    const since = Date.now() - 3 * 60 * 1000;
+    trace("pin-asked", { digits: document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']").length });
+    const r = await sendMsg({ type: "ORC_PIN", since, host: location.hostname, companyName: JOB.companyName || "" });
+    if (!r?.ok || !r.code) { trace("pin-missing", { error: r?.error || "no code" }); return finish("needs_attention", `PIN email not found: ${r?.error || "no code in Gmail after 3 minutes"}`); }
+    const boxes = [...document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']")].filter(visible);
+    const code = String(r.code);
+    if (boxes.length === 1) typeInto(boxes[0], code);
+    else boxes.forEach((b, i) => typeInto(b, code[i] || ""));
+    await sleep(800);
+    trace("pin-typed", { digits: code.length, boxes: boxes.length });
+    const verify = [...document.querySelectorAll(".pin-code-form__action-button, .apply-flow-pagination__button, button")].find((b) => visible(b) && /^(verify|confirm|next|continue)$/i.test(textOf(b)));
+    if (verify) click(verify);
+    await sleep(3000);
+    await settle(20000);
+    const errs = pageErrors();
+    if (pageKind() === "pin" && errs.length) trace("pin-refused", { errors: errs });
+  }
+
+  /** Work and education entries from the résumé where the page shows an empty, required list. */
+  async function addTimeline() {
+    const blocks = [...document.querySelectorAll(".apply-flow-block")].filter(visible).filter((b) => b.querySelector(".timeline-add-button, .add-item-button, .work-and-education-timeline-add-button, [class*='timeline'] button, profile-items button"));
+    const added = [];
+    for (const block of blocks) {
+      const title = textOf(block.querySelector(".apply-flow-block__title, .apply-flow-block-title"));
+      const required = !!block.querySelector(".apply-flow-block__title--required, .apply-flow-block__title--required-star") || /\*/.test(title);
+      const items = block.querySelectorAll(".timeline-item, .beautiful-timeline-item, .profile-item-tile:not(.apply-flow-profile-item-tile__new-tile), .apply-flow-profile-item-tile__summary").length;
+      if (items || !required || !history) continue;
+      const kinds = /educat/i.test(title) ? ["education"] : /experien|employ|work/i.test(title) ? ["work", "education"] : [];
+      for (const kind of kinds) {
+        const list = kind === "work" ? (history.roles || []).slice(0, 3) : (history.education || []).slice(0, 2);
+        for (const entry of list) {
+          const addBtn = [...block.querySelectorAll("button, [role=button]")].filter(visible).find((b) => kind === "education" ? /education|school|degree/i.test(textOf(b)) : /experience|employment|work|position|add/i.test(textOf(b)) && !/education/i.test(textOf(b)));
+          if (!addBtn) { added.push({ kind, ok: false, error: "no add button", buttons: [...block.querySelectorAll("button")].filter(visible).map(textOf).slice(0, 8) }); break; }
+          click(addBtn);
+          await sleep(1500);
+          const form = [...document.querySelectorAll(".timeline-form-inline, .timeline-form-dialog, .apply-flow-tile-form, form-builder, .profile-item-content")].filter(visible).pop() || block;
+          const fields = await scan({ readOptions: true, within: form });
+          const results = [];
+          for (const fd of fields) {
+            fieldTypes.set(fd.id, fd.type);
+            const v = timelineValue(fd, kind, entry);
+            if (v == null) { results.push({ label: fd.label, type: fd.type, required: fd.required, skipped: true, options: fd.options.slice(0, 15).map((o) => o.label) }); continue; }
+            const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v }, pkgCache || {});
+            results.push({ label: fd.label, type: fd.type, required: fd.required, value: v, ...r });
+          }
+          const save = [...form.querySelectorAll("button, [role=button]")].filter(visible).find((b) => /^(save|add|done|ok|update)$/i.test(textOf(b)));
+          let saved = false;
+          if (save && !submitLike(save)) { click(save); saved = true; await sleep(1500); await settle(8000); }
+          added.push({ kind, title, entry: kind === "work" ? `${entry.title} | ${entry.company}` : `${entry.degree || ""} | ${entry.school}`, saved, saveButton: textOf(save), fields: results, errors: pageErrors() });
+        }
+      }
+    }
+    if (added.length) trace("timeline", { added });
+  }
+  function timelineValue(fd, kind, e) {
+    const l = nrm(fd.label);
+    const ym = (x) => (x?.year ? `${String(x.month || 1).padStart(2, "0")}/${x.year}` : null);
+    if (kind === "work") {
+      if (/job title|position|title|role/.test(l)) return e.title || null;
+      if (/employer|company|organi[sz]ation|business/.test(l)) return e.company || null;
+      if (/start|from|begin/.test(l)) return ym(e.from);
+      if (/end|to\b|until/.test(l)) return e.current ? null : ym(e.to);
+      if (/current|present|presently/.test(l)) return e.current ? "Yes" : null;
+      if (/city|location/.test(l)) return e.location || null;
+      if (/description|responsibilit|duties/.test(l)) return String(e.description || "").slice(0, 1500) || null;
+      return null;
+    }
+    if (/school|institution|university|college/.test(l)) return e.school || null;
+    if (/degree|qualification|level/.test(l)) return e.degree || null;
+    if (/major|field|area of study|discipline|course/.test(l)) return e.field || null;
+    if (/start|from|begin/.test(l)) return ym(e.from);
+    if (/end|to\b|graduat|complet/.test(l)) return ym(e.to);
+    if (/gpa|grade/.test(l)) return e.gpa ? String(e.gpa) : null;
+    return null;
+  }
+
+  async function doForm() {
+    await settle(15000);
+    pageNo++;
+    const started = Date.now();
+    const title = pageTitle();
+    let fields = await scan({ readOptions: true });
+    for (const f of fields) fieldTypes.set(f.id, f.type);
+    const send = fields.filter((f) => !f.filled || f.type === "file");
+    const payload = fields.map(({ section: _s, filled: _f, current, ...f }) => (send.includes(fields.find((x) => x.id === f.id)) ? f : { ...f, options: [], given: current }));
+    let pkg = null;
+    if (send.length) {
+      const res = await sendMsg({ type: "GET_GENERIC_FILL_DATA", source: "oracle", applyUrl: location.href, formKey: "", externalId: JOB.id || "", domFields: payload, jobTitle: JOB.title || "", companyName: JOB.companyName || "", locationName: JOB.locationName || "", descriptionText: "" });
+      if (!res?.ok || !res.data) { trace("page", { pageNo, title, fields, error: res?.error || "compute failed" }); return finish("error", `could not compute the answers: ${res?.error || "unknown"}`); }
+      pkg = res.data;
+      pkgCache = { ...(pkgCache || {}), ...pkg, resumeB64: pkg.resumeB64 || pkgCache?.resumeB64, coverB64: pkg.coverB64 || pkgCache?.coverB64 };
+      history = history || pkg.history || null;
+    }
+    const results = {};
+    const order = new Map(fields.map((f, i) => [f.id, i]));
+    for (const f of (pkg?.fills || []).filter((x) => order.has(x.path)).sort((a, b) => order.get(a.path) - order.get(b.path))) {
+      let r = await applyFill(f, pkgCache);
+      if (!r.ok && !/no resume bytes/.test(r.error || "")) { await sleep(700); r = await applyFill(f, pkgCache); }
+      results[f.path] = { ...r, value: Array.isArray(f.values) ? f.values : f.value, source: f.source || "", note: f.note || "" };
+      await sleep(120);
+    }
+    await addTimeline().catch((e) => trace("timeline-error", { error: e.message }));
+    await sleep(600);
+    const after = await scan({ readOptions: false });
+    const errors = pageErrors();
+    const snapshot = JOB.firstOfTenant || errors.length || fields.some((f) => !f.label) ? formHtml() : "";
+    trace("page", {
+      pageNo, title, ms: Date.now() - started,
+      fields: fields.map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required, section: f.section, options: f.options.slice(0, 60).map((o) => o.label), filledBefore: f.filled, before: f.current })),
+      fills: (pkg?.fills || []).map((f) => ({ path: f.path, label: f.label, kind: f.kind, value: Array.isArray(f.values) ? f.values : typeof f.value === "string" ? f.value.slice(0, 400) : f.value, source: f.source || "", note: f.note || "" })),
+      results, review: pkg?.review || [], gate: pkg?.reasons || [],
+      after: after.map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required, filled: f.filled, value: f.current })),
+      errors, html: snapshot,
+    });
+    return { fields: after, errors };
+  }
+  function formHtml() {
+    const root = document.querySelector(".apply-flow, apply-flow, main") || document.body;
+    const copy = root.cloneNode(true);
+    copy.querySelectorAll("script, style, svg, img, link").forEach((n) => n.remove());
+    copy.querySelectorAll("input").forEach((i) => { if (i.type === "email" || /email/i.test(i.name || "")) i.setAttribute("value", "[email]"); });
+    return copy.outerHTML.replace(/\s+/g, " ").slice(0, 150000);
+  }
+
+  async function nextPage() {
+    const before = `${pageTitle()}|${document.querySelectorAll(`[${ID_ATTR}]`).length}`;
+    const next = [...document.querySelectorAll(".apply-flow-pagination__button")].find((b) => visible(b) && /^(next|continue|save and continue)$/i.test(textOf(b)) && !submitLike(b));
+    if (!next) return false;
+    click(next);
+    const end = Date.now() + 25000;
+    while (Date.now() < end) {
+      await sleep(700);
+      if (busyNow()) continue;
+      const now = `${pageTitle()}|${document.querySelectorAll(`[${ID_ATTR}]`).length}`;
+      if (now !== before || pageKind() !== "form") return true;
+      if (pageErrors().length) return "errors";
+    }
+    return "stuck";
+  }
+
+  async function run() {
+    let samePage = 0;
+    let lastSig = "";
+    for (let step = 0; step < 40 && !finished; step++) {
+      if (Date.now() - t0 > 14 * 60 * 1000) return finish("error", "timed out after 14 minutes");
+      await settle(10000);
+      const kind = pageKind();
+      if (kind === "loading") { await sleep(2000); if (pageKind() === "loading" && step > 8) return finish("error", `the page did not load (${document.title.slice(0, 80)})`); continue; }
+      if (kind === "posting") { const b = [...document.querySelectorAll("button.apply-now-button")].find(visible); if (b) click(b); await sleep(4000); continue; }
+      if (kind === "closed") return finish("error", "job closed: no longer available");
+      if (kind === "existing") return finish("skipped", "already applied (Oracle shows an earlier application)");
+      if (kind === "captcha") { trace("captcha", {}); return finish("needs_attention", "CAPTCHA shown"); }
+      if (kind === "thanks") return finish("error", "the page shows a thank-you page (not expected in a test run)");
+      if (kind === "email") { await doEmail(); continue; }
+      if (kind === "pin") { await doPin(); continue; }
+      // A form page.
+      const sig = `${pageTitle()}|${location.pathname}`;
+      samePage = sig === lastSig ? samePage + 1 : 0;
+      lastSig = sig;
+      const page = await doForm();
+      if (!page || finished) return;
+      if (lastPageVisible() && ![...document.querySelectorAll(".apply-flow-pagination__button")].some((b) => visible(b) && /^next$/i.test(textOf(b)))) {
+        const open = page.fields.filter((f) => f.required && !f.filled);
+        return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}`, { emptyRequired: open.length, errorCount: page.errors.length });
+      }
+      if (samePage >= 2) return finish("needs_attention", `stopped on "${pageTitle()}": Next did not move on after two tries (${page.errors.map((e) => `${e.label}: ${e.text}`).join("; ").slice(0, 300)})`);
+      const moved = await nextPage();
+      if (moved === false) return finish("needs_attention", `no Next or Submit button on "${pageTitle()}"`);
+      trace("next", { from: pageNo, result: moved === true ? "moved" : moved, errors: moved === true ? [] : pageErrors() });
+    }
+    if (!finished) finish("error", "too many steps");
+  }
+
+  // For the headless harness (functions/test can't load a page): the internals, only when asked for.
+  if (window.__jwOrcExpose) window.__jwOrcInternals = { scan, applyFill, pageKind, submitLike, click, bestOption, dateParts, fieldTypes, pageErrors, setTest: (v) => { TEST = v; } };
+
+  // ── Start ──────────────────────────────────────────────────────────────────
+  (async () => {
+    await sleep(1200);
+    const r = await sendMsg({ type: "ORC_TEST_JOB" });
+    // Not a test tab (any more): the guard is off and the page is the person's.
+    if (!r?.ok || !r.job) { TEST = false; sessionStorage.removeItem("jwOrcTest"); return; }
+    JOB = r.job;
+    TEST = true;
+    sessionStorage.setItem("jwOrcTest", "1");
+    log("ORC test run:", JOB.companyName, "|", JOB.title);
+    trace("load", { title: document.title.slice(0, 120), kind: pageKind(), firstOfTenant: !!JOB.firstOfTenant });
+    try { await run(); } catch (e) { finish("error", `script error: ${String(e.message || e).slice(0, 200)}`); }
+  })();
+})();

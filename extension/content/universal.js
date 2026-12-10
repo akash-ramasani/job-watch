@@ -1610,6 +1610,8 @@
   // Start once the page settles, then follow steps and new questions.
   (async () => {
     await sleep(manual() ? 200 : 1500);
+    // An Oracle Recruiting Cloud test run (content/oracle.js drives that tab): nothing here.
+    if (source === "oracle" && (sessionStorage.getItem("jwOrcTest") === "1" || (await sendMsg({ type: "ORC_TEST_JOB" }))?.job)) { stopped = true; return; }
     if ((isWorkday || isRippling) && window.top === window) {
       const r = await sendMsg({ type: "AUTO_JOB" });
       if (r?.job) {
