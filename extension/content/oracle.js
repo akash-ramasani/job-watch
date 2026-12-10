@@ -205,8 +205,16 @@
     return [...row.querySelectorAll(".cx-select-pills button, .cx-select-pills [role=button], .cx-select-pills [role=checkbox], .cx-select-pills [role=radio], .cx-select-pills [role=option], .pill-form-element button, [class*='pills'] button, [class*='pill'] [role=radio], [class*='pill'] [role=option]")].filter(visible);
   }
 
+  /** Lists still loading: a pill list with no pills yet, a list showing its loading placeholder (up to ms). */
+  async function waitLoaded(within = document, ms = 12000) {
+    const busy = () => [...within.querySelectorAll("ul.cx-select-pills-container, .cx-select--loading")].filter(visible).some((x) => x.matches(".cx-select--loading") || !x.children.length);
+    const end = Date.now() + ms;
+    while (Date.now() < end && busy()) await sleep(500);
+    return !busy();
+  }
   /** Every field on the page now, top to bottom. Options of closed lists are read by opening them (readOptions). */
   async function scan({ readOptions = true, within = document } = {}) {
+    if (readOptions) await waitLoaded(within);
     const rows = [...within.querySelectorAll(".input-row, .datepicker-row, .input-row--radiogroup, .file-form-element, resume-upload-button, cover-letter-upload-button, file-form-element, .attachment-upload-button, document-types-upload-button")]
       .filter(visible)
       // The innermost: a wrapper (the résumé button around its row, the phone box around country code and number)
@@ -915,6 +923,7 @@
     timing.push({ timeline: Date.now() - tt, total: Date.now() - started });
     await sleep(600);
     atStep("reading the result");
+    await waitLoaded(document, 20000);
     let after = await limit(scan({ readOptions: false }), 60000, "reading the result");
     if (!Array.isArray(after)) after = [];
     let errors = pageErrors();
