@@ -1033,20 +1033,26 @@
       if (/^no\b/i.test(prevVal)) { const r = await applyFill({ path: f.id, label: f.label, value: "N/A" }, pkgCache || {}); results[f.id] = { ...r, value: "N/A", source: "rule", note: `follows "${prev.label.slice(0, 50)}" = ${prevVal.slice(0, 30)}` }; }
     }
     // A required answer the page emptied after it was given (a follow-up list loading under it, Citizens): once more.
-    {
+    // Also an answer whose row was gone when it was given and drawn again under a new id (Cantor Fitzgerald: the
+    // address block after a failed profile import, "field not on page" for every address line). Run here and again
+    // just before the result is read, since Cantor's rows came back only late.
+    async function refillEmpty() {
       const nowAll = await limit(scan({ readOptions: false }), 60000, "reading the page");
-      if (Array.isArray(nowAll)) {
-        for (const f of nowAll.filter((x) => x.required && !x.filled)) {
-          const prevFill = allFills.find((x) => x.path === f.id) || allFills.find((x) => x.label === f.label);
-          // Also an answer whose row was gone when it was given and drawn again under a new id (Cantor Fitzgerald: the
-          // address block after a failed profile import, "field not on page" for every address line).
-          const prev = prevFill && results[prevFill.path];
-          if (!prevFill || !(prev?.ok || /not on page/i.test(prev?.error || ""))) continue;
-          const r = await limit(applyFill({ ...prevFill, path: f.id }, pkgCache), 60000, `filling ${f.label} again`);
-          results[f.id] = { ...(results[f.id] || {}), refill: r };
-        }
+      if (!Array.isArray(nowAll)) return 0;
+      let n = 0;
+      for (const f of nowAll.filter((x) => x.required && !x.filled)) {
+        const prevFill = allFills.find((x) => x.path === f.id) || allFills.find((x) => x.label === f.label);
+        const prev = prevFill && results[prevFill.path];
+        if (!prevFill || !(prev?.ok || /not on page/i.test(prev?.error || ""))) continue;
+        if (results[f.id]?.refill?.ok) continue;
+        fieldTypes.set(f.id, f.type);
+        const r = await limit(applyFill({ ...prevFill, path: f.id }, pkgCache), 60000, `filling ${f.label} again`);
+        results[f.id] = { ...(results[f.id] || {}), refill: r };
+        n++;
       }
+      return n;
     }
+    await refillEmpty();
     atStep("checking the address");
     const wrongPlace = await limit(checkHome(fields, results), 90000, "checking the address").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
     const tt = Date.now();
@@ -1054,6 +1060,12 @@
     await limit(addTimeline(), 180000, "work and education entries").catch((e) => trace("timeline-error", { error: e.message }));
     timing.push({ timeline: Date.now() - tt, total: Date.now() - started });
     await sleep(600);
+    await waitLoaded(document, 20000);
+    atStep("filling emptied answers again");
+    if (await refillEmpty().catch(() => 0)) {
+      const cur = await limit(scan({ readOptions: false }), 60000, "reading the page").catch(() => null);
+      await limit(checkHome(Array.isArray(cur) ? cur : fields, results), 90000, "checking the address").catch(() => []);
+    }
     atStep("reading the result");
     await waitLoaded(document, 20000);
     let after = await limit(scan({ readOptions: false }), 60000, "reading the result");
