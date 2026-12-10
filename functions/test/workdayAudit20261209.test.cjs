@@ -122,3 +122,10 @@ test("'the website or professional publication through which you heard about thi
   assert.equal(eng.classifyQuestion(txt("If applicable, please provide the website or professional publication through which you heard about this position.")), "heardAboutUs");
   assert.equal(eng.classifyQuestion(txt("Please list your publications.")), "publications");
 });
+
+test("'bachelor's degree or higher?' with two Yes options picks the one for a master's (Flagler on Oracle)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const q = sel("Do you possess a bachelor’s degree or higher?", ["Yes, I have a bachelor’s degree.", "Yes, I have a degree higher than a bachelor’s degree.", "No, I do not have a bachelor’s degree."]);
+  assert.equal(eng.answerQuestion(q, { ...P, education: [{ degree: "Master of Science" }, { degree: "Bachelor of Technology" }] }, null).answers?.[0]?.value, "Yes, I have a degree higher than a bachelor’s degree.");
+  assert.equal(eng.answerQuestion(q, { ...P, education: [{ degree: "Bachelor of Science" }] }, null).answers?.[0]?.value, "Yes, I have a bachelor’s degree.");
+});

@@ -2419,6 +2419,17 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       const fieldOk = degreeFieldMatches(ll, (profile.education || []).map((e) => `${e.degree || ""} ${e.field || ""}`).join(" | "));
       if (fieldOk === false) return pickYesNo("No", "degree is in another field", SOURCE.RESUME, 0.9);
     }
+    // Options in sentences with two Yes ("Yes, I have a bachelor's degree." / "Yes, I have a degree higher than a
+    // bachelor's degree.", Flagler on Oracle, 2026-12-10): the one that fits the highest degree held.
+    if (isSelect && ans === "Yes") {
+      const opts = (primary.values || primary.options || []).map((o) => ({ ...o, n: norm(o.label) }));
+      if (opts.filter((o) => /^yes\b/.test(o.n)).length > 1) {
+        const higher = opts.find((o) => /^yes\b/.test(o.n) && /\b(higher|above|more than|advanced|graduate|master)/.test(o.n));
+        const plain = opts.find((o) => /^yes\b/.test(o.n) && o !== higher);
+        const pick = (hasMaster || hasPhd) && higher ? higher : plain;
+        if (pick) return out([{ name, value: pick.value }], SOURCE.RESUME, 0.9, "highest degree held (resume)");
+      }
+    }
     return pickYesNo(ans, "from the resume's education", SOURCE.RESUME, 0.9);
   }
   if (key === "licenseGate") {
