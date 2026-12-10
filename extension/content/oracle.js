@@ -1005,6 +1005,17 @@
       const r = await limit(applyFill({ path: f.id, label: f.label, kind: "file", file: "resume" }, pkgCache || {}), 60000, `uploading to ${f.label}`);
       results[f.id] = { ...r, source: "profile", note: "required attachment, section names no other document: résumé" };
     }
+    // A link box holding something that is not a web address (St. Olaf: "Enter Link 1 in the format: http://example.com",
+    // a value the profile import left): made a full address when it is one without its scheme, else emptied (optional).
+    for (const f of fields.filter((x) => x.type === "url" || /^link \d+$/i.test(x.label))) {
+      const row = rowOf(f.id); const inp = row?.querySelector("input:not([type=hidden])");
+      const v = clean(inp?.value);
+      if (!inp || !v || /^https?:\/\/\S+\.\S+/i.test(v)) continue;
+      const fixed = /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(v) ? `https://${v}` : (f.required ? null : "");
+      if (fixed === null) continue;
+      typeInto(inp, fixed);
+      results[f.id] = { ...(results[f.id] || {}), ok: true, picked: fixed, note: `not a web address (${v.slice(0, 40)}): ${fixed ? "scheme added" : "emptied (optional)"}` };
+    }
     // "If Yes, please provide …" shown although the question before it was answered No (Crawford): "N/A".
     for (let i = 1; i < fields.length; i++) {
       const f = fields[i];
