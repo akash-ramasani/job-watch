@@ -237,6 +237,9 @@ function classify(label, kind = "") {
   if (/\b(confirm|select|choose|indicate|identify|specify)\b.{0,40}\b((visa|immigration) (type|status|category)|work authori[sz]ation (type|category))\b/.test(l) && !/\b(type|kind) of sponsorship\b|export|\bu\.?s\.? persons?\b/.test(l)) return "currentVisaStatus";
   // A box asking to explain the sponsorship needed (its type, timeframe, details): one sentence from the Profile
   // (Ally, Bloomberg, RELX, Citi: the AI wrote "through August 2029", 2026-12-09 Workday audit).
+  // "What type of immigration support would you require, if hired?" (JPMorgan, Oracle; 2026-12-10): the Profile's
+  // sentence, as for sponsorship details.
+  if (text && /\b(what|which) (type|kind)s? of (immigration|visa|work authori[sz]ation|employment authori[sz]ation) (support|assistance|help)\b/.test(l)) return "sponsorshipDetails";
   // ("What type of sponsorship will you require?" on its own stays a type question, answered with the visa's name.)
   if (text && /sponsor/.test(l) && /\b(explain|describe|details?|elaborate|timeframe|time frame|requirements?)\b/.test(l) && !/^(do|does|will|would|are|is|have|has|can|could|if)\b/.test(l)) return "sponsorshipDetails";
   // ── Found by reading every submitted answer (2026-12-07) ────────────────

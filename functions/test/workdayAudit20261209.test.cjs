@@ -111,3 +111,8 @@ test("a residency permit comes from the Profile's own answer, else waits for the
   assert.equal(eng.answerQuestion(q, { ...P, residencyPermit: "No" }, null).answers?.[0]?.value, "No");
   assert.equal(eng.answerQuestion(q, P, null).answers?.length || 0, 0);
 });
+
+test("'What type of immigration support would you require?' is the Profile's sponsorship sentence (JPMorgan on Oracle)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  assert.equal(eng.answerQuestion(txt("What type of immigration support would you require, if hired?"), P, null).answers?.[0]?.value, sponsorshipSentence(P));
+});
