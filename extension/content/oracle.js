@@ -25,6 +25,10 @@
   if (!/\/hcmUI\/CandidateExperience\//i.test(location.pathname)) return;
 
   const TAG = "[JobWatch/Oracle]";
+  /** A step that may hang (a list that never answers, a lost message): given up after ms. */
+  const limit = (p, ms, what) => Promise.race([p, new Promise((res) => setTimeout(() => res({ ok: false, error: `${what}: no answer after ${Math.round(ms / 1000)} s`, timedOut: true }), ms))]);
+  let lastStep = "";
+  const step = (what) => { lastStep = what; };
   const log = (...a) => console.log(TAG, ...a);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const sendMsg = (msg) => new Promise((res) => { try { chrome.runtime.sendMessage(msg, (r) => res(r || { ok: false, error: chrome.runtime.lastError?.message || "no answer" })); } catch (e) { res({ ok: false, error: e.message }); } });
@@ -665,8 +669,9 @@
       // City, State, County: filled by the ZIP Code's pick; not typed over.
       if (geoRow(row) && !/address line 1|zip|postal/i.test(f.label || "") && stateOf(row, "typeahead").filled) { results[f.path] = { ok: true, kept: true, picked: stateOf(row, "typeahead").text, value: f.value, source: f.source || "" }; continue; }
       const t1 = Date.now();
-      let r = await applyFill(f, pkgCache);
-      if (!r.ok && !/no resume bytes/.test(r.error || "")) { await sleep(700); r = await applyFill(f, pkgCache); }
+      step(`filling ${f.label}`);
+      let r = await limit(applyFill(f, pkgCache), 60000, `filling ${f.label}`);
+      if (!r.ok && !r.timedOut && !/no resume bytes/.test(r.error || "")) { await sleep(700); r = await limit(applyFill(f, pkgCache), 60000, `filling ${f.label}`); }
       results[f.path] = { ...r, value: Array.isArray(f.values) ? f.values : f.value, source: f.source || "", note: f.note || "", ms: Date.now() - t1 };
       await sleep(120);
     }
@@ -677,7 +682,10 @@
     pageNo++;
     const started = Date.now();
     const title = pageTitle();
-    let fields = await scan({ readOptions: true });
+    step("reading the page");
+    trace("page-start", { pageNo, title });
+    let fields = await limit(scan({ readOptions: true }), 120000, "reading the page");
+    if (!Array.isArray(fields)) { trace("page", { pageNo, title, error: fields.error }); return finish("error", `${fields.error} (page ${pageNo})`); }
     for (const f of fields) fieldTypes.set(f.id, f.type);
     const results = {};
     const timing = [{ scan: Date.now() - started }];
@@ -691,7 +699,9 @@
       if (round > 0) {
         await settle(6000);
         const ts = Date.now();
-        const now = await scan({ readOptions: true });
+        step(`reading the page again (round ${round})`);
+        const now = await limit(scan({ readOptions: true }), 120000, "reading the page again");
+        if (!Array.isArray(now)) break;
         timing.push({ round, rescan: Date.now() - ts });
         for (const f of now) fieldTypes.set(f.id, f.type);
         // Only new required fields are worth another round trip to the server (each takes tens of seconds).
@@ -703,7 +713,8 @@
       for (const f of fields) seen.add(f.id);
       if (!send.length) { if (round > 0) break; continue; }
       const tc = Date.now();
-      const { pkg, error } = await compute(send, fields);
+      step(`asking the server (round ${round}, ${send.length} fields)`);
+      const { pkg, error } = await limit(compute(send, fields), 150000, "asking the server").then((x) => (x.timedOut ? { error: x.error } : x));
       timing.push({ round, compute: Date.now() - tc, fields: send.length });
       if (error) { trace("page", { pageNo, title, fields, error }); return finish("error", `could not compute the answers: ${error}`); }
       allFills.push(...(pkg.fills || []));
@@ -712,12 +723,16 @@
       gate.push(...(pkg.reasons || []));
       await fillAll(pkg, fields, results);
     }
-    const wrongPlace = await checkHome(fields, results).catch(() => []);
+    step("checking the address");
+    const wrongPlace = await limit(checkHome(fields, results), 90000, "checking the address").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
     const tt = Date.now();
-    await addTimeline().catch((e) => trace("timeline-error", { error: e.message }));
+    step("work and education entries");
+    await limit(addTimeline(), 180000, "work and education entries").catch((e) => trace("timeline-error", { error: e.message }));
     timing.push({ timeline: Date.now() - tt, total: Date.now() - started });
     await sleep(600);
-    let after = await scan({ readOptions: false });
+    step("reading the result");
+    let after = await limit(scan({ readOptions: false }), 60000, "reading the result");
+    if (!Array.isArray(after)) after = [];
     let errors = pageErrors();
     // An optional box the page refuses ("Enter a whole number" for "Length of Willing to Relocate"): emptied, since a
     // blank optional answer is true and a refused one blocks the page.
@@ -775,9 +790,10 @@
     let samePage = 0;
     let lastSig = "";
     for (let step = 0; step < 40 && !finished; step++) {
-      if (Date.now() - t0 > 14 * 60 * 1000) return finish("error", "timed out after 14 minutes");
+      if (Date.now() - t0 > 14 * 60 * 1000) return finish("error", `timed out after 14 minutes (at: ${lastStep})`);
       await settle(10000);
       const kind = pageKind();
+      step(`page kind ${kind}`);
       if (kind === "loading") { await sleep(2000); if (pageKind() === "loading" && step > 8) { trace("unknown-page", { title: document.title.slice(0, 120), url: location.href.slice(0, 300), text: (document.body?.innerText || "").slice(0, 3000), html: formHtml() }); return finish("error", `the page did not load (${document.title.slice(0, 80)})`); } continue; }
       if (kind === "posting") { const b = [...document.querySelectorAll("button.apply-now-button")].find(visible); if (b) click(b); await sleep(4000); continue; }
       if (kind === "closed") return finish("error", "job closed: no longer available");
@@ -823,6 +839,8 @@
     sessionStorage.setItem("jwOrcTest", "1");
     log("ORC test run:", JOB.companyName, "|", JOB.title);
     trace("load", { title: document.title.slice(0, 120), kind: pageKind(), firstOfTenant: !!JOB.firstOfTenant });
-    try { await run(); } catch (e) { finish("error", `script error: ${String(e.message || e).slice(0, 200)}`); }
+    // A heartbeat every minute: where the run is (a hang shows its last step in the trace).
+    const beat = setInterval(() => { if (finished) return clearInterval(beat); trace("heartbeat", { at: lastStep, kind: pageKind(), title: pageTitle().slice(0, 80) }); }, 60000);
+    try { await run(); } catch (e) { finish("error", `script error: ${String(e.message || e).slice(0, 200)} (at: ${lastStep})`); }
   })();
 })();
