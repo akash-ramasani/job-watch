@@ -12,7 +12,7 @@ import type { AuthUser, UserMeta } from "../types";
 interface TopBarProps {
   user: AuthUser;
   userMeta: UserMeta | null;
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
   /** The JobWatch Chrome extension is present on this page. */
   extInstalled: boolean;
 }
@@ -32,9 +32,13 @@ export default function TopBar({ user, onLogout, extInstalled }: TopBarProps) {
   const isAdmin = user?.uid === ADMIN_UID;
   const links = NAV.filter((n) => !n.adminOnly || isAdmin);
 
-  const handleLogoutClick = () => {
-    onLogout();
-    showToast("Signed out successfully", "success");
+  const handleLogoutClick = async () => {
+    try {
+      await onLogout();
+      showToast("Signed out successfully", "success");
+    } catch {
+      showToast("Could not sign out. Try again.", "error");
+    }
   };
 
   return (

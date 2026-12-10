@@ -578,7 +578,12 @@ exports.registerSession = onRequest(
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
       });
       // The sessions this sign-in replaced end now, in their own history rows.
-      await Promise.all(replaced.map((x) => endHistoryRow(userRef, x, { endReason: "replaced", endedBy: label })));
+      // Two tabs of one browser signing in together register twice: the earlier row of this same device, seconds
+      // old, is removed rather than shown as replaced.
+      const twin = (x) => deviceId && x.deviceId === deviceId && Date.now() - (Number(x.version) || 0) < 60_000 && x.historyId;
+      await Promise.all(replaced.map((x) => twin(x)
+        ? userRef.collection("sessionHistory").doc(x.historyId).delete().catch(() => {})
+        : endHistoryRow(userRef, x, { endReason: "replaced", endedBy: label })));
 
       logger.info(`registerSession: uid=${uid} ip=${ip} device=${deviceType} ${label} replaced=${replaced.length}`);
 
@@ -623,8 +628,12 @@ exports.endSession = onRequest(
   async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST only" });
     try {
+      // The page sends a plain-text body (no preflight, keepalive): { idToken, sessionToken }.
+      let body = req.body && Object.keys(req.body).length ? req.body : req.rawBody;
+      if (typeof body === "string" || Buffer.isBuffer(body)) { try { body = JSON.parse(String(body)); } catch { body = {}; } }
+      if (body?.idToken && !req.headers.authorization) req.headers.authorization = `Bearer ${body.idToken}`;
       const decoded = await verifyToken(req);
-      const token = String(req.body?.sessionToken || "");
+      const token = String(body?.sessionToken || "");
       if (!/^[a-f0-9]{64}$/.test(token)) return res.status(400).json({ ok: false, error: "No session." });
       const userRef = db.collection("users").doc(decoded.uid);
       const data = (await userRef.get()).data() || {};

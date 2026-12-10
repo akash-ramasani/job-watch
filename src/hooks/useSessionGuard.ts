@@ -56,8 +56,10 @@ const END_URL           = REGISTER_URL.replace(/registerSession$/, "endSession")
 let signingOut = false;
 
 /**
- * Sign out on this device only: the server drops this device's session and marks its Login history row
- * "Signed out" (the other device stays signed in), then Firebase signs out here. Waits at most 3s for the server.
+ * Sign out on this device only: Firebase signs out here at once, and the server is told in the background to drop
+ * this device's session and mark its Login history row "Signed out" (the other device stays signed in).
+ * The request is a plain-text POST with keepalive, so it needs no CORS preflight and survives the page changing;
+ * before 2026-12-09 the page waited up to 3s for it, and a cold server start made Sign out look like it did nothing.
  */
 export async function signOutThisDevice(): Promise<void> {
   signingOut = true;
@@ -66,15 +68,12 @@ export async function signOutThisDevice(): Promise<void> {
   if (token && u) {
     try {
       const idToken = await u.getIdToken();
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 3000);
-      await fetch(END_URL, {
+      fetch(END_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ sessionToken: token }),
-        signal: ctrl.signal,
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ idToken, sessionToken: token }),
+        keepalive: true,
       }).catch(() => {});
-      clearTimeout(timer);
     } catch {}
   }
   localStorage.removeItem(SESSION_KEY);
