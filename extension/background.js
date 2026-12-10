@@ -4038,7 +4038,8 @@ async function orcMessage(message, sender, sendResponse) {
     // The connected Gmail's address first: the PIN Oracle sends a returning candidate is read from that inbox.
     const { jwCachedUserDoc } = await chrome.storage.local.get("jwCachedUserDoc");
     const email = String((await gmailState()).email || jwCachedUserDoc?.email || "").trim();
-    return sendResponse(email ? { ok: true, email } : { ok: false, error: "no email: connect Gmail in the popup or sign in to JobWatch" });
+    // The last name too: a returning candidate may be asked to confirm it ("Confirm Your Identity", Verisk).
+    return sendResponse(email ? { ok: true, email, lastName: String(jwCachedUserDoc?.lastName || "").trim() } : { ok: false, error: "no email: connect Gmail in the popup or sign in to JobWatch" });
   }
   if (message.type === "ORC_PIN") {
     try { const code = await orcPin(Number(message.since) || Date.now() - 180000, message.host, message.companyName || mine.companyName); return sendResponse(code ? { ok: true, code } : { ok: false, error: "no PIN email in 3 minutes" }); }

@@ -111,6 +111,7 @@
     const body = (document.body?.innerText || "").slice(0, 6000);
     if ([...document.querySelectorAll("input[name='primary-email'], input[id^='primary-email']")].some(visible)) return "email";
     if ([...document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']")].some(visible)) return "pin";
+    if (/confirm your identity/i.test(body) && /verify your last name/i.test(body) && [...document.querySelectorAll("input")].some((i) => visible(i) && !/email/i.test(i.name || i.id || ""))) return "identity";
     if (/you('ve| have) already applied|existing (application|submission)|already submitted an application/i.test(body) && !document.querySelector(".apply-flow-block")) return "existing";
     if (/job (is )?no longer available|this job has expired|job (posting )?(was )?not found|page not found|requisition is no longer/i.test(body)) return "closed";
     if ([...document.querySelectorAll("iframe[src*='hcaptcha'], iframe[title*='hCaptcha' i], .h-captcha")].some(visible)) return "captcha";
@@ -358,8 +359,12 @@
     if (pills.length) {
       const p = bestOption(pills, want, alternates);
       if (!p) return { ok: false, error: "no matching pill", seen: pills.map(textOf).slice(0, 12) };
-      click(p); await sleep(300);
-      return { ok: true, picked: textOf(p) };
+      // Pill buttons (role=radio, aria-checked) take a full mouse press; a bare click left Rice's Yes/No unanswered.
+      const on = () => p.getAttribute("aria-checked") === "true" || p.getAttribute("aria-pressed") === "true" || /selected|checked|active/i.test(p.className);
+      press(p); await sleep(400);
+      if (!on()) { p.focus(); p.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true })); p.dispatchEvent(new KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true })); await sleep(300); }
+      if (!on()) { p.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true })); await sleep(300); }
+      return { ok: on(), picked: textOf(p), ...(on() ? {} : { error: "pill pressed but not checked", html: rowHtml(row) }) };
     }
     const c = selectControl(row);
     if (!c) return { ok: false, error: "no list control" };
@@ -544,6 +549,26 @@
     click(next);
     await sleep(2500);
     await settle(20000);
+  }
+
+  let identityTries = 0;
+  /** "Confirm Your Identity: we first need to verify your last name" (a returning candidate, Verisk): the Profile's. */
+  async function doIdentity() {
+    identityTries++;
+    if (identityTries > 2) return finish("needs_attention", "identity check refused the last name twice");
+    const r = await sendMsg({ type: "ORC_EMAIL" });
+    if (!r?.lastName) return finish("needs_attention", "identity check: no last name in the Profile");
+    const inp = [...document.querySelectorAll("input")].find((i) => visible(i) && !/email|honey/i.test(`${i.name} ${i.id}`) && i.type !== "checkbox");
+    if (!inp) return finish("needs_attention", "identity check: no box");
+    typeInto(inp, r.lastName);
+    await sleep(500);
+    trace("identity", { typed: true });
+    // Next / Verify / Confirm / Continue only: a button reading Submit stays blocked by the guard, even here.
+    const next = [...document.querySelectorAll("button")].find((b) => visible(b) && /^(next|verify|confirm|continue)$/i.test(textOf(b)) && !submitLike(b));
+    if (!next) return finish("needs_attention", `identity check: no Next/Verify button (${[...document.querySelectorAll("button")].filter(visible).map(textOf).join(" | ").slice(0, 120)})`);
+    click(next);
+    await sleep(3000);
+    await settle(15000);
   }
 
   async function doPin() {
@@ -770,7 +795,7 @@
     }
     if (Object.values(results).some((r) => r.cleared)) { await sleep(500); after = await scan({ readOptions: false }); errors = pageErrors(); }
     // "Saved" is a notice, not an error.
-    errors = errors.filter((e) => !/^saved$|details added|form loaded/i.test(e.text));
+    errors = errors.filter((e) => !/^saved$|details added|form loaded|^apply-flow\.|a11y|fields loaded/i.test(e.text));
     const parked = after.filter((f) => f.required && !f.filled && PERSON_ONLY.test(f.label)).map((f) => f.label);
     const diag = after.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
@@ -827,6 +852,7 @@
       if (kind === "thanks") return finish("error", "the page shows a thank-you page (not expected in a test run)");
       if (kind === "email") { await doEmail(); continue; }
       if (kind === "pin") { await doPin(); continue; }
+      if (kind === "identity") { await doIdentity(); continue; }
       // A form page.
       const sig = `${pageTitle()}|${location.pathname}`;
       samePage = sig === lastSig ? samePage + 1 : 0;
