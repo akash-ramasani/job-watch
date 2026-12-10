@@ -129,3 +129,15 @@ test("'bachelor's degree or higher?' with two Yes options picks the one for a ma
   assert.equal(eng.answerQuestion(q, { ...P, education: [{ degree: "Master of Science" }, { degree: "Bachelor of Technology" }] }, null).answers?.[0]?.value, "Yes, I have a degree higher than a bachelor’s degree.");
   assert.equal(eng.answerQuestion(q, { ...P, education: [{ degree: "Bachelor of Science" }] }, null).answers?.[0]?.value, "Yes, I have a bachelor’s degree.");
 });
+
+test("Oracle round 19: one-option attestation, under-18 work permit, sponsorship type after Yes, graduation year, 2nd address line", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const a = (q, p = P) => eng.answerQuestion(q, p, null).answers?.[0]?.value ?? null;
+  assert.equal(a(sel("Mayo Clinic does not provide employment verification for overseas migrant worker offices or participate in the F-1 STEM OPT extension program.", ["By continuing the application process, you attest to understanding these requirements."])), "By continuing the application process, you attest to understanding these requirements.");
+  assert.equal(a(sel("If hired and under 18, can you furnish a work permit?", ["Yes", "No", "N/A"])), "N/A");
+  assert.equal(a(txt("If your response above is “Yes”, what type of sponsorship do you require? If no, please type N/A.")), "H-1B visa sponsorship");
+  const ed = { ...P, education: [{ degree: "Master of Science", endDate: "May 2026" }, { degree: "Bachelor of Technology", endDate: "May 2022" }] };
+  assert.equal(a({ label: "What is your expected year of graduation?", required: true, fields: [{ name: "q", type: "date" }] }, ed), "2026-05-01");
+  assert.equal(a(one("What is your expected year of graduation?"), ed), "2026");
+  assert.equal(eng.classifyQuestion(one("2nd address line")), "addressLine2");
+});

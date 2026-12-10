@@ -579,6 +579,10 @@ function classify(label, kind = "") {
   // "Do you meet the minimum age requirement for unrestricted employment...?"
   // (Equinix got "No", 2026-11-19; read before the unrestricted-work rule); not its follow-up "If you do not meet...".
   if (choice && /\b(meet|satisfy|are you of)\b.{0,20}\b(minimum|legal) (working )?age\b/.test(l) && !/\bif (you )?(do )?not\b|\bif no\b/.test(l)) return "age18";
+  // "If hired and under 18, can you furnish a work permit?" (Feinstein): not the case for an adult (N/A, else Yes).
+  if (choice && /\bunder (the age of )?(18|eighteen)\b.{0,60}\bwork permit|\bwork permit\b.{0,60}\bunder (18|eighteen)\b/.test(l)) return "minorPermit";
+  // "What is your expected year of graduation?" (Nokia): the latest degree's end, from the Profile.
+  if (!choice && /\b(year|date|month) of graduation\b|\bgraduation (date|year)\b|when (did|will|do) you (expect to )?graduate\b/.test(l) && !/high school|secondary|ged\b/.test(l)) return "graduationDate";
   // Its follow-up, for minors with a work permit: an adult answers Yes (No read as not authorized).
   if (choice && /\bif (you )?(do )?not meet the (minimum|legal) (working )?age\b/.test(l)) return "age18";
   if (/without (any )?restrictions? (to|on|as to) the length|answer .{0,3}no.{0,3} if you are (in|on|under|hold(ing)?) (a |any )?(non.?immigrant|visa)|you must answer .{0,3}no.{0,3} if you (are|hold|have)|unrestricted (legal |lawful )?(right to work|work|employment|authori[sz]ation to work|work authori[sz]ation|authori[sz]ation)|permanent(ly)? authori[sz]ed to work|authori[sz]ation to work permanently|(authori[sz]ed|eligible|able) to work .{0,40}\bfor any employer( without restrictions?)?\b|(authori[sz]ed|eligible|right|able) to work .{0,60}\b(indefinite(ly)?|on a permanent basis|permanently)\b|^(is|will) your (current )?(work|employment) authori[sz]ation\b.{0,20}\b(permanent|indefinite|unrestricted)\b|\b(work|employment) authori[sz]ation (that )?is (permanent|indefinite|unrestricted)\b/.test(l) && !/veteran|^(in )?(what|which) countr/.test(l)) return "unrestrictedAuth";
@@ -730,7 +734,7 @@ function classify(label, kind = "") {
   if (any("postal", "zip", "pincode", "pin code")) return "postalCode";
   // Word-bounded: "unit"/"apt" as substrings misfire on "opportunity"/"aptitude"
   // (this once routed "How did you hear about this opportunity?" to Apt 20).
-  if (has("address", "line 2") || /\b(?:second|2nd) line of (?:your |the )?address|address line (?:two|2)\b/.test(l) || /\bapartment\b|\bapt\.?\b|\bunit\b|\bsuite\b/.test(l)) return "addressLine2";
+  if (has("address", "line 2") || /\b(?:second|2nd) line of (?:your |the )?address|address line (?:two|2)\b|\b(?:second|2nd) address line\b|^address 2$/.test(l) || /\bapartment\b|\bapt\.?\b|\bunit\b|\bsuite\b/.test(l)) return "addressLine2";
   // One box for the whole address ("Legal Address", "Home address", "Address"):
   // street, city, state and ZIP. A form with its own City/ZIP boxes gets the
   // street line only (mapForm turns this back into addressLine1 there).
@@ -776,7 +780,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -1120,6 +1124,10 @@ export function classifyQuestion(q) {
   const primary = fields[0] || {};
   const kind = fieldKind(primary);
   let key = classify(q.label || primary.name || "", kind);
+  // A statement whose only option is to attest understanding ("By continuing the application process, you attest to
+  // understanding these requirements.", Mayo Clinic on a STEM OPT notice): an acknowledgement, whatever it is about.
+  const only = (primary.values || primary.options || []);
+  if (only.length === 1 && /\b(attest|acknowledge|understand|agree|confirm that i have read)\w*/i.test(String(only[0].label || ""))) key = "acknowledgement";
   // One self-identification question asking for "race/ethnicity and sex" (Comcast): its options say which one this
   // box is. Race options in a box read as gender went out as "I do not wish to answer" (2026-12-09 Workday audit).
   const optText = (primary.values || primary.options || []).map((o) => norm(o.label)).join(" | ");
@@ -1393,7 +1401,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // a number: let the AI write it.
   if (key === "yearsExperience" && !isSelect && /describe|briefly|tell us|explain|detail/.test(norm(label))) key = null;
   // A date picker only ever means a start date here; anything else parks.
-  if (kinds[0] === "date" && key !== "availability" && key !== "visaExpiration") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) ? "availability" : null;
+  if (kinds[0] === "date" && key !== "availability" && key !== "visaExpiration" && key !== "graduationDate") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) ? "availability" : null;
 
   // Self-identification (gender, Hispanic, race, veteran, disability): the one option that says the Profile's
   // answer, whatever the wording (lib/apply/eeo.cjs). No single match falls through to the decline below.
@@ -1711,6 +1719,22 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     if (!isSelect) return out([{ name, value: "Yes" }], SOURCE.RULE, 0.85, "meets the basic qualifications");
     const m = matchOption(primary, "Yes") || findOnly(primary, [/^yes\b/, /^i (do|meet)\b/]);
     return m ? out([{ name, value: m.value }], SOURCE.RULE, 0.85, "meets the basic qualifications") : unanswered('no "Yes" option');
+  }
+  if (key === "minorPermit") {
+    const opts = primary.values || primary.options || [];
+    const na = findOnly(primary, [/^(n\/?a|not applicable|does not apply)\b/]);
+    if (isSelect && na) return out([{ name, value: na.value }], SOURCE.RULE, 0.9, "an adult: not applicable");
+    if (isSelect) { const m = matchOption(primary, "Yes"); return m ? out([{ name, value: m.value }], SOURCE.RULE, 0.8, "an adult") : unanswered("no N/A or Yes option"); }
+    return out([{ name, value: opts.length ? "Yes" : "N/A" }], SOURCE.RULE, 0.8, "an adult");
+  }
+  if (key === "graduationDate") {
+    const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const ends = (profile.education || []).map((e) => String(e.endDate || e.end || "")).map((t) => { const m = t.match(/([a-z]{3})[a-z]*\.?\s+(\d{4})/i) || t.match(/^(\d{4})-(\d{2})/); if (!m) { const y = t.match(/\b(19|20)\d{2}\b/); return y ? { y: Number(y[0]), m: 5 } : null; } return /^\d{4}$/.test(m[1]) ? { y: Number(m[1]), m: Number(m[2]) } : { y: Number(m[2]), m: MON.indexOf(m[1].toLowerCase()) + 1 || 5 }; }).filter(Boolean);
+    if (!ends.length) return unanswered("graduation date needs the Profile's education");
+    const last = ends.sort((a, b) => b.y - a.y || b.m - a.m)[0];
+    const ll = norm(label);
+    const value = kinds[0] === "date" ? `${last.y}-${String(last.m).padStart(2, "0")}-01` : /\byear\b/.test(ll) && !/month|date/.test(ll) ? String(last.y) : `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][last.m - 1]} ${last.y}`;
+    return out([{ name, value }], SOURCE.PROFILE, 1, "latest degree's end (Profile)");
   }
   if (key === "acknowledgement") {
     if (isSelect) {
