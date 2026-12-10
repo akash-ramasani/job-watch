@@ -996,7 +996,9 @@
     }
     if (Object.values(results).some((r) => r.cleared)) { await sleep(500); after = await scan({ readOptions: false }); errors = pageErrors(); }
     // "Saved" is a notice, not an error.
-    errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading/i.test(e.text));
+    // (The profile import's banner, "Profile successfully imported. The Address1 field is required. …", stays after
+    // those fields are filled; a field still empty is counted as empty on its own.)
+    errors = errors.filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading|^profile (was )?successfully imported/i.test(e.text));
     // Also left for the person: what the answer engine declined honestly ("AI could not answer honestly from the
     // profile", a credential the person does not hold), but not a status question it has no rule for.
     const declined = new Set(review.filter((r) => /could not answer honestly|^only you can answer: (?!citizenship)/i.test(r.note || "")).map((r) => r.label));
