@@ -4044,7 +4044,7 @@ async function orcMessage(message, sender, sendResponse) {
   }
   if (message.type === "ORC_TRACE") { orcTrace(mine, message.kind || "step", { seq: message.seq, ms: message.ms, ...(message.data || {}) }); return sendResponse({ ok: true }); }
   if (message.type === "ORC_RESULT") {
-    await orcLocked(async () => { const s = await orcState(); if (s.current && s.current.runId === mine.runId) await orcEnd(s, message.status || "error", message.note || "", { ms: message.ms, blocked: message.blocked, pages: message.pages, emptyRequired: message.emptyRequired, errorCount: message.errorCount }); });
+    await orcLocked(async () => { const s = await orcState(); if (s.current && s.current.runId === mine.runId) await orcEnd(s, message.status || "error", message.note || "", { ms: message.ms, blocked: message.blocked, pages: message.pages, emptyRequired: message.emptyRequired, errorCount: message.errorCount, parked: message.parked, emptyEarlier: message.emptyEarlier, emptyEarlierLabels: message.emptyEarlierLabels }); });
     setTimeout(orcTick, 5000);
     return sendResponse({ ok: true });
   }

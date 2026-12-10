@@ -145,27 +145,51 @@
   let idCount = 0;
   const slug = (s) => nrm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "field";
 
-  /** Options shown in the document right now (an open list). */
-  function openOptions() {
-    return [...document.querySelectorAll("[role=option], .cx-select__list-item, li.oj-listview-item, .oj-listbox-result, .oj-listbox-result-label")]
-      .filter(visible).filter((o) => textOf(o) && !/^(no (results|matches)|loading)/i.test(textOf(o)));
+  /** Options shown now: those of one control's own list (its aria-controls listbox) when given, else any open list.
+   *  (Round 1, 2026-12-10: every list read the first open list's options, "2nd Lt. / Capt." for ZIP Code.) */
+  const OPTION_SEL = "[role=option], .cx-select__list-item, li.oj-listview-item, .oj-listbox-result, .oj-listbox-result-label";
+  function listboxOf(ctl) {
+    const id = ctl?.getAttribute?.("aria-controls") || ctl?.getAttribute?.("aria-owns");
+    return id ? document.getElementById(id) : null;
   }
-  async function waitOptions(ms = 3000) {
+  function openOptions(ctl = null) {
+    const box = ctl ? listboxOf(ctl) : null;
+    const scope = box || (ctl ? null : document);
+    if (!scope) return [];
+    return [...scope.querySelectorAll(OPTION_SEL)]
+      .filter(visible).filter((o) => textOf(o) && !/^(no (results|matches|items)|loading|searching)/i.test(textOf(o)));
+  }
+  async function waitOptions(ms = 3000, ctl = null) {
     const end = Date.now() + ms;
-    while (Date.now() < end) { const o = openOptions(); if (o.length) return o; await sleep(150); }
+    while (Date.now() < end) { const o = openOptions(ctl); if (o.length) return o; await sleep(150); }
     return [];
   }
-  function closeList() {
-    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+  function closeList(ctl = null) {
+    const target = ctl || document.activeElement;
+    target?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }));
+  }
+  async function closeAndWait(ctl) {
+    closeList(ctl);
+    for (let i = 0; i < 10 && ctl && ctl.getAttribute("aria-expanded") === "true"; i++) {
+      if (i === 3) { const tog = document.getElementById(`${ctl.id}-toggle-button`); if (tog && tog.getAttribute("aria-expanded") === "true") tog.click(); }
+      await sleep(150);
+    }
+  }
+  /** A real mouse press on an option (React lists choose on mousedown or click). */
+  function press(el) {
+    if (submitLike(el)) throw new Error("refused: that is a Submit button");
+    el.scrollIntoView?.({ block: "nearest" });
+    for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup"]) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
+    el.click();
   }
   /** A select's own control: what opens its list. */
   function selectControl(row) {
-    return row.querySelector("[role=combobox], oj-select-single input, .oj-select-choice, .cx-select button, .cx-select input, button[aria-haspopup], .input-row__control-container button, input.input-row__control");
+    return row.querySelector("input[role=combobox], [role=combobox], oj-select-single input, .oj-select-choice, .cx-select button, .cx-select input, button[aria-haspopup], .input-row__control-container button, input.input-row__control");
   }
   /** The pills a small list shows (cx-select-pills): buttons in the row that are not its own controls. */
   function pillsOf(row) {
-    return [...row.querySelectorAll(".cx-select-pills button, .cx-select-pills [role=button], .cx-select-pills [role=checkbox], .cx-select-pills [role=radio], .pill-form-element button, [class*='pills'] button")].filter(visible);
+    return [...row.querySelectorAll(".cx-select-pills button, .cx-select-pills [role=button], .cx-select-pills [role=checkbox], .cx-select-pills [role=radio], .cx-select-pills [role=option], .pill-form-element button, [class*='pills'] button, [class*='pill'] [role=radio], [class*='pill'] [role=option]")].filter(visible);
   }
 
   /** Every field on the page now, top to bottom. Options of closed lists are read by opening them (readOptions). */
@@ -187,7 +211,11 @@
       const radios = [...row.querySelectorAll("input[type=radio]")];
       const checks = [...row.querySelectorAll("input[type=checkbox]")];
       if (fileInput) type = "file";
-      else if (row.matches(".datepicker-row") || row.querySelector(".datepicker-row__input, .input-row-composite__inputs")) type = "date";
+      else if (row.querySelector(".phone-row, input[type=tel]")) type = "tel";
+      // Oracle's address block (geo hierarchy): Address Line 1 is a street search (Oracle Maps), ZIP Code a search list
+      // ("94109, San Francisco, San Francisco, CA") that fills City, State and County.
+      else if (row.matches(".geo-hierarchy-form-element") || row.querySelector(".geo-hierarchy-form-element")) type = "typeahead";
+      else if (row.matches(".datepicker-row") || row.querySelector(".datepicker-row__input, .datepicker-row, .input-row-composite__inputs")) type = "date";
       else if (radios.length) {
         type = "radio";
         options = radios.map((r) => ({ label: textOf(document.querySelector(`label[for="${CSS.escape(r.id)}"]`)) || r.value, value: r.value || r.id }));
@@ -218,11 +246,13 @@
         if (!c) continue;
         try {
           click(c);
-          const opts = await waitOptions(2500);
+          const opts = await waitOptions(2500, c);
           f.options = opts.slice(0, 200).map((o) => ({ label: textOf(o), value: textOf(o) }));
         } catch (_) { /* read as a closed list */ }
-        closeList();
-        await sleep(200);
+        await closeAndWait(c);
+        await sleep(150);
+        // A list that shows nothing until typed into (a search list): asked for as a typed answer, then picked.
+        if (!f.options.length) { f.type = "typeahead"; f.searchList = true; }
       }
     }
     return fields;
@@ -237,10 +267,15 @@
     if (type === "yesno") { const c = row.querySelector("input[type=checkbox]"); return { filled: !!c?.checked, text: c?.checked ? "checked" : "" }; }
     if (type === "checkbox") { const on = [...row.querySelectorAll("input[type=checkbox]:checked")]; return { filled: on.length > 0, text: on.map((c) => textOf(document.querySelector(`label[for="${CSS.escape(c.id)}"]`))).join("; ") }; }
     if (type === "select") {
-      const pillOn = pillsOf(row).filter((p) => p.getAttribute("aria-pressed") === "true" || p.getAttribute("aria-checked") === "true" || /selected|active/.test(p.className));
+      const pillOn = pillsOf(row).filter((p) => p.getAttribute("aria-pressed") === "true" || p.getAttribute("aria-checked") === "true" || p.getAttribute("aria-selected") === "true" || /selected|active|checked/i.test(p.className));
       if (pillOn.length) return { filled: true, text: pillOn.map(textOf).join("; ") };
-      const shown = textOf(row.querySelector(".oj-select-chosen, .cx-select__value, .oj-select-choice, [role=combobox], input.input-row__control, [class*='single-value'], [class*='selected-value']"));
+      const ctl = row.querySelector("input[role=combobox]");
+      const shown = clean(ctl?.value) || textOf(row.querySelector(".oj-select-chosen, .cx-select__value, .oj-select-choice, [role=combobox], input.input-row__control, [class*='single-value'], [class*='selected-value']"));
       return { filled: !!shown && !/^(select|choose|--)/i.test(shown), text: shown };
+    }
+    if (type === "typeahead" || type === "tel") {
+      const inp = row.querySelector(type === "tel" ? "input[type=tel]" : "input[role=combobox], input:not([type=hidden])");
+      return { filled: !!clean(inp?.value), text: clean(inp?.value).slice(0, 300) };
     }
     if (type === "date") {
       const parts = [...row.querySelectorAll("input, [role=combobox]")].map((x) => clean(x.value || textOf(x))).filter((x) => x && !/^(mm|dd|yyyy|month|day|year|select)/i.test(x));
@@ -264,6 +299,24 @@
     el.dispatchEvent(new KeyboardEvent("keyup", { key: "a", bubbles: true }));
     el.dispatchEvent(new Event("blur", { bubbles: false }));
     el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  }
+  /** Type into a search box key by key, so a React list searches as a person typing would. */
+  function typeSearch(el, value) {
+    el.focus();
+    setNative(el, "");
+    const v = String(value);
+    for (let i = 1; i <= v.length; i++) {
+      setNative(el, v.slice(0, i));
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: v[i - 1], bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent("keyup", { key: v[i - 1], bubbles: true }));
+    }
+  }
+  /** A row's markup, small: for the trace when a field did not take its answer. */
+  function rowHtml(row) {
+    if (!row) return "";
+    const c = row.cloneNode(true);
+    c.querySelectorAll("script, style, svg, img").forEach((n) => n.remove());
+    return c.outerHTML.replace(/ data-bind="[^"]*"/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, " ").slice(0, 4000);
   }
   /** The best option for a wanted answer: exact, then starts with, then holds every word. */
   function bestOption(opts, want, alternates = []) {
@@ -299,14 +352,16 @@
     const c = selectControl(row);
     if (!c) return { ok: false, error: "no list control" };
     click(c);
-    let opts = await waitOptions(3000);
+    let opts = await waitOptions(3000, c);
     // A searchable list: type the answer to narrow it.
-    if ((!opts.length || !bestOption(opts, want, alternates)) && c.tagName === "INPUT") { typeInto(c, want); await sleep(900); opts = await waitOptions(3000); }
+    if ((!opts.length || !bestOption(opts, want, alternates)) && c.tagName === "INPUT") { typeSearch(c, want); await sleep(1200); opts = await waitOptions(4000, c); }
     const o = bestOption(opts, want, alternates);
-    if (!o) { const seen = opts.map(textOf).slice(0, 15); closeList(); return { ok: false, error: "no matching option", seen }; }
-    click(o.closest("[role=option], li") || o);
-    await sleep(400);
-    return { ok: true, picked: textOf(o) };
+    if (!o) { const seen = opts.map(textOf).slice(0, 15); await closeAndWait(c); return { ok: false, error: "no matching option", seen }; }
+    press(o.closest("[role=option], li") || o);
+    await sleep(500);
+    if (c.getAttribute("aria-expanded") === "true") await closeAndWait(c);
+    const st = stateOf(row, "select");
+    return { ok: st.filled, picked: textOf(o), shown: st.text, ...(st.filled ? {} : { error: "picked but the box stayed empty", html: rowHtml(row) }) };
   }
   async function applyFill(f, pkg) {
     const row = rowOf(f.path);
@@ -376,14 +431,28 @@
         return { ok: out.length > 0, picked: out.join("/") };
       }
       if (type === "typeahead") {
-        const inp = row.querySelector("input");
+        const inp = row.querySelector("input[role=combobox]") || row.querySelector("input:not([type=hidden])");
         if (!inp) return { ok: false, error: "no input" };
-        typeInto(inp, String(want));
-        await sleep(1200);
-        const opts = await waitOptions(3500);
-        const o = bestOption(opts, String(want), f.alternates || []) || (opts.length === 1 ? opts[0] : null);
-        if (o) { click(o.closest("[role=option], li") || o); await sleep(400); return { ok: true, picked: textOf(o) }; }
-        return { ok: !!clean(inp.value), picked: inp.value, typedOnly: true, seen: opts.map(textOf).slice(0, 10) };
+        if (stateOf(row, "typeahead").filled && nrm(stateOf(row, "typeahead").text).includes(nrm(want))) return { ok: true, picked: inp.value, kept: true };
+        const geo = row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element");
+        const zip = /zip|postal/i.test(f.label || "");
+        typeSearch(inp, String(want));
+        await sleep(geo ? 2000 : 1200);
+        const opts = await waitOptions(geo ? 6000 : 4000, inp);
+        // ZIP: the option that starts with the code; a street: the suggestion that holds the number and street name.
+        const o = (zip ? opts.find((x) => nrm(textOf(x)).startsWith(nrm(want))) : null) || bestOption(opts, String(want), f.alternates || []) || (opts.length === 1 ? opts[0] : null);
+        if (o) {
+          press(o.closest("[role=option], li") || o);
+          await sleep(geo ? 2500 : 600);
+          await settle(6000);
+          const st = stateOf(row, "typeahead");
+          return { ok: st.filled, picked: textOf(o), shown: st.text, ...(st.filled ? {} : { error: "picked but the box stayed empty", html: rowHtml(row) }) };
+        }
+        inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+        inp.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        await sleep(400);
+        const st = stateOf(row, "typeahead");
+        return { ok: st.filled, picked: inp.value, typedOnly: true, seen: opts.map(textOf).slice(0, 10), ...(st.filled ? {} : { error: "no suggestion matched", html: rowHtml(row) }) };
       }
       const inp = row.querySelector("textarea, input:not([type=hidden]):not([type=file])");
       if (!inp) return { ok: false, error: "no input" };
@@ -469,10 +538,13 @@
             const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v }, pkgCache || {});
             results.push({ label: fd.label, type: fd.type, required: fd.required, value: v, ...r });
           }
-          const save = [...form.querySelectorAll("button, [role=button]")].filter(visible).find((b) => /^(save|add|done|ok|update)$/i.test(textOf(b)));
+          const SAVE = /^(save|add|done|ok|update|save and close|add (education|experience|item)|save (education|experience))$/i;
+          const save = [...form.querySelectorAll("button, [role=button]")].filter(visible).find((b) => SAVE.test(textOf(b)))
+            || [...block.querySelectorAll("button, [role=button]")].filter(visible).find((b) => SAVE.test(textOf(b)) && b !== addBtn)
+            || [...document.querySelectorAll(".timeline-form-inline button, .timeline-form button, .profile-item-content button, [class*='timeline'] button, [class*='tile-form'] button")].filter(visible).find((b) => SAVE.test(textOf(b)));
           let saved = false;
           if (save && !submitLike(save)) { click(save); saved = true; await sleep(1500); await settle(8000); }
-          added.push({ kind, title, entry: kind === "work" ? `${entry.title} | ${entry.company}` : `${entry.degree || ""} | ${entry.school}`, saved, saveButton: textOf(save), fields: results, errors: pageErrors() });
+          added.push({ kind, title, entry: kind === "work" ? `${entry.title} | ${entry.company}` : `${entry.degree || ""} | ${entry.school}`, saved, saveButton: textOf(save), fields: results, errors: pageErrors(), ...(saved ? {} : { formHtml: rowHtml(form).slice(0, 4000), buttons: [...block.querySelectorAll("button, [role=button]")].filter(visible).map(textOf).slice(0, 15) }) });
         }
       }
     }
@@ -500,6 +572,35 @@
     return null;
   }
 
+  // Fields only the person has: left for them, counted as parked (not a failure). Generic required attachments beyond
+  // the résumé and cover letter (transcripts, references, certificates) are the person's too.
+  const PERSON_ONLY = /national identifier|national id\b|social security|\bssn\b|last (four|4) digits|driver'?s? licen[cs]e|passport number|reference #?\s*\d|references?\b.{0,40}\b(name|phone|e-?mail|contact)|transcript|^upload attachment$|^attachments?$|supporting documents?$|certification number|licen[cs]e number/i;
+  const geoRow = (row) => !!row && (row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element"));
+
+  /** Answers for these fields from the server (one call), merged into pkgCache. */
+  async function compute(fields, all) {
+    const payload = all.map(({ section: _s, filled: _f, current, searchList: _sl, ...f }) => (fields.some((x) => x.id === f.id) ? f : { ...f, options: [], given: current }));
+    const res = await sendMsg({ type: "GET_GENERIC_FILL_DATA", source: "oracle", applyUrl: location.href, formKey: "", externalId: JOB.id || "", domFields: payload, jobTitle: JOB.title || "", companyName: JOB.companyName || "", locationName: JOB.locationName || "", descriptionText: "" });
+    if (!res?.ok || !res.data) return { error: res?.error || "compute failed" };
+    const pkg = res.data;
+    pkgCache = { ...(pkgCache || {}), ...pkg, resumeB64: pkg.resumeB64 || pkgCache?.resumeB64, coverB64: pkg.coverB64 || pkgCache?.coverB64 };
+    history = history || pkg.history || null;
+    return { pkg };
+  }
+
+  async function fillAll(pkg, fields, results) {
+    const order = new Map(fields.map((f, i) => [f.id, i]));
+    for (const f of (pkg?.fills || []).filter((x) => order.has(x.path)).sort((a, b) => order.get(a.path) - order.get(b.path))) {
+      const row = rowOf(f.path);
+      // City, State, County: filled by the ZIP Code's pick; not typed over.
+      if (geoRow(row) && !/address line 1|zip|postal/i.test(f.label || "") && stateOf(row, "typeahead").filled) { results[f.path] = { ok: true, kept: true, picked: stateOf(row, "typeahead").text, value: f.value, source: f.source || "" }; continue; }
+      let r = await applyFill(f, pkgCache);
+      if (!r.ok && !/no resume bytes/.test(r.error || "")) { await sleep(700); r = await applyFill(f, pkgCache); }
+      results[f.path] = { ...r, value: Array.isArray(f.values) ? f.values : f.value, source: f.source || "", note: f.note || "" };
+      await sleep(120);
+    }
+  }
+
   async function doForm() {
     await settle(15000);
     pageNo++;
@@ -507,45 +608,67 @@
     const title = pageTitle();
     let fields = await scan({ readOptions: true });
     for (const f of fields) fieldTypes.set(f.id, f.type);
-    const send = fields.filter((f) => !f.filled || f.type === "file");
-    const payload = fields.map(({ section: _s, filled: _f, current, ...f }) => (send.includes(fields.find((x) => x.id === f.id)) ? f : { ...f, options: [], given: current }));
-    let pkg = null;
-    if (send.length) {
-      const res = await sendMsg({ type: "GET_GENERIC_FILL_DATA", source: "oracle", applyUrl: location.href, formKey: "", externalId: JOB.id || "", domFields: payload, jobTitle: JOB.title || "", companyName: JOB.companyName || "", locationName: JOB.locationName || "", descriptionText: "" });
-      if (!res?.ok || !res.data) { trace("page", { pageNo, title, fields, error: res?.error || "compute failed" }); return finish("error", `could not compute the answers: ${res?.error || "unknown"}`); }
-      pkg = res.data;
-      pkgCache = { ...(pkgCache || {}), ...pkg, resumeB64: pkg.resumeB64 || pkgCache?.resumeB64, coverB64: pkg.coverB64 || pkgCache?.coverB64 };
-      history = history || pkg.history || null;
-    }
     const results = {};
-    const order = new Map(fields.map((f, i) => [f.id, i]));
-    for (const f of (pkg?.fills || []).filter((x) => order.has(x.path)).sort((a, b) => order.get(a.path) - order.get(b.path))) {
-      let r = await applyFill(f, pkgCache);
-      if (!r.ok && !/no resume bytes/.test(r.error || "")) { await sleep(700); r = await applyFill(f, pkgCache); }
-      results[f.path] = { ...r, value: Array.isArray(f.values) ? f.values : f.value, source: f.source || "", note: f.note || "" };
-      await sleep(120);
+    const allFills = [];
+    const review = [];
+    const gate = [];
+    const seen = new Set();
+    // Up to four rounds: fields that appear after an answer (the address block after Country, follow-up questions)
+    // are read and answered too.
+    for (let round = 0; round < 4 && !finished; round++) {
+      if (round > 0) {
+        await settle(6000);
+        const now = await scan({ readOptions: true });
+        for (const f of now) fieldTypes.set(f.id, f.type);
+        const fresh = now.filter((f) => !seen.has(f.id) && !f.filled);
+        fields = [...fields, ...now.filter((f) => !fields.some((x) => x.id === f.id))];
+        if (!fresh.length) break;
+      }
+      const send = fields.filter((f) => !seen.has(f.id) && (!f.filled || f.type === "file"));
+      for (const f of fields) seen.add(f.id);
+      if (!send.length) { if (round > 0) break; continue; }
+      const { pkg, error } = await compute(send, fields);
+      if (error) { trace("page", { pageNo, title, fields, error }); return finish("error", `could not compute the answers: ${error}`); }
+      allFills.push(...(pkg.fills || []));
+      review.push(...(pkg.review || []));
+      gate.push(...(pkg.reasons || []));
+      await fillAll(pkg, fields, results);
     }
     await addTimeline().catch((e) => trace("timeline-error", { error: e.message }));
     await sleep(600);
-    const after = await scan({ readOptions: false });
-    const errors = pageErrors();
-    const snapshot = JOB.firstOfTenant || errors.length || fields.some((f) => !f.label) ? formHtml() : "";
+    let after = await scan({ readOptions: false });
+    let errors = pageErrors();
+    // An optional box the page refuses ("Enter a whole number" for "Length of Willing to Relocate"): emptied, since a
+    // blank optional answer is true and a refused one blocks the page.
+    for (const e of errors) {
+      const fld = after.find((x) => x.label === e.label);
+      const row = fld && rowOf(fld.id);
+      if (!fld || fld.required || !row || /^saved$/i.test(e.text)) continue;
+      const inp = row.querySelector("textarea, input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio])");
+      if (inp && clean(inp.value)) { typeInto(inp, ""); results[fld.id] = { ...(results[fld.id] || {}), cleared: `optional, refused: ${e.text}` }; }
+    }
+    if (Object.values(results).some((r) => r.cleared)) { await sleep(500); after = await scan({ readOptions: false }); errors = pageErrors(); }
+    // "Saved" is a notice, not an error.
+    errors = errors.filter((e) => !/^saved$/i.test(e.text));
+    const parked = after.filter((f) => f.required && !f.filled && PERSON_ONLY.test(f.label)).map((f) => f.label);
+    const diag = after.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
+    const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
     trace("page", {
       pageNo, title, ms: Date.now() - started,
       fields: fields.map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required, section: f.section, options: f.options.slice(0, 60).map((o) => o.label), filledBefore: f.filled, before: f.current })),
-      fills: (pkg?.fills || []).map((f) => ({ path: f.path, label: f.label, kind: f.kind, value: Array.isArray(f.values) ? f.values : typeof f.value === "string" ? f.value.slice(0, 400) : f.value, source: f.source || "", note: f.note || "" })),
-      results, review: pkg?.review || [], gate: pkg?.reasons || [],
+      fills: allFills.map((f) => ({ path: f.path, label: f.label, kind: f.kind, value: Array.isArray(f.values) ? f.values : typeof f.value === "string" ? f.value.slice(0, 400) : f.value, source: f.source || "", note: f.note || "" })),
+      results, review, gate,
       after: after.map((f) => ({ id: f.id, label: f.label, type: f.type, required: f.required, filled: f.filled, value: f.current })),
-      errors, html: snapshot,
+      errors, parked, diag, html: snapshot,
     });
-    return { fields: after, errors };
+    return { fields: after, errors, parked };
   }
   function formHtml() {
-    const root = document.querySelector(".apply-flow, apply-flow, main") || document.body;
+    const root = document.querySelector(".apply-flow-section, .apply-flow-content, apply-flow-section") || document.querySelector(".apply-flow, apply-flow, main") || document.body;
     const copy = root.cloneNode(true);
-    copy.querySelectorAll("script, style, svg, img, link").forEach((n) => n.remove());
+    copy.querySelectorAll("script, style, svg, img, link, header, .app-header").forEach((n) => n.remove());
     copy.querySelectorAll("input").forEach((i) => { if (i.type === "email" || /email/i.test(i.name || "")) i.setAttribute("value", "[email]"); });
-    return copy.outerHTML.replace(/\s+/g, " ").slice(0, 150000);
+    return copy.outerHTML.replace(/ data-bind="[^"]*"/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, " ").slice(0, 150000);
   }
 
   async function nextPage() {
@@ -564,6 +687,8 @@
     return "stuck";
   }
 
+  const emptyEarlier = [];
+  const parkedTotal = [];
   async function run() {
     let samePage = 0;
     let lastSig = "";
@@ -571,7 +696,7 @@
       if (Date.now() - t0 > 14 * 60 * 1000) return finish("error", "timed out after 14 minutes");
       await settle(10000);
       const kind = pageKind();
-      if (kind === "loading") { await sleep(2000); if (pageKind() === "loading" && step > 8) return finish("error", `the page did not load (${document.title.slice(0, 80)})`); continue; }
+      if (kind === "loading") { await sleep(2000); if (pageKind() === "loading" && step > 8) { trace("unknown-page", { title: document.title.slice(0, 120), url: location.href.slice(0, 300), text: (document.body?.innerText || "").slice(0, 3000), html: formHtml() }); return finish("error", `the page did not load (${document.title.slice(0, 80)})`); } continue; }
       if (kind === "posting") { const b = [...document.querySelectorAll("button.apply-now-button")].find(visible); if (b) click(b); await sleep(4000); continue; }
       if (kind === "closed") return finish("error", "job closed: no longer available");
       if (kind === "existing") return finish("skipped", "already applied (Oracle shows an earlier application)");
@@ -586,10 +711,14 @@
       const page = await doForm();
       if (!page || finished) return;
       if (lastPageVisible() && ![...document.querySelectorAll(".apply-flow-pagination__button")].some((b) => visible(b) && /^next$/i.test(textOf(b)))) {
-        const open = page.fields.filter((f) => f.required && !f.filled);
-        return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}`, { emptyRequired: open.length, errorCount: page.errors.length });
+        const open = page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label));
+        const parkedAll = [...parkedTotal, ...(page.parked || [])];
+        return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}${parkedAll.length ? `; left for you: ${parkedAll.join("; ").slice(0, 200)}` : ""}`, { emptyRequired: open.length, errorCount: page.errors.length, parked: parkedAll.length, emptyEarlier: emptyEarlier.length, emptyEarlierLabels: emptyEarlier.slice(0, 20) });
       }
       if (samePage >= 2) return finish("needs_attention", `stopped on "${pageTitle()}": Next did not move on after two tries (${page.errors.map((e) => `${e.label}: ${e.text}`).join("; ").slice(0, 300)})`);
+      // Required fields left empty on this page (Oracle lets some pages move on with them empty; Submit would refuse).
+      emptyEarlier.push(...page.fields.filter((f) => f.required && !f.filled && !PERSON_ONLY.test(f.label)).map((f) => `p${pageNo}: ${f.label}`));
+      parkedTotal.push(...(page.parked || []));
       const moved = await nextPage();
       if (moved === false) return finish("needs_attention", `no Next or Submit button on "${pageTitle()}"`);
       trace("next", { from: pageNo, result: moved === true ? "moved" : moved, errors: moved === true ? [] : pageErrors() });
