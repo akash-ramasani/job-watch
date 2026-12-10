@@ -153,3 +153,13 @@ test("'Do you currently hold a visa for education or employment sponsorship?' is
   const eng = await import("../lib/apply/answer-engine.mjs");
   assert.equal(eng.answerQuestion(sel("Do you currently hold a visa for education or employment sponsorship?", ["Yes", "No"]), P, null).answers?.[0]?.value, "Yes");
 });
+
+test("years of IT experience is the whole career for a software engineer (owner, 2026-12-10); an IT support desk still is not", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const Q = { ...P, yearsOfExperience: 5.8, resumeText: "Senior Software Engineer. React, Node.js, AWS, Kubernetes, PostgreSQL." };
+  const a = (q) => eng.answerQuestion(q, Q, null).answers?.[0]?.value ?? null;
+  assert.equal(a(one("How many years of IT experience do you have?")), "5.8");
+  assert.equal(a(one("Years of experience in Information Technology")), "5.8");
+  assert.equal(a(sel("How many years of IT experience do you have?", ["0-2", "3-5", "5+"])), "5+");
+  assert.equal(a(one("Years of professional IT Support experience")), "0");
+});

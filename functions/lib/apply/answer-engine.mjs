@@ -1838,7 +1838,10 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
       return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of that on the resume") : unanswered(`${desk[0]} years: none on the resume, and no zero option`);
     }
-    if (what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
+    // "Years of IT experience" / "in Information Technology" is the whole career for a software engineer (owner, 2026-12-10):
+    // never 0 just because the resume does not spell out "IT".
+    const itAll = /^(it|information technology)\b(?!\s*(support|help|service|desk))|\b(in|of) (the )?(it|information technology)( industry| field| sector)?\s*\??$/.test(what);
+    if (!itAll && what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
       if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
       const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
       if (m) return out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of that on the resume");
