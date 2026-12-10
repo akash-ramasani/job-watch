@@ -3936,14 +3936,14 @@ self.jwOrcTest = {
 };
 /** The PIN Oracle emails a returning candidate: the newest one received after `since`, not handed out before. */
 async function orcPin(since, host, company) {
-  const end = Date.now() + 3 * 60 * 1000;
+  const end = Date.now() + 5 * 60 * 1000; // Oracle's PIN mail can take over 3 minutes (Baylor, 2026-12-10)
   const co = String(company || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const pod = String(host || "").split(".")[0].toLowerCase();
   while (Date.now() < end) {
     const token = await gmailToken(false);
     const auth = { headers: { Authorization: `Bearer ${token}` } };
     const q = encodeURIComponent("newer_than:1d (verification OR verify OR PIN OR passcode OR code OR identity OR confirm)");
-    const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=10`, auth).then((r) => r.json());
+    const list = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=20`, auth).then((r) => r.json());
     if (list.error) throw new Error(`Gmail: ${list.error.message || list.error.code} (reconnect Gmail in the JobWatch popup)`);
     const { jwOrcCodes = {} } = await chrome.storage.local.get("jwOrcCodes");
     const found = [];
@@ -4044,7 +4044,7 @@ async function orcMessage(message, sender, sendResponse) {
     return sendResponse(email ? { ok: true, email, lastName: String(u.lastName || "").trim(), home } : { ok: false, error: "no email: connect Gmail in the popup or sign in to JobWatch" });
   }
   if (message.type === "ORC_PIN") {
-    try { const code = await orcPin(Number(message.since) || Date.now() - 180000, message.host, message.companyName || mine.companyName); return sendResponse(code ? { ok: true, code } : { ok: false, error: "no PIN email in 3 minutes" }); }
+    try { const code = await orcPin(Number(message.since) || Date.now() - 180000, message.host, message.companyName || mine.companyName); return sendResponse(code ? { ok: true, code } : { ok: false, error: "no PIN email in 5 minutes" }); }
     catch (e) { return sendResponse({ ok: false, error: e.message }); }
   }
   if (message.type === "ORC_TRACE") { orcTrace(mine, message.kind || "step", { seq: message.seq, ms: message.ms, ...(message.data || {}) }); return sendResponse({ ok: true }); }

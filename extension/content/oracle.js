@@ -645,7 +645,7 @@
     const since = Date.now() - 3 * 60 * 1000;
     trace("pin-asked", { digits: document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']").length });
     const r = await sendMsg({ type: "ORC_PIN", since, host: location.hostname, companyName: JOB.companyName || "" });
-    if (!r?.ok || !r.code) { trace("pin-missing", { error: r?.error || "no code" }); return finish("needs_attention", `PIN email not found: ${r?.error || "no code in Gmail after 3 minutes"}`); }
+    if (!r?.ok || !r.code) { trace("pin-missing", { error: r?.error || "no code" }); return finish("needs_attention", `PIN email not found: ${r?.error || "no code in Gmail after 5 minutes"}`); }
     const boxes = [...document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']")].filter(visible);
     const code = String(r.code);
     if (boxes.length === 1) typeInto(boxes[0], code);
@@ -666,7 +666,8 @@
     const added = [];
     for (const block of blocks) {
       const title = textOf(block.querySelector(".apply-flow-block__title, .apply-flow-block-title"));
-      const required = !!block.querySelector(".apply-flow-block__title--required, .apply-flow-block__title--required-star") || /\*/.test(title);
+      const required = !!block.querySelector(".apply-flow-block__title--required, .apply-flow-block__title--required-star") || /\*/.test(title)
+        || /must add at least one (experience|education|entry)/i.test(block.innerText || "") || /must add at least one (experience|education|entry)/i.test(pageErrors().map((e) => e.text).join(" "));
       const items = block.querySelectorAll(".timeline-item, .beautiful-timeline-item, .profile-item-tile:not(.apply-flow-profile-item-tile__new-tile), .apply-flow-profile-item-tile__summary").length;
       if (items || !required || !history) continue;
       const kinds = /educat/i.test(title) ? ["education"] : /experien|employ|work/i.test(title) ? ["work", "education"] : [];
@@ -795,6 +796,9 @@
       // refused with "Enter a whole number").
       const fd = fields.find((x) => x.id === f.path);
       if (fd && !fd.required && /^(length|duration)\b|how (long|many)|number of|percentage|\bpercent\b/i.test(f.label || "") && !/^\s*\d/.test(String(f.value ?? ""))) { results[f.path] = { ok: true, skipped: "optional number box, answer is not a number", value: f.value, source: f.source || "" }; continue; }
+      // An optional "I choose not to disclose …" box is left alone (Trinity: ticking it froze the page; the answer is
+      // already given in its own list).
+      if (fd && !fd.required && fd.type === "yesno" && /not to disclose|prefer not|decline to (answer|state|identify)/i.test(f.label || "")) { results[f.path] = { ok: true, skipped: "optional decline box left alone", source: f.source || "" }; continue; }
       // City, State, County: filled by the ZIP Code's pick; not typed over.
       if (geoRow(row) && !/address line 1|zip|postal/i.test(f.label || "") && stateOf(row, "typeahead").filled) { results[f.path] = { ok: true, kept: true, picked: stateOf(row, "typeahead").text, value: f.value, source: f.source || "" }; continue; }
       const t1 = Date.now();
@@ -886,7 +890,13 @@
         timing.push({ round, rescan: Date.now() - ts });
         for (const f of now) fieldTypes.set(f.id, f.type);
         // Only new required fields are worth another round trip to the server (each takes tens of seconds).
-        const fresh = now.filter((f) => !seen.has(f.id) && !f.filled && f.required);
+        let fresh = now.filter((f) => !seen.has(f.id) && !f.filled && f.required);
+        // A follow-up list whose options come a moment after its parent's answer (Citizens: "Internet Posting"): read again.
+        if (fresh.some((f) => f.type === "select" && !f.options.length)) {
+          await sleep(4000); await waitLoaded(document, 15000);
+          const again = await limit(scan({ readOptions: true }), 120000, "reading the page again");
+          if (Array.isArray(again)) { for (const f of again) { fieldTypes.set(f.id, f.type); const i = now.findIndex((x) => x.id === f.id); if (i >= 0) now[i] = f; else now.push(f); } fresh = now.filter((f) => !seen.has(f.id) && !f.filled && f.required); }
+        }
         fields = [...fields, ...now.filter((f) => !fields.some((x) => x.id === f.id))];
         if (!fresh.length) break;
       }
