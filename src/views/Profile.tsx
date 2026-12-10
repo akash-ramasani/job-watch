@@ -1052,37 +1052,42 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                   const deviceType = session.deviceInfo?.deviceType || session.deviceType || "Desktop";
                   const location   = session.deviceInfo?.location   || session.location   || null;
                   const state = sessionState(session, userMeta, localSessionToken);
+                  // Older rows: an iPhone or iPad asking for desktop sites was recorded as macOS.
+                  const shownOs = /macos/i.test(os) && deviceType === "Mobile" ? "iPhone" : /macos/i.test(os) && deviceType === "Tablet" ? "iPad" : os;
                   const live = state === "this" || state === "active";
-                  const when = (v: unknown) => hasToDate(v) ? new Date(v.toDate()).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
+                  const when = (v: unknown) => hasToDate(v) ? new Date(v.toDate()).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
 
                   return (
-                    <li key={session.id} className="flex items-center justify-between gap-4 py-4">
-                      <div className="flex min-w-0 items-center gap-4">
-                        <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", live ? "bg-emerald-50 text-emerald-600" : "bg-gray-900/[0.03] text-gray-400")}>
-                          {deviceIcon(deviceType, os)}
+                    <li key={session.id} className="flex items-start gap-3 py-4 sm:gap-4">
+                      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", live ? "bg-emerald-50 text-emerald-600" : "bg-gray-900/[0.03] text-gray-400")}>
+                        {deviceIcon(deviceType, shownOs)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="min-w-0 text-sm/6 font-semibold text-gray-900">
+                            {session.label || <>{browser} <span className="font-normal text-gray-500">on</span> {shownOs}</>}
+                          </p>
+                          {state === "this" ? (
+                            <Badge tone="positive">This device</Badge>
+                          ) : state === "active" ? (
+                            <Badge tone="positive">Signed in</Badge>
+                          ) : state === "replaced" ? (
+                            <Badge tone="negative">Replaced</Badge>
+                          ) : (
+                            <Badge tone="neutral">Signed out</Badge>
+                          )}
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-sm/6 font-semibold text-gray-900">
-                            {session.label || <>{browser} <span className="font-normal text-gray-500">on</span> {os}</>}
+                        <div className="mt-1 space-y-0.5 text-xs/5 text-gray-500">
+                          {location ? <p>{session.network ? "Near " : ""}{location}</p> : null}
+                          <p className="break-all">
+                            {session.ip}{session.network ? <span className="break-normal"> · {session.network}</span> : null}
                           </p>
-                          <p className="text-xs text-gray-500">
-                            {location ? `${session.network ? "Near " : ""}${location} (${session.ip}${session.network ? `, ${session.network}` : ""})` : session.ip} &nbsp;·&nbsp;
-                            Signed in {when(session.loginAt) || "recently"}
-                            {!live && when(session.endedAt) ? (
-                              <> &nbsp;·&nbsp; {session.endReason === "replaced" ? `Replaced${session.endedBy ? ` by ${session.endedBy}` : ""}` : "Signed out"} {when(session.endedAt)}</>
-                            ) : null}
-                          </p>
+                          <p>Signed in {when(session.loginAt) || "recently"}</p>
+                          {!live && when(session.endedAt) ? (
+                            <p>{session.endReason === "replaced" ? `Replaced${session.endedBy ? ` by ${session.endedBy}` : ""}` : "Signed out"} {when(session.endedAt)}</p>
+                          ) : null}
                         </div>
                       </div>
-                      {state === "this" ? (
-                        <Badge tone="positive">This device</Badge>
-                      ) : state === "active" ? (
-                        <Badge tone="positive">Signed in</Badge>
-                      ) : state === "replaced" ? (
-                        <Badge tone="negative">Replaced</Badge>
-                      ) : (
-                        <Badge tone="neutral">Signed out</Badge>
-                      )}
                     </li>
                   );
                 })}
