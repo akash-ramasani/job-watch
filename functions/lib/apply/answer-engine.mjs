@@ -348,6 +348,12 @@ function classify(label, kind = "") {
   if (choice && /please acknowledge|acknowledge receipt|confirm (your|that you) understand/.test(l) && /outside (business|activit)|secondary employment|conflict of interest|code of (business )?conduct/.test(l)) return "acknowledgement";
   // Board seats, an outside business, a second job, an elected office (Micron, Cigna, U.S. Bank, University of Miami).
   if (choice && /board of directors|board positions?|outside (business|activities|employment)|secondary employment|other business or employment|ownership interest in a business|own (or have )?.{0,30}business|publicly elected|run for .{0,20}office/.test(l)) return "outsideActivities";
+  // "Please provide the name of the job board" (St. Olaf, after "how did you hear": Job Board): the board named in the
+  // how-did-you-hear lists' rule, LinkedIn.
+  if (text && /\bname of the (job board|job site|website|site)\b/.test(l) && !/company|employer|school/.test(l)) return "jobBoardName";
+  // "List any membership and/or positions you hold in any state, local, and/or national professional organizations"
+  // (Mississippi): none on the resume, "None".
+  if (text && /\b(membership|memberships|member of)\b/.test(l) && /\b(professional|organi[sz]ation|association|society|societies|board)\b/.test(l) && /\b(list|provide|describe|share|name)\b/.test(l)) return "memberships";
   // "Please share any potential conflicts of interest or outside activities that could affect … your work at Akamai"
   // in a box: the Profile's answer in words ("None."), not AI prose (2026-12-10, Oracle runs).
   if (text && /\bconflicts? of interest\b|\boutside (business )?activities\b/.test(l) && /\b(share|describe|list|disclose|explain|identify|provide|detail)\b/.test(l) && !/\backnowledg|\bagree\b|\bcode of conduct\b/.test(l)) return "outsideActivities";
@@ -783,7 +789,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["jobBoardName", "memberships", "outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -1722,6 +1728,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     if (!isSelect) return out([{ name, value: "Yes" }], SOURCE.RULE, 0.85, "meets the basic qualifications");
     const m = matchOption(primary, "Yes") || findOnly(primary, [/^yes\b/, /^i (do|meet)\b/]);
     return m ? out([{ name, value: m.value }], SOURCE.RULE, 0.85, "meets the basic qualifications") : unanswered('no "Yes" option');
+  }
+  if (key === "jobBoardName") return out([{ name, value: "LinkedIn" }], SOURCE.RULE, 0.9, "the board the how-did-you-hear rule names");
+  if (key === "memberships") {
+    const text = `${profile.resumeText || ""} ${(profile.certifications || []).join(" ")}`;
+    if (/\b(member|membership) of\b|\bassociation for computing\b|\bieee\b|\bacm\b/i.test(text)) return unanswered("memberships: the resume names one; the person lists them");
+    return out([{ name, value: "None" }], SOURCE.RESUME, 0.9, "no professional memberships on the resume");
   }
   if (key === "minorPermit") {
     const opts = primary.values || primary.options || [];

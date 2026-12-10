@@ -163,3 +163,9 @@ test("years of IT experience is the whole career for a software engineer (owner,
   assert.equal(a(sel("How many years of IT experience do you have?", ["0-2", "3-5", "5+"])), "5+");
   assert.equal(a(one("Years of professional IT Support experience")), "0");
 });
+
+test("Oracle round 25: the job board's name, professional memberships", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  assert.equal(eng.answerQuestion(txt("Please provide the name of the job board"), P, null).answers?.[0]?.value, "LinkedIn");
+  assert.equal(eng.answerQuestion(txt("List any membership and/or positions you hold in any state, local, and/or national professional organizations."), P, null).answers?.[0]?.value, "None");
+});
