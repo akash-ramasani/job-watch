@@ -406,18 +406,33 @@
     const want = Array.isArray(f.values) ? f.values[0] : f.value;
     try {
       if (f.kind === "file") {
-        const input = row.querySelector("input[type=file]");
+        // Oracle redraws its upload button (resume-upload-button / cover-letter-upload-button) and our mark goes with
+        // it: the input is found again by its label ("Upload Resume", "Upload Cover Letter").
+        let input = row.querySelector("input[type=file]");
+        if (!input || !input.isConnected) {
+          const lab = [...document.querySelectorAll("label.file-form-element__label, label[for]")].find((l) => nrm(textOf(l)) === nrm(f.label));
+          input = lab ? document.getElementById(lab.getAttribute("for")) : null;
+        }
         const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
         const name = f.file === "cover" ? pkg.coverName : pkg.resumeName;
         if (!input || !b64) return { ok: false, error: b64 ? "no file input" : "no resume bytes" };
+        const section = input.closest(".file-upload-wrapper__section, resume-upload-button, cover-letter-upload-button") || input.closest(".apply-flow-block") || document.body;
         const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
         const dt = new DataTransfer();
         dt.items.add(new File([bytes], name || "resume.pdf", { type: "application/pdf" }));
         input.files = dt.files;
         input.dispatchEvent(new Event("input", { bubbles: true }));
         input.dispatchEvent(new Event("change", { bubbles: true }));
-        await sleep(2500);
-        return { ok: true, picked: name };
+        // Attached only when the page shows the file (its name in the upload section) or says why not; up to 20 s.
+        const base = nrm(String(name || "").replace(/\.[a-z0-9]+$/i, "")).slice(0, 24);
+        for (let i = 0; i < 28; i++) {
+          await sleep(700);
+          const sec = section.isConnected ? section : document.body;
+          const errs = [...sec.querySelectorAll("[id^='file-upload-errors'], .attachment-upload-button__error, [role=alert]")].map(textOf).filter(Boolean);
+          if (errs.length) return { ok: false, error: `upload refused: ${errs.join("; ").slice(0, 160)}`, picked: name };
+          if (base && nrm(sec.innerText || "").includes(base)) return { ok: true, picked: name, verified: true };
+        }
+        return { ok: false, error: "the page did not show the uploaded file", picked: name, html: rowHtml(section.isConnected ? section : row) };
       }
       const type = fieldTypes.get(f.path) || "";
       if (type === "tel") {
@@ -854,6 +869,12 @@
     let after = await limit(scan({ readOptions: false }), 60000, "reading the result");
     if (!Array.isArray(after)) after = [];
     let errors = pageErrors();
+    // An upload whose row Oracle redrew: present in the result as filled when the page showed the file.
+    for (const [path, r] of Object.entries(results)) {
+      if (!r?.verified || after.some((x) => x.id === path)) continue;
+      const fd = fields.find((x) => x.id === path);
+      if (fd) after.push({ id: path, label: fd.label, type: "file", required: fd.required, filled: true, current: r.picked || "" });
+    }
     // An optional box the page refuses ("Enter a whole number" for "Length of Willing to Relocate"): emptied, since a
     // blank optional answer is true and a refused one blocks the page.
     for (const e of errors) {
