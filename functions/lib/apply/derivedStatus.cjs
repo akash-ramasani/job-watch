@@ -102,4 +102,30 @@ function statusSentence(p) {
   return t;
 }
 
-module.exports = { FIXED_ANSWERS, isUsCitizen, withDerivedStatus, statusOf, statusSentence, longDateOf, STATUSES };
+/** "July 2029": the end of a 24-month STEM OPT extension that would start when the current OPT ends. "" when unknown. */
+function stemEndOf(p) {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(p?.visaExpiration || ""));
+  if (!m) return "";
+  const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  return `${months[+m[2] - 1]} ${+m[1] + 2}`;
+}
+
+/**
+ * For a box asking about the sponsorship needed ("Please describe the type of sponsorship and/or support you may
+ * require", "Please specify your timeframe for needing sponsorship"): the status sentence, when a STEM extension would
+ * end, and the sponsorship needed after. Written from the Profile, never by the AI: the AI wrote "through August 2029"
+ * about 20 times (2026-12-09 Workday audit). "" when the Profile names no status.
+ */
+function sponsorshipSentence(p) {
+  const u = p || {};
+  const base = statusSentence(u);
+  if (!base) return "";
+  if (!yes(u.requiresSponsorship)) return base;
+  const visa = /^(h-?1b|tn|e-?3|o-?1a?|l-?1)$/i.test(String(u.visaType || "").trim()) ? String(u.visaType).trim() : "H-1B";
+  const stem = u.currentVisaStatus === "F-1 OPT" && yes(u.stemEligible) && stemEndOf(u);
+  return stem
+    ? `${base.replace(/ I am eligible for the 24-month STEM OPT extension\.$/, "")} I am eligible for the 24-month STEM OPT extension, which would keep me authorized through ${stemEndOf(u)}. I will need ${visa} sponsorship to keep working in the U.S. after that.`
+    : `${base} I will need ${visa} sponsorship to keep working in the U.S. after that.`;
+}
+
+module.exports = { FIXED_ANSWERS, isUsCitizen, withDerivedStatus, statusOf, statusSentence, sponsorshipSentence, stemEndOf, longDateOf, STATUSES };

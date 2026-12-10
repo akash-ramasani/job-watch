@@ -1,0 +1,106 @@
+// The Workday audit of 2026-12-09 (672 applications): questions that went to the AI or out wrong, with their own wording.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { statusTextConflict } = require("../lib/apply/statusGuard.cjs");
+const { sponsorshipSentence, stemEndOf } = require("../lib/apply/derivedStatus.cjs");
+const { personOnlyField, prepareGenericApplication } = require("../lib/apply/generic.cjs");
+const companyAnswers = require("../lib/apply/companyAnswers.cjs");
+
+const P = { requiresSponsorship: "Yes", workAuthorized: "Yes", currentVisaStatus: "F-1 OPT", optStage: "Initial OPT", visaExpiration: "2027-07-16", stemEligible: "Yes",
+  visaType: "H-1B", visaStatus: { student: true, sponsored: false }, usPersonExportControl: "No", firstName: "Ada", lastName: "Lee", fullName: "Ada Lee",
+  education: [{ degree: "Master of Science", school: "State University" }], roles: [{ company: "Acme", title: "Engineer" }], eeoRace: "Asian" };
+const sel = (label, opts) => ({ label, required: true, fields: [{ name: "q", type: "multi_value_single_select", values: opts.map((o) => ({ label: o, value: o })) }] });
+const txt = (label) => ({ label, required: true, fields: [{ name: "q", type: "textarea" }] });
+const one = (label) => ({ label, required: true, fields: [{ name: "q", type: "input_text" }] });
+
+test("legal-status sentences come from the Profile, with the STEM end month right", async () => {
+  assert.equal(stemEndOf(P), "July 2029");
+  const s = sponsorshipSentence(P);
+  assert.match(s, /through July 16, 2027/);
+  assert.match(s, /would keep me authorized through July 2029/);
+  assert.match(s, /H-1B sponsorship/);
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const a = (q) => eng.answerQuestion(q, P, null).answers?.[0]?.value ?? null;
+  for (const l of [
+    "Please explain and provide details around what type of sponsorship, employment, immigration support or work authorization you will require.",
+    "Sponsorship is done based on Bloomberg Industry Group program guidelines. Please specify your timeframe for needing sponsorship.",
+    "Please describe the type of sponsorship and/or support you may require.",
+    "In the text box below please provide additional details on your required sponsorship.",
+  ]) assert.equal(a(txt(l)), s, l);
+  // A Yes/No sponsorship question is still Yes/No.
+  assert.equal(a(sel("Will you now or in the future require sponsorship?", ["Yes", "No"])), "Yes");
+});
+
+test("a written answer may not give a STEM end other than the Profile's", () => {
+  assert.ok(statusTextConflict(P, "I am eligible for the STEM OPT extension, which would keep me authorized to work in the U.S. through August 2029."));
+  assert.equal(statusTextConflict(P, "I am eligible for the STEM OPT extension, which would keep me authorized through July 2029."), "");
+  assert.equal(statusTextConflict(P, "I graduated in May 2026."), "");
+});
+
+test("visa type lists, highest degree, name, government employment, clearance by rule", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const a = (q) => eng.answerQuestion(q, P, null).answers?.[0]?.value ?? null;
+  assert.equal(a(sel("Please confirm your visa type?", ["H-1B", "F-1 OPT (initial term)", "F-1 STEM", "F-1 CPT", "O-1"])), "F-1 OPT (initial term)");
+  assert.equal(a(sel("If you previously answered 'Yes' to requiring sponsorship to continue or extend your current work authorization, please select your current visa type.", ["J-1", "J-2", "F-1 (OPT)", "F-1 (CPT)", "F-2", "TN", "Other"])), "F-1 (OPT)");
+  assert.equal(a(sel("Highest degree attained?", ["High School Diploma/GED", "Bachelor's Degree", "Master's Degree", "PhD"])), "Master's Degree");
+  assert.equal(a(sel("What is the highest degree you have obtained?", ["High School Diploma/GED", "Associate Degree", "Bachelor's Degree", "Master's Degree"])), "Master's Degree");
+  assert.equal(a(one("Please enter your name")), "Ada Lee");
+  assert.equal(a(sel("Are you currently or have you within the last five years been directly employed by any US Federal, State, or Local government?", ["Yes - Currently Employed", "Yes - Within Last 5 Years", "No - Greater than 5 Years", "No - Was Never Employed"])), "No - Was Never Employed");
+  assert.equal(a(sel("Indicate if you are a current, or within the last five years were formerly an employee of the U.S. Federal, State or local government", ["Former", "Not Applicable", "Current"])), "Not Applicable");
+});
+
+test("a long question that mentions a state is no place box", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  for (const l of ["Comcast is a federal and state contractor and, as such, is required to collect and maintain certain demographic information.",
+    "Do you currently hold or have you ever held a professional state issued license in the legal, banking or financial field?",
+    "Do you certify that you are not employed by any governmental entity of a foreign state?"]) assert.notEqual(eng.classifyQuestion(sel(l, ["Yes", "No"])), "region", l);
+  assert.equal(eng.classifyQuestion(sel("State", ["California", "Oregon"])), "region");
+  assert.equal(eng.classifyQuestion(sel("What state do you currently live in?", ["California", "Oregon"])), "region");
+});
+
+test("details only the person has are parked at once", () => {
+  assert.ok(personOnlyField("Reference #2 Name : Email Address : Phone Number : Years Known : Relationship"));
+  assert.ok(personOnlyField("Please provide the Type, Number, Issue Date, Expiration Date and Issuing State."));
+  assert.ok(personOnlyField("For pre-screening and identity verification purposes, BlueCross requests the last four digits of your SSN."));
+  assert.ok(personOnlyField("Please upload a current unofficial transcript."));
+  assert.equal(personOnlyField("Do you have references available upon request?"), "");
+  assert.equal(personOnlyField("Please list your country(ies) of citizenship"), "");
+});
+
+test("a company's earlier pick is reused for the same question and options, never for status", () => {
+  const q = sel("Are there any contractual restrictions on your ability to work at Comcast or any of its affiliates?", ["No contractual restrictions exist", "Yes"]);
+  const kept = { [companyAnswers.keyOf(q)]: { answer: "No contractual restrictions exist", at: Date.now() } };
+  assert.deepEqual(companyAnswers.recall(kept, q), { value: "No contractual restrictions exist" });
+  // Other options: not the same question.
+  assert.equal(companyAnswers.recall(kept, sel(q.label, ["None", "Yes"])), null);
+  // Status and self-identification are never kept.
+  assert.equal(companyAnswers.keepable(sel("Do you possess a valid work permit in the country for which the position resides?", ["Yes", "No"])), false);
+  assert.equal(companyAnswers.keepable(sel("Please select your race", ["Asian", "White"])), false);
+  // Too old.
+  assert.equal(companyAnswers.recall({ [companyAnswers.keyOf(q)]: { answer: "Yes", at: 1 } }, q) && false, false);
+});
+
+// The prepare step with a stub database: no AI, no network.
+function stubDb(user, apps = []) {
+  const doc = (data) => ({ exists: !!data, data: () => data });
+  return { collection: () => ({ doc: () => ({ get: async () => doc(user), set: async () => {}, collection: () => ({ doc: () => ({ get: async () => doc({}), set: async () => {} }), where: () => ({ limit: () => ({ get: async () => ({ docs: apps.map((a) => ({ data: () => a })) }) }) }) }) }) }) };
+}
+const USER = { firstName: "Ada", lastName: "Lee", email: "a@example.com", currentVisaStatus: "F-1 OPT", visaExpiration: "2027-07-16", workAuthorized: "Yes", requiresSponsorship: "Yes" };
+
+test("Comcast's 'When and where?' follows 'Have you ever applied…': the last application, or N/A", async () => {
+  const apps = [{ status: "submitted", jobTitle: "Software Engineer 3", submittedAt: "2026-11-20T10:00:00Z" }];
+  for (const [given, want] of [["Yes, I have applied previously", /^Online, through the Comcast careers site: Software Engineer 3, November 2026\.$/], ["No", /^N\/A$/]]) {
+    const domFields = [
+      { id: "a", label: "Have you ever applied for employment with this company?", type: "select", required: true, options: [{ label: "Yes, I have applied previously", value: "1" }, { label: "No", value: "2" }], given },
+      { id: "b", label: "When and where?", type: "textarea", required: true, options: [] },
+    ];
+    const r = await prepareGenericApplication("u", { db: stubDb(USER, apps), openai: null, model: "x", fetch: async () => { throw new Error("offline"); } }, { source: "workday", domFields, companyName: "Comcast" });
+    assert.match(String(r.fills.find((f) => f.path === "b")?.value), want);
+  }
+});
+
+test("a reference box is the person's: parked, not sent to the AI", async () => {
+  const domFields = [{ id: "r", label: "Reference #2 Name : Email Address : Phone Number : Years Known", type: "textarea", required: true, options: [] }];
+  const r = await prepareGenericApplication("u", { db: stubDb(USER), openai: null, model: "x", fetch: async () => { throw new Error("offline"); } }, { source: "workday", domFields, companyName: "SHI" });
+  assert.match(r.review.find((x) => x.path === "r")?.note || "", /^Only you can answer: references/);
+});

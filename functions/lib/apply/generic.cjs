@@ -23,6 +23,7 @@ const { applicationResume } = require("./applicationResume.cjs");
 const { nationalPhone } = require("./prepare.cjs");
 const { aiContext, answerFreeText, pickOption: aiPickOption, pool, chatWithRetry, coverLetter, coverLetterWords, leadInFor } = require("./ai-text.cjs");
 const { renderCoverLetterPdf, contactLine } = require("./coverPdf.cjs");
+const companyAnswers = require("./companyAnswers.cjs");
 
 /** Other official names of a school, as school lists on job sites name it:
  *  "KL University" is "Koneru Lakshmaiah Education Foundation" on Citi and
@@ -347,6 +348,17 @@ const COUNTIES = {
   TX: { austin: "Travis", dallas: "Dallas", houston: "Harris", plano: "Collin" }, MA: { boston: "Suffolk", cambridge: "Middlesex" }, IL: { chicago: "Cook" },
 };
 const STATE_CODES = { california: "CA", washington: "WA", "new york": "NY", texas: "TX", massachusetts: "MA", illinois: "IL" };
+/** What a box asks that only the person has ("references", "an ID or licence number"…), or "". */
+function personOnlyField(label) {
+  const l = nrm(label);
+  if (/\breference\s*#?\s*\d|\breferences?\b.{0,60}\b(name|e-?mail|phone|contact|relationship|years known)/.test(l)) return "references (names and contact details)";
+  if (/\bdriver'?s?\s+licen[cs]e\b.{0,30}\b(number|#|no\.?)|\blicen[cs]e (number|#)|\b(type, number, issue date|issuing state)\b|\bpassport number\b|\b(government|state) id\b.{0,20}\bnumber/.test(l)) return "an ID or licence number";
+  if (/\b(last (four|4) digits|social security|\bssn\b)/.test(l)) return "Social Security number digits";
+  if (/\btranscript\b/.test(l)) return "a transcript";
+  if (/\bcertification number\b|\bcertificate number\b|\blicen[cs]e number\b/.test(l)) return "a certification number";
+  return "";
+}
+
 function countyOf(city, state) {
   const st = String(state || "").trim();
   const code = st.length === 2 ? st.toUpperCase() : STATE_CODES[st.toLowerCase()];
@@ -458,12 +470,15 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   const user = withDerivedStatus(userSnap.exists ? userSnap.data() : {});
   const resume = applicationResume(user, resumeSnap.exists ? resumeSnap.data() : {});
   let appliedBefore = null;
+  let lastApplied = null;
   if (job.companyName) {
     try {
       // Submitted applications only: a form filled to Review in a test run, or
       // left for the person, was never sent to the company.
       const apps = await db.collection("users").doc(uid).collection("applications").where("companyName", "==", job.companyName).limit(20).get();
-      appliedBefore = apps.docs.some((d) => d.data()?.status === "submitted");
+      const sent = apps.docs.map((d) => d.data() || {}).filter((a) => a.status === "submitted" && (a.submittedAt || a.appliedAt));
+      appliedBefore = sent.length > 0;
+      lastApplied = sent.sort((a, b) => String(b.submittedAt || b.appliedAt).localeCompare(String(a.submittedAt || a.appliedAt)))[0] || null;
     } catch (_) { /* unknown -> the question parks */ }
   }
   const profile = buildProfileForJob(user, resume, job, { appliedBefore });
@@ -526,6 +541,16 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
     || (!q.required && /(text|sms) message|marketing|newsletter|job alerts?|talent (community|network)|future (job )?opportunit/i.test(q.label) && (domById.get(q.path)?.type === "checkbox" || domById.get(q.path)?.type === "yesno"));
   const questions = all.filter((q) => !skip(q));
 
+  // Details only the person has (references' names and phone numbers, an ID or licence number, the last digits of
+  // the SSN, a transcript): no rule or AI can give them, so they wait for the person at once, are not sent to the AI
+  // and are not retried (SHI's references, U of Miami's licence, BlueCross's SSN digits, 2026-12-09 Workday audit).
+  const personOnly = new Map();
+  for (const q of all) {
+    if (!q.required) continue;
+    const what = personOnlyField(q.label);
+    if (what) personOnly.set(q.path, what);
+  }
+
   // 4. AI free text (two-pass so the engine stays sync), four in flight.
   const ctx = aiContext(profile, resume, job);
   const firstPass = mapForm(questions, profile, null, { given });
@@ -533,7 +558,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   // follow-ups ("Company name", "Your job title", "Dates of employment" after
   // "Have you previously worked for Truist?" answered No, which the AI filled with
   // "Truist." and the current title, 2026-11-10); blank is the true answer.
-  const aiMayWrite = (q) => source !== "workday" || !!q.required;
+  const aiMayWrite = (q) => (source !== "workday" || !!q.required) && !personOnly.has(q.path);
   const needAi = firstPass.answers.map((a, i) => ({ a, q: questions[i] })).filter(({ a, q }) => a.answers.length === 0 && /free-text/i.test(a.note) && aiMayWrite(q));
   const aiDeps = { openai, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
   const cache = new Map();
@@ -571,18 +596,30 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   //    for the person). Then short text boxes no rule knows get an AI answer.
   const aiPicked = new Set();
   const qOf = (r) => questions[mapped.answers.indexOf(r)];
+  const choiceParked = mapped.review.map((r) => ({ r, q: qOf(r) }))
+    .filter(({ r, q }) => q && !personOnly.has(q.path) && !/^(only you can answer|ai-use disclosure)/i.test(r.note || "") && !fills.some((f) => f.path === q.path) && ["select", "multiselect", "boolean"].includes(fieldKind(q.fields[0])) && (q.fields[0].values || []).length);
+  // The company's earlier pick for the same question and options (companyAnswers.cjs): one answer per company, no AI.
+  const kept = choiceParked.length ? await companyAnswers.load(db, uid, job.companyName) : {};
+  for (const { r, q } of choiceParked) {
+    const hit = companyAnswers.recall(kept, q);
+    if (!hit) continue;
+    const kind = fieldKind(q.fields[0]);
+    fills.push({ path: q.path, label: q.label, source: "memory", note: `same answer as on ${job.companyName}'s earlier form`, kind: kind === "boolean" ? "boolean" : kind === "multiselect" ? "multiselect" : "select", ...hit });
+    aiPicked.add(r.label);
+  }
+  const newPicks = [];
   if (openai) {
-    const choiceParked = mapped.review.map((r) => ({ r, q: qOf(r) }))
-      .filter(({ r, q }) => q && !/^(only you can answer|ai-use disclosure)/i.test(r.note || "") && !fills.some((f) => f.path === q.path) && ["select", "multiselect", "boolean"].includes(fieldKind(q.fields[0])) && (q.fields[0].values || []).length);
-    await pool(choiceParked, 4, async ({ r, q }) => {
+    await pool(choiceParked.filter(({ r }) => !aiPicked.has(r.label)), 4, async ({ r, q }) => {
       try {
         const opts = q.fields[0].values;
         const kind = fieldKind(q.fields[0]);
         const p = await aiPickOption({ ...q, fields: [{ ...q.fields[0], type: kind === "multiselect" ? "multi" : "single" }] }, ctx, profile, aiDeps);
         if (!p.values.length) { aiNotes.set(r.label, p.reason); return; }
         const value = kind === "multiselect" ? undefined : p.values[0];
-        fills.push({ path: q.path, label: q.label, source: "ai", note: `AI pick: ${p.why || ""}`.trim(), kind: kind === "boolean" ? "boolean" : kind === "multiselect" ? "multiselect" : "select",
-          ...(kind === "multiselect" ? { values: p.values } : { value: kind === "boolean" ? (/^y/i.test(value) ? "Yes" : /^n/i.test(value) ? "No" : value) : (opts.find((o) => o.label === value)?.label ?? value) }) });
+        const fill = { path: q.path, label: q.label, source: "ai", note: `AI pick: ${p.why || ""}`.trim(), kind: kind === "boolean" ? "boolean" : kind === "multiselect" ? "multiselect" : "select",
+          ...(kind === "multiselect" ? { values: p.values } : { value: kind === "boolean" ? (/^y/i.test(value) ? "Yes" : /^n/i.test(value) ? "No" : value) : (opts.find((o) => o.label === value)?.label ?? value) }) };
+        fills.push(fill);
+        newPicks.push({ q, fill });
         aiPicked.add(r.label);
       } catch (e) { aiNotes.set(r.label, `AI pick failed: ${String(e?.message || e).slice(0, 80)}`); }
     });
@@ -602,6 +639,8 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
     });
   }
 
+  if (newPicks.length) await companyAnswers.save(db, uid, job.companyName, newPicks);
+
   // Workday: after "Have you previously worked for Truist?" answered No, the
   // optional boxes that follow (Company name, Your job title, Dates of
   // employment, Your most recent manager…) are for former employees: blank,
@@ -618,6 +657,31 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
         if (!["text", "textarea", "email", "tel", "url", "date", "number"].includes(kind)) continue;
         for (let x = fills.length - 1; x >= 0; x--) if (fills[x].path === all[k].path) fills.splice(x, 1);
       }
+    }
+  }
+  // Workday: the box after "Have you ever applied for employment with this company?" ("When and where?", Comcast,
+  // 22 times; "If yes, please provide the date"): the AI wrote where the applicant lives. After Yes it names the last
+  // application JobWatch sent there; after No it is "N/A" (2026-12-09 Workday audit).
+  if (source === "workday") {
+    const fillOf = (p) => fills.find((f) => f.path === p);
+    const valueOf = (q) => String(fillOf(q.path)?.value ?? fillOf(q.path)?.values?.[0] ?? given.get(q.path) ?? "");
+    const PARENT = /\b(ever|previously|before|in the past)\b.{0,40}\bappl(y|ied)\b|\bappl(y|ied)\b.{0,60}\b(before|previously|in the past)\b|\bhave you (ever )?(previously )?(worked|been employed)\b/i;
+    const CHILD = /^(when and where|if (yes|so),? (please )?(provide|list|give|indicate|tell us|state|enter|specify)\b.{0,60}\b(when|date|dates|where|position|role|title|job)\b|(please )?(provide|list|give|enter) (the )?(date|dates|position|role|job title)s?\b.{0,40}\b(applied|application|worked|employ)|date\(?s?\)? (of|you) (applied|application))/i;
+    const monthYear = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); };
+    for (let i = 1; i < all.length; i++) {
+      const q = all[i];
+      const kind = (domById.get(q.path) || {}).type;
+      if (!["text", "textarea"].includes(kind) || given.has(q.path) || !CHILD.test(nrm(q.label))) continue;
+      const parent = [all[i - 1], all[i - 2]].find((p) => p && PARENT.test(p.label) && valueOf(p));
+      if (!parent) continue;
+      const said = valueOf(parent);
+      const applied = /appl(y|ied)/i.test(parent.label);
+      let value = "";
+      if (/^no\b/i.test(said)) value = "N/A";
+      else if (/^yes\b/i.test(said) && applied && lastApplied) value = `Online, through the ${job.companyName || "company"} careers site: ${String(lastApplied.jobTitle || "a previous opening").trim()}, ${monthYear(lastApplied.submittedAt || lastApplied.appliedAt)}.`;
+      if (!value) continue;
+      for (let x = fills.length - 1; x >= 0; x--) if (fills[x].path === q.path) fills.splice(x, 1);
+      fills.push({ path: q.path, label: q.label, kind: "text", value, source: "rule", note: `follows "${parent.label.slice(0, 60)}" = ${said.slice(0, 40)}` });
     }
   }
   // A required cover-letter upload ("Please attach your Cover Letter as a
@@ -637,14 +701,22 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
     } catch (e) { aiNotes.set(coverQ.label, `cover letter failed: ${String(e?.message || e).slice(0, 80)}`); }
   }
   const filledPaths = new Set(fills.map((f) => f.path));
+  // The four-pass check ran before the AI picks, the company's kept answers and the follow-up rules filled more boxes:
+  // a "missing required" for a box filled since is not missing (48 submitted Workday applications carried such stale
+  // warnings, Comcast's self-identification question on all 26, 2026-12-09 audit).
+  const filledLabels = new Set(fills.map((f) => nrm(f.label)));
+  const liveFailures = (verdict.failures || []).filter((f) => {
+    const m = /missing required: "([^"]+)"/.exec(String(f));
+    return !m || !filledLabels.has(nrm(m[1]));
+  });
   const review = mapped.review
-    .map((r) => ({ label: r.label, note: aiNotes.get(r.label) || r.note, path: questions[mapped.answers.indexOf(r)]?.path || "" }))
+    .map((r) => { const path = questions[mapped.answers.indexOf(r)]?.path || ""; return { label: r.label, note: personOnly.has(path) ? `Only you can answer: ${personOnly.get(path)}` : aiNotes.get(r.label) || r.note, path }; })
     .filter((r) => !filledPaths.has(r.path) && !aiPicked.has(r.label));
   return {
     ...base,
     ...(coverB64 ? { coverB64, coverName: `${String(profile.fullName || "Cover").replace(/\s+/g, "_")}_Cover_Letter.pdf` } : {}),
-    ready: verdict.ok && review.length === 0,
-    reasons: verdict.failures,
+    ready: review.length === 0 && (verdict.ok || !liveFailures.length),
+    reasons: liveFailures,
     review,
     fills,
     answered: fills.length,
@@ -655,4 +727,4 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   };
 }
 
-module.exports = { prepareGenericApplication, fetchWorkdayPosting, workdayPostingApi, presetFill, parseMonthYear, historyOf };
+module.exports = { personOnlyField, prepareGenericApplication, fetchWorkdayPosting, workdayPostingApi, presetFill, parseMonthYear, historyOf };

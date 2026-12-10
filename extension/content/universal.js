@@ -293,7 +293,9 @@
       // Workday's "Other" is one per country ("Other - Afghanistan" came first
       // for KL University, Trimble, 2026-11-19): the school's own country first.
       const country = ed.country || (/b\.?\s?tech|bachelor of technology|\bb\.?e\.?\b|bachelor of engineering|m\.?\s?tech|\b(iit|nit|iiit|bits)\b|kl university|koneru|jntu|anna university|vit\b|osmania|andhra|telangana/i.test(`${ed.school} ${ed.degree}`) ? "India" : "");
-      const alts = [...[...(ed.aliases || []), ed.school.replace(/[,.]/g, " ").replace(/\s+/g, " ").trim()].filter((x, i, a) => x && a.indexOf(x) === i && nrm(x) !== nrm(ed.school)).slice(0, 2), ...(country ? [`Other - ${country}`] : []), "Other"];
+      const alts = [...[...(ed.aliases || []), ed.school.replace(/[,.]/g, " ").replace(/\s+/g, " ").trim()].filter((x, i, a) => x && a.indexOf(x) === i && nrm(x) !== nrm(ed.school)).slice(0, 2), ...(country ? [`Other - ${country}`] : []), "Other", "Other School", "Not Listed", "School Not Listed"];
+      // (Lists without a plain "Other" name it "Not Listed" or "Other School": Chewy's second school, "no matching
+      // suggestion" on 3 forms, 2026-12-09 Workday audit.)
       return mk(field.type === "typeahead" || field.widget === "typeahead" ? "typeahead" : "text", ed.school, { match: ed.school, alternates: alts });
     }
     if (/^degree$|degree type|degree/.test(l)) {
@@ -326,7 +328,8 @@
       const foreign = ["robotics", "mechanical", "electrical", "electronics", "civil", "chemical", "biology", "business", "economics", "finance", "accounting", "physics", "mathematics", "statistics", "communication", "design"].filter((w) => !mine.has(w));
       const kind = field.type === "typeahead" || field.type === "select" ? "typeahead" : "text";
       const first = shorter[0] || ed.field;
-      return mk(kind, first, { match: first, alternates: [...new Set([ed.field, ...shorter.slice(1)])].filter((x) => nrm(x) !== nrm(first)), avoid: foreign.length ? `\\b(${foreign.join("|")})\\b` : undefined });
+      // "Other" last, only for a required list (an optional one stays empty rather than say "Other").
+      return mk(kind, first, { match: first, alternates: [...new Set([ed.field, ...shorter.slice(1)])].filter((x) => nrm(x) !== nrm(first)).concat(field.required ? ["Other"] : []), avoid: foreign.length ? `\\b(${foreign.join("|")})\\b` : undefined });
     }
     // GPA only where Workday requires it.
     if (/gpa|overall result|grade/.test(l)) return ed.gpa && field.required ? mk("text", String(ed.gpa)) : null;
@@ -529,6 +532,8 @@
     const v = attention.get(label);
     if (INTERNAL_ID.test(question)) { attention.delete(label); return { ok: false, skipped: true }; } // an id: the same field is listed by its label too
     if (asked?.has(question) || /\bAI: /.test(v?.note || "")) return { ok: false, skipped: true };
+    // References, an ID number, a transcript, a status the Profile lacks: the server said only the person can answer.
+    if (/^only you can answer/i.test(v?.note || "")) return { ok: false, skipped: true };
     asked?.add(question);
     const r = await window.__jwRescue(question, { jobTitle: header.jobTitle || "", companyName: header.companyName || "", ...(error ? { error, force: true } : {}) });
     log("rescue:", question, r);

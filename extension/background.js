@@ -736,7 +736,7 @@ async function autoLeverThanks(tabId, url) {
 const AUTO_KEY = "jwAuto";
 const AUTO_JOB_TIMEOUT_MS = 15 * 60 * 1000;
 const AUTO_STALL_MS = 5 * 60 * 1000; // a non-Workday job with no recorded step for this long has stalled
-const PERSON_ONLY = /assessment|reference #|references|transcript|refuses the saved workday password|cover letter|portfolio upload|writing sample|\b(cac|badge|security clearance)\b/i;
+const PERSON_ONLY = /assessment|reference #|references|transcript|refuses the saved workday password|cover letter|portfolio upload|writing sample|\b(cac|badge|security clearance)\b|an id or licence number|social security number|a certification number/i;
 const WORKDAY_DOWN = /workday is currently unavailable|workday[-_ ]maintenance|application system maintenance|down for (scheduled )?maintenance/i;
 const WORKDAY_JOB_TIMEOUT_MS = 25 * 60 * 1000; // account, verification email and five or six steps
 const WORKDAY_MAX_REVIEW = 5; // Workday applications waiting on Review before more start

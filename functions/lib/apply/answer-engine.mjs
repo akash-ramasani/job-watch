@@ -13,7 +13,7 @@ import { fieldKind } from "./fieldkind.mjs";
 import statusGuard from "./statusGuard.cjs";
 import derivedStatus from "./derivedStatus.cjs";
 import eeoLib from "./eeo.cjs";
-const { STATUSES, statusSentence, longDateOf, FIXED_ANSWERS } = derivedStatus;
+const { STATUSES, statusSentence, sponsorshipSentence, longDateOf, FIXED_ANSWERS } = derivedStatus;
 /** The Profile's current status by name; from the F-1 flags when the profile predates it. */
 const statusName = (p) => p.currentVisaStatus || (p.visaStatus?.student ? (p.visaStatus.stemOpt === true ? "F-1 STEM OPT" : "F-1 OPT") : "");
 
@@ -42,7 +42,8 @@ export const SOURCE = {
   NONE: "none", // could not answer → forces review
 };
 
-const norm = (s) => (s || "").toString().trim().toLowerCase();
+// Curly apostrophes read as straight ones: Workday's "I don’t hold a US security clearance" matched nothing (2026-12-09).
+const norm = (s) => (s || "").toString().trim().toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'");
 
 // Factually-equivalent country label variants. Safe to treat as identical —
 // a form calling it "United States of America" and a profile saying "United
@@ -231,6 +232,13 @@ function classify(label, kind = "") {
   const notRequire = /\bnot (require|need)\b/.test(l);
   const asksSponsorship = !notRequire && /\b(will|would|do) you\b.{0,60}\b(require|need)\b.{0,60}\bsponsor/.test(l);
   const statusWords = /sponsor|\bvisa\b|citizen|authori[sz]|restrict|permanent|indefinite|\bitar\b|export|clearance|\bcleared\b|\bu\.?s\.? persons?\b|any employer|green card|immigration|\bh-?1b\b|\bopt\b/.test(l);
+  // "Please confirm your visa type?" (PayPal, read as an acknowledgement 14 times) and Salesforce's "…please select
+  // your current visa type": the Profile's current visa status, from the list (2026-12-09 Workday audit).
+  if (/\b(confirm|select|choose|indicate|identify|specify)\b.{0,40}\b((visa|immigration) (type|status|category)|work authori[sz]ation (type|category))\b/.test(l) && !/\b(type|kind) of sponsorship\b|export|\bu\.?s\.? persons?\b/.test(l)) return "currentVisaStatus";
+  // A box asking to explain the sponsorship needed (its type, timeframe, details): one sentence from the Profile
+  // (Ally, Bloomberg, RELX, Citi: the AI wrote "through August 2029", 2026-12-09 Workday audit).
+  // ("What type of sponsorship will you require?" on its own stays a type question, answered with the visa's name.)
+  if (text && /sponsor/.test(l) && /\b(explain|describe|details?|elaborate|timeframe|time frame|requirements?)\b/.test(l) && !/^(do|does|will|would|are|is|have|has|can|could|if)\b/.test(l)) return "sponsorshipDetails";
   // ── Found by reading every submitted answer (2026-12-07) ────────────────
   // Work authorization that is permanent, indefinite, unrestricted or without restriction: No for anyone on a
   // student or sponsored visa. These went out as Yes: "authorized to work permanently" (PitchBook), "permanent
@@ -279,7 +287,7 @@ function classify(label, kind = "") {
     // Other business, boards and advisory roles.
     if (/\bown, operate,? or provide services to any other business\b|\brole on a board\b|\badvisory group\b.{0,60}\bbusiness interest\b|\bbusiness interest in a company\b/.test(l)) return "outsideActivities";
     // Government work, contracts and oversight.
-    if (/\b(award or administration of any contracts?|contracts? on behalf of)\b.{0,60}\b(government|department of defense|dod|federal)|\bgovernment or public institution employment\b|\bemployee of a government (office|agency)\b|\bpost-?government employment\b|\b(federal|state|local) government\b.{0,60}\b(employee|employed|employment|official)\b/.test(l) && !/\bi attest\b|\bi confirm\b/.test(l)) return "priorGovernment";
+    if (/\b(award or administration of any contracts?|contracts? on behalf of)\b.{0,60}\b(government|department of defense|dod|federal)|\bgovernment or public institution employment\b|\bemployee of a government (office|agency)\b|\bpost-?government employment\b|\b(federal|state|local) government\b.{0,60}\b(employee|employed|employment|official)\b|\b(employed|employee|worked)\b.{0,60}\b(federal|state|or local|local)\b.{0,30}\bgovernment\b/.test(l) && !/\bi attest\b|\bi confirm\b/.test(l)) return "priorGovernment";
     // Age.
     if (/\bage 18 or (over|older)\b|\b(18|eighteen) (years )?or (over|older)\b|\bminimum legal age\b|\bof legal (working )?age\b/.test(l) && !/\bif (you are )?not\b|under 18/.test(l)) return "age18";
     // Statements to certify, attest, authorize or confirm; identity, records and data consent; plain ability checks.
@@ -451,7 +459,8 @@ function classify(label, kind = "") {
   if (/^(were|have) you (been )?referred (by|to)/.test(l)) return "referredYesNo";
   if (choice && /deemed export/.test(l)) return "deemedExport";
   if (choice && /served in the (military|armed forces)|military service|veteran status/.test(l) && !/protected veteran|self.?identif/.test(l)) return "militaryService";
-  if (choice && /highest (level|degree) of education|highest education|level of education (you have )?(completed|attained)|education level/.test(l)) return "educationLevel";
+  // "Highest degree attained?" (Comcast, 25 times), "What is the highest degree you have obtained?" (WGU): the AI answered.
+  if (choice && /highest (level|degree) of education|highest education|level of education (you have )?(completed|attained)|education level|highest (academic )?degree|highest level of (academic|school)/.test(l)) return "educationLevel";
   if (choice && /(comfortable|willing|able|open|flexible)( to| with| for)? ?(work|working|collaborat\w+|meet\w*|calls?|join\w*|tak\w+|be available|hours|schedules?)?.{0,60}(early|late|evenings?|weekends?|nights?|holidays?|off.?hours|outside (of )?(standard|normal|regular|core|business) (hours|business|working)|different time ?zones?|time ?zones?|asia|europe|india|\bshifts?\b|on.?call|24\/7)/.test(l)) return "scheduleFlexibility";
   if (choice && /reside in the country (where |in which )?(this|the) (role|job|position) is (listed|located|based)|located in the country (of )?(this|the) (role|job)/.test(l)) return "livesInJobCountry";
   // "Which of the following best describes your 'U.S. person' status?" (Snowflake, 2026-12-07): a status question
@@ -666,6 +675,8 @@ function classify(label, kind = "") {
   // relocation/office questions, not an address field.
   if (["location", "location:", "current location", "your location"].includes(l)) return "location";
   if (l === "name" || l === "full name" || l === "your name") return "legalFullName";
+  // "Please enter your name" (12 Workday forms, answered by the AI, 2026-12-09 audit).
+  if (text && /^(please )?(enter|type|provide|write|print) (your )?(full |legal |first and last )?name\b/.test(l) && !/\b(school|company|employer|reference|manager|recruiter|referr|preferred|nick)/.test(l)) return "legalFullName";
   if (any("metropolitan area", "metro area")) return "metroArea";
   if (/which (programming|coding) language|preferred (programming |coding )?language|(programming|coding) language.{0,25}prefer|language.{0,25}prefer/.test(l)) return "preferredLanguage";
   // Relocation questions before the address fields — "relocating to New York
@@ -693,7 +704,12 @@ function classify(label, kind = "") {
   if (!prose && /\bcity\b/.test(l) && !l.includes("citizen") && !/relocat|office|\bhq\b|headquarter|days (per|a) week|\b(visit|favou?rite|dream)\b/.test(l)) return "city";
   // "Please state a range", "state your salary expectations": a verb (NewsBreak's pay question got "California" 7 times).
   const stateVerb = /\b(please |kindly |clearly )?state (a|an|your|the|if|whether|how|why|what|any|below|here)\b|\b(salary|compensation|pay|rate)\b/.test(l);
-  if (!prose && (/\bstate\b|\bprovince\b/.test(l)) && !l.includes("united states") && !l.includes("status") && !/state.?owned/.test(l) && !techState && !stateVerb) return "region";
+  // "Federal, State or Local government", "a federal and state contractor", "state issued license", "a foreign state",
+  // and any long question that does not ask which state: not a place box ("California" was the answer to Comcast's
+  // race question, government-employment and licence questions, 2026-12-09 Workday audit).
+  const govState = /\b(federal|local|foreign|county|municipal)\b.{0,20}\bstate\b|\bstate\b.{0,20}\b(local|federal|municipal)\b|\bstate[- ](issued|contractor|government|agency|agencies|licen[cs]\w*|law|laws|regulations?|of [a-z]+ (department|agency))\b|\bforeign state\b/.test(l);
+  const asksWhichState = /\b(which|what|select|choose|enter|your|current|home|residence|resident|the|confirm the|indicate the) (u ?s |us )?(state|province) (in which|where|you)\b|\b(which|what|select|choose|enter|your|current|home|residence|resident) (u ?s |us )?(state|province)\b|\bstate (of|where|you) (residence|reside|live|currently)|\bstate\/province\b|^(state|province|state or province|region)\b/.test(l);
+  if (!prose && (/\bstate\b|\bprovince\b/.test(l)) && !l.includes("united states") && !l.includes("status") && !/state.?owned/.test(l) && !techState && !stateVerb && !govState && (l.length <= 80 || asksWhichState)) return "region";
   if (any("postal", "zip", "pincode", "pin code")) return "postalCode";
   // Word-bounded: "unit"/"apt" as substrings misfire on "opportunity"/"aptitude"
   // (this once routed "How did you hear about this opportunity?" to Apt 20).
@@ -743,7 +759,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -1075,6 +1091,10 @@ export function classifyQuestion(q) {
   const primary = fields[0] || {};
   const kind = fieldKind(primary);
   let key = classify(q.label || primary.name || "", kind);
+  // One self-identification question asking for "race/ethnicity and sex" (Comcast): its options say which one this
+  // box is. Race options in a box read as gender went out as "I do not wish to answer" (2026-12-09 Workday audit).
+  const optText = (primary.values || primary.options || []).map((o) => norm(o.label)).join(" | ");
+  if (key === "eeoGender" && /\b(asian|white|black|hispanic|latino|pacific islander|alaska native)\b/.test(optText) && !/\b(male|female|man|woman)\b/.test(optText)) key = "eeoEthnicity";
   // "Why Scale AI?", "Why do you want to join us?": a motivation question,
   // written by the AI; its hint text ("we'd love to hear about why...") is
   // never read for a profile field.
@@ -1438,7 +1458,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       // The OPT stage the Profile names; plain "F-1 OPT" when it names none
       // (this said "(STEM OPT)" for everyone, 2026-11-24).
       const now = statusName(profile) ? `I am on ${statusName(profile)} and authorized to work now` : "I am authorized to work now";
-      return out([{ name, value: `${now}. I will need ${String(profile.visaType || "H-1B").trim()} sponsorship in the future.` }], SOURCE.PROFILE, 1, "sponsorship details");
+      return out([{ name, value: sponsorshipSentence(profile) || `${now}. I will need ${String(profile.visaType || "H-1B").trim()} sponsorship in the future.` }], SOURCE.PROFILE, 1, "sponsorship details");
     }
   }
   // "If no, would you be open to relocation? Please explain." after "Do you live
@@ -1996,13 +2016,17 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     if (/extension options?/.test(ll)) return out([{ name, value: ans === "Yes" ? what : "None." }], SOURCE.PROFILE, 1, "STEM extension");
     return out([{ name, value: ans === "Yes" ? `Yes. ${what}` : "No." }], SOURCE.PROFILE, 1, "STEM extension");
   }
+  if (key === "sponsorshipDetails") {
+    const t = sponsorshipSentence(profile);
+    return t ? out([{ name, value: t }], SOURCE.PROFILE, 1, "status and sponsorship from the Profile") : unanswered("Only you can answer: sponsorship details (no status in the Profile)");
+  }
   if (key === "currentVisaStatus") {
     const vs = profile.visaStatus || {};
     const ll = norm(label);
     // "What is your current visa status?", "Please indicate your current U.S. immigration status/visa and type", a list
     // of statuses: the Profile's Current visa status, by name (or in a sentence when asked in words).
     const st = profile.currentVisaStatus;
-    const wantsName = /\b(what|which)\b|\b(specify|indicate|identify|list|provide|describe|explain|state)\b|own words/.test(ll) && !/^(are|is|do|does|have|has|were|will|would|can|did)\b/.test(ll);
+    const wantsName = /\b(what|which)\b|\b(specify|indicate|identify|list|provide|describe|explain|state|confirm|select|choose)\b|own words/.test(ll) && !/^(are|is|do|does|have|has|were|will|would|can|did)\b/.test(ll);
     if (st && wantsName) {
       const opts = primary.values || primary.options || [];
       if (isSelect && opts.length && !opts.every((o) => /^(yes|no)\b/i.test(String(o.label || "").trim()))) {
@@ -2814,7 +2838,10 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       v = "No";
     }
     const ans = typeof v === "boolean" ? (v ? "Yes" : "No") : (/^y/i.test(String(v)) ? "Yes" : "No");
-    if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1) : unanswered(`no "${ans}" option`); }
+    // Workday's wordings of No: "No - Was Never Employed" (beside "No - Greater than 5 Years"), and "Not Applicable"
+    // beside "Former" / "Current" (2026-12-09 Workday audit).
+    const noPats = [/\bnever\b/, /^no\b/, /^not applicable\b|^n\/?a$|^none\b/];
+    if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, ans === "No" ? noPats : [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1) : unanswered(`no "${ans}" option`); }
     return out([{ name, value: ans }], SOURCE.PROFILE, 1);
   }
 

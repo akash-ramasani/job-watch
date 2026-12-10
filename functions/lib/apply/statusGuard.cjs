@@ -7,6 +7,7 @@
 // not require sponsorship" (Mirage), "I currently hold an H-1B visa and would need a transfer" (Rogo), "H1B Transfer"
 // (Mintlify), "TN Visa" (Assort Health), all for someone on F-1 OPT from India.
 
+const { stemEndOf } = require("./derivedStatus.cjs");
 const norm = (s) => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9']+/g, " ").replace(/\s+/g, " ").trim();
 const yes = (v) => /^y/i.test(String(v || "")), no = (v) => /^n/i.test(String(v || ""));
 const US = "(?:u s(?: a)?|us|usa|united states|american)";
@@ -63,6 +64,17 @@ function statusTextConflict(profile, text) {
     if (endYear && /\b(authori[sz]|work permit|opt\b|visa|ead\b|employment authori|legally (work|able)|valid (through|until|till)|expires?)/.test(s)) {
       const years = [...s.matchAll(/\b(20\d\d)\b/g)].map((m) => Number(m[1])).filter((y) => y > endYear);
       if (years.length && !hedged) return `it gives ${years[0]} as the end of your work authorization, and the Profile says ${p.visaExpiration}`;
+    }
+    // Where a STEM extension would end: its month and year from the Profile (current permit + 24 months). "Through
+    // August 2029" went out ~20 times for a July 2029 end (2026-12-09 Workday audit); hedging does not excuse a wrong date.
+    const stemEnd = stemEndOf(p);
+    if (stemEnd && /\b(stem|extension|authori[sz]|work permit|opt\b|sponsor)/.test(s)) {
+      const [endMonth, endYr] = stemEnd.toLowerCase().split(" ");
+      for (const m of s.matchAll(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(?:\d{1,2},?\s+)?(20\d\d)\b/g)) {
+        const y = Number(m[2]);
+        if (y > Number(endYr) || (y === Number(endYr) && m[1] !== endMonth)) return `it gives ${m[1][0].toUpperCase() + m[1].slice(1)} ${y}, and the latest your work authorization could run (with the STEM extension) is ${stemEnd}`;
+      }
+      if ([...s.matchAll(/\b(20\d\d)\b/g)].some((x) => Number(x[1]) > Number(endYr))) return `it gives a year after ${stemEnd}, the latest your work authorization could run`;
     }
     if (student && !stemNow && /\b(i (currently |now )?(hold|have|am on)|i'm on|my) (an? |the )?(f-?1 )?(with )?stem opt\b/.test(s) && !hedged && !/\bnot (yet )?(on|hold|have)\b/.test(s)) return "it says you are on STEM OPT now, and the Profile says initial OPT";
     if (student && !yes(p.currentlyH1B) && /\b(i (currently |now )?(hold|have|am on)) (an? |the )?(valid |active )?h-?1b\b/.test(s) && !/\bnot\b/.test(s)) return "it says you hold an H-1B now, and the Profile says you are on F-1 OPT";

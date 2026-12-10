@@ -17,7 +17,8 @@ test("audit 2026-12-08: answers that went out wrong", async () => {
   assert.equal(a(sel("If you answered 'No' to the previous question, will you require sponsorship for a work visa or other work authorization?", ["Yes", "No"])), "Yes");
   // Casca, Akuna: sponsorship needs in words.
   assert.match(a(txt("Do you have any current or future sponsorship needs? Please specify, such as H1B transfer/new H1B/TN/etc.")), /^Yes\b.*sponsorship/);
-  assert.match(a(txt("Please provide additional detail about your sponsorship needs, current work authorization status, or eligibility for a work authorization status. (Please enter N/A if you do not require work authorization.)")), /^Yes\b.*sponsorship/);
+  // (Since 2026-12-09: the Profile's status and sponsorship sentence, not "Yes, …".)
+  assert.match(a(txt("Please provide additional detail about your sponsorship needs, current work authorization status, or eligibility for a work authorization status. (Please enter N/A if you do not require work authorization.)")), /^I am on F-1 OPT\b.*H-1B sponsorship/);
   // Chainguard: a real question that asks for no AI is no "own work" statement.
   assert.notEqual(eng.classifyQuestion(txt("Why are you interested in this role at Chainguard? (While we love AI please do not use AI/ ChatGPT for any part of your application).")), "ownWorkStatement");
   // A kind of thing with its members in brackets: Java on the resume is a JVM language.
