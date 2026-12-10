@@ -1045,7 +1045,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <p className="text-sm/6 text-gray-500">No session history available.</p>
             ) : (
               <ul className={cn("-my-4 divide-y", cardDividerCls)}>
-                {sessions.map((session) => {
+                {/* Signed-in devices first (this one, then the other), then the rest newest first. */}
+                {[...sessions].sort((x, y) => {
+                  const rank = (r: SessionRecord) => { const st = sessionState(r, userMeta, localSessionToken); return st === "this" ? 0 : st === "active" ? 1 : 2; };
+                  return rank(x) - rank(y);
+                }).map((session) => {
                   // Read from nested deviceInfo (new) with fallback to top-level (old records)
                   const browser    = session.deviceInfo?.browser    || session.browser    || "Unknown Browser";
                   const os         = session.deviceInfo?.os         || session.os         || "Unknown OS";
