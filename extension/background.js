@@ -3976,7 +3976,9 @@ async function orcPin(since, host, company) {
       if (examined.has(m.id)) continue; // read on an earlier pass
       examined.add(m.id);
       const msg = await timed(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`).catch(() => null);
-      if (!msg) continue;
+      // A read that failed (timed out, or Gmail's rate limit answering with an error) is tried again on the next pass
+      // (Verisk: the PIN mail arrived before it was asked for and was never read, the run waited 5 minutes for nothing).
+      if (!msg || !msg.payload || msg.error) { examined.delete(m.id); continue; }
       if (Number(msg.internalDate) < since) continue;
       const subject = (msg.payload?.headers || []).find((h) => /^subject$/i.test(h.name))?.value || "";
       const from = (msg.payload?.headers || []).find((h) => /^from$/i.test(h.name))?.value || "";

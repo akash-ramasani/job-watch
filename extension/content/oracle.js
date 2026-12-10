@@ -120,6 +120,9 @@
     if (/confirm your identity/i.test(body) && /verify your last name/i.test(body) && [...document.querySelectorAll("input")].some((i) => visible(i) && !/email/i.test(i.name || i.id || ""))) return "identity";
     if (/you('ve| have) already applied|existing (application|submission)|already submitted an application/i.test(body) && !document.querySelector(".apply-flow-block")) return "existing";
     if (/job (is )?no longer available|this job has expired|job (posting )?(was )?not found|page not found|requisition is no longer/i.test(body)) return "closed";
+    // Easy-apply's "Let's make this quick: drop your resume here … You can also manually fill out your application"
+    // (Computershare): the manual form, where the résumé is uploaded like on any other.
+    if ([...document.querySelectorAll("a.quick-apply-flow__manually--link, .quick-apply-flow__manually a")].some(visible) && !document.querySelector(".apply-flow-block")) return "chooser";
     if ([...document.querySelectorAll("iframe[src*='hcaptcha'], iframe[title*='hCaptcha' i], .h-captcha")].some(visible)) return "captcha";
     if ([...document.querySelectorAll(".apply-flow-block, .apply-flow-section, .apply-flow-pagination")].some(visible)) return "form";
     if (/thank you for (applying|your application)|application (has been )?submitted/i.test(body)) return "thanks";
@@ -952,9 +955,10 @@
     const review = [];
     const gate = [];
     const seen = new Set();
-    // Up to four rounds: fields that appear after an answer (the address block after Country, follow-up questions)
+    // Up to five rounds: fields that appear after an answer (the address block after Country, follow-up questions;
+    // Emerson: visa kind, then F-1 type, then STEM OPT and the OPT end date, one level after another)
     // are read and answered too.
-    for (let round = 0; round < 3 && !finished; round++) {
+    for (let round = 0; round < 5 && !finished; round++) {
       if (round > 0) {
         await settle(6000);
         const ts = Date.now();
@@ -1034,7 +1038,10 @@
       if (Array.isArray(nowAll)) {
         for (const f of nowAll.filter((x) => x.required && !x.filled)) {
           const prevFill = allFills.find((x) => x.path === f.id) || allFills.find((x) => x.label === f.label);
-          if (!prevFill || !results[prevFill.path]?.ok) continue;
+          // Also an answer whose row was gone when it was given and drawn again under a new id (Cantor Fitzgerald: the
+          // address block after a failed profile import, "field not on page" for every address line).
+          const prev = prevFill && results[prevFill.path];
+          if (!prevFill || !(prev?.ok || /not on page/i.test(prev?.error || ""))) continue;
           const r = await limit(applyFill({ ...prevFill, path: f.id }, pkgCache), 60000, `filling ${f.label} again`);
           results[f.id] = { ...(results[f.id] || {}), refill: r };
         }
@@ -1124,6 +1131,7 @@
   const emptyEarlier = [];
   const wrongTotal = [];
   const parkedTotal = [];
+  let chooserTries = 0;
   async function run() {
     let samePage = 0;
     let lastSig = "";
@@ -1141,6 +1149,14 @@
       if (kind === "email") { await doEmail(); continue; }
       if (kind === "pin") { await doPin(); continue; }
       if (kind === "identity") { await doIdentity(); continue; }
+      if (kind === "chooser") {
+        if (++chooserTries > 3) return finish("error", "the manual-form link did nothing (easy-apply chooser)");
+        const a = [...document.querySelectorAll("a.quick-apply-flow__manually--link, .quick-apply-flow__manually a")].find(visible);
+        trace("chooser", { link: textOf(a).slice(0, 40) });
+        if (a) click(a);
+        await sleep(3000); await settle(15000);
+        continue;
+      }
       if (kind === "welcome") {
         const b = [...document.querySelectorAll("button, [role=button], a")].find((x) => visible(x) && /^use (my )?profile\b/i.test(textOf(x)) && !submitLike(x));
         trace("welcome", { button: textOf(b).slice(0, 60) });
