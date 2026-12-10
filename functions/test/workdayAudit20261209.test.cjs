@@ -116,3 +116,9 @@ test("'What type of immigration support would you require?' is the Profile's spo
   const eng = await import("../lib/apply/answer-engine.mjs");
   assert.equal(eng.answerQuestion(txt("What type of immigration support would you require, if hired?"), P, null).answers?.[0]?.value, sponsorshipSentence(P));
 });
+
+test("'the website or professional publication through which you heard about this position' is not a publications question", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  assert.equal(eng.classifyQuestion(txt("If applicable, please provide the website or professional publication through which you heard about this position.")), "heardAboutUs");
+  assert.equal(eng.classifyQuestion(txt("Please list your publications.")), "publications");
+});

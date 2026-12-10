@@ -232,6 +232,9 @@ function classify(label, kind = "") {
   const notRequire = /\bnot (require|need)\b/.test(l);
   const asksSponsorship = !notRequire && /\b(will|would|do) you\b.{0,60}\b(require|need)\b.{0,60}\bsponsor/.test(l);
   const statusWords = /sponsor|\bvisa\b|citizen|authori[sz]|restrict|permanent|indefinite|\bitar\b|export|clearance|\bcleared\b|\bu\.?s\.? persons?\b|any employer|green card|immigration|\bh-?1b\b|\bopt\b/.test(l);
+  // "Please provide the website or professional publication through which you heard about this position" (Memphis):
+  // where the posting was seen, not a portfolio or publications box.
+  if (text && /through which you (heard|learned|found)|\b(website|site|publication|source)\b.{0,60}\b(heard|learned|found out) (about|of) (this|the) (position|job|opening|role|vacancy)/.test(l)) return "heardAboutUs";
   // "Please confirm your visa type?" (PayPal, read as an acknowledgement 14 times) and Salesforce's "…please select
   // your current visa type": the Profile's current visa status, from the list (2026-12-09 Workday audit).
   if (/\b(confirm|select|choose|indicate|identify|specify)\b.{0,40}\b((visa|immigration) (type|status|category)|work authori[sz]ation (type|category))\b/.test(l) && !/\b(type|kind) of sponsorship\b|export|\bu\.?s\.? persons?\b/.test(l)) return "currentVisaStatus";
@@ -367,7 +370,9 @@ function classify(label, kind = "") {
   // "Where are you based?" as a text box: the applicant's own city and state.
   if (text && /^(to help .{0,60}:\s*)?where are you (currently )?(based|located)\??$|^where do you (currently )?(live|reside)\??$|^(desired|preferred) (work )?location\??$/.test(l)) return "location";
   if (text && /samples? of your code|code samples?/.test(l)) return "github";
-  if (text && /publications?|papers|research you are/.test(l)) return "publications";
+  // "…the website or professional publication through which you heard about this position" (Memphis, 2026-12-10)
+  // asks where the posting was seen, not for the person's publications.
+  if (text && /publications?|papers|research you are/.test(l) && !/\b(heard|learn(ed)?|found out|saw|see) (about|of)\b|through which you (heard|learned|found)/.test(l)) return "publications";
   if (text && /^(phone|mobile|cell|telephone)( number)?$|^(your )?phone number|^mobile number|^contact number/.test(l)) return "phone";
   if (text && /^e-?mail( address)?$/.test(l)) return "email";
   // Human-verification and anti-automation questions.
