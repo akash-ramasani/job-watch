@@ -819,8 +819,14 @@
   // A generic upload ("Upload Attachment") is the person's only when its section names such a document (Tennessee:
   // "Unofficial Transcripts"); elsewhere a required one gets the résumé.
   const GENERIC_UPLOAD = /^(upload )?attachments?$|^supporting documents?$|^additional documents?$/i;
-  const PERSON_SECTION = /transcript|reference|licen[cs]e|certif|writing sample|portfolio|teaching|research statement|diploma|dissertation|publication|letter of recommendation|recommendation/i;
-  const personOnly = (f) => PERSON_ONLY.test(f.label || "") || (GENERIC_UPLOAD.test(f.label || "") && PERSON_SECTION.test(f.section || ""));
+  // Messiah: one "Upload Attachment" per section ("Attach - Cover Letter/Letter of Interest", "Attach - Resume/Curriculum
+  // Vitae and Transcripts", "Attach - Personal Statement of Faith", "… of Teaching", "Attach - Diversity Statement"):
+  // the résumé went into the faith and diversity slots. Each slot now gets what its section names: the résumé, the
+  // cover letter written for the job, or nothing (a statement only the person can write).
+  const PERSON_SECTION = /transcript|reference|licen[cs]e|certif|writing sample|portfolio|teaching|research statement|diploma|dissertation|publication|letter of recommendation|recommendation|statement|faith|essay|diversity|philosophy/i;
+  const RESUME_SECTION = /r[eé]sum[eé]|curriculum vitae|\bcv\b/i;
+  const COVER_SECTION = /cover letter|letter of (interest|intent|application)|motivation letter/i;
+  const personOnly = (f) => PERSON_ONLY.test(f.label || "") || (GENERIC_UPLOAD.test(f.label || "") && !RESUME_SECTION.test(f.section || "") && !COVER_SECTION.test(f.section || "") && PERSON_SECTION.test(f.section || ""));
   const PARKED = new Set(); // labels left for the person on any page
   const geoRow = (row) => !!row && (row.matches(".geo-hierarchy-form-element") || !!row.querySelector(".geo-hierarchy-form-element"));
 
@@ -885,7 +891,12 @@
 
   /** Answers for these fields from the server (one call), merged into pkgCache. */
   async function compute(fields, all) {
-    const payload = all.map(({ section: _s, filled: _f, current, searchList: _sl, ...f }) => (fields.some((x) => x.id === f.id) ? f : { ...f, options: [], given: current }));
+    // A generic upload ("Upload Attachment") goes to the server under its section's name too ("Upload Attachment (Attach -
+    // Cover Letter/Letter of Interest)"), so a cover-letter slot gets a letter written for the job.
+    const payload = all.map(({ section, filled: _f, current, searchList: _sl, ...f }) => {
+      const g = f.type === "file" && GENERIC_UPLOAD.test(f.label) && section ? { ...f, label: `${f.label} (${section})` } : f;
+      return fields.some((x) => x.id === f.id) ? g : { ...g, options: [], given: current };
+    });
     const res = await sendMsg({ type: "GET_GENERIC_FILL_DATA", source: "oracle", applyUrl: location.href, formKey: "", externalId: JOB.id || "", domFields: payload, jobTitle: JOB.title || "", companyName: JOB.companyName || "", locationName: JOB.locationName || "", descriptionText: "" });
     if (!res?.ok || !res.data) return { error: res?.error || "compute failed" };
     const pkg = res.data;
@@ -1045,13 +1056,16 @@
         results[f.id] = { ...r, value: HOME.heard, source: "profile", note: "how did you hear (Profile), extension fallback" };
       }
     }
-    // A required generic upload whose section asks for nothing only the person has: the résumé.
+    // A required generic upload whose section asks for nothing only the person has: the résumé, or the cover letter
+    // written for the job when the section names a letter.
     for (const f of fields.filter((x) => x.type === "file" && x.required && GENERIC_UPLOAD.test(x.label) && !personOnly(x))) {
       if (results[f.id]?.ok) continue;
       const row = rowOf(f.id);
       if (row && stateOf(row, "file").filled) continue;
-      const r = await limit(applyFill({ path: f.id, label: f.label, kind: "file", file: "resume" }, pkgCache || {}), 60000, `uploading to ${f.label}`);
-      results[f.id] = { ...r, source: "profile", note: "required attachment, section names no other document: résumé" };
+      const cover = COVER_SECTION.test(f.section || "") && !RESUME_SECTION.test(f.section || "");
+      if (cover && !pkgCache?.coverB64) { results[f.id] = { ok: false, error: "no cover letter was written for this job" }; continue; }
+      const r = await limit(applyFill({ path: f.id, label: f.label, kind: "file", file: cover ? "cover" : "resume" }, pkgCache || {}), 60000, `uploading to ${f.label}`);
+      results[f.id] = { ...r, source: cover ? "ai" : "profile", note: cover ? `required attachment in "${f.section}": the cover letter written for this job` : "required attachment, section names no other document: résumé" };
     }
     // A link box holding something that is not a web address (St. Olaf: "Enter Link 1 in the format: http://example.com",
     // a value the profile import left): made a full address when it is one without its scheme, else emptied (optional).
