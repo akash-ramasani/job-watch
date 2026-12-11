@@ -143,7 +143,7 @@ function pickOption(q, wants) {
  * A fill for a field the engine would park or get wrong, or null to let the
  * engine answer it. `dom` is the scanned field.
  */
-function presetFill(q, dom, profile, startDateFor = null, { source = "" } = {}) {
+function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText = "" } = {}) {
   const l = nrm(q.label);
   const base = { path: q.path, label: q.label, source: "rule" };
   const hasOpts = (dom.options || []).length > 0;
@@ -192,7 +192,13 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "" } = {}) 
   if (dom.widget === "typeahead" && /^(type to add )?skills?$|^add skills$/.test(l)) {
     const skills = (profile.skills || []).map((x) => String(x || "").trim())
       .filter((x) => x && x.length <= 24 && !/[(),/]/.test(x) && x.split(/\s+/).length <= 3);
-    return skills.length ? { ...base, kind: "multi", values: [...new Set(skills)].slice(0, 10) } : null;
+    // Up to 20 (it was the resume's first 10 whatever the job), the ones the posting names first: each is a search of
+    // about 2 s, and only an exact match in the company's own list is picked (2026-12-11).
+    const text = ` ${String(jobText || "").replace(/<[^>]+>/g, " ").toLowerCase()} `;
+    const named = (x) => new RegExp(`(^|[^a-z0-9+#.])${x.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9+#])`).test(text);
+    const uniq = [...new Set(skills)];
+    const ranked = [...uniq.filter(named), ...uniq.filter((x) => !named(x))];
+    return ranked.length ? { ...base, kind: "multi", values: ranked.slice(0, 20) } : null;
   }
   // "How did you hear" as a plain list (Chewy, CACI, Travelers): the person's
   // answer, else a job board by name, else the closest plain category.
@@ -532,7 +538,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   for (const q of all) {
     if (given.has(q.path)) continue;
     const dom = domById.get(q.path) || {};
-    const f = presetFill(q, dom, profile, startDateFor, { source });
+    const f = presetFill(q, dom, profile, startDateFor, { source, jobText: job.descriptionHtml });
     if (f) { presetPaths.add(q.path); if (f.kind !== "skip") fills.push(f); continue; }
     if (dom.type === "location") {
       const sf = stateFill(q.path, q.label, q.description, profile);
