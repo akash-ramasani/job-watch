@@ -94,7 +94,23 @@
     if (finished) return;
     finished = true;
     log("result:", status, note);
-    sendMsg({ type: "ORC_RESULT", status, note: String(note || "").slice(0, 500), ms: Date.now() - t0, blocked, pages: pageNo, ...extra });
+    const send = () => sendMsg({ type: "ORC_RESULT", status, note: String(note || "").slice(0, 500), ms: Date.now() - t0, blocked, pages: pageNo, ...extra });
+    // Auto-apply: the outcome goes in JobWatch's records first (the tab may close as soon as the result is in).
+    // Without it a run that stopped early stayed "in progress" on the Applications page (2026-12-11: 20 Oracle runs).
+    if (!AUTO) return send();
+    return recordOutcome(status, String(note || "")).catch(() => {}).finally(send);
+  }
+  // Notes the background reads too (background.js ORC_GMAIL, ORC_BLOCKED).
+  const GMAIL_NOTE = "Gmail needs reconnecting in the JobWatch popup: Oracle's PIN email could not be read";
+  const BLOCKED = /CAPTCHA|bot check/i;
+  let filledNeeds = -1; // needs in the last "filled" record of this run (-1: none written)
+  function recordOutcome(status, note) {
+    if (["submitted", "skipped", "review"].includes(status)) return Promise.resolve();
+    if (/^job closed/i.test(note)) return ledger("dismiss", { reason: "the posting is closed" });
+    if (status === "error" || BLOCKED.test(note) || note.startsWith(GMAIL_NOTE)) return ledger("error", { error: note });
+    // needs_attention: the detailed list when one was just written, else this note as the one item.
+    if (filledNeeds > 0) return Promise.resolve();
+    return ledger("filled", { needsAttention: [{ label: "The page", note: note.slice(0, 300) }] });
   }
 
   // ── Auto-apply (2026-12-11) ────────────────────────────────────────────────
@@ -109,6 +125,7 @@
   const formKeyNow = () => ({ formKey: `oracle|${POD}|${String(JOB?.id || "")}`, source: "oracle", org: POD, postingId: String(JOB?.id || ""), applyUrl: JOB?.url || location.href.split("#")[0], jobId: JOB?.jobId || "" });
   function ledger(event, extra = {}) {
     if (!AUTO || !JOB?.id) return Promise.resolve({ ok: false, error: "not an auto-apply tab" });
+    if (event === "filled") filledNeeds = Array.isArray(extra.needsAttention) ? extra.needsAttention.length : 0;
     const meta = event === "start" ? { jobTitle: JOB.title || "", companyName: JOB.companyName || "" } : { jobTitle: JOB.title || "", companyName: JOB.companyName || "", answersLog: ANSWERS, filledCount: Object.keys(ANSWERS).length, flow: "engine", schemaSource: "oracle-dom" };
     return sendMsg({ type: "APPLICATION_EVENT", event, ...formKeyNow(), ...meta, ...extra });
   }
@@ -759,7 +776,13 @@
     const since = Date.now() - 3 * 60 * 1000;
     trace("pin-asked", { digits: document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']").length });
     const r = await limit(sendMsg({ type: "ORC_PIN", since, host: location.hostname, companyName: JOB.companyName || "" }), 6 * 60 * 1000, "waiting for the PIN");
-    if (!r?.ok || !r.code) { trace("pin-missing", { error: r?.error || "no code" }); return finish("needs_attention", `PIN email not found: ${r?.error || "no code in Gmail after 5 minutes"}`); }
+    if (!r?.ok || !r.code) {
+      trace("pin-missing", { error: r?.error || "no code" });
+      // Gmail itself refused (its sign-in lapsed: "interaction_required"): not this job's problem. Every Oracle run
+      // would stop here until Gmail is reconnected, so it is an error the runner waits out, not one for the person.
+      if (/interaction_required|login_required|consent_required|not connected|reconnect gmail|gmail token|invalid_grant|unauthori[sz]ed|\b401\b/i.test(r?.error || "")) return finish("error", `${GMAIL_NOTE} (${String(r.error).slice(0, 60)})`);
+      return finish("needs_attention", `PIN email not found: ${r?.error || "no code in Gmail after 5 minutes"}`);
+    }
     const boxes = [...document.querySelectorAll(".pin-code-input__input, input[id^='pin-code-']")].filter(visible);
     const code = String(r.code);
     if (boxes.length === 1) typeInto(boxes[0], code);
@@ -1370,7 +1393,18 @@
       // Submit was pressed and the page reloaded or moved on: off the application, or Oracle's thank-you / "already
       // applied", is the application sent.
       if (AUTO && submitPressed() && (kind === "thanks" || kind === "existing" || !/\/apply(\/|$)/.test(location.pathname))) return submittedNow(`after Submit: ${kind}`);
-      if (kind === "loading") { await sleep(2000); if (pageKind() === "loading" && step > 8) { trace("unknown-page", { title: document.title.slice(0, 120), url: location.href.slice(0, 300), text: (document.body?.innerText || "").slice(0, 3000), html: formHtml() }); return finish("error", `the page did not load (${document.title.slice(0, 80)})`); } continue; }
+      if (kind === "loading") {
+        await sleep(2000);
+        if (pageKind() === "loading" && step > 8) {
+          trace("unknown-page", { title: document.title.slice(0, 120), url: location.href.slice(0, 300), text: (document.body?.innerText || "").slice(0, 3000), html: formHtml() });
+          // Email sent and the page never moves on, or Oracle's "Error 500" with an empty reCAPTCHA answer in the
+          // address (JPMorgan, 2026-12-11, after eight applications in an hour): the site's bot check. Recorded and
+          // the site left alone for hours (background.js), never worked around.
+          if ((emailDone && /\/(easy-)?apply\/email/i.test(location.pathname)) || /captcha-response=/i.test(location.search)) return finish("error", `the site's bot check stopped the email step (${document.title.slice(0, 60)})`);
+          return finish("error", `the page did not load (${document.title.slice(0, 80)})`);
+        }
+        continue;
+      }
       if (kind === "posting") { const b = [...document.querySelectorAll("button.apply-now-button")].find(visible); if (b) click(b); await sleep(4000); continue; }
       if (kind === "closed") return finish("error", "job closed: no longer available");
       if (kind === "existing") return finish("skipped", "already applied (Oracle shows an earlier application)");

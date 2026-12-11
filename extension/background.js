@@ -758,6 +758,22 @@ const RIPPLING_MAX_PARALLEL = 1;
 // every page and presses Submit. One at a time: two runs would wait for PIN emails at once and could take each
 // other's code. Not while the ORC test runner (end of this file) is running.
 const ORACLE_MAX_PARALLEL = 1;
+// One Oracle site at a time, with a gap: JPMorgan's bot check stopped every run after eight applications in an hour
+// (2026-12-11). A site whose bot check shows (CAPTCHA, the email step refused) is left alone for hours.
+const ORACLE_SITE_GAP_MS = 10 * 60 * 1000;
+const ORACLE_BLOCK_PAUSE_MS = 6 * 60 * 60 * 1000;
+const ORC_BLOCKED = /CAPTCHA|bot check/i;
+const ORC_GMAIL = /^Gmail needs reconnecting/;
+const orcHostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ""; } };
+// Gmail's sign-in lapsed (every Oracle PIN read fails): Oracle jobs wait until a silent token works again.
+let orcGmailDownAt = 0;
+let orcGmailCheckedAt = 0;
+async function orcGmailOk() {
+  if (!orcGmailDownAt) return true;
+  if (Date.now() - orcGmailCheckedAt < 5 * 60 * 1000) return false;
+  orcGmailCheckedAt = Date.now();
+  try { await gmailToken(false); orcGmailDownAt = 0; return true; } catch (_) { return false; }
+}
 /** The board a queued job is on, for the per-board limits: its source, or
  *  its apply link when the source is missing. */
 const jobBoard = (j) => (j?.source === "rippling" || /^https:\/\/ats\.rippling\.com\//i.test(j?.applyUrl || "") ? "rippling" : String(j?.source || ""));
@@ -1154,7 +1170,12 @@ async function autoNextJob(st, busy = new Set()) {
   const orcTesting = autoQueue.list.some((j) => j.source === "oracle") ? !!(await orcState()).on : false;
   for (const j of autoQueue.list) {
     if (jobBoard(j) === "rippling" && ripRunning >= RIPPLING_MAX_PARALLEL) continue;
-    if (j.source === "oracle" && (orcTesting || orcRunning >= ORACLE_MAX_PARALLEL)) continue;
+    if (j.source === "oracle") {
+      if (orcTesting || orcRunning >= ORACLE_MAX_PARALLEL) continue;
+      const h = orcHostOf(j.applyUrl || "");
+      if ((st.orcDown?.[h] || 0) > Date.now() || Date.now() - (st.orcLast?.[h] || 0) < ORACLE_SITE_GAP_MS) continue;
+      if (!(await orcGmailOk())) continue;
+    }
     if (j.source === "workday" && (!workdayOk || wdRunning >= WORKDAY_MAX_PARALLEL)) continue;
     if (j.source === "workday") {
       const t = workdayTenantOf(j.applyUrl || "");
@@ -1210,6 +1231,22 @@ async function autoFinishNow(result, tabId, jobId) {
   // taken now, while the tab is still open (an error or a skip closes it below).
   if (cur.tabId != null) await recFlush(cur.tabId, "result", { status: result.status, note: String(result.note || "").slice(0, 300) }, cur).catch(() => {});
   if (result.status === "submitted" && !cur.test && jobRoleKey(cur)) st.rolesDone = { ...(st.rolesDone || {}), [jobRoleKey(cur)]: { jobId: cur.jobId, at: Date.now() } };
+  if (cur.source === "oracle" && !cur.test) {
+    const h = orcHostOf(cur.applyUrl || "");
+    const now = Date.now();
+    const keep = (m) => Object.fromEntries(Object.entries(m || {}).filter(([, t]) => now - t < 864e5 || t > now));
+    st.orcLast = { ...keep(st.orcLast), [h]: now };
+    if (ORC_BLOCKED.test(result.note || "")) {
+      st.orcDown = { ...keep(st.orcDown), [h]: now + ORACLE_BLOCK_PAUSE_MS };
+      result = { ...result, status: "error", keepTries: true };
+      try { chrome.notifications.create(`jwOrcBlocked:${h}`, { type: "basic", iconUrl: "icons/icon128.png", title: `JobWatch: ${cur.companyName || h} paused for 6 hours`, message: "Its site showed a bot check (CAPTCHA). Its applications wait and are tried again later.", priority: 0 }); } catch (_) { /* a nicety */ }
+    }
+    if (ORC_GMAIL.test(result.note || "")) {
+      if (!orcGmailDownAt) { try { chrome.notifications.create("jwGmailLapsed", { type: "basic", iconUrl: "icons/icon128.png", title: "JobWatch: reconnect Gmail", message: "Oracle applications need the PIN Oracle emails, and Gmail's sign-in has lapsed. Open the JobWatch popup and reconnect Gmail; they carry on after.", priority: 1 }); } catch (_) { /* a nicety */ } }
+      orcGmailDownAt = orcGmailCheckedAt = Date.now();
+      result = { ...result, status: "error", keepTries: true };
+    }
+  }
   const prev = st.results[cur.jobId];
   const tries = (prev?.tries || 0) + (result.keepTries ? 0 : 1);
   const note = String(result.note || "").slice(0, 300);

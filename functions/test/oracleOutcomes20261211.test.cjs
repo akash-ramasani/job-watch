@@ -1,0 +1,36 @@
+// Oracle auto-apply runs that stop early (2026-12-11): 20 runs in ten minutes stayed "in progress" on the Applications
+// page. Gmail's sign-in had lapsed (every PIN read failed: "interaction_required") and JPMorgan's bot check stopped
+// the email step after eight applications in an hour. content/oracle.js now records each outcome; background.js
+// waits out a lapsed Gmail and leaves a site whose bot check showed alone for hours.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { applyEvent } = require("../lib/apply/ledger.cjs");
+
+const ext = (f) => fs.readFileSync(path.join(__dirname, "../../extension", f), "utf8");
+const NOW = "2026-12-11T22:00:00.000Z";
+const running = { status: "in_progress", formKey: "oracle|jpmc|1", startedAt: "2026-12-11T21:40:00.000Z", lastStartedAt: "2026-12-11T21:40:00.000Z", attempts: 1 };
+
+test("a run that stops early leaves 'in progress': error, closed, needs you", () => {
+  assert.equal(applyEvent(running, { event: "error", error: "the site's bot check stopped the email step" }, NOW).patch.status, "error");
+  assert.equal(applyEvent(running, { event: "dismiss", reason: "the posting is closed" }, NOW).patch.status, "dismissed");
+  const f = applyEvent(running, { event: "filled", needsAttention: [{ label: "The page", note: "identity check: no box" }] }, NOW).patch;
+  assert.equal(f.status, "needs_attention");
+  assert.equal(f.needsAttention[0].note, "identity check: no box");
+});
+
+test("oracle.js: every auto outcome is recorded before the result is sent; Gmail and bot-check notes", () => {
+  const s = ext("content/oracle.js");
+  assert.match(s, /recordOutcome\(status, String\(note \|\| ""\)\)\.catch\(\(\) => \{\}\)\.finally\(send\)/);
+  assert.match(s, /interaction_required\|login_required/);
+  assert.match(s, /site's bot check stopped the email step/);
+  const b = ext("background.js");
+  // The notes the background reads must be the ones oracle.js writes.
+  const gmail = s.match(/const GMAIL_NOTE = "([^"]+)"/)[1];
+  assert.match(gmail, new RegExp(b.match(/const ORC_GMAIL = \/(.+)\/;/)[1]));
+  const blocked = new RegExp(b.match(/const ORC_BLOCKED = \/(.+)\/i;/)[1], "i");
+  for (const n of ["CAPTCHA shown after the email step", "CAPTCHA shown", "the site's bot check stopped the email step (Error 500--Internal Server Error)"]) assert.match(n, blocked);
+  assert.doesNotMatch("the page did not load (Akamai)", blocked);
+  assert.match(b, /ORACLE_SITE_GAP_MS = 10 \* 60 \* 1000/);
+});
