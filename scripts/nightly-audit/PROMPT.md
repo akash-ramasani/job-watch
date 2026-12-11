@@ -35,7 +35,24 @@ Look at applications whose `updatedAt` or `submittedAt` is in the last 24 hours.
    at the company, agreements, background questions, acknowledgements.
 5. AI-written text: no claim the resume does not support, no talk about itself, its notes, the posting or the
    instructions, no refusals, the question's own length limit kept, no visa/clearance claims in cover letters.
-6. Failures: applications that stopped (`needs_attention`, `error`, many `attempts`): why, and whether a rule could
+6. One application read as a whole (the owner, 2026-12-11, after Crunchyroll: Location "San Francisco", the resume's
+   header San Francisco, then "I am NOT in San Francisco but open to relocating"; "2-5" years with 5.8; "I would
+   rather not name a number" for pay with a salary in the Profile). For every application, compare its answers with
+   each other, with the city its Location box and resume header give, and with the Profile:
+   - where the person is: no answer may say they are not in the city the Location box gives, or not in their own
+     city or metro (the Bay Area for San Francisco); "commute / based in / located in / near <that city>" is Yes;
+   - relocation: never "not open / unable to relocate" while the Profile says they would relocate;
+   - hybrid / on-site: never "unable" while the Profile says they can;
+   - years: every years answer, bucket or number, holds 5.8 (and per-technology years the resume's dates);
+   - pay: every pay question gets the Profile's number (yearly unless it asks hourly), never a dodge;
+   - the same question asked twice answered the same way; a written explanation never contradicting the Yes/No
+     beside it (Blank Metal: "No" to Claude Code experience, then a paragraph describing that experience).
+   `node scripts/replay-history.mjs` counts these over every submitted application (checks notWhereFormSays,
+   notInOwnCity, relocateNo, salaryDodge). The replay asks today's rules with plain Yes/No options only, so for a
+   question with its own statements ("I am in San Francisco and can…") run the rule on the real options too: the
+   board's form when the posting is open (Greenhouse `?questions=true`), else the options in the application record.
+   Every wording found that today's rules still get wrong is fixed at the rule, with a test.
+7. Failures: applications that stopped (`needs_attention`, `error`, many `attempts`): why, and whether a rule could
    have answered the question that stopped them.
 
 ## Fixing

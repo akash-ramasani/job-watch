@@ -49,6 +49,13 @@ const P = buildProfileForJob(user, resume, { title: "Software Engineer", company
 const first = String(user.firstName || "").toLowerCase(), last = String(user.lastName || "").toLowerCase();
 const city = String(user.city || "").toLowerCase(), zip = String(user.postalCode || user.zip || "");
 const expiryYear = String(user.visaExpiration || "").match(/\d{4}/)?.[0] || "";
+// The person's own places (city and metro names) and whether they would relocate, for the consistency checks.
+const own = [...new Set([city, ...[P.metroArea, ...(P.metroAreas || [])].map((x) => String(x || "").toLowerCase())].filter((x) => x && x.length > 2))];
+const relocates = /^y/i.test(String(user.willingToRelocate || ""));
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// The city the application's own Location box was given (set per application below): an answer saying the person
+// is not there contradicts it (Crunchyroll: Location "San Francisco", then "I am NOT in San Francisco", 2026-11-09).
+let rowLocation = "";
 
 // Each check: does this (label, answer) pair show the mistake?
 const CHECKS = {
@@ -69,6 +76,10 @@ const CHECKS = {
   uniEmail: ["university email holds a school name", (l, a) => /university e-?mail|school e-?mail|\.edu e-?mail/i.test(l) && !/@|^n\/?a$|^none$/i.test(a)],
   meta: ["the AI's own reasoning or a refusal typed in", (l, a) => /in front of me|in my notes|wait i should|the question asks|so i (will not|cannot) (claim|answer|invent)|i will not invent|question (id|text)\b|paste the (full )?question|NEEDS_REVIEW/i.test(a)],
   docTalk: ["talks about 'the resume / posting'", (l, a) => a.length > 60 && /\b(the|my) (resume|profile|job description|job posting)\b (shows|says|lists|mentions|does not)/i.test(a)],
+  notWhereFormSays: ["says the person is not in the city the form's Location box gives", (l, a) => rowLocation.length > 2 && new RegExp(`\\b(not|n't)\\b.{0,30}\\b${esc(rowLocation)}\\b`, "i").test(a)],
+  notInOwnCity: ["says the person is not in their own city or metro", (l, a) => own.some((c) => new RegExp(`\\b${esc(c)}\\b`, "i").test(l)) && own.some((c) => new RegExp(`\\b(not|n't)\\b.{0,25}\\b(in|based in|located in|living in|live in|reside in)\\b.{0,10}\\b${esc(c)}\\b`, "i").test(a))],
+  relocateNo: ["not open to relocation, though the Profile says they would relocate", (l, a) => relocates && /relocat/i.test(`${l} ${a}`) && /\bnot (be )?(open|willing|able) to relocat|unable to relocate|\bnor? open to relocation|and not open to relocation/i.test(a)],
+  salaryDodge: ["a pay question answered without a number", (l, a) => /salary|compensation|total rewards|pay expectation|desired pay/i.test(l) && !/incentive|bonus|equity|range (meet|align)|comfortable|history|current/i.test(l) && /rather not|prefer not|do not have a (set|specific)|not (yet )?(have|name|put|share|give) a (number|figure)|open to a fair|negotiable/i.test(a) && !/\d{2,3},?\d{3}|\$\s?\d/.test(a)],
   ackNo: ["acknowledgement answered 'do not acknowledge'", (l, a) => /acknowledg|code of conduct/i.test(l) && /do not acknowledge|^no\b/i.test(a) && /\b(i acknowledge|acknowledge (that|and)|please acknowledge|must follow)\b/i.test(l)],
 };
 
@@ -87,6 +98,7 @@ const replay = { compared: 0, differ: [], byClass: {} };
 const seenLabel = new Map(); // label|type|yn -> today's answer (the rules are deterministic)
 let answers = 0;
 for (const r of rows) {
+  rowLocation = String(Object.values(r.answersLog || {}).find((v) => /^location( \(city\))?$|^city$/i.test(String(v.label || "").trim()))?.answer || "").split(",")[0].trim();
   for (const v of Object.values(r.answersLog || {})) {
     const label = String(v.label || ""), answer = String(v.answer ?? "").trim(), type = String(v.type || "");
     if (!label || !answer) continue;

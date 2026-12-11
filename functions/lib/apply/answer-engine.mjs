@@ -92,14 +92,18 @@ const NON_US_COUNTRY_RE = /\b(canada|(?<!new )mexico|united kingdom|\buk\b|great
 const US_RE_SRC = "(?:united states(?: of america)?|\\bu\\.?s\\.?a?\\b\\.?|\\bamerica\\b)";
 const US_AND_OTHER_RE = new RegExp(`${US_RE_SRC}\\s*,?\\s*(?:and|&|as well as)\\s+(?:the |in )?(?:${NON_US_COUNTRY_RE.source})|(?:${NON_US_COUNTRY_RE.source})\\s*,?\\s*(?:and|&|as well as)\\s+(?:the |in )?${US_RE_SRC}`);
 /** The one option saying the person is already based in the city the form's Location box and the resume give
- *  (profile.presentedCity), or null. Never an option that says no, not, neither or nor, or one about relocating. */
+ *  (profile.presentedCity), or null. Never an option that says no, not, neither or nor, or one about relocating.
+ *  "I am in San Francisco and can work a hybrid schedule…" (Crunchyroll) is one: "I am NOT in San Francisco but open
+ *  to relocating" went in for a person living there. */
 function shownCityOption(field, profile) {
-  const shown = norm(profile?.presentedCity || "");
-  if (!shown || !field) return null;
+  // The person's own city and metro count too ("I am based in the Bay Area" for someone in San Francisco: "I am not
+  // based in the Bay Area, but open to relocating" went in, 2026-12-11 audit of all applications).
+  const terms = [...new Set([norm(profile?.presentedCity || ""), ...(profile ? cityTerms(profile) : [])].filter(Boolean))];
+  if (!terms.length || !field) return null;
   const hits = (field.values || field.options || []).filter((o) => {
     const t = norm(o.label);
-    return placeHit(t, shown) && !/^no\b|\bnot\b|\bneither\b|\bnor\b/.test(t) && !/relocat/.test(t)
-      && /\b(already|currently|based|located|live|living|reside|residing|local)\b/.test(t);
+    return terms.some((x) => placeHit(t, x)) && !/^no\b|\bnot\b|\bneither\b|\bnor\b/.test(t) && !/relocat/.test(t)
+      && /\b(already|currently|based|located|live|living|reside|residing|local)\b|\b(i am|i'm|am) in\b/.test(t);
   });
   return hits.length === 1 ? { value: hits[0].value, label: hits[0].label } : null;
 }
@@ -843,7 +847,8 @@ function classify(label, kind = "") {
   if (!prose && l.includes("disability") && !/\b(users|customers|people|patients|students|clients) with\b/.test(l)) return "eeoDisability";
   // "Minimum Pay" (DePaul on Oracle): the lowest pay the person would take, their salary expectation.
   if (/^(minimum|lowest|min\.?) (acceptable |desired |expected |required )?(annual )?(pay|salary|compensation|base pay|base salary|wage)\b/.test(l)) return "salaryExpectation";
-  if (any("salary", "compensation expectation", "expected pay", "desired salary", "ideal compensation", "compensation (usd", "base compensation", "pay expectation", "expected compensation", "target compensation", "compensation range", "desired compensation", "desired pay", "desired base")) return "salaryExpectation";
+  // "Please describe your Total Rewards expectations…" (Crunchyroll): the AI wrote "I would rather not name a number".
+  if (any("salary", "compensation expectation", "total rewards expectation", "rewards expectation", "expected pay", "desired salary", "ideal compensation", "compensation (usd", "base compensation", "pay expectation", "expected compensation", "target compensation", "compensation range", "desired compensation", "desired pay", "desired base")) return "salaryExpectation";
   if (any("notice period", "when can you start", "availability", "start date") || /how soon (can|could|would) you (start|begin|join)|earliest.{0,25}\b(start|join|begin|available)|when (could|can|would|are|will) you (be )?(able to )?(start|begin|join|available)|(available|availability) to (start|begin|join)|(desired|target|anticipated|preferred|ideal|expected|possible) start|date (you )?(can|could|would) (start|join|begin)/.test(l)) return "availability";
   if (has("willing", "relocate") || l.includes("relocation")) return "willingToRelocate";
   if (!(prose || /\bhybrid (cloud|apps?|mobile|search|architectures?|infrastructure|deployments?|environments? (of|for)|approach|vehicles?|retrieval)\b/.test(l)) && any("hybrid", "in-office", "onsite", "on-site", "office hub", "anchor day") || /days.{0,20}(in|from|at).{0,25}office/.test(l) || /commut(e|ing) to .{0,40}(office|location|hq)/.test(l) || /in.?person,? ?(\d|four|five|three)/.test(l) || /(\d|three|four|five)[-+]? ?(or more )?days (a|per) week/.test(l) || /office .{0,20}(three|four|five|3|4|5) (days|times)/.test(l) || /in.?office attendance/.test(l) || /work from the office/.test(l) || /come into the .{0,30}office/.test(l) || /willing to work (from|in|at).{0,15}office/.test(l) || /work(ing)? in.?person/.test(l)) return "willingToWorkHybrid";
@@ -3009,6 +3014,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const y = Number(String(profile.salaryExpectation || profile.desiredSalary || "").replace(/[^0-9]/g, "")) || 0;
     if (y >= 20000) return out([{ name, value: String(Math.round(y / 12 / 100) * 100) }], SOURCE.PROFILE, 0.9, `${y} a year over 12 months`);
     return unanswered("a monthly salary needs profile.salaryExpectation");
+  }
+  // A box asking to describe the expectation ("Please describe your Total Rewards expectations…", Crunchyroll): the
+  // number as a sentence. The AI wrote "I would rather not name a number" there with a salary in the Profile.
+  if (key === "salaryExpectation" && !isSelect && kinds[0] !== "number" && /\b(describe|explain|tell us|share|elaborate|outline)\b/.test(norm(label))) {
+    const y = Number(String(profile.salaryExpectation || profile.desiredSalary || "").replace(/[^0-9]/g, "")) || 0;
+    if (y >= 20000) return out([{ name, value: `My expectation is a base salary of $${y.toLocaleString("en-US")}, and I am open to discussing the full package.` }], SOURCE.PROFILE, 1, "salary expectation");
   }
   // A number box, or a text box asking for the amount ("Please Enter Salary
   // amount", NCR: the hourly rate "75" went in, 2026-11-11/13).
