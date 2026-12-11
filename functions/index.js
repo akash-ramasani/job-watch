@@ -6781,6 +6781,11 @@ exports.dailyAggregationReconciliation = onSchedule(
         await u.ref.collection("syncState").doc("appIndexAudit").set({ ...r, at: admin.firestore.Timestamp.now() });
         logger.info(`appIndex audit ${u.id}: ${r.applications} applications on ${r.pages} pages; missing ${r.missing}, stale ${r.stale}, extra ${r.extra}${r.built ? " (built)" : ""}`);
       } catch (err) { logger.error(`appIndex audit failed for ${u.id}: ${err?.message || err}`); }
+      // Dismissed applications: deleted, or cut down to a marker that still stops a second application (lib/appCleanup.cjs).
+      try {
+        const r = await require("./lib/appCleanup.cjs").run(db, u.id);
+        if (r.removed || r.slimmed) logger.info(`dismissed applications ${u.id}: ${r.removed} deleted, ${r.slimmed} cut down to markers, ${r.kept} markers kept`);
+      } catch (err) { logger.warn(`dismissed applications clean-up failed for ${u.id}: ${err?.message || err}`); }
       // Kept resume PDFs older than 3 days, and head-start requests nothing answered (exports.warmTailoredResume).
       try {
         const old = await u.ref.collection("tailoredResumePdfs").where("at", "<", admin.firestore.Timestamp.fromMillis(Date.now() - 3 * 86400000)).select().get();

@@ -81,7 +81,12 @@ function workdayPostingApi(url) {
   const host = u.hostname.toLowerCase();
   const m = host.match(/^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/);
   if (m) tenant = m[1];
-  else if (/\.myworkdaysite\.com$/.test(host) && parts[0] === "recruiting") { parts.shift(); tenant = parts.shift() || ""; }
+  else if (/\.myworkdaysite\.com$/.test(host)) {
+    // "/en-US/recruiting/acme/…" (the address after sign-in) as well as "/recruiting/acme/…".
+    if (/^[a-z]{2}-[a-z]{2}$/i.test(parts[0] || "")) parts.shift();
+    if (parts[0] !== "recruiting") return null;
+    parts.shift(); tenant = parts.shift() || "";
+  }
   else return null;
   if (parts.length && /^[a-z]{2}-[a-z]{2}$/i.test(parts[0])) parts.shift();
   const site = parts.shift();

@@ -94,7 +94,9 @@
   function postingKey() {
     const u = new URL(location.href);
     if (isWorkday) {
-      const parts = u.pathname.split("/").filter(Boolean);
+      // "/en-US/recruiting/chewy/…" after sign-in is the same form as "/recruiting/chewy/…": the language is not
+      // part of the key (one Chewy application was kept under two keys, the second by the host, 2026-12-11).
+      const parts = u.pathname.split("/").filter(Boolean).filter((x, i) => !(i === 0 && /^[a-z]{2}-[A-Z]{2}$/.test(x)));
       const end = parts.indexOf("apply");
       const slugPart = (end > 0 ? parts[end - 1] : parts[parts.length - 1]) || "";
       const req = (slugPart.match(/_([A-Za-z0-9-]+)$/) || [])[1];

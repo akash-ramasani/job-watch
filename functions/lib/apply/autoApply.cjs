@@ -518,4 +518,4 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   return list;
 }
 
-module.exports = { APP_FIELDS, buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, ripplingApplyUrl, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };
+module.exports = { APP_FIELDS, SCORE_DISMISS, buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, ripplingApplyUrl, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };

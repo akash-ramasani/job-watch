@@ -84,6 +84,7 @@ function showLogin() {
   shownProfile = "";
   if (authValidityPoller) { clearInterval(authValidityPoller); authValidityPoller = null; }
   showScreen("login");
+  renderLogin();
   setHeaderSub("Sign in to continue");
   $("avatar-initials").style.display = "none";
   document.body.classList.add("loaded");
@@ -137,18 +138,47 @@ function startAuthPolling() {
   }, 1500);
 }
 
-const BTN_LABEL = "Open JobWatch";
+// ── The site, in the tab that already has it ─────────────────────────────────
+const SITE = "https://jobwatch.akashramasani.com";
+/** JobWatch's tabs in this browser, the one being looked at first. */
+async function siteTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: `${SITE}/*` });
+    return (tabs || []).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
+  } catch (_) { return []; }
+}
+/** Open a page of the site: in its own tab when it has one (brought to the front), else in a new tab. */
+async function openSite(path) {
+  const [tab] = await siteTabs();
+  if (!tab) { chrome.tabs.create({ url: `${SITE}${path}` }); return; }
+  chrome.tabs.update(tab.id, { active: true, url: `${SITE}${path}` });
+  if (tab.windowId != null && chrome.windows?.update) chrome.windows.update(tab.windowId, { focused: true });
+}
+
+// Signed out. With JobWatch already open in a tab the button says "Sign in" and takes that tab to the sign-in page
+// ("Open JobWatch" made no sense while looking at JobWatch, 2026-12-11); with no tab it opens the sign-in page.
+let BTN_LABEL = "Open JobWatch";
+async function renderLogin() {
+  const open = (await siteTabs()).length > 0;
+  BTN_LABEL = open ? "Sign in" : "Open JobWatch";
+  const btn = $("btn-login");
+  if (btn) btn.textContent = BTN_LABEL;
+  const text = $("signin-text");
+  if (text) text.innerHTML = open
+    ? "JobWatch is open in this browser. <strong>Sign in</strong> there and the extension connects by itself."
+    : "Sign in at <strong>jobwatch.akashramasani.com</strong> and the extension picks it up by itself.";
+}
+renderLogin();
 
 $("btn-login").addEventListener("click", () => {
-  // Just open the site — if already logged in, JW_AUTH fires and polling picks it up.
-  // If not logged in, user logs in on the site and polling catches the sync.
-  chrome.tabs.create({ url: "https://jobwatch.akashramasani.com" });
+  // The site's sign-in page: once signed in there, JW_AUTH fires and the polling below picks it up. A tab that is
+  // signed in already goes straight on to the dashboard and connects at once.
+  openSite("/login");
 });
 
-// ── Avatar: click → open JobWatch profile page ────────────────────────────────
-$("avatar-initials").addEventListener("click", () => {
-  chrome.tabs.create({ url: "https://jobwatch.akashramasani.com/profile" });
-});
+// ── Avatar: opens the Profile page ────────────────────────────────────────────
+$("avatar-initials").addEventListener("click", () => openSite("/profile"));
+$("avatar-initials").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSite("/profile"); } });
 
 // ── Render profile ─────────────────────────────────────────────────────────────
 // Feeds are shared and managed by the admin only.
@@ -178,8 +208,8 @@ function renderProfile(userDoc, uid) {
   if (/^https:\/\//.test(userDoc.avatarUrl || "")) {
     const img = document.createElement("img");
     img.alt = name;
-    img.style.cssText = "width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;";
-    img.onload = () => { av.textContent = ""; av.appendChild(img); av.style.background = "#fcfbfa"; };
+    img.draggable = false;
+    img.onload = () => { av.textContent = ""; av.appendChild(img); };
     img.onerror = () => { av.textContent = initials; };
     img.src = userDoc.avatarUrl;
   }
@@ -294,8 +324,11 @@ function renderGmail(res) {
     // Which inbox is connected, always shown once it is.
     // Only a problem is spelled out (a different inbox from the Profile's); the pill says Connected.
     $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
+    // Connected: the panel is one line (its tag and a small Reconnect); the full button is for connecting.
+    $("btn-gmail").style.display = res.connected && !mismatch ? "none" : "";
     $("btn-gmail").textContent = res.connected ? "Reconnect" : "Connect Gmail";
     $("btn-gmail").className = `btn ${res.connected ? "btn-secondary" : "btn-primary"}`;
+    $("btn-gmail-re").style.display = res.connected && !mismatch ? "" : "none";
 }
 function refreshGmail() {
   chrome.runtime.sendMessage({ type: "GMAIL_STATUS" }, (res) => {
@@ -305,14 +338,17 @@ function refreshGmail() {
     saveCache({ gmail: res });
   });
 }
-$("btn-gmail").addEventListener("click", () => {
+function connectGmail() {
   $("gmail-status").textContent = "Opening Google sign-in…";
   chrome.runtime.sendMessage({ type: "GMAIL_CONNECT", clientId: $("gmail-client").value }, (res) => {
     if (chrome.runtime.lastError || !res?.ok) { $("gmail-status").style.color = "#dc2626"; $("gmail-status").textContent = chrome.runtime.lastError?.message || res?.error || "Could not connect Gmail."; return; }
     $("gmail-status").style.color = "";
+    $("gmail-status").textContent = "";
     refreshGmail();
   });
-});
+}
+$("btn-gmail").addEventListener("click", connectGmail);
+$("btn-gmail-re").addEventListener("click", connectGmail);
 refreshGmail();
 
 // ── Workday: one password for every company's account ────────────────────────

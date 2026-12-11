@@ -207,14 +207,18 @@ function keepTokens(clean, text) {
 // Citizenship, green card, visa, sponsorship, work authorization, export
 // control and clearance: Profile only, never the AI (2026-12-05 review: an
 // unmapped "Are you a permanent resident?" went to the option picker).
-const COMPLIANCE_Q = /sponsor|\bvisa\b|\bh-?1b?\b|\bf-?1\b|\b(stem )?opt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bead\b|citizen|green card|permanent resident|\blawful(ly)? permanent\b|immigration|work (authori[sz]ation|permit)|employment authori[sz]ation|authori[sz]ed to (work|be employed)|(legally|lawfully) (authori[sz]ed|eligible|able|permitted)|eligible to work|right to work|\bitar\b|\bear\b|export (control|regulation|compliance|licen)|deemed export|\bu\.?s\.? persons?\b|security clearance|\bclearance\b|polygraph/i;
+const COMPLIANCE_Q = /sponsor|\bvisa\b|\bh-?1b?\b|\bf-?1\b|\b(stem )?opt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bead\b|citizen|green card|permanent resident|\blawful(ly)? permanent\b|immigration|work (authori[sz]ation|permit)|employment authori[sz]ation|authori[sz]ed to (work|be employed)|(legally|lawfully) (authori[sz]ed|eligible|able|permitted)|eligible to work|right to work|\bitar\b|export (control|regulation|compliance|licen)|export administration regulations|deemed export|\bu\.?s\.? persons?\b|security clearance|\bclearance\b|polygraph/i;
+// EAR (the Export Administration Regulations) only as written, in capitals: "ear" is also a body part. A hospital's
+// dress-code question ("piercings are limited to ears and nose… no more than 3 earrings per ear… Are you able to abide
+// by these policies?") was held back as an export question and left for the person (Nationwide Children's, 2026-12-11).
+const COMPLIANCE_EAR = /\bEAR\b(?!\s+(piercings?|tissue|lobes?|rings?|protection|plugs?|infections?)\b)/;
 function complianceQuestion(q, { prose = false, companyName = "" } = {}) {
   let t = String(q?.label || "");
   // "Why do you want to join Visa?" names the company, not a visa.
   const co = String(companyName || "").trim();
   // Case-sensitive: "Do you need a visa to work at Visa?" is still a visa question.
   if (co) t = t.split(co).join(" ");
-  if (!COMPLIANCE_Q.test(t)) return false;
+  if (!COMPLIANCE_Q.test(t) && !COMPLIANCE_EAR.test(t)) return false;
   // A long answer about the person's work ("Describe your experience with
   // export compliance systems") is not a status question.
   return !(prose && /\b(experience|project|built|build|worked on|designed|developed|implemented|a time)\b/i.test(t));

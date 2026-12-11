@@ -1099,7 +1099,7 @@ async function refreshQueue() {
 // The Notion job of 2026-12-07 was scored at 16:30:36 and its tab opened at 16:31:35; the queue was only looked
 // at once a minute (chrome.alarms cannot fire more often than every 30 seconds). Each round's storage and network
 // calls also keep the worker from being put to sleep; the one-minute alarm stays as the fallback.
-const SIGNAL_WATCH_MS = 3000;
+const SIGNAL_WATCH_MS = 1000; // 2026-12-11: 3 s → 1 s (one small read a second; a scored job starts up to 2 s sooner)
 let signalWatching = false;
 async function signalWatch() {
   if (signalWatching) return;

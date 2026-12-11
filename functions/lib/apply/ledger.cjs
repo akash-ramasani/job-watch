@@ -66,8 +66,14 @@ function formKeyFromUrl(url) {
   if (m) return { source: "lever", org: decodeURIComponent(m[1]), postingId: m[2].toLowerCase(), formKey: formKeyOf("lever", decodeURIComponent(m[1]), m[2].toLowerCase()) };
   // Workday: <tenant>.wdN.myworkdayjobs.com/<locale>/<site>/job/<loc>/<Title>_<ReqId>[/apply/...]
   m = u.match(/\/\/([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?[^/?#]+\/(?:job|details)\/(?:[^?#]*\/)?[^/?#]*_([A-Za-z0-9-]+)(?:[/?#]|$)/i)
-    || u.match(/\/\/[^/]*myworkdaysite\.com\/recruiting\/([^/?#]+)\/[^/?#]+\/(?:job|details)\/(?:[^?#]*\/)?[^/?#]*_([A-Za-z0-9-]+)(?:[/?#]|$)/i);
-  if (m) return { source: "workday", org: m[1].toLowerCase(), postingId: m[2], formKey: formKeyOf("workday", m[1], m[2]) };
+    || u.match(/\/\/[^/]*myworkdaysite\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([^/?#]+)\/[^/?#]+\/(?:job|details)\/(?:[^?#]*\/)?[^/?#]*_([A-Za-z0-9-]+)(?:[/?#]|$)/i);
+  if (m) {
+    // wdN.myworkdaysite.com/[en-US/]recruiting/<company>/…: after sign-in Workday puts the language first, and the
+    // extension then keyed the form by the host ("workday|wd5.myworkdaysite.com|R31754", until 1.12.121). A record
+    // under that key is the same form (altKey).
+    const host = (u.match(/\/\/([^/]*myworkdaysite\.com)\//i) || [])[1];
+    return { source: "workday", org: m[1].toLowerCase(), postingId: m[2], formKey: formKeyOf("workday", m[1], m[2]), ...(host ? { altKey: formKeyOf("workday", host, m[2]) } : {}) };
+  }
   // Rippling (2026-12-05): ats.rippling.com/[locale/]<board>/jobs/<uuid>[/apply?step=...].
   // The extension's generic helper keys a form by its host and posting id
   // (extension/content/universal.js postingKey), so that is the form key; a
@@ -95,10 +101,19 @@ function cleanAnswers(log) {
 }
 
 /** [{ path, label, note }] for what the person still has to do. */
+/** A label within `n` characters. A long one keeps its start and its end: the question itself is the last sentence
+ *  of a long notice ("…Are you able to abide by these policies?"), and a cut at 300 kept only the notice. */
+function labelOf(v, n = 300) {
+  const s = str(v, 5000).replace(/\s+/g, " ").trim();
+  if (s.length <= n) return s;
+  const head = Math.floor(n * 0.3);
+  return `${s.slice(0, head).trimEnd()} … ${s.slice(-(n - head - 3)).trimStart()}`;
+}
+
 function cleanAttention(list) {
   if (!Array.isArray(list)) return [];
   // `order`: the field's place on the form, one sequence with the answers log's (the extension's orderByForm).
-  return list.slice(0, 60).map((x) => ({ path: str(x?.path, 200), label: str(x?.label, 300), note: str(x?.note, 400), ...(Number.isFinite(Number(x?.order)) && x?.order !== null && x?.order !== "" ? { order: int(x.order) } : {}) })).filter((x) => x.label);
+  return list.slice(0, 60).map((x) => ({ path: str(x?.path, 200), label: labelOf(x?.label), note: str(x?.note, 400), ...(Number.isFinite(Number(x?.order)) && x?.order !== null && x?.order !== "" ? { order: int(x.order) } : {}) })).filter((x) => x.label);
 }
 
 /**

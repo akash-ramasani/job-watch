@@ -38,7 +38,7 @@ interface StatusStyle {
   tone: "positive" | "negative" | "neutral" | "dark";
 }
 
-type TabKey = "attention" | "retrying" | "ready" | "submitted" | "all";
+type TabKey = "attention" | "retrying" | "ready" | "submitted";
 
 interface Tab {
   key: TabKey;
@@ -72,7 +72,6 @@ const TABS: Tab[] = [
   { key: "retrying", label: "Retrying", match: awaitingRetry },
   { key: "ready", label: "Ready", match: (a) => a.status === "ready" && !awaitingRetry(a) },
   { key: "submitted", label: "Submitted", match: (a) => a.status === "submitted" },
-  { key: "all", label: "All", match: () => true },
 ];
 
 /** A stored date as a Date: a Firestore Timestamp, or anything `new Date` reads. null when empty. */
@@ -212,7 +211,7 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
                   ["Job posted", a.postedAt ? (a.postedDayOnly ? postedLabel(a).replace(/^Posted /, "") : fmt(a.postedAt)) : a.postedUnknown ? "Not shown: posting closed" : "Checking with the board…"],
                   ["Started", fmt(a.startedAt)],
                   ["Filled", fmt(a.filledAt)],
-                  [a.status === "dismissed" ? "Dismissed" : "Submitted", fmt(a.status === "dismissed" ? a.dismissedAt : a.submittedAt)],
+                  ["Submitted", fmt(a.submittedAt)],
                 ] as [string, string][]).map(([k, v]) => (
                   <div key={k}>
                     <dt className={eyebrowCls}>{k}</dt>
@@ -235,9 +234,6 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
                 </ActionButton>
                 {canResolve && <ActionButton variant="secondary" onClick={() => onStatus(rec, "submitted")}>Mark submitted</ActionButton>}
                 {canResolve && <ActionButton variant="ghost" onClick={() => onStatus(rec, "dismissed")}>Dismiss</ActionButton>}
-                {a.status === "dismissed" && (
-                  <ActionButton variant="secondary" onClick={() => onStatus(rec, openCount({ ...a, status: "needs_attention" }, full) ? "needs_attention" : "ready")}>Reopen</ActionButton>
-                )}
               </div>
 
               {/* The form, top to bottom: what was filled, and in red what still needs you. */}
@@ -486,8 +482,8 @@ export default function Applications({ user }: { user: AuthUser }) {
     return () => { alive = false; clearTimeout(t); };
   }, [user?.uid, topIds]);
 
-  const tabLabel = TABS.find((t) => t.key === tab)?.label || "All";
-  const showBadge = tab === "all" || tab === "attention";
+  const tabLabel = (TABS.find((t) => t.key === tab) || TABS[0]).label;
+  const showBadge = tab === "attention";
 
   // Only the rows in and near the window are on the page (the Submitted tab put 169,000 elements on it: 150 MB,
   // 2026-12-10). The list scrolls with the window; `listTop` is where it starts on the page, measured again whenever

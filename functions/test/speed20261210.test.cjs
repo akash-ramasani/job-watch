@@ -53,3 +53,37 @@ test("the dismiss reason reaches the queue: in its field list and in the summari
   assert.equal(row.dismissReason, "match score 55 is below 60");
   assert.equal(row.answersLog, undefined);
 });
+
+// ── 2026-12-11 ───────────────────────────────────────────────────────────────
+test("EAR the export rules, not ear the body part: a dress-code question is not a legal-status question", () => {
+  const { complianceQuestion } = require("../lib/apply/ai-text.cjs");
+  const dress = "In an effort to promote professionalism, infection control, and safety, visible body piercings are limited to ears and nose only. No ear tissue dilators, expanders or stretchers are permitted. In patient care areas, earrings can be no more than 2 inches long and no more than 3 earrings per ear. Are you able to abide by these policies if employed by Nationwide Children's Hospital?";
+  assert.equal(complianceQuestion({ label: dress }), false);
+  assert.equal(complianceQuestion({ label: "Do you wear ear protection on the floor?" }), false);
+  // The export rules, as forms write them, are still never answered by the AI.
+  for (const q of ["Are you a U.S. person under ITAR/EAR?", "This role is subject to the EAR. Can you access controlled technology?", "Are you subject to the Export Administration Regulations?", "Do you require an export license?", "Do you have a security clearance?", "Will you now or in the future require sponsorship?", "Are you legally permitted to work in the US?"])
+    assert.equal(complianceQuestion({ label: q }), true, q);
+});
+
+test("a long needs-you label keeps its question, not only its preamble", () => {
+  const ledger = require("../lib/apply/ledger.cjs");
+  const long = `${"Policy text about piercings and tattoos. ".repeat(20)}Are you able to abide by these policies if employed here?`;
+  const [a, b] = ledger.cleanAttention([{ path: "p", label: long, note: "n" }, { path: "q", label: "Short question?", note: "n" }]);
+  assert.ok(a.label.length <= 300, String(a.label.length));
+  assert.ok(a.label.startsWith("Policy text about piercings"));
+  assert.ok(a.label.endsWith("Are you able to abide by these policies if employed here?"));
+  assert.equal(b.label, "Short question?");
+});
+
+test("a Workday site address with its language first is the same form, and the old host key still matches", () => {
+  const ledger = require("../lib/apply/ledger.cjs");
+  const plain = ledger.formKeyFromUrl("https://wd5.myworkdaysite.com/recruiting/chewy/External/job/Software-Engineer-II_R31754/apply");
+  const local = ledger.formKeyFromUrl("https://wd5.myworkdaysite.com/en-US/recruiting/chewy/External/job/Software-Engineer-II_R31754/apply");
+  assert.equal(plain.formKey, "workday|chewy|R31754");
+  assert.equal(local.formKey, plain.formKey);
+  assert.equal(local.org, "chewy");
+  assert.equal(local.altKey, "workday|wd5.myworkdaysite.com|R31754");
+  const { workdayPostingApi } = require("../lib/apply/generic.cjs");
+  assert.equal(workdayPostingApi("https://wd5.myworkdaysite.com/en-US/recruiting/chewy/External/job/Software-Engineer-II_R31754/apply")?.url, workdayPostingApi("https://wd5.myworkdaysite.com/recruiting/chewy/External/job/Software-Engineer-II_R31754")?.url);
+  assert.equal(workdayPostingApi("https://wd5.myworkdaysite.com/en-US/recruiting/chewy/External/job/Software-Engineer-II_R31754/apply")?.tenant, "chewy");
+});

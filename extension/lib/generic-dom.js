@@ -1127,12 +1127,15 @@
   }
   function pageJob() {
     // Not the cookie notice (Workday's legal notice is an h1 on some sites: "Click 'Accept Cookies'…").
-    const titleEl = [...document.querySelectorAll("[data-automation-id=jobPostingHeader], h1, [class*=job-title], [class*=jobTitle]")]
-      .find((e) => visible(e) && textOf(e) && !e.closest("[data-automation-id*=legalNotice], [class*=cookie], [id*=cookie]") && !/cookie/i.test(textOf(e)));
-    const title = clean(textOf(titleEl)).slice(0, 200);
-    // og:site_name, else the part of the tab title that is not the job or a
-    // generic page word ("Application", "Careers").
+    // A generic page word ("Application", "Careers") is not a job title or a company.
     const generic = /^(apply|application|job application|careers?( site| page)?|jobs?|job details|home|workday|icims|smartrecruiters|workable|bamboohr)$/i;
+    // Workday's own posting header first: a site's banner can be an h1 above it ("Careers" was taken as the job
+    // title and the tab's "Software Engineer II" as the company, Chewy, 2026-12-11).
+    const usable = (e) => visible(e) && textOf(e) && !generic.test(clean(textOf(e))) && !e.closest("[data-automation-id*=legalNotice], [class*=cookie], [id*=cookie]") && !/cookie/i.test(textOf(e));
+    const titleEl = [...document.querySelectorAll("[data-automation-id=jobPostingHeader]")].find(usable)
+      || [...document.querySelectorAll("h1, [class*=job-title], [class*=jobTitle]")].find(usable);
+    const title = clean(textOf(titleEl)).slice(0, 200);
+    // og:site_name, else the part of the tab title that is not the job or a generic page word.
     const parts = [document.querySelector("meta[property='og:site_name']")?.content || "", ...(document.title || "").split(/ [|\-–—] | at /)]
       .map(clean).filter((x) => x && !generic.test(x) && !nrm(title).includes(nrm(x)));
     const company = (parts[0] || "").slice(0, 120);

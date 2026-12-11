@@ -42,22 +42,27 @@
     @media (prefers-reduced-motion: reduce) { #screen-profile.auto-loading * { animation: none !important; } }
 
     /* ── Header: the site header's wordmark ("JobWatch" and a mono "TM") ── */
+    /* It stays at the top: a browser popup is at most 600px tall, and when the cards were taller than that the header
+       (and the avatar in it) scrolled out of sight and the end of the page showed as empty space (2026-12-11). */
     .header {
-      padding: 14px 16px; background: var(--page); border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 50;
+      padding: 12px 16px; background: var(--page); border-bottom: 1px solid var(--line);
       display: flex; align-items: center; gap: 10px;
     }
     .logo { display: none; }
     .header-text { flex: 1; min-width: 0; }
-    .header-title { font-size: 20px; line-height: 28px; font-weight: 400; color: var(--text); letter-spacing: -0.025em; display: inline-flex; align-items: center; gap: 6px; }
+    .header-title { font-size: 20px; line-height: 26px; font-weight: 400; color: var(--text); letter-spacing: -0.025em; display: inline-flex; align-items: center; gap: 6px; }
     .header-title::after { content: "TM"; font-family: var(--mono); font-size: 10px; line-height: 15px; letter-spacing: 0; color: var(--muted); margin-top: 2px; }
     .header-sub   { font-family: var(--mono); font-size: 11px; line-height: 16px; letter-spacing: .02em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* ── The panel: the site's card ── */
-    .body { padding: 14px; display: none; }
+    .body { padding: 12px; display: none; }
     .auto-box {
-      background: var(--page); border: 1px solid var(--line); padding: 16px; margin-bottom: 12px;
+      background: var(--page); border: 1px solid var(--line); padding: 14px 16px; margin-top: 10px;
       transition: border-color .3s;
     }
+    /* The space between panels is above each one but the first, so the page ends at the last panel's edge. */
+    .body > .auto-box:first-child { margin-top: 0; }
     .auto-box:hover { border-color: rgba(8,5,3,0.20); }
     .auto-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
     /* A panel's heading: 18px medium, as the site's card titles. */
@@ -76,9 +81,9 @@
     .chip.red { border-color: rgba(220,38,38,0.25); color: #b91c1c; }
 
     /* ── Counts: one number that matters (a display figure), and a tag for each thing that is not zero ── */
-    .auto-stats { display: flex; align-items: center; gap: 14px; margin: 14px 0; }
+    .auto-stats { display: flex; align-items: center; gap: 14px; margin: 12px 0; }
     .hero { flex-shrink: 0; display: flex; align-items: baseline; gap: 8px; }
-    .hero b { font-size: 40px; line-height: 40px; font-weight: 400; letter-spacing: -0.025em; color: var(--text); font-variant-numeric: tabular-nums; }
+    .hero b { font-size: 36px; line-height: 36px; font-weight: 400; letter-spacing: -0.025em; color: var(--text); font-variant-numeric: tabular-nums; }
     .hero span { font-size: 13px; line-height: 18px; color: var(--muted); }
     .chips { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
     /* What it is doing right now: one line, the rest on hover. */
@@ -90,7 +95,7 @@
     .auto-box:has(.info:hover), .auto-box:has(.info:focus-visible) { z-index: 20; }
     /* Every card's content starts 12px under its head, whatever line above it is empty. */
     .pw-wrap { position: relative; margin-top: 12px; }
-    #wd-email:not(:empty) + .pw-wrap { margin-top: 0; }
+    #wd-email:not(:empty) + .row { margin-top: 0; }
     .pw-wrap .auto-input { padding-right: 68px; }
     .pw-show { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); height: 28px; padding: 0 10px; border: 0; border-radius: 999px;
       background: transparent; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
@@ -106,6 +111,9 @@
       box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
     .info .tip::after { content: ""; position: absolute; bottom: 100%; left: 16px; border: 5px solid transparent; border-bottom-color: var(--ink); }
     .info:hover .tip, .info:focus-visible .tip { visibility: visible; opacity: 1; transform: none; }
+    .auto-box.last .info .tip { top: auto; bottom: calc(100% + 8px); transform: translateY(4px); }
+    .auto-box.last .info .tip::after { bottom: auto; top: 100%; border-bottom-color: transparent; border-top-color: var(--ink); }
+    .auto-box.last .info:hover .tip, .auto-box.last .info:focus-visible .tip { transform: none; }
     @media (prefers-reduced-motion: reduce) { .info .tip { transition: none; } }
 
     /* The connected inbox, on hover over Gmail's "Connected" tag: the "?" tip's look, opening to the left. */
@@ -144,7 +152,7 @@
 
     /* ── Buttons: the black pill and the outline pill ── */
     .btn {
-      width: 100%; height: 40px; padding: 0 20px; border-radius: 999px; border: 0;
+      width: 100%; height: 36px; padding: 0 20px; border-radius: 999px; border: 0;
       font: 500 14px var(--sans); cursor: pointer;
       display: flex; align-items: center; justify-content: center; gap: 8px;
       transition: background-color .2s, border-color .2s;
@@ -157,6 +165,16 @@
     .btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled) { background: rgba(8,5,3,0.05); }
     .btn-stop { background: #dc2626 !important; }
     .btn img { width: 16px; height: 16px; border-radius: 0; }
+    /* A panel head's own action (Gmail's Reconnect): a small outline pill beside the tag. */
+    .head-end { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .btn-mini { height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(8,5,3,0.20); background: transparent; color: var(--text);
+      font: 500 12px var(--sans); cursor: pointer; transition: background-color .2s; }
+    .btn-mini:hover { background: rgba(8,5,3,0.05); }
+    .btn-mini:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    /* An input and its button on one line (Workday's password and Save). */
+    .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+    .row .pw-wrap { flex: 1; min-width: 0; margin-top: 0; }
+    .row .btn { width: auto; height: 38px; padding: 0 18px; flex-shrink: 0; }
     /* Waiting for the sign-in on the site. */
     @keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
     .btn-syncing { background: linear-gradient(135deg, #080503, #4a423b, #080503) !important; background-size: 200% auto !important; animation: shimmer 1.8s linear infinite !important; }
@@ -168,10 +186,10 @@
     }
     .update-bar { margin: 12px 14px 0; padding: 12px; border: 1px solid var(--ink); font-size: 13px; line-height: 20px; color: var(--text); }
     .update-bar .btn { height: 36px; margin-top: 10px; }
-    .foot-note { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--muted); text-align: center; }
+    .foot-note { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--muted); text-align: center; margin-top: 10px; }
 
     /* ── Signed out ── */
-    .signin { text-align: center; padding: 22px 16px 18px; }
+    .signin { text-align: center; padding: 14px 8px 16px; }
     .signin img { width: 48px; height: 48px; display: block; margin: 0 auto 14px; }
     .signin h2 { font-size: 24px; line-height: 32px; font-weight: 400; letter-spacing: -0.025em; color: var(--text); }
     .signin p { font-size: 13px; line-height: 20px; color: var(--muted); margin-top: 6px; }
@@ -179,10 +197,11 @@
 
     /* ── Avatar ── */
     .avatar {
-      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0; background: var(--ink);
-      display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 500; color: var(--page);
-      box-shadow: 0 0 0 1px var(--line);
+      width: 32px; height: 32px; border-radius: 9999px; flex-shrink: 0; overflow: hidden; background: rgba(8,5,3,0.06);
+      display: flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; font-weight: 500; color: var(--text);
     }
+    .avatar img { width: 100%; height: 100%; border-radius: 9999px; object-fit: cover; display: block; }
+    .avatar:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     #avatar-initials { transition: opacity 0.15s; }
     #avatar-initials:hover { opacity: 0.75; }
     @keyframes avatarPop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
@@ -199,6 +218,7 @@
     .anim-slide:nth-child(2) { animation-delay: 0.03s; }
     .anim-slide:nth-child(3) { animation-delay: 0.06s; }
     .anim-slide:nth-child(4) { animation-delay: 0.09s; }
+    /* A sliding panel is its own layer: the one whose tooltip is open must sit above its neighbours. */
     @media (prefers-reduced-motion: reduce) { .anim-slide, #screen-login.active, #screen-profile.active { animation: none; opacity: 1; transform: none; } }
   </style>
 </head>
@@ -210,7 +230,7 @@
       <div class="header-title">JobWatch</div>
       <div class="header-sub" id="header-sub">Loading…</div>
     </div>
-    <div class="avatar" id="avatar-initials" style="display: none; cursor: pointer;" title="Open profile">?</div>
+    <div class="avatar" id="avatar-initials" style="display: none; cursor: pointer;" title="Open your profile" role="button" tabindex="0" aria-label="Open your profile">?</div>
   </div>
 
   <!-- A newer version is on disk (background.js selfUpdate) -->
@@ -225,12 +245,12 @@
       <div class="signin">
         <img src="../icons/icon128.png" alt="">
         <h2>Not signed in</h2>
-        <p>Sign in at <strong>jobwatch.akashramasani.com</strong> and the extension picks it up by itself.</p>
+        <p id="signin-text">Sign in at <strong>jobwatch.akashramasani.com</strong> and the extension picks it up by itself.</p>
       </div>
       <div class="error-box" id="login-error"></div>
       <button class="btn btn-primary" id="btn-login">Open JobWatch</button>
     </div>
-    <p class="foot-note">Syncs as soon as you sign in</p>
+    <p class="foot-note">Connects as soon as you sign in</p>
   </div>
 
   <!-- Profile screen -->
@@ -250,7 +270,7 @@
     </div>
 
     <div class="auto-box anim-slide">
-      <div class="auto-head"><span class="section-label">Gmail<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">Reads the security codes and verification emails that Greenhouse and Workday send while you apply, so an application does not stop to wait for you. Connect the same address your applications use.</span></span></span><span id="gmail-pill" class="auto-pill">Not connected</span></div>
+      <div class="auto-head"><span class="section-label">Gmail<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">Reads the security codes and verification emails that Greenhouse and Workday send while you apply, so an application does not stop to wait for you. Connect the same address your applications use.</span></span></span><span class="head-end"><button id="btn-gmail-re" class="btn-mini" type="button" style="display:none;">Reconnect</button><span id="gmail-pill" class="auto-pill">Not connected</span></span></div>
       <div id="gmail-setup" style="margin-top:12px;">
         <input id="gmail-client" class="auto-input" placeholder="OAuth client ID" autocomplete="off" spellcheck="false" />
         <p class="section-hint" style="margin:8px 0 0;">Redirect URI<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">Add this as an authorised redirect URI on the Google OAuth client whose ID you paste above (….apps.googleusercontent.com).</span></span> <code id="gmail-redirect" class="auto-code"></code></p>
@@ -259,18 +279,20 @@
       <p id="gmail-status" class="section-hint" style="margin:8px 0 0;"></p>
     </div>
 
-    <div class="auto-box anim-slide">
+    <div class="auto-box anim-slide last">
       <div class="auto-head"><span class="section-label">Workday<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">One password for every company's Workday account, signed in with your connected Gmail address. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from that inbox. Saved only in this browser. Without it, Workday jobs are skipped.</span></span></span><span id="wd-pill" class="auto-pill">Off</span></div>
       <p id="wd-email" class="section-hint" style="margin:10px 0 8px;"></p>
-      <div class="pw-wrap">
-        <input id="wd-password" class="auto-input" type="password" placeholder="Password (16+ characters)" autocomplete="new-password" spellcheck="false" />
-        <button id="wd-show" class="pw-show" type="button" aria-label="Show password">Show</button>
+      <div class="row">
+        <div class="pw-wrap">
+          <input id="wd-password" class="auto-input" type="password" placeholder="Password (16+ characters)" autocomplete="new-password" spellcheck="false" />
+          <button id="wd-show" class="pw-show" type="button" aria-label="Show password">Show</button>
+        </div>
+        <button class="btn btn-secondary" id="btn-wd-save">Save</button>
       </div>
-      <button class="btn btn-secondary" id="btn-wd-save" style="margin-top:12px;">Save</button>
       <p id="wd-status" class="section-hint" style="margin:8px 0 0;"></p>
     </div>
 
-    <p id="member-note" class="foot-note" style="display:none; margin: 4px 0 8px;">Job feeds are managed by the admin.</p>
+    <p id="member-note" class="foot-note" style="display:none;">Job feeds are managed by the admin.</p>
   </div>
 
   <script src="popup.js"></script>
