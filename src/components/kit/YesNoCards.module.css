@@ -1,5 +1,5 @@
 /*
- * Yes / No as two small cards, the size of the switch they stand beside (136 x 40px for the pair).
+ * Yes / No as two small cards (136 x 40px for the pair, the size of the pill switch they replaced).
  *
  * An answer not chosen is a plain rounded card. The chosen one grows a notch out of its top-left corner, and the
  * check appears in it (the owner's reference and sizes, 2026-12-11).

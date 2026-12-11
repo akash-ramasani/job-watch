@@ -505,12 +505,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   ] satisfies { key: ProfileTextField; label: string }[];
   // Everything else forms ask with a Yes or No.
   const commonQuestions = [
-    // The first two answer with the notched cards, on trial beside the switch (the owner, 2026-12-11).
-    { key: "willingToRelocate", label: "Are you willing to relocate?", cards: true },
-    { key: "willingToWorkHybrid", label: "Are you open to hybrid / in-office work arrangements?", cards: true },
+    { key: "willingToRelocate", label: "Are you willing to relocate?" },
+    { key: "willingToWorkHybrid", label: "Are you open to hybrid / in-office work arrangements?" },
     { key: "willingToTravel", label: "Are you willing to travel for work?" },
     { key: "driversLicense", label: "Do you have a valid U.S. driver's license?" },
-  ] satisfies { key: ProfileTextField; label: string; cards?: boolean }[];
+  ] satisfies { key: ProfileTextField; label: string }[];
   // Only a U.S. citizen can hold a U.S. security clearance: the question is not shown to anyone else. Whether
   // someone is a "U.S. Person" for export control follows from citizenship too, in the backend
   // (functions/lib/apply/derivedStatus.cjs), so it is not asked.
@@ -521,7 +520,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   const listedCitizenship = CITIZENSHIPS.includes(formData.citizenshipCountry) || usCitizen;
   const [citizenshipOther, setCitizenshipOther] = useState(false);
   const showOtherCitizenship = citizenshipOther || (!!formData.citizenshipCountry && !listedCitizenship);
-  const yesNoRows = (list: { key: ProfileTextField; label: string; cards?: boolean }[]) => (
+  const yesNoRows = (list: { key: ProfileTextField; label: string }[]) => (
     <YesNoList items={list} value={(k) => String(formData[k as ProfileTextField] ?? "")} onChange={(k, a) => setFormData((f) => ({ ...f, [k]: a }))} />
   );
 

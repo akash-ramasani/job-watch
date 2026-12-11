@@ -37,14 +37,17 @@ export function FieldSkeleton({ span = "sm:col-span-3", label = "w-28", box = "h
   );
 }
 
-/** A Yes / No question row (YesNoList): the question and the 136px switch. */
+/** A Yes / No question row (YesNoList): the question and its two cards (136 x 40px for the pair). */
 export function YesNoSkeleton({ rows = 2 }: { rows?: number }) {
   return (
     <div className="col-span-full -mx-3 flex flex-col gap-1">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center justify-between gap-6 px-3 py-2.5">
           <Skeleton className={cn("h-4", i % 2 ? "w-72" : "w-96", "max-w-[60%]")} />
-          <Skeleton className="h-10 w-[136px] rounded-full" />
+          <div className="grid w-[136px] shrink-0 grid-cols-2 gap-2">
+            <Skeleton className="h-10 rounded-[10px]" />
+            <Skeleton className="h-10 rounded-[10px]" />
+          </div>
         </div>
       ))}
     </div>
