@@ -1273,10 +1273,16 @@
         const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v, alternates: /degree|qualification|level/i.test(fd.label) ? degreeNames(v) : [] }, pkgCache || {});
         filled.push({ label: fd.label, value: v, ok: !!r?.ok });
       }
-      const SAVE = /^(save|add|done|ok|update|save and close|save (education|experience))$/i;
-      const save = [...form.querySelectorAll("button, [role=button]")].filter(visible).find((b) => SAVE.test(textOf(b)) && !submitLike(b));
+      // The entry's Save is often outside the form element read above (as when entries are added, addTimeline):
+      // the form, then its block, then any open entry form on the page.
+      const SAVE = /^(save|add|done|ok|update|save and close|save (education|experience|changes)|add (education|experience|item))$/i;
+      const block = tile.closest(".apply-flow-block") || document;
+      const save = [...form.querySelectorAll("button, [role=button]")].filter(visible).find((b) => SAVE.test(textOf(b)) && !submitLike(b))
+        || [...block.querySelectorAll("button, [role=button]")].filter(visible).find((b) => SAVE.test(textOf(b)) && !submitLike(b))
+        || [...document.querySelectorAll(".timeline-form-inline button, .timeline-form button, .profile-item-content button, [class*='timeline'] button, [class*='tile-form'] button, [class*='profile-item'] button")].filter(visible).find((b) => SAVE.test(textOf(b)) && !submitLike(b));
       if (save) { save.click(); await sleep(1500); await settle(8000); }
-      out.push({ kind, tile: text.slice(0, 120), entry: kind === "education" ? entry.school : entry.company, filled, saved: !!save, ok: filled.length > 0 && filled.every((f) => f.ok) && !!save });
+      const buttons = save ? [] : [...block.querySelectorAll("button, [role=button]")].filter(visible).map((b) => `${textOf(b).slice(0, 30)} .${String(b.className).slice(0, 50)}`).slice(0, 15);
+      out.push({ kind, tile: text.slice(0, 120), entry: kind === "education" ? entry.school : entry.company, filled, saved: !!save, ok: filled.length > 0 && filled.every((f) => f.ok) && !!save, ...(save ? {} : { buttons, formHtml: rowHtml(form).slice(0, 6000) }) });
     }
     return out;
   }
