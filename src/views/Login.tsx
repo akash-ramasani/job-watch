@@ -6,7 +6,7 @@ import { signInWithEmailAndPassword, signInWithPhoneNumber, RecaptchaVerifier, s
 import { httpsCallable } from "firebase/functions";
 import { auth, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
-import { Checkbox, PhoneInput, TextInput, VerificationCodeInput, hintCls, labelCls } from "../components/kit";
+import { Checkbox, PhoneInput, TagCards, TextInput, VerificationCodeInput, hintCls, labelCls } from "../components/kit";
 import { track } from "../lib/analytics";
 import { LogoMark } from "../components/brand/Logo";
 import { authErrorText, mfaResolver, resolveWithTotp } from "../lib/mfa";
@@ -208,16 +208,16 @@ export default function Login() {
             New here? <Link href="/signup" className="font-semibold text-neutral-900 hover:text-neutral-900">Create account</Link>
           </p>
 
-          <div className="mt-8 flex rounded-xl p-1 bg-gray-100/80">
-            {(["email", "phone"] as const).map((m) => (
-              <button key={m} type="button" onClick={() => { setLoginMethod(m); setErr(""); }} className={`relative flex-1 rounded-lg py-2 text-sm font-semibold transition-all ${loginMethod === m ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>
-                {m === "email" ? "Email" : "Phone Number"}
-                {lastMethod === m && (
-                  <span className="pointer-events-none absolute -top-2.5 right-2 rounded-full bg-spring px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-white">Last used</span>
-                )}
-              </button>
-            ))}
-          </div>
+          {/* Email or phone, as two cards; the way this browser signed in last has "Last used" in a notch at its
+              corner (kit/TagCards). */}
+          <TagCards
+            className="mt-8"
+            name="login-method"
+            label="Sign in with"
+            value={loginMethod}
+            onChange={(m) => { setLoginMethod(m); setErr(""); }}
+            options={(["email", "phone"] as const).map((m) => ({ value: m, label: m === "email" ? "Email" : "Phone Number", tag: lastMethod === m ? "Last used" : null }))}
+          />
 
           {/* Both methods in one box as tall as the email form, so switching tabs never moves the page: the column is
               centred, and the shorter phone form pulled everything down by half the difference (52px). */}
