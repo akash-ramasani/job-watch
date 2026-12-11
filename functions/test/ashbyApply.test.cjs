@@ -689,3 +689,14 @@ test("AI free text: a 'why here' answer that refuses for want of experience is a
   const r = await answerFreeText({ label: "Why do you want to work at NWCC?" }, ctx, deps(fake(["Based on my resume, I cannot point to nursing work.", "Based on my resume, I can't point to nursing work, so I will not claim it.", "A college that trains people for work its region needs is a place I want to help, and I bring careful, steady work."])));
   assert.match(String(r.answer), /college that trains people/);
 });
+
+test("AI free text: experience the person lacks is said plainly instead of left blank (Loma Linda on Oracle)", async () => {
+  const st = await import("../lib/apply/style.mjs");
+  const calls = [];
+  const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: replies.shift() } }] }; } } } });
+  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Nurse", companyName: "Loma Linda", jobDescription: "Nursing." };
+  const r = await answerFreeText({ label: "Please describe your nursing experience in behavioral health, psychiatric nursing, emergency care, or other relevant specialties." }, ctx, deps(fake(["NEEDS_REVIEW", "NEEDS_REVIEW", "NEEDS_REVIEW", "I have not worked in nursing; my work has been in software engineering, where I built billing services at Runn."])));
+  assert.match(String(r.answer), /^I have not worked in nursing/);
+  assert.match(calls[calls.length - 1].messages[0].content, /say so plainly/);
+});

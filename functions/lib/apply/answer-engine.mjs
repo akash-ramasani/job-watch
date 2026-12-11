@@ -362,7 +362,7 @@ function classify(label, kind = "") {
   // in a box: the Profile's answer in words ("None."), not AI prose (2026-12-10, Oracle runs).
   if (text && /\bconflicts? of interest\b|\boutside (business )?activities\b/.test(l) && /\b(share|describe|list|disclose|explain|identify|provide|detail)\b/.test(l) && !/\backnowledg|\bagree\b|\bcode of conduct\b/.test(l)) return "outsideActivities";
   // Other names: maiden name, earlier legal names (Cadence, Truist).
-  if (/other names|maiden name|names? (used|you have used)|under (another|a different) name|previous(ly)? (used )?names?/.test(l) && !/company name|preferred name|full (legal )?name/.test(l)) return "otherNames";
+  if (/other names|maiden name|former names?\b|former name\(s\)|names? (used|you have used)|under (another|a different) name|previous(ly)? (used )?names?/.test(l) && !/company name|preferred name|full (legal )?name/.test(l)) return "otherNames";
 
   // "Is your citizenship / residency / location in one of: Cuba, Iran, North Korea, Syria…?"
   if (choice && SANCTIONED.test(l) && /\b(one of|any of|following|located|reside|residen|citizen)/.test(l)) return "sanctionedCountry";
@@ -518,6 +518,9 @@ function classify(label, kind = "") {
   // "Citizen Status" (UT Health on Oracle: "US Citizen | US Permanent Resident | Other") as well.
   if (choice && /^(please select your |please indicate your |what is your |select your )?(u\.?s\.? )?citizen(ship)? status\b/.test(l)) return "usCitizen";
   // Shift and attendance statements answered "Yes, I can meet these requirements".
+  // In a text box too, when the question ends asking it (Rice: "…may require you to remain on campus … Are you able to
+  // meet this requirement?").
+  if (text && /\b(are you able to|can you|will you be able to|would you be able to) meet (these|this|the) requirements?\??\s*$/.test(l)) return "scheduleFlexibility";
   if (choice && /(can|able to) (you )?meet (these|this|the) requirements?|24\/7|shifts? (for this role|are assigned|may include)|availability to work (weekends?|evenings?|nights?|holidays?)/.test(l)) return "scheduleFlexibility";
   if (choice && /requires? in.?person attendance|in.?person attendance is required/.test(l)) return "willingToWorkHybrid";
   if (choice && /in which languages?|languages? ?\(s\)|fluent \((written|spoken)\)/.test(l)) return "languageProficiency";
@@ -801,7 +804,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["jobBoardName", "memberships", "outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["scheduleFlexibility", "otherNames", "jobBoardName", "memberships", "outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -3003,7 +3006,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       const m = matchOption(primary, none ? "No" : "Yes") || findOnly(primary, [new RegExp(`^${none ? "no" : "yes"}\\b`)]);
       return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1) : unanswered("other names option");
     }
-    return out([{ name, value: none ? "No" : names }], SOURCE.PROFILE, 1);
+    // "Give any former name(s) that may appear on transcripts" (NWCC): asked for names, so "None", not "No".
+    const asksNames = /^(please )?(give|list|provide|enter)\b(?! if\b)/.test(norm(label));
+    return out([{ name, value: none ? (asksNames ? "None" : "No") : names }], SOURCE.PROFILE, 1);
   }
   if (key === "priorGovernment") {
     let v = FIXED_ANSWERS.priorGovernmentEmployment ?? profile.priorGovernmentEmployment;

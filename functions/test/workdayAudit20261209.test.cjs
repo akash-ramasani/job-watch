@@ -219,3 +219,9 @@ test("'Other Source Explain' is the Profile's own source (Seton Hill on Oracle: 
   assert.equal(eng.answerQuestion(txt("If other, please specify where you heard about us"), Q, null).answers?.[0]?.value, "LinkedIn");
   assert.equal(eng.classifyQuestion(txt("If other, please explain")), "conditionalFollowup");
 });
+
+test("Oracle round 32: 'Are you able to meet this requirement?' in a text box (Rice), former names to give (NWCC)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  assert.equal(eng.answerQuestion(txt("This position is essential during campus emergencies and weather events and may require you to remain on campus during the event. Are you able to meet this requirement?"), P, null).answers?.[0]?.value, "Yes");
+  assert.equal(eng.answerQuestion(txt("Give any former name(s) that may appear on transcripts or other formal documents."), { ...P, otherNames: "" }, null).answers?.[0]?.value, "None");
+});
