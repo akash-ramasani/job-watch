@@ -1327,7 +1327,9 @@
         || [...document.querySelectorAll(".timeline-form-inline button, .timeline-form button, .profile-item-content button, [class*='timeline'] button, [class*='tile-form'] button, [class*='profile-item'] button")].filter(visible).find((b) => SAVE.test(textOf(b)) && !submitLike(b));
       if (save) { save.click(); await sleep(1500); await settle(8000); }
       const buttons = save ? [] : [...block.querySelectorAll("button, [role=button]")].filter(visible).map((b) => `${textOf(b).slice(0, 30)} .${String(b.className).slice(0, 50)}`).slice(0, 15);
-      out.push({ kind, tile: text.slice(0, 120), entry: kind === "education" ? entry.school : entry.company, filled, saved: !!save, ok: filled.length > 0 && filled.every((f) => f.ok) && !!save, ...(save ? {} : { buttons, formHtml: rowHtml(form).slice(0, 6000) }) });
+      out.push({ kind, tile: text.slice(0, 120), entry: kind === "education" ? entry.school : entry.company, filled, saved: !!save, ok: filled.length > 0 && filled.every((f) => f.ok) && !!save, ...(save ? {} : { buttons, formHtml: rowHtml(form).slice(0, 6000) }),
+        // Nothing to fill found (Akamai, 2026-12-11: the entry opened, no box empty): what the entry showed, to see why.
+        ...(filled.length ? {} : { seen: fields.map((x) => [x.label, x.type, x.required ? "req" : "", x.filled ? "filled" : "EMPTY", String(x.current || "").slice(0, 40)]).slice(0, 30), formHtml: rowHtml(form).slice(0, 12000) }) });
     }
     return out;
   }
