@@ -43,7 +43,7 @@ const METROS = [
   { tier: 1, display: "San Francisco, CA", zip: "94114", state: "CA", cities: ["san francisco", "sf", "bay area", "east palo alto", "san francisco bay area", "sf bay area", "south san francisco", "oakland", "berkeley", "emeryville", "fremont", "redwood city", "menlo park", "palo alto", "san mateo", "foster city", "burlingame", "san bruno", "daly city", "brisbane", "alameda", "san rafael", "walnut creek", "pleasanton", "san ramon", "dublin", "hayward", "union city", "newark"] },
   { tier: 1, display: "New York, NY", zip: "10016", state: "NY", cities: ["new york", "new york city", "nyc", "new york new york", "manhattan", "brooklyn", "queens", "bronx", "jersey city", "hoboken", "newark nj", "long island city", "white plains", "stamford"] },
   { tier: 1, display: "Seattle, WA", zip: "98109", state: "WA", cities: ["seattle", "bellevue", "redmond", "kirkland", "bothell", "renton", "issaquah", "tacoma"] },
-  { tier: 1, display: "San Jose, CA", zip: "95112", state: "CA", cities: ["san jose", "sunnyvale", "santa clara", "mountain view", "cupertino", "milpitas", "los gatos", "campbell", "los altos", "saratoga", "morgan hill"] },
+  { tier: 1, display: "San Jose, CA", zip: "95112", state: "CA", cities: ["san jose", "sunnyvale", "santa clara", "mountain view", "mountainview", "cupertino", "milpitas", "los gatos", "campbell", "los altos", "saratoga", "morgan hill"] },
   { tier: 1, display: "Los Angeles, CA", zip: "90015", state: "CA", cities: ["los angeles", "la", "santa monica", "culver city", "venice", "el segundo", "playa vista", "burbank", "glendale ca", "pasadena", "torrance", "long beach", "manhattan beach", "marina del rey", "hawthorne"] },
   // ── Tier 2 ──
   { tier: 2, display: "Boston, MA", zip: "02116", state: "MA", cities: ["boston", "cambridge", "somerville", "waltham", "burlington ma", "lexington", "bedford ma", "woburn", "quincy", "newton", "needham", "watertown", "andover", "billerica", "westford", "marlborough", "framingham"] },
@@ -132,30 +132,55 @@ for (const m of METROS) {
   }
 }
 
-// ── ZIP lookup (dataset) ────────────────────────────────────────────────────
-let zipcodesMod = null;
-function zipcodes() {
-  if (zipcodesMod === null) {
-    try { zipcodesMod = require("zipcodes"); } catch { zipcodesMod = false; }
-  }
-  return zipcodesMod || null;
-}
+// ── Places and ZIP codes (2023 Census Gazetteer, lib/usGeo.cjs) ─────────────
+// Every US city, town and township with its centre, and every ZIP code with its
+// centre. A city is real only if the Census knows it; its ZIP is the ZIP code
+// whose centre is nearest the city's centre (Fridley, MN → 55432, which the
+// postal service files under Minneapolis); a city within METRO_MILES of a
+// metro's centre is shown as that metro (Huntington Beach → Irvine, San Carlos
+// → San Francisco), and one farther away as itself (Reno is not Las Vegas,
+// Wilmington, NC is not Philadelphia).
+const geo = require("./usGeo.cjs");
 const CITY_ABBR = [[/^st\.?\s+/i, "Saint "], [/^mt\.?\s+/i, "Mount "], [/^ft\.?\s+/i, "Fort "], [/^n\.\s+/i, "North "], [/^s\.\s+/i, "South "], [/^e\.\s+/i, "East "], [/^w\.\s+/i, "West "]];
-function zipFor(city, state) {
-  const z = zipcodes();
-  if (!z || !city || !state) return null;
-  const tries = [city];
-  for (const [re, rep] of CITY_ABBR) if (re.test(city)) tries.push(city.replace(re, rep));
-  tries.push(city.replace(/\s+(county|township|twp|parish)$/i, ""));
-  for (const t of tries) {
-    const hits = z.lookupByName(t, state) || [];
-    if (hits.length) return hits[0].zip;
-  }
-  return null;
+const METRO_MILES = 40;
+const INDEX_MILES = 45; // a suburb the metro index names may be this far out (Boca Raton → Miami); Fort Collins (57) is not Denver
+const metroCentre = (m) => (m._c === undefined ? (m._c = geo.zipCentre(m.zip)) : m._c);
+/** A real place, or null; of two of one name in a state (New Jersey's two Hamiltons), the one nearer a metro. */
+function placeOf(city, state) {
+  if (!city || !state) return null;
+  return geo.place(city, state, (p) => {
+    let best = Infinity;
+    for (const m of METROS) { const c = metroCentre(m); if (c) best = Math.min(best, geo.miles(p, c)); }
+    return best;
+  });
 }
-/** Is "city, state" a real place per the dataset? */
+// Metros that reach across a state line, and the states they reach into.
+const CROSS_STATE = {
+  "New York, NY": ["NJ", "CT"], "Washington, DC": ["VA", "MD"], "Philadelphia, PA": ["NJ", "DE"], "Kansas City, MO": ["KS"],
+  "Cincinnati, OH": ["KY", "IN"], "Portland, OR": ["WA"], "St. Louis, MO": ["IL"], "Chicago, IL": ["IN", "WI"], "Boston, MA": ["NH"],
+  "Providence, RI": ["MA"], "Memphis, TN": ["MS", "AR"], "Omaha, NE": ["IA"], "Louisville, KY": ["IN"],
+};
+/** The metro a point belongs to: the nearest metro of its own state within METRO_MILES, else the nearest metro that
+ *  reaches into its state within METRO_MILES; { metro, miles } or null. */
+function nearestMetro(pt, state = pt.state) {
+  let same = null, cross = null;
+  for (const m of METROS) {
+    const c = metroCentre(m);
+    if (!c) continue;
+    const d = geo.miles(pt, c);
+    if (d > METRO_MILES) continue;
+    if (m.state === state) { if (!same || d < same.miles) same = { metro: m, miles: d }; }
+    else if ((CROSS_STATE[m.display] || []).includes(state)) { if (!cross || d < cross.miles) cross = { metro: m, miles: d }; }
+  }
+  return same || cross;
+}
+function zipFor(city, state) {
+  const p = placeOf(city, state);
+  return p ? geo.nearestZip(p, state) : null;
+}
+/** Is "city, state" a real place per the Census? */
 function isRealCity(city, state) {
-  return zipFor(city, state) != null;
+  return placeOf(city, state) != null;
 }
 
 // Well-known military / federal sites → the city the ZIP dataset knows.
@@ -164,8 +189,8 @@ const SITE_ALIASES = [
   [/\bpeterson\s+(afb|sfb)\b/i, "Colorado Springs", "CO"], [/\bbuckley\s+(afb|sfb)\b/i, "Aurora", "CO"], [/\btinker\s+afb\b/i, "Oklahoma City", "OK"],
   [/\bwright[- ]patterson\s+afb\b/i, "Dayton", "OH"], [/\bkennedy\s+space\s+center\b/i, "Titusville", "FL"], [/\bpatrick\s+(afb|sfb)\b/i, "Cocoa Beach", "FL"],
   [/\beglin\s+afb\b/i, "Fort Walton Beach", "FL"], [/\bhill\s+afb\b/i, "Ogden", "UT"], [/\bminot\s+afb\b/i, "Minot", "ND"], [/\bfort\s+cavazos\b/i, "Killeen", "TX"],
-  [/\bfort\s+meade\b/i, "Fort Meade", "MD"], [/\bjb\s+lindsey\s+graham\b/i, "Charleston", "SC"], [/\bredstone\s+arsenal\b/i, "Huntsville", "AL"],
-  [/\brocket\s+center\b/i, "Rocket Center", "WV"], [/\blos\s+alamos\b/i, "Los Alamos", "NM"], [/\bspace\s+coast\b/i, "Melbourne", "FL"],
+  [/\bfort\s+meade\b/i, "Fort Meade", "MD"], [/\bfort\s+detrick\b/i, "Frederick", "MD"], [/\bfort\s+bragg\b/i, "Fayetteville", "NC"], [/\bjb\s+lindsey\s+graham\b/i, "Charleston", "SC"], [/\bredstone\s+arsenal\b/i, "Huntsville", "AL"],
+  [/\brocket\s+center\b/i, "Keyser", "WV"], [/\blos\s+alamos\b/i, "Los Alamos", "NM"], [/\bspace\s+coast\b/i, "Melbourne", "FL"],
 ];
 // Hyphenated city names that must survive dash splitting.
 const HYPHENATED = ["winston-salem", "wilkes-barre", "fuquay-varina", "sedro-woolley", "wright-patterson"];
@@ -176,13 +201,14 @@ function expandAbbr(name) {
 }
 
 // Cities outside the US that show up with US-looking codes ("IL - Tel Aviv", "CA-Toronto", "London, New York").
-const NON_US_STRONG_RE = /\b(bangalore|bengaluru|hyderabad|pune|chennai|mumbai|delhi|gurgaon|gurugram|noida|singapore|tel aviv|toronto|montr[eé]al|calgary|ottawa|krak[oó]w|munich|zurich|stockholm|sydney|tokyo|seoul|shanghai|beijing|hong kong|taipei|manila|mexico city|guadalajara|monterrey|s[aã]o paulo|buenos aires|bogot[aá]|cairo|nairobi|johannesburg|cape town|karnataka|tamil nadu|maharashtra|telangana|quebec|british columbia|alberta|lucan|co\. dublin|united kingdom|england|canada|india|israel|ireland|germany|france|poland|mexico|brazil|australia|japan|china)\b/i;
-const NON_US_WEAK_RE = /\b(london|dublin|paris|berlin|warsaw|melbourne|vancouver|lima|santiago|madrid|milan|birmingham|ontario|amsterdam|richmond hill|cambridge uk)\b/i;
+const NON_US_STRONG_RE = /\b(bangalore|bengaluru|hyderabad|pune|chennai|mumbai|new delhi|gurgaon|gurugram|noida|singapore|tel aviv|toronto|montr[eé]al|calgary|ottawa|krak[oó]w|munich|zurich|stockholm|sydney|tokyo|seoul|shanghai|beijing|hong kong|taipei|manila|mexico city|guadalajara|monterrey|s[aã]o paulo|buenos aires|bogot[aá]|cairo|nairobi|johannesburg|cape town|jaipur|kolkata|ahmedabad|kochi|coimbatore|indore|chandigarh|lucknow|trivandrum|thiruvananthapuram|nagpur|mysore|mysuru|visakhapatnam|vizag|bhubaneswar|karnataka|tamil nadu|maharashtra|telangana|kerala|rajasthan|gujarat|quebec|british columbia|alberta|lucan|co\. dublin|united kingdom|england|scotland|canada|israel|ireland|germany|france|ciudad de m[eé]xico|cdmx|brazil|australia|japan|colombia|argentina|costa rica|uruguay|ecuador|guatemala|t[uü]rkiye|istanbul|netherlands|spain|italy|portugal|switzerland|austria|belgium|czech|czechia|hungary|romania|ukraine|philippines|vietnam|indonesia|malaysia|thailand|pakistan|bangladesh|sri lanka|nepal|nigeria|kenya|south africa|egypt|uae|dubai|abu dhabi|saudi arabia|qatar|new zealand|emea|apac|latam)\b/i;
+// Names that are also US places (Paris, TX; Panama City, FL; Mexico, MO; Delhi, NY): foreign only with no US state.
+const NON_US_WEAK_RE = /\b(london|dublin|paris|berlin|warsaw|melbourne|vancouver|lima|santiago|madrid|milan|birmingham|ontario|amsterdam|richmond hill|cambridge uk|uk|wales|india|china|(?<!new )mexico|panama|peru|chile|turkey|poland|sweden|norway|denmark|finland|greece|delhi)\b/i;
 const STATE_NAME_TOKEN = (t) => stateName(t) != null;
 
-const REMOTE_RE = /\b(remote|work from home|wfh|telecommute|telework|virtual|home[- ]?based|offsite\/home|anywhere|field worker|field based|regional)\b/i;
+const REMOTE_RE = /\b(remote|work from home|work at home|work-at-home|wfh|telecommute|telework|virtual|home[- ]?based|offsite\/home|anywhere|field worker|field based|regional)\b/i;
 // Words that never name a place; removed before parsing.
-const NOISE_RE = /\b(hybrid|onsite|on-site|in-office|in office|offices?|campus|hq|headquarters|home office|corporate|store\s*\d*|shop|warehouse|plant|factory|distribution center|fulfillment center|fulfillment services|ecomm|supercenter|sam's club|data center|datacenter|bldg|building|suite|ste|floor|fl\.|usa?|u\.s\.a?\.?|united states( of america)?|amer|americas|north america|na|greater|northern|southern|central|metro(?:plex|politan)?(?: area)?|any city|all cities|state of|multiple locations|multiple|locations?|hub|engagement|domain|design studio|studio|fleet|retail|car care plus|walmart|mart|admin|general offices|infomart|legacy|non|other|university of|inc|llc|l\.l\.c\.|i|ii|iii|iv|d\d+|[a-z]{2,}\d+[a-z0-9]*)\b/gi;
+const NOISE_RE = /\b(hybrid|onsite|on-site|in-office|in office|offices?|campus|hq|headquarters|home office|corporate|store\s*\d*|shop|warehouse|plant|factory|distribution center|fulfillment center|fulfillment services|ecomm|supercenter|sam's club|data center|datacenter|bldg|building|suite|ste|floor|fl\.|usa?|u\.s\.a?\.?|united states( of america)?|amer|americas|north america|na|greater|northern|southern|central|metro(?:plex|politan)?(?: area)?|any city|all cities|state of|multiple locations|multiple|locations?|hub|engagement|domain|design studio|studio|fleet|retail|car care plus|walmart|mart|admin|general offices|infomart|legacy|non|other|university of|client site|client|main|township|twp|inc|llc|l\.l\.c\.|i|ii|iii|iv|d\d+|[a-z]{2,}\d+[a-z0-9]*)\b/gi;
 
 function titleCase(s) {
   const noStreet = String(s).replace(/\u2011/g, "-").replace(/\s+\S+\s+(drive|dr|street|st|avenue|ave|road|rd|blvd|boulevard|lane|ln|way|pkwy|parkway|hwy|highway|plaza|court|ct|lex)\b.*$/i, "");
@@ -204,6 +230,7 @@ STATE_DEFAULT.set("NJ", METROS.find((m) => m.display === "New York, NY"));
 /** Split a location string into independent place segments. */
 function splitSegments(text) {
   return String(text || "")
+    .replace(/_/g, ", ")                                  // "Palo Alto_CA"
     .replace(/\s*[>:]\s*/g, " - ")
     .replace(/\s+(?:or|and)\s+/g, " ; ").replace(/\s*[&+]\s*/g, " ; ")            // "NY or SF", "Chicago and NYC", "Austin & Sunnyvale"
     .replace(/\s*\/\s*/g, " ; ")                          // "Elk Grove, IL / Plano, TX", "NYC / Austin"
@@ -225,6 +252,8 @@ function parseSegment(seg) {
     .replace(/\bd\.c\.\b/gi, "DC")
     .trim();
   if (!s) return [];
+  // "Oklahoma County": a county named after its state is the state.
+  s = s.replace(/\b([A-Za-z][A-Za-z ]*?)\s+county\b/gi, (m0, x) => (stateName(x) ? x : m0));
   // Known military / federal sites anywhere in the segment
   for (const [re, city, st] of SITE_ALIASES) if (re.test(s)) return [{ city, state: st }];
   // Foreign places with US-looking codes ("IL - Tel Aviv", "Bangalore, IN"): drop
@@ -233,7 +262,9 @@ function parseSegment(seg) {
   const hasUsState = s.split(/[\s,\-–—/()]+/).some((t) => stateCode(t)) || STATE_NAMES_BY_LENGTH.some((n) => new RegExp(`\\b${n}\\b`, "i").test(s));
   const foreign = NON_US_STRONG_RE.test(s) || (!hasUsState && NON_US_WEAK_RE.test(s));
   if (foreign) {
-    const rest = s.replace(NON_US_STRONG_RE, " ").replace(hasUsState ? /$^/ : NON_US_WEAK_RE, " ");
+    // A street address names no city ("CAN: Toronto (111 Richmond Street West)" is not Richmond, VA).
+    const rest = s.replace(/\b\d+\s+[A-Za-z][\w .'-]*?\s(street|st|road|rd|avenue|ave|boulevard|blvd|drive|dr|way|lane|ln|place|pl|parkway|pkwy|square|sq)\b\.?(\s+(west|east|north|south|w|e|n|s)\b)?/gi, " ")
+      .replace(NON_US_STRONG_RE, " ").replace(hasUsState ? /$^/ : NON_US_WEAK_RE, " ");
     const restLower = rest.toLowerCase();
     let keeps = false;
     for (const key of CITY_INDEX.keys()) if (key.length > 3 && new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(restLower)) { keeps = true; break; }
@@ -255,7 +286,7 @@ function parseSegment(seg) {
   // Keep parenthetical text as its own comma group: "Nassau (East Meadow, NY)" → "Nassau , East Meadow, NY"
   s = s.replace(/[()]/g, " , ").replace(/\s+,/g, ",");
   const cleaned = s.replace(NOISE_RE, " ").replace(/\s+/g, " ").replace(/\s+,/g, ",").replace(/,\s*,+/g, ",").trim();
-  let tokens = cleaned.split(/\s*[,\-–—]\s*/).map((t) => t.trim()).filter((t) => t && /[A-Za-z]/.test(t));
+  let tokens = cleaned.split(/\s*[,\-–—]\s*/).map((t) => t.trim().replace(/^\d+\s+(?=[A-Za-z]{3,})/, "")).filter((t) => t && /[A-Za-z]/.test(t));
   // "Seattle WA" / "Chicago Illinois" — city and state without a comma; but never split a state name itself ("West Virginia")
   tokens = tokens.flatMap((t) => {
     if (stateName(t)) return [t];
@@ -271,6 +302,24 @@ function parseSegment(seg) {
   });
   if (tokens.length === 0) return [];
 
+  // A list of cities ("Chicago, New York, London", "Redmond, New York, Mountain View", "Atlanta, Washington DC, San
+  // Francisco"): "New York" after Chicago is the city, not Chicago's state. Each token is a known city, the state of
+  // the city before it, or a place outside the US (skipped).
+  {
+    const list = [];
+    let ok = tokens.length >= 2;
+    for (const t of tokens) {
+      if (!ok) break;
+      const key = t.toLowerCase();
+      const prev = list[list.length - 1];
+      const asState = stateCode(t) || stateName(t);
+      if (prev && asState && asState === prev.state) continue; // "Seattle, Washington", "Washington DC"
+      if (CITY_INDEX.has(key)) { list.push({ city: titleCase(key), state: CITY_INDEX.get(key).state }); continue; }
+      if (NON_US_STRONG_RE.test(t) || NON_US_WEAK_RE.test(t)) continue;
+      ok = false;
+    }
+    if (ok && new Set(list.map((p) => p.city)).size >= 2) return list;
+  }
   // "Washington, District of Columbia" / "New York, New York": a city that is also a state name, then its state
   if (tokens.length >= 2 && CITY_INDEX.has(tokens[0].toLowerCase()) && (stateName(tokens[1]) || stateCode(tokens[1]))) {
     return [{ city: titleCase(tokens[0]), state: stateCode(tokens[1]) || stateName(tokens[1]) }];
@@ -288,17 +337,24 @@ function parseSegment(seg) {
   }
 
   if (si !== -1) {
-    let cityTok = null;
-    for (let j = si - 1; j >= 0; j--) if (isWordy(tokens[j]) && !stateName(tokens[j]) && !stateCode(tokens[j])) { cityTok = tokens[j]; break; }
-    if (!cityTok) for (let j = si + 1; j < tokens.length; j++) if (isWordy(tokens[j]) && !stateCode(tokens[j]) && !stateName(tokens[j])) { cityTok = tokens[j]; break; }
+    const order = [];
+    for (let j = si - 1; j >= 0; j--) order.push(j);
+    for (let j = si + 1; j < tokens.length; j++) order.push(j);
+    const wordy = order.filter((j) => isWordy(tokens[j]) && !stateName(tokens[j]) && !stateCode(tokens[j]));
     const bare = tokens[si].toLowerCase();                 // "New York" / "Washington" alone mean the city
-    const bareIsCity = CITY_INDEX.has(bare);
-    if (cityTok) {
-      const r = resolveCity(cityTok, st);
-      // An unverified word next to "New York" ("Betterment HQ - New York") is a company, not a city.
-      if (r && (r.verified || !bareIsCity)) return [{ city: r.city, state: st }];
+    const bareCity = CITY_INDEX.has(bare) ? [{ city: titleCase(bare), state: CITY_INDEX.get(bare).state }] : null;
+    let trimmed = null;
+    for (const j of wordy) {
+      const r = resolveCity(tokens[j], st);
+      if (r && r.exact) return [{ city: r.city, state: st }];
+      if (r && !trimmed) trimmed = r;
     }
-    if (bareIsCity) return [{ city: titleCase(bare), state: CITY_INDEX.get(bare).state }];
+    // "Union Square, New York City": a word trimmed down to a town ("Union") loses to the city named beside it.
+    if (bareCity) return bareCity;
+    if (trimmed) return [{ city: trimmed.city, state: st }];
+    // "IN - Jaipur" (India), "IL - Tel Aviv": a code that is also a country's, before a word the Census does not
+    // know, is not a US state.
+    if (/^\s*(IN|IL|DE|AR|CO|GA|AL|PA|MA|ME|MD|MT|SC|NE|ID)\s*[-–—]\s*[A-Za-z]/.test(s) && wordy.some((j) => /^[A-Z][a-z]{2,}/.test(tokens[j].trim()))) return [];
     return [{ city: null, state: st }];
   }
 
@@ -311,8 +367,7 @@ function parseSegment(seg) {
   return out;
 }
 
-/** Trim junk words until the metro index or the ZIP dataset recognises the city.
- *  Returns { city, verified } — verified=false means "kept as a plausible name". */
+/** Trim junk words until the metro index or the Census recognises the city: { city, verified: true } or null. */
 function resolveCity(raw, state) {
   const rawTrim = String(raw).trim();
   // An all-caps short token ("PLS", "AOB", "UGA") is a code, not a city.
@@ -330,16 +385,11 @@ function resolveCity(raw, state) {
   };
   const full = words.join(" ");
   const direct = tryName(full);
-  if (direct) return { city: direct, verified: true };
-  for (let n = words.length - 1; n >= 1; n--) { const c = tryName(words.slice(0, n).join(" ")); if (c) return { city: c, verified: true }; }
-  for (let i = 1; i < words.length; i++) { const c = tryName(words.slice(i).join(" ")); if (c) return { city: c, verified: true }; }
-  // Unknown to both: keep it as a plausible name, minus trailing junk ("Coon Rapids New", "Madison East")
-  const trimmed = [...words];
-  while (trimmed.length > 1 && /^(new|old|main|east|west|north|south|retail|fleet|plus|sto|home|office|state|ii|iii)$/i.test(trimmed[trimmed.length - 1])) trimmed.pop();
-  const name = trimmed.join(" ");
-  return trimmed.length <= 4 && /^[A-Za-z .'\u2011-]+$/.test(name) && !/^(in|or|at|of|the|and|first|based|home|office|state|of)$/i.test(name)
-    ? { city: name, verified: false }
-    : null;
+  if (direct) return { city: direct, verified: true, exact: true };
+  for (let n = words.length - 1; n >= 1; n--) { const c = tryName(words.slice(0, n).join(" ")); if (c) return { city: c, verified: true, exact: false }; }
+  for (let i = 1; i < words.length; i++) { const c = tryName(words.slice(i).join(" ")); if (c) return { city: c, verified: true, exact: false }; }
+  // Unknown to both the metro index and the Census: not a place ("Work At", "Client Site", "Enterprise").
+  return null;
 }
 
 /** A token with no state: match the metro index, trimming junk words. */
@@ -356,11 +406,28 @@ function resolveBare(tok) {
   return null;
 }
 
+/**
+ * The metro a place is shown as. A metro's own city is itself; a place the Census knows is the nearest metro
+ * within METRO_MILES of it, or no metro; a name the Census does not know ("Bay Area", "RTP", "Orange County")
+ * goes by the metro index.
+ */
 function metroFor(city, state) {
   if (!city) return null;
+  const own = METROS.find((m) => m.state === state && m.display.split(",")[0].toLowerCase() === city.toLowerCase());
+  if (own) return own;
+  const p = state ? placeOf(city, state) : null;
+  // The metro index names the metro of its suburbs (Palo Alto and Menlo Park are San Francisco, Mountain View is San
+  // Jose), as long as the place really is near it: Reno is not Las Vegas, Tulsa is not Oklahoma City.
   for (const c of [city.toLowerCase(), expandAbbr(city).toLowerCase()]) {
     const hit = (state && CITY_INDEX.get(`${c} ${state}`)) || CITY_INDEX.get(c);
-    if (hit) return hit;
+    if (!hit) continue;
+    if (!p) return hit;
+    const mc = metroCentre(hit);
+    if (mc && geo.miles(p, mc) <= INDEX_MILES && (hit.state === state || (CROSS_STATE[hit.display] || []).includes(state))) return hit;
+  }
+  if (p) {
+    const near = nearestMetro(p, state);
+    return near ? near.metro : null;
   }
   return null;
 }
@@ -374,6 +441,7 @@ function withZip(display, zip) {
  */
 function chooseResumeLocation(job) {
   const text = String(job?.locationName || "");
+  const foreignText = NON_US_STRONG_RE.test(text) || NON_US_WEAK_RE.test(text);
   const candidates = [];
   for (const seg of splitSegments(text)) {
     const noRemote = seg.replace(REMOTE_RE, " ").replace(/\s+/g, " ").trim();
@@ -383,8 +451,11 @@ function chooseResumeLocation(job) {
       if (metro) {
         candidates.push({ display: metro.display, zip: metro.zip, city: metro.display.split(",")[0], state: metro.state, tier: metro.tier, rank: METROS.indexOf(metro), from: seg });
       } else if (parsed.city && parsed.state) {
-        candidates.push({ display: `${parsed.city}, ${parsed.state}`, zip: null, city: parsed.city, state: parsed.state, tier: 4, rank: 999, from: seg });
+        const p = placeOf(parsed.city, parsed.state);
+        if (p) candidates.push({ display: `${p.name}, ${parsed.state}`, zip: geo.nearestZip(p, parsed.state), city: p.name, state: parsed.state, tier: 4, rank: 999, from: seg });
       } else if (!parsed.city && parsed.state && STATE_DEFAULT.has(parsed.state)) {
+        // "Bogota D.C. / DC / Colombia": a bare code beside a foreign place is part of a foreign address.
+        if (foreignText && /^[A-Z]{2}$/.test(noRemote.replace(/[.\s]/g, ""))) continue;
         const sm = STATE_DEFAULT.get(parsed.state);
         candidates.push({ display: sm.display, zip: sm.zip, city: sm.display.split(",")[0], state: sm.state, tier: sm.tier + 0.5, rank: METROS.indexOf(sm), from: seg });
       }
@@ -393,6 +464,13 @@ function chooseResumeLocation(job) {
 
   if (candidates.length === 0) {
     const remote = REMOTE_RE.test(text) || job?.isRemote === true || /remote/i.test(job?.workplaceType || "");
+    // "In-Office", "Hybrid", "HQ": an office with no city named. The posting usually names it ("our New York
+    // office", "based in Austin, TX"): the best US city it names, never for a remote or country-wide job.
+    const countryWide = /\b(u\.?s\.?a?|united states|america|anywhere|nationwide|global|worldwide|distributed)\b/i.test(text);
+    if (!remote && !countryWide && !foreignText && job?.fullDescription) {
+      const fromJd = cityFromDescription(String(job.fullDescription));
+      if (fromJd) return { ...fromJd, displayWithZip: withZip(fromJd.display, fromJd.zip), reason: "office city from the job description", candidates: [fromJd.display] };
+    }
     return { ...DEFAULT, displayWithZip: withZip(DEFAULT.display, DEFAULT.zip), reason: remote ? "remote → default" : (text ? "no US city parsed → default" : "no location → default"), candidates: [] };
   }
   candidates.sort((a, b) => a.tier - b.tier || a.rank - b.rank);
@@ -411,4 +489,27 @@ function chooseResumeLocation(job) {
   };
 }
 
-module.exports = { chooseResumeLocation, parseSegment, splitSegments, METROS, DEFAULT };
+/** The best US city a job description names as "City, ST" / "City, State" (a real place), or null. */
+function cityFromDescription(desc) {
+  const found = [];
+  const re = /\b([A-Z][a-zA-Z.'\u2011-]+(?:\s+[A-Z][a-zA-Z.'\u2011-]+){0,3}),\s*([A-Z]{2}|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\b/g;
+  let m;
+  while ((m = re.exec(desc.slice(0, 20000))) && found.length < 40) {
+    const st = stateCode(m[2]) || stateName(m[2]);
+    if (!st) continue;
+    const words = m[1].split(/\s+/);
+    for (let i = 0; i < words.length; i++) {           // "Our office in Austin" → "Austin"
+      const city = words.slice(i).join(" ");
+      const metro = metroFor(city, st);
+      if (metro) { found.push({ display: metro.display, zip: metro.zip, city: metro.display.split(",")[0], state: metro.state, tier: metro.tier, rank: METROS.indexOf(metro) }); break; }
+      const p = placeOf(city, st);
+      if (p && !p.postal && /^[A-Z]/.test(city)) { found.push({ display: `${p.name}, ${st}`, zip: geo.nearestZip(p, st), city: p.name, state: st, tier: 4, rank: 999 }); break; }
+    }
+  }
+  if (!found.length) return null;
+  found.sort((a, b) => a.tier - b.tier || a.rank - b.rank);
+  const b = found[0];
+  return { display: b.display, zip: b.zip, city: b.city, state: b.state, tier: Math.floor(b.tier) };
+}
+
+module.exports = { chooseResumeLocation, cityFromDescription, parseSegment, splitSegments, METROS, DEFAULT };

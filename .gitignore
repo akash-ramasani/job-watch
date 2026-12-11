@@ -34,6 +34,8 @@ dist-ssr
 !mcp-server/package.json
 !mcp-server/claude_desktop_config.json
 !extension/manifest.json
+!functions/lib/data/*.json
+!functions/test/fixtures/*.json
 service-account.json
 **/service-account.json
 

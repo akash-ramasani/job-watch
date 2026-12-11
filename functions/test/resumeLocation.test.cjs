@@ -9,7 +9,7 @@ const CASES = [
   ["New York, NY; Boston, MA; Chicago, IL", "New York, NY"],
   ["San Francisco, CA; New York, NY; Los Angeles, CA; Atlanta, GA; Chicago, IL", "San Francisco, CA"],
   ["AMER - United States - Oregon - Portland; AMER - United States - California - San Francisco - One Market", "San Francisco, CA"],
-  ["Cambridge, MA; Thousand Oaks, CA; Louisville, KY", "Boston, MA"],
+  ["Cambridge, MA; Thousand Oaks, CA; Louisville, KY", "Los Angeles, CA"], // Thousand Oaks is within 40 miles of Los Angeles,
   ["Denver, Colorado, United States; San Francisco, California, United States", "San Francisco, CA"],
   ["NY or SF", "San Francisco, CA"],
   ["NYC or DC", "New York, NY"],
@@ -32,7 +32,7 @@ const CASES = [
   ["NEW YORK, NY", "New York, NY"],
   ["Betterment HQ - New York City", "New York, NY"],
   ["USA - New York (dbt)", "New York, NY"],
-  ["Office - Nassau (East Meadow, NY)", "East Meadow, NY"],
+  ["Office - Nassau (East Meadow, NY)", "New York, NY"],
   ["East Palo Alto", "San Francisco, CA"],
   ["Bay Area, CA", "San Francisco, CA"],
   ["San Francisco Bay Area", "San Francisco, CA"],
@@ -42,11 +42,11 @@ const CASES = [
   ["Tysons Corner", "Washington, DC"],
   ["Dublin-Ohio-United States of America", "Columbus, OH"],
   ["King of Prussia, Pennsylvania, United States", "Philadelphia, PA"],
-  // unlisted cities used as-is
-  ["Kenosha, WI", "Kenosha, WI"],
-  ["Whitestown, IN", "Whitestown, IN"],
+  // suburbs the metro index does not name: the metro within 40 miles (Census centres)
+  ["Kenosha, WI", "Milwaukee, WI"],
+  ["Whitestown, IN", "Indianapolis, IN"],
   ["Bend, OR, United States", "Bend, OR"],
-  ["Vancouver, WA; Gresham, OR", "Vancouver, WA"],
+  ["Vancouver, WA; Gresham, OR", "Portland, OR"],
   ["Winston-Salem, NC", "Winston-Salem, NC"],
   ["Mountain Home, AR", "Mountain Home, AR"],
   ["Melbourne, FL", "Melbourne, FL"],
@@ -54,14 +54,14 @@ const CASES = [
   ["Warsaw, Indiana, United States of America", "Warsaw, IN"],
   ["London, KY", "London, KY"],
   ["Lima, OH, United States", "Lima, OH"],
-  ["Ontario, California", "Ontario, CA"],
-  ["1800 State Hwy 5S, Amsterdam,NY 12010-8174", "Amsterdam, NY"],
+  ["Ontario, California", "Irvine, CA"],
+  ["1800 State Hwy 5S, Amsterdam,NY 12010-8174", "Albany, NY"],
   ["Virginia Beach, Va 23455", "Virginia Beach, VA"],
   ["Grand Rapids Metro, MI Home", "Grand Rapids, MI"],
   // odd feed formats
   ["Seattle WA", "Seattle, WA"],
   ["Store0681 Vernon Hills IL", "Chicago, IL"],
-  ["Store1363 Schererville IN", "Schererville, IN"],
+  ["Store1363 Schererville IN", "Chicago, IL"],
   ["US-AZ-TUCSON-M13 ~ 3601 E Britannia Dr ~ BRITANNIA M13; US-TX-MCKINNEY-513PW", "Dallas, TX"],
   ["US-FL-MELBOURNE-310 ~ 1100 W Hibiscus Blvd ~ BLDG 310", "Melbourne, FL"],
   ["USA.VA.Reston", "Washington, DC"],
@@ -72,25 +72,25 @@ const CASES = [
   ["WA Bellevue 205 108th Avenue NE, Suite S200; CA San Francisco 153 Kearny Street", "San Francisco, CA"],
   ["US MN Minneapolis Office", "Minneapolis, MN"],
   ["IN - Fort Wayne, 720 Taylor St", "Fort Wayne, IN"],
-  ["OR - Gresham, 291 NE 223rd Ave - Retail XFR3558", "Gresham, OR"],
-  ["IL-Wheaton Car Care Plus", "Wheaton, IL"],
+  ["OR - Gresham, 291 NE 223rd Ave - Retail XFR3558", "Portland, OR"],
+  ["IL-Wheaton Car Care Plus", "Chicago, IL"],
   ["NC-Charlotte Headquarters NEW", "Charlotte, NC"],
-  ["MN-Shakopee Mart", "Shakopee, MN"],
-  ["MN-Coon Rapids New", "Coon Rapids, MN"],
+  ["MN-Shakopee Mart", "Minneapolis, MN"],
+  ["MN-Coon Rapids New", "Minneapolis, MN"],
   ["FL-Naples ERS Fleet", "Naples, FL"],
   ["Dallas Infomart Office DAI; Toronto", "Dallas, TX"],
   ["(USA) TX FORT WORTH 07555 ECOMM FULFILLMENT SERVICES", "Dallas, TX"],
-  ["(USA) CO ARVADA 06630 SAM'S CLUB", "Arvada, CO"],
+  ["(USA) CO ARVADA 06630 SAM'S CLUB", "Denver, CO"],
   ["USA VA DXC Arlington, Wilson Blvd (CSC location)", "Washington, DC"],
   ["San Antonio Home Office I; Plano Legacy", "Dallas, TX"],
   ["Atlanta Warehouse; Chicago Warehouse; Dallas Warehouse", "Chicago, IL"],
   ["Gemological Institute of America, Inc. (Carlsbad, California); Gemological Institute of America, Inc. (New York, New York)", "New York, NY"],
   // military / federal sites
   ["Edwards AFB, CA", "Edwards, CA"],
-  ["United States-Colorado-Schriever AFB", "Denver, CO"],
-  ["USA - Kennedy Space Center, FL", "Titusville, FL"],
+  ["United States-Colorado-Schriever AFB", "Colorado Springs, CO"], // 60 miles from Denver,
+  ["USA - Kennedy Space Center, FL", "Orlando, FL"],
   ["United States-Ohio-Wright-Patterson AFB", "Dayton, OH"],
-  ["United States-West Virginia-Rocket Center", "Rocket Center, WV"],
+  ["United States-West Virginia-Rocket Center", "Keyser, WV"],
   // state-only postings
   ["Colorado, United States", "Denver, CO"],
   ["Colorado, Illinois", "Chicago, IL"],
@@ -127,14 +127,15 @@ for (const [input, expected] of CASES) {
   test(`${JSON.stringify(input)} → ${expected}`, () => {
     const r = chooseResumeLocation({ locationName: input });
     assert.equal(r.display, expected);
-    assert.match(r.displayWithZip, /^[^,]+, [A-Z]{2}( \d{5})?$/);
+    assert.match(r.displayWithZip, /^[^,]+, [A-Z]{2} \d{5}$/); // always a ZIP
   });
 }
 
 test("metro results always carry a ZIP; remote default is 94114", () => {
   assert.equal(chooseResumeLocation({ locationName: "Remote US" }).zip, "94114");
   assert.equal(chooseResumeLocation({ locationName: "Boston, MA" }).zip, "02116");
-  assert.equal(chooseResumeLocation({ locationName: "Kenosha, WI" }).zip, "53140");
+  assert.equal(chooseResumeLocation({ locationName: "Kenosha, WI" }).zip, "53202");
+  assert.equal(require("zipcodes").lookup(chooseResumeLocation({ locationName: "Bend, OR" }).zip).city, "Bend");
 });
 
 test("codes, acronyms and state words never become cities", () => {

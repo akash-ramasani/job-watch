@@ -4969,6 +4969,14 @@ exports.generateTailoredResume = onCall(
       const cached = await cacheRef.get();
       const c = cached.exists ? cached.data() : null;
       if (c && c.version === TAILORED_RESUME_VERSION && c.profileStamp === profileStamp && c.resume) {
+        // The header city follows today's location rules, not the ones the resume was cached under.
+        const city = location.displayWithZip || location.display;
+        if (c.resume.header?.location !== city) {
+          const resume = { ...c.resume, header: { ...(c.resume.header || {}), location: city } };
+          const matchReport = { ...(c.matchReport || {}), location: { display: city, zip: location.zip || null, tier: location.tier, reason: location.reason, candidates: location.candidates, jobLocation: job.locationName || null } };
+          await cacheRef.set({ resume, matchReport }, { merge: true });
+          return { ok: true, cached: true, resume, matchReport };
+        }
         return { ok: true, cached: true, resume: c.resume, matchReport: c.matchReport };
       }
     }
