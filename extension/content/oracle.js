@@ -1242,11 +1242,52 @@
   }
 
   /**
+   * Entries Oracle's résumé import made with a field missing: after Submit, Oracle lists them ("You have 2 issues that
+   * need to be fixed…", each tile "Unnamed Major … Fields to fix: 1"; JPMorgan Chase, 2026-12-11). Each is opened,
+   * its empty fields filled from the résumé entry with the same school or employer, and saved.
+   */
+  async function fixTiles() {
+    const out = [];
+    const marked = [...document.querySelectorAll("*")].filter((el) => visible(el) && el.children.length <= 12 && /fields to fix/i.test(el.innerText || "") && ![...el.children].some((c) => /fields to fix/i.test(c.innerText || "")));
+    for (const mark of marked.slice(0, 6)) {
+      const tile = mark.closest("button, [role=button], .apply-flow-profile-item-tile, .profile-item-tile, li") || mark;
+      const text = textOf(tile);
+      const isEdu = !!tile.closest(".apply-flow-block")?.querySelector(".apply-flow-block__title, apply-flow-block-title") && /educat/i.test(textOf(tile.closest(".apply-flow-block").querySelector(".apply-flow-block__title, apply-flow-block-title"))) || /university|college|school|institute/i.test(text);
+      const kind = isEdu ? "education" : "work";
+      const list = kind === "education" ? (history?.education || []) : (history?.roles || []);
+      const entry = list.find((e) => { const n = nrm(kind === "education" ? e.school : e.company).split(/[^a-z0-9]+/).filter((w) => w.length > 2); return n.length && n.filter((w) => nrm(text).includes(w)).length >= Math.min(2, n.length); });
+      if (!entry) { out.push({ kind, tile: text.slice(0, 120), ok: false, error: "no résumé entry with that name" }); continue; }
+      const opener = tile.matches("button, [role=button]") ? tile : [...tile.querySelectorAll("button, [role=button], a")].find((b) => visible(b) && /edit|fix|update/i.test(`${textOf(b)} ${b.getAttribute("aria-label") || ""}`)) || tile;
+      opener.scrollIntoView?.({ block: "center" });
+      opener.click();
+      await sleep(1500); await settle(6000);
+      const form = [...document.querySelectorAll(".timeline-form-inline, .timeline-form-dialog, .apply-flow-tile-form, form-builder, .profile-item-content, [role=dialog]")].filter(visible).pop();
+      if (!form) { out.push({ kind, tile: text.slice(0, 120), ok: false, error: "the entry did not open" }); continue; }
+      const fields = await scan({ readOptions: true, within: form });
+      const filled = [];
+      for (const fd of fields) {
+        if (fd.filled) continue;
+        fieldTypes.set(fd.id, fd.type);
+        const v = timelineValue(fd, kind, entry);
+        if (v == null) continue;
+        const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v, alternates: /degree|qualification|level/i.test(fd.label) ? degreeNames(v) : [] }, pkgCache || {});
+        filled.push({ label: fd.label, value: v, ok: !!r?.ok });
+      }
+      const SAVE = /^(save|add|done|ok|update|save and close|save (education|experience))$/i;
+      const save = [...form.querySelectorAll("button, [role=button]")].filter(visible).find((b) => SAVE.test(textOf(b)) && !submitLike(b));
+      if (save) { save.click(); await sleep(1500); await settle(8000); }
+      out.push({ kind, tile: text.slice(0, 120), entry: kind === "education" ? entry.school : entry.company, filled, saved: !!save, ok: filled.length > 0 && filled.every((f) => f.ok) && !!save });
+    }
+    return out;
+  }
+
+  /**
    * The last page of an auto-apply run: Submit when nothing is left for the person (no required field empty, no
    * error on the page, nothing parked for the person, no wrong address); else the tab waits for the person, with what
    * is left recorded. After the press: Oracle's thank-you, "already applied" or a page off the application is sent;
    * an error on the page is the person's to fix.
    */
+  let fixTried = false;
   async function autoSubmit(page, open, parkedAll) {
     const wrong = [...wrongTotal, ...(page.wrongPlace || [])];
     const needs = [
@@ -1274,6 +1315,26 @@
     for (let i = 0; i < 60; i++) {
       await sleep(1500);
       if (busyNow()) continue;
+      // Oracle refused Submit and went back to the page with the problem: entries to fix are fixed once, then the
+      // last page and Submit again; a second refusal is the person's, with what Oracle lists.
+      const body = document.body?.innerText || "";
+      if (/issues? that (needs?|must) (to )?be fixed before you can submit|need to add or modify some information before submitting/i.test(body)) {
+        sessionStorage.removeItem(SUBMITTED_KEY);
+        const lines = body.split("\n").map((x) => x.trim()).filter(Boolean);
+        const toFix = lines.map((x, k) => (/^fields to fix/i.test(x) ? `${lines[k - 2] || ""} ${lines[k - 1] || ""}`.trim() : "")).filter(Boolean).slice(0, 6);
+        if (!fixTried) {
+          fixTried = true;
+          const fixed = await fixTiles();
+          trace("fix-tiles", { toFix, fixed });
+          if (fixed.length && fixed.every((x) => x.ok)) {
+            for (let k = 0; k < 6 && !lastPageVisible(); k++) { const moved = await nextPage(); if (moved !== true) break; }
+            if (lastPageVisible()) return autoSubmit(page, [], []);
+          }
+        }
+        const left = (toFix.length ? toFix : ["The page"]).map((l) => ({ label: l, note: "Oracle: fields to fix" }));
+        await ledger("filled", { needsAttention: left });
+        return finish("needs_attention", `Submit was refused: Oracle lists fields to fix in ${toFix.join("; ").slice(0, 220) || "the application"}`);
+      }
       const kind = pageKind();
       if (kind === "thanks" || kind === "existing" || !/\/apply(\/|$)/.test(location.pathname)) return submittedNow(kind === "thanks" ? "thank-you page" : kind === "existing" ? "Oracle shows the application" : `moved to ${location.pathname.slice(0, 80)}`);
       const errs = pageErrors().filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading/i.test(e.text));
