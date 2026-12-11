@@ -767,7 +767,7 @@ const ORACLE_MAX_PARALLEL = 1;
 // (2026-12-11). A site whose bot check shows (CAPTCHA, the email step refused) is left alone for hours.
 const ORACLE_SITE_GAP_MS = 10 * 60 * 1000;
 const ORACLE_BLOCK_PAUSE_MS = 6 * 60 * 60 * 1000;
-const ORC_BLOCKED = /CAPTCHA|bot check/i;
+const ORC_BLOCKED = /CAPTCHA|bot check|rate limit/i;
 const ORC_GMAIL = /^Gmail needs reconnecting/;
 const orcHostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ""; } };
 // Gmail's sign-in lapsed (every Oracle PIN read fails): Oracle jobs wait until a silent token works again.
@@ -1244,9 +1244,13 @@ async function autoFinishNow(result, tabId, jobId) {
     const keep = (m) => Object.fromEntries(Object.entries(m || {}).filter(([, t]) => now - t < 864e5 || t > now));
     st.orcLast = { ...keep(st.orcLast), [h]: now };
     if (ORC_BLOCKED.test(result.note || "")) {
-      st.orcDown = { ...keep(st.orcDown), [h]: now + ORACLE_BLOCK_PAUSE_MS };
-      result = { ...result, status: "error", keepTries: true };
-      try { chrome.notifications.create(`jwOrcBlocked:${h}`, { type: "basic", iconUrl: "icons/icon128.png", title: `JobWatch: ${cur.companyName || h} paused for 6 hours`, message: "Its site showed a bot check (CAPTCHA). Its applications wait and are tried again later.", priority: 0 }); } catch (_) { /* a nicety */ }
+      // The wait the site names ("try again in 30 minutes"), with five minutes to spare; else six hours.
+      const said = String(result.note || "").match(/try again in (\d+) (minute|hour)s?/i);
+      const pause = said ? Number(said[1]) * (/hour/i.test(said[2]) ? 3600e3 : 60e3) + 5 * 60e3 : ORACLE_BLOCK_PAUSE_MS;
+      st.orcDown = { ...keep(st.orcDown), [h]: now + pause };
+      result = { ...result, status: "error", keepTries: true, retryInMs: pause };
+      const span = pause >= 3600e3 ? `${Math.round(pause / 3600e3)} hour${pause >= 7200e3 ? "s" : ""}` : `${Math.round(pause / 60e3)} minutes`;
+      try { chrome.notifications.create(`jwOrcBlocked:${h}`, { type: "basic", iconUrl: "icons/icon128.png", title: `JobWatch: ${cur.companyName || h} paused for ${span}`, message: said ? "Its site asked to wait (too many attempts). Its applications are tried again after that." : "Its site showed a bot check (CAPTCHA). Its applications wait and are tried again later.", priority: 0 }); } catch (_) { /* a nicety */ }
     }
     if (ORC_GMAIL.test(result.note || "")) {
       if (!orcGmailDownAt) { try { chrome.notifications.create("jwGmailLapsed", { type: "basic", iconUrl: "icons/icon128.png", title: "JobWatch: reconnect Gmail", message: "Oracle applications need the PIN Oracle emails, and Gmail's sign-in has lapsed. Open the JobWatch popup and reconnect Gmail; they carry on after.", priority: 1 }); } catch (_) { /* a nicety */ } }
@@ -1283,7 +1287,7 @@ async function autoFinishNow(result, tabId, jobId) {
   const personOnly = result.status === "needs_attention" && (PERSON_ONLY.test(note) || sameBlocker);
   st.results[cur.jobId] = {
     status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: cur.retryToken && prev?.retryToken !== cur.retryToken ? 1 : tries, submit: !!cur.submit, ...(cur.retryToken ? { retryToken: cur.retryToken } : {}), ...(personOnly ? { personOnly: true } : {}),
-    ...(result.status === "error" ? { retryAt: Date.now() + (AUTO_RETRY_MS[Math.max(tries, 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]), closed: CLOSED_POSTING.test(note) } : {}),
+    ...(result.status === "error" ? { retryAt: Date.now() + (result.retryInMs || AUTO_RETRY_MS[Math.max(tries, 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]), closed: CLOSED_POSTING.test(note) } : {}),
     ...(["needs_attention", "review"].includes(result.status) ? { tabId: cur.tabId || null } : {}),
   };
   st.running = st.running.filter((j) => j !== cur);

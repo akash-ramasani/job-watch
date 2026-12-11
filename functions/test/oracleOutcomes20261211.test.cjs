@@ -31,7 +31,12 @@ test("oracle.js: every auto outcome is recorded before the result is sent; Gmail
   assert.match(gmail, new RegExp(b.match(/const ORC_GMAIL = \/(.+)\/;/)[1]));
   const blocked = new RegExp(b.match(/const ORC_BLOCKED = \/(.+)\/i;/)[1], "i");
   for (const n of ["CAPTCHA shown after the email step", "CAPTCHA shown", "the site's bot check stopped the email step (Error 500--Internal Server Error)"]) assert.match(n, blocked);
+  assert.match("the site's rate limit: too many attempts, try again in 30 minutes", blocked);
   assert.doesNotMatch("the page did not load (Akamai)", blocked);
+  // The site's own wait ("Try again in 30 minutes", UCSF) sets the pause and the retry.
+  assert.match(s, /too many attempts\|maximum number of attempts/);
+  assert.ok(b.includes("/try again in (\\d+) (minute|hour)s?/i"));
+  assert.match(b, /retryAt: Date\.now\(\) \+ \(result\.retryInMs \|\|/);
   assert.match(b, /ORACLE_SITE_GAP_MS = 10 \* 60 \* 1000/);
 });
 

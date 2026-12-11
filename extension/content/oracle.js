@@ -102,7 +102,7 @@
   }
   // Notes the background reads too (background.js ORC_GMAIL, ORC_BLOCKED).
   const GMAIL_NOTE = "Gmail needs reconnecting in the JobWatch popup: Oracle's PIN email could not be read";
-  const BLOCKED = /CAPTCHA|bot check/i;
+  const BLOCKED = /CAPTCHA|bot check|rate limit/i;
   let filledNeeds = -1; // needs in the last "filled" record of this run (-1: none written)
   function recordOutcome(status, note) {
     if (["submitted", "skipped", "review"].includes(status)) return Promise.resolve();
@@ -1425,6 +1425,10 @@
           // Email sent and the page never moves on, or Oracle's "Error 500" with an empty reCAPTCHA answer in the
           // address (JPMorgan, 2026-12-11, after eight applications in an hour): the site's bot check. Recorded and
           // the site left alone for hours (background.js), never worked around.
+          // The site's own limit, with its own wait (UCSF, 2026-12-11: "Too Many Attempts. Try Again Later. You reached
+          // the maximum number of attempts. Try again in 30 minutes."): that wait, then again.
+          const body = document.body?.innerText || "";
+          if (/too many attempts|maximum number of attempts/i.test(body)) { const m = body.match(/try again in (\d+) (minute|hour)/i); return finish("error", `the site's rate limit: too many attempts${m ? `, try again in ${m[1]} ${m[2].toLowerCase()}s` : ""}`); }
           if ((emailDone && /\/(easy-)?apply\/email/i.test(location.pathname)) || /captcha-response=/i.test(location.search)) return finish("error", `the site's bot check stopped the email step (${document.title.slice(0, 60)})`);
           return finish("error", `the page did not load (${document.title.slice(0, 80)})`);
         }
