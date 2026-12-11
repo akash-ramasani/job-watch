@@ -159,7 +159,11 @@ function sponsorshipOption(field, req, auth, visa) {
       ...(visa?.student && visa.stemOpt === false ? [/^(?!.*\b(stem|cpt|curricular)\b).*\bopt\b/] : []),
       ...(visa?.student ? [/non.?immigrant visa|\bf-?1\b|\bopt\b|\bcpt\b/, /new (visa|petition|h-?1b)|cap.?subject|first.?time/] : []),
       ...(visa?.sponsored ? [/transfer|change of employer|already (hold|have|on)/] : []),
-      /yes.{0,60}(future|will (need|require)|eventually)/, /sponsorship.{0,25}future/,
+      // "I do not require sponsorship right now, but will at some point in the future" (Tenon, 2026-11-12): the
+      // statement for authorized now, sponsorship later. Without it "sponsorship ... future" below matched only
+      // "I do not and will not require sponsorship at any point in the future", and that went out.
+      /\b(do not|don't|not)\b.{0,40}\b(right now|now|currently|at this time|at present)\b.{0,15}\b(but|however)\b.{0,40}\b(will|would|may)\b.{0,50}\bfuture\b/,
+      /yes.{0,60}(future|will (need|require)|eventually)/, /^(?!.*\b(will not|won't|never)\b).*sponsorship.{0,25}future/,
       // "I require/will require sponsorship to obtain work authorization" (Lyft)
       /\b(i )?(require|will require).{0,50}sponsorship|sponsorship to obtain/,
       // Status-style lists with no sponsorship option ("Can work for any
@@ -169,7 +173,9 @@ function sponsorshipOption(field, req, auth, visa) {
   if (req === "yes" && auth !== "yes")
     return findOnly(field, [/no.{0,30}(need|now|require)/, /^no\b/]);
   if (req === "no" && auth === "yes")
-    return findOnly(field, [/^yes[^a-z]*no restriction/, /^yes\b(?!.{0,80}sponsor)/]);
+    return findOnly(field, [/^yes[^a-z]*no restriction/, /^yes\b(?!.{0,80}sponsor)/,
+      // Statement lists (Tenon): "I do not and will not require sponsorship at any point in the future".
+      /\b(do not|don't) and will not (require|need)\b|\bnever\b.{0,20}\b(require|need)\b.{0,20}\bsponsor/]);
   return null;
 }
 
@@ -1014,6 +1020,23 @@ export function experienceEvidence(label, resumeText) {
   }
   return experienceEvidenceMain(label, rt);
 }
+/**
+ * AI coding tools ("custom workflows in Claude Code or Cowork", "Do you use Cursor or Copilot daily?"): true when the
+ * resume names one of the tools and, for building on them (MCP, skills, plugins, agents, workflows, integrations), one
+ * of those too; null when the question names no such tool or the resume names none of them (the other rules decide).
+ */
+export function aiToolEvidence(label, resumeText) {
+  const l = norm(label), rt = norm(resumeText);
+  const TOOLS = /\b(claude code|cowork|cursor|github copilot|copilot|codex|windsurf|claude|chatgpt|anthropic|openai)\b/g;
+  const named = [...new Set(l.match(TOOLS) || [])];
+  if (!named.length || !rt) return null;
+  if (!named.some((t) => rt.includes(t))) return null;
+  const builds = l.match(/\b(mcp|model context protocol|skills?|plugins?|agents?|agentic|workflows?|integrations?|extensions?|automations?)\b/g);
+  if (!builds) return true;
+  const ON = /\bmcp\b|model context protocol|\bplugins?\b|\bagent(s|ic)?\b|\bworkflows?\b|\bintegrat\w*|\bautomat\w*/;
+  return ON.test(rt) ? true : null;
+}
+
 function experienceEvidenceMain(label, rt) {
   // "...the specific language or tech stack for this role (e.g., Python, Java,
   // React)" (PayPal got No, 2026-11-11): the examples are the checkable part;
@@ -1684,12 +1707,16 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       else if (domain === false) { ans = "No"; note = "resume shows none of that kind of experience"; }
       else { ans = years >= minY ? "Yes" : "No"; note = `${years} years vs ${minY} required`; }
     } else if (minY == null) {
-      const hit = experienceEvidence(label, profile.resumeText || "");
+      // "…, and could you show or walk us through one in an interview?": an add-on, not more experience to find
+      // (its words counted as skills: 6 of 16 went out No, Blank Metal, 2026-12-11).
+      const asked = label.replace(/,?\s*and (could|can|would|will) you (show|walk|talk|take|describe|explain|discuss|share|tell|present|demo)\b.*$/i, "?");
+      const ai = aiToolEvidence(asked, profile.resumeText || "");
+      const hit = ai ?? experienceEvidence(asked, profile.resumeText || "");
       if (hit === true) { ans = "Yes"; note = "resume mentions it"; }
       else if (hit === false) { ans = "No"; note = "resume names none of it"; }
       else {
         // Mixed evidence: Yes when most of the named terms are on the resume.
-        const terms = experienceTerms(label) || [];
+        const terms = experienceTerms(asked) || [];
         const rt = norm(profile.resumeText || "");
         const present = terms.filter((t) => inResume(rt, t)).length;
         if (terms.length) { ans = present * 2 >= terms.length ? "Yes" : "No"; note = `resume shows ${present} of ${terms.length} named skills`; }
@@ -3009,7 +3036,11 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // "Within commuting distance of / within 50 miles of / near X": any city of the person's metro counts. "No" went
     // out for Mountain View, Palo Alto and Redwood City from San Francisco, and for "SF, LA or NYC" (2026-12-07 audit).
     const nearby = /commut|within \d+ ?(miles|mi|km)\b|\bnear\b|local to|(driving|travel|reasonable) distance/.test(body);
-    const mine = nearby ? [...new Set([...home, ...(profile.metroCities || []).map((c) => norm(c))])] : home;
+    // The city the form's Location box and the resume give (the job's own, profile.presentedCity) is where the
+    // application says the person is: "within commutable distance to Minneapolis?" with Location Minneapolis went
+    // out No (Blank Metal, 2026-12-11).
+    const shown = norm(profile.presentedCity || "");
+    const mine = [...new Set([...(nearby ? [...home, ...(profile.metroCities || []).map((c) => norm(c))] : home), ...(shown ? [shown] : [])])];
     const SHORT = { sf: "san francisco", nyc: "new york", la: "los angeles", dc: "washington", "bay area": "san francisco bay area" };
     // "Do you reside in the location specified for this role?" names no place: the job's own location is the place.
     if (!body.includes(":") && !/relocat/.test(body) && /\b(location|office|city|area)\b.{0,25}\b(specified|listed|posted|advertised)\b|\b(location|office)\b (for|of) (this|the) (job|role|position)|\bthe office location\b|\b(this|the) (job|role|position)('s)? location\b/.test(body)) {

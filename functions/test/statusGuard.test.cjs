@@ -83,7 +83,10 @@ test("where you live: the metro counts for commuting distance, and the job's own
   assert.equal(answer("Are you located within commuting distance of Palo Alto?"), "Yes");
   assert.equal(answer("Do you currently live within commutable distance to our Manhattan, NYC office?"), "No");
   assert.equal(answer("Do you currently reside in the location specified for this role?"), "Yes");
-  assert.equal(answer("Do you currently reside in the location specified for this role?", null, { location: "Boston, MA" }), "No");
+  // The form's Location box and the resume give the job's city (Boston): the answer agrees with them (2026-12-11).
+  assert.equal(answer("Do you currently reside in the location specified for this role?", null, { location: "Boston, MA" }), "Yes");
+  // With the person's own city used everywhere (locationStrategy "profile"), Boston is elsewhere.
+  assert.equal(answer("Do you currently reside in the location specified for this role?", null, { location: "Boston, MA", user: { ...USER, locationStrategy: "profile" } }), "No");
   assert.equal(answer("Do you currently reside in the country where this position is located?"), "Yes");
 });
 
