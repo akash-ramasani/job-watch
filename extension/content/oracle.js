@@ -1302,12 +1302,22 @@
       const list = kind === "education" ? (history?.education || []) : (history?.roles || []);
       const entry = list.find((e) => { const n = nrm(kind === "education" ? e.school : e.company).split(/[^a-z0-9]+/).filter((w) => w.length > 2); return n.length && n.filter((w) => nrm(text).includes(w)).length >= Math.min(2, n.length); });
       if (!entry) { out.push({ kind, tile: text.slice(0, 120), ok: false, error: "no résumé entry with that name" }); continue; }
-      const opener = tile.matches("button, [role=button]") ? tile : [...tile.querySelectorAll("button, [role=button], a")].find((b) => visible(b) && /edit|fix|update/i.test(`${textOf(b)} ${b.getAttribute("aria-label") || ""}`)) || tile;
+      // Its edit control: a button in the tile or beside it named edit/fix/update (text, aria-label, title or class: an
+      // icon-only pencil on Akamai's one-page form, 2026-12-11), else the tile itself when it is a button.
+      const EDIT = /\b(edit|fix|update|change|modify)\b|pencil/i;
+      const near = [tile, tile.parentElement, tile.parentElement?.parentElement].filter(Boolean);
+      const opener = near.flatMap((n) => [...n.querySelectorAll("button, [role=button], a")]).find((b) => visible(b) && !submitLike(b) && EDIT.test(`${textOf(b)} ${b.getAttribute("aria-label") || ""} ${b.getAttribute("title") || ""} ${b.className || ""}`))
+        || (tile.matches("button, [role=button], a") ? tile : null)
+        || [...tile.querySelectorAll("button, [role=button], a")].find(visible) || tile;
+      const FORMS = ".timeline-form-inline, .timeline-form-dialog, .apply-flow-tile-form, .profile-item-content, [role=dialog], form-builder:not(.esign-form)";
+      const before = new Set([...document.querySelectorAll(FORMS)].filter(visible));
       opener.scrollIntoView?.({ block: "center" });
       opener.click();
       await sleep(1500); await settle(6000);
-      const form = [...document.querySelectorAll(".timeline-form-inline, .timeline-form-dialog, .apply-flow-tile-form, form-builder, .profile-item-content, [role=dialog]")].filter(visible).pop();
-      if (!form) { out.push({ kind, tile: text.slice(0, 120), ok: false, error: "the entry did not open" }); continue; }
+      // The form the click opened: a new one (the e-signature's "Full Name" form was taken for it: Akamai).
+      const opened = [...document.querySelectorAll(FORMS)].filter(visible);
+      const form = opened.filter((f) => !before.has(f)).pop() || opened.find((f) => tile.contains(f) || f.contains(tile));
+      if (!form) { out.push({ kind, tile: text.slice(0, 120), ok: false, error: "the entry did not open", opener: `${textOf(opener).slice(0, 30)} .${String(opener.className || "").slice(0, 60)}`, tileHtml: rowHtml(tile.parentElement || tile).slice(0, 8000) }); continue; }
       const fields = await scan({ readOptions: true, within: form });
       const filled = [];
       for (const fd of fields) {
