@@ -173,7 +173,8 @@ async function readApps(db, uid) {
   const col = db.collection("users").doc(uid).collection("applications");
   let idx = null;
   try { idx = await require("../appIndex.cjs").readAll(db, uid); } catch { idx = null; }
-  if (!idx || idx.empty) return (await col.get()).docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data() }));
+  // No summary rows at all (none built yet): the records themselves.
+  if (!idx || idx.empty || !idx.rows || idx.rows.size === 0) return (await col.get()).docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data() }));
   const out = [];
   const open = [];
   for (const [id, r] of idx.rows) (["submitted", "dismissed"].includes(r.status) ? out : open).push({ id, ref: col.doc(id), ...r });
