@@ -126,6 +126,7 @@ const { describeDevice, relayName } = require("./lib/deviceInfo.cjs");
 const { tectonicAvailable, validateResumeTex, compileResumeTex } = require("./lib/resumePdf.cjs");
 const { chooseResumeLocation } = require("./lib/resumeLocation.cjs");
 const jobPlace = require("./lib/jobPlace.cjs");
+const appIndex = require("./lib/appIndex.cjs");
 const { FIT_VERSION, assessJobFit, buildProfileText, profileStampOf, candidateYearsOf, screenedFit, isSoftwareCandidate, recentTitlesOf, PROMPT_VERSION } = require("./lib/jobFit.cjs");
 const { familiesForProfile, shouldAssess, targetsKey, FAMILY_IDS } = require("./lib/jobFamilies.cjs");
 const { ruleAssessJob, profileSkills, RULE_VERSION } = require("./lib/ruleScore.cjs");
@@ -2021,6 +2022,20 @@ async function archiveDeadFeeds(userId) {
   return dead.length;
 }
 
+// Every application's summary row follows its record (lib/appIndex.cjs): the pages the Applications and Jobs pages
+// and the auto-apply queue read instead of every full record.
+exports.onApplicationWritten = onDocumentWritten(
+  { document: "users/{uid}/applications/{appId}", region: REGION, memory: "256MiB", maxInstances: 5 },
+  async (event) => {
+    const before = event.data?.before?.exists ? event.data.before.data() : null;
+    const after = event.data?.after?.exists ? event.data.after.data() : null;
+    // Nothing a row holds changed (an answer log saved again, a trace added): no write.
+    if (before && after && appIndex.dayOf(before) === appIndex.dayOf(after) && JSON.stringify(appIndex.rowOf(before)) === JSON.stringify(appIndex.rowOf(after))) return;
+    try { await appIndex.sync(db, event.params.uid, event.params.appId, { wasDay: before ? appIndex.dayOf(before) : null }); }
+    catch (err) { logger.error(`onApplicationWritten ${event.params.uid}/${event.params.appId}: ${err?.message || err}; the nightly audit repairs it`); }
+  }
+);
+
 exports.onFeedWritten = onDocumentWritten(
   { document: "users/{uid}/feeds/{feedId}", region: REGION },
   async (event) => {
@@ -3624,7 +3639,22 @@ async function recordDrops(dbi, userId, counts, samples = []) {
  * description, which was read when the job came in). A job that is no longer in the US is removed with its scores, so
  * a rule fixed today also clears the jobs that came in before it (27 jobs abroad sat in the feed until 2026-12-10).
  */
-async function recheckJobPlaces(userId) {
+/** A fingerprint of the location rules: the functions and files that decide whether a job is in the US. */
+function placeRulesHash() {
+  const crypto = require("node:crypto");
+  const h = crypto.createHash("sha256");
+  for (const f of ["jobPlace.cjs", "resumeLocation.cjs", "eligibility.cjs", "usGeo.cjs"]) h.update(require("node:fs").readFileSync(require("node:path").join(__dirname, "lib", f)));
+  for (const fn of [jobMatchesLocationFilter, jobMatchesLocationFilterBase, locationOnlyAbroad, placeIsForeign, placesOf, locationTokenMatches, titleNamesNonUS, extractLocationTokens]) h.update(String(fn));
+  for (const re of [NON_US_LOCATION_RE, NON_US_REMOTE_RE, FOREIGN_CITY_RE, FOREIGN_REGION_RE, US_SIGNAL_RE, ANYWHERE_RE]) h.update(String(re));
+  return h.digest("hex").slice(0, 16);
+}
+
+async function recheckJobPlaces(userId, { force = false } = {}) {
+  // Every saved job passed these rules when it came in: read them all again (about 37,000 reads) only when the rules
+  // have changed since the last re-check.
+  const rulesRef = db.collection("users").doc(userId).collection("syncState").doc("placeRules");
+  const hash = placeRulesHash();
+  if (!force && (await rulesRef.get()).data()?.hash === hash) { logger.info(`recheckJobPlaces ${userId}: rules unchanged (${hash}); skipped`); return { seen: 0, removed: 0, why: {}, skipped: true }; }
   const col = db.collection("users").doc(userId).collection("jobs");
   const gone = [];
   const why = {};
@@ -3662,6 +3692,7 @@ async function recheckJobPlaces(userId) {
   const old = Object.keys(dropsDoc.days || {}).sort().slice(0, -14);
   const oldSamples = Object.keys(dropsDoc.samples || {}).sort().slice(0, -3);
   if (old.length || oldSamples.length) await ref.update(Object.fromEntries([...old.map((d) => [`days.${d}`, admin.firestore.FieldValue.delete()]), ...oldSamples.map((d) => [`samples.${d}`, admin.firestore.FieldValue.delete()])]));
+  await rulesRef.set({ hash, at: admin.firestore.Timestamp.now(), seen, removed: gone.length });
   logger.info(`recheckJobPlaces ${userId}: ${seen} jobs read, ${gone.length} no longer in the US removed ${JSON.stringify(why)}`);
   return { seen, removed: gone.length, why };
 }
@@ -6010,6 +6041,38 @@ exports.prepareGenericApplication = onCall(
 // ── Unattended auto-apply (extension) ───────────────────────────────────────
 // The queue: every Ashby, Greenhouse, Lever, Workday and Rippling job on this
 // person's Jobs page not yet applied to (functions/lib/apply/autoApply.cjs).
+/**
+ * The queue from the application summaries (lib/appIndex.cjs), once it has proved itself: for its first
+ * QUEUE_PARITY_RUNS calls the queue is built both ways and the one from the full records is used; a difference is
+ * logged and the count starts again. After that many matches in a row, only the summaries are read (about 4,500
+ * fewer reads a call). settings/preferences.queueFromIndex === false puts the old way back at once.
+ */
+const QUEUE_PARITY_RUNS = 30;
+async function queueWithParity(uid, locationOk) {
+  const build = (appsFrom) => buildAutoApplyQueue(db, uid, { adminUid: ADMIN_UID, locationOk, appsFrom });
+  const ref = db.collection("users").doc(uid).collection("syncState").doc("queueParity");
+  const [st, prefs] = await Promise.all([ref.get().then((d) => d.data() || {}).catch(() => ({})), db.collection("users").doc(uid).collection("settings").doc("preferences").get().then((d) => d.data() || {}).catch(() => ({}))]);
+  if (prefs.queueFromIndex === false) return build("collection");
+  if (st.switched === true) return build("index");
+  // One after the other: the second reuses the first's scan of scored jobs.
+  const old = await build("collection");
+  const neu = await build("index");
+  const key = (q) => q.map((j) => `${j.jobId}|${j.source}|${j.priority ? 1 : 0}|${j.backlog ? 1 : 0}`);
+  const a = key(old), b = key(neu);
+  const equal = a.length === b.length && a.every((x, i) => x === b[i]);
+  if (equal) {
+    const ok = (Number(st.ok) || 0) + 1;
+    await ref.set({ ok, switched: ok >= QUEUE_PARITY_RUNS, ...(ok >= QUEUE_PARITY_RUNS ? { switchedAt: new Date().toISOString() } : {}), lastOkAt: new Date().toISOString() }, { merge: true }).catch(() => {});
+    if (ok >= QUEUE_PARITY_RUNS) logger.info(`getAutoApplyQueue: uid=${uid} summaries matched the full records ${ok} times in a row; reading summaries only from now on`);
+  } else {
+    const A = new Set(a), B = new Set(b);
+    const diff = { at: new Date().toISOString(), old: a.length, new: b.length, onlyOld: a.filter((x) => !B.has(x)).slice(0, 5), onlyNew: b.filter((x) => !A.has(x)).slice(0, 5), order: a.length === b.length && a.every((x) => B.has(x)) };
+    await ref.set({ ok: 0, bad: admin.firestore.FieldValue.increment(1), lastDiff: diff }, { merge: true }).catch(() => {});
+    logger.warn(`getAutoApplyQueue: uid=${uid} summaries differ from the full records: ${JSON.stringify(diff)}`);
+  }
+  return old;
+}
+
 exports.getAutoApplyQueue = onCall(
   { region: REGION, maxInstances: 5, memory: "512MiB", timeoutSeconds: 60 },
   async (request) => {
@@ -6017,7 +6080,8 @@ exports.getAutoApplyQueue = onCall(
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
     // Invited, active accounts only: any Firebase Auth account could call this.
     if (!(await isMember(uid))) throw new HttpsError("permission-denied", "This account is not active.");
-    const [queue, userSnap] = await Promise.all([buildAutoApplyQueue(db, uid, { adminUid: ADMIN_UID, locationOk: (name, title) => jobMatchesLocationFilter({ title, locationTokens: extractLocationTokens(name) }) }), db.collection("users").doc(uid).get()]);
+    const locationOk = (name, title) => jobMatchesLocationFilter({ title, locationTokens: extractLocationTokens(name) });
+    const [queue, userSnap] = await Promise.all([queueWithParity(uid, locationOk), db.collection("users").doc(uid).get()]);
     // When the person last added a saved answer: jobs that waited on them are retried after it.
     const at = userSnap.exists ? userSnap.data()?.answersUpdatedAt : null;
     const answersUpdatedAt = at?.toMillis ? at.toMillis() : (Date.parse(at) || 0);
@@ -6618,6 +6682,17 @@ exports.dailyAggregationReconciliation = onSchedule(
       } catch (err) {
         logger.error(`Aggregation rebuild failed for ${userId}: ${err?.message || err}`);
       }
+    }
+
+    // Every application summary compared with its record, and repaired (lib/appIndex.cjs). 0 differences is the
+    // normal night; anything else is logged and shows in the 3 AM report.
+    for (const u of (await db.collection("users").select().get()).docs) {
+      try {
+        if ((await u.ref.collection("applications").limit(1).get()).empty) continue;
+        const r = await appIndex.audit(db, u.id);
+        await u.ref.collection("syncState").doc("appIndexAudit").set({ ...r, at: admin.firestore.Timestamp.now() });
+        logger.info(`appIndex audit ${u.id}: ${r.applications} applications on ${r.pages} pages; missing ${r.missing}, stale ${r.stale}, extra ${r.extra}${r.built ? " (built)" : ""}`);
+      } catch (err) { logger.error(`appIndex audit failed for ${u.id}: ${err?.message || err}`); }
     }
 
     // The sync updates these incrementally; rebuild every user's score rollup

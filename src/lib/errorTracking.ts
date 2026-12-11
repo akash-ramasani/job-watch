@@ -64,16 +64,10 @@ export function initErrorTracking(): void {
           // Capture 10% of transactions for performance monitoring in prod,
           // 100% in dev so you can see traces locally.
           tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
-          // Capture 10% of sessions for replay, 100% of sessions with errors.
-          replaysSessionSampleRate: 0.1,
-          replaysOnErrorSampleRate: 1.0,
+          // No session replay: it recorded the page's text unmasked, and signed-in pages show the person's
+          // applications (work authorization, address, phone). Errors and traces are still reported (2026-12-10).
           integrations: [
             Sentry.browserTracingIntegration(),
-            Sentry.replayIntegration({
-              maskAllText: false,
-              maskAllInputs: true,
-              blockAllMedia: false,
-            }),
           ],
           // Don't ship local-only noise.
           ignoreErrors: [

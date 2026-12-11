@@ -67,6 +67,22 @@ For each line, decide whether the rules got it right:
 In the report, add "Locations": the counts (new jobs, kept out by reason), what you fixed, and anything doubtful you
 left, with the string.
 
+## Usage and the application summaries (every night)
+
+`node scripts/usage-report.mjs` prints the last 24 hours against their limits: database reads and writes, server
+CPU-seconds, the documents that grow towards Firestore's 1 MiB limit, the 3 AM audit of the application summaries
+(`functions/lib/appIndex.cjs`: every summary row against its full record) and whether the auto-apply queue reads the
+summaries yet.
+
+- Copy its lines into the report under "Usage".
+- "OVER" on reads, writes or CPU: find which function or page did it (the per-function CPU lines; for reads, look for
+  a new query over a whole collection, or a page listening to one) and say so. Fix it only when the cause is plain and
+  small; otherwise it goes under "Needs the owner".
+- A document over 85% of 1 MiB goes under "Needs the owner" with its name and size.
+- "DRIFT" on the summary audit means rows had gone out of step and were repaired: say how many, and look in
+  `npx firebase functions:log --only onApplicationWritten -n 50` for the trigger's errors.
+- A difference reported by "Queue from summaries" goes under "Needs the owner" with the line as printed.
+
 ## Rules you must keep
 
 - Legal-status answers come only from the Profile and are never guessed; when the Profile has no answer, the

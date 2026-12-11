@@ -63,6 +63,14 @@ const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
 let posthog: PostHog | null = null;
 let posthogOff = !POSTHOG_KEY;
+// Session recordings only for visitors who are not signed in. A signed-in page shows the person's applications
+// (work authorization, address, phone), and a recording of it would send that text to PostHog; it also slowed every
+// redraw of a long list (2026-12-10). null until the sign-in state is known: nothing is recorded before that.
+let replayOk: boolean | null = null;
+function applyReplay(): void {
+  if (!posthog || replayOk === null) return;
+  try { if (replayOk) posthog.startSessionRecording(); else posthog.stopSessionRecording(); } catch { /* noop */ }
+}
 const posthogPending: Pending[] = [];
 
 function toPosthog(call: Pending): void {
@@ -104,9 +112,12 @@ if (typeof window !== "undefined") {
             session_recording: {
               maskAllInputs: true,
             },
+            // Off until applyReplay() turns it on for a visitor who is not signed in.
+            disable_session_recording: true,
             loaded: () => {
               posthog = sdk;
               for (const call of posthogPending.splice(0)) toPosthog(call);
+              applyReplay();
             },
           });
         })
@@ -130,12 +141,16 @@ export function track(eventName: string, params: Record<string, unknown> = {}): 
 
 export function identify(uid: string | null | undefined, properties: Record<string, unknown> = {}): void {
   if (!uid) return;
+  replayOk = false;
+  applyReplay();
   const call: Pending = { kind: "identify", uid, props: sanitize(properties) };
   toFirebase(call);
   toPosthog(call);
 }
 
 export function reset(): void {
+  replayOk = true;
+  applyReplay();
   toFirebase({ kind: "reset" });
   toPosthog({ kind: "reset" });
 }

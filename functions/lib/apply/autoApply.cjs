@@ -142,6 +142,7 @@ const BACKLOG_MAX = 400; // job docs read by one scan, the best scores first
 // definition hours old, and every call still checks it against the
 // applications read fresh, so a stale scan can delay a job, never repeat one.
 const BACKLOG_CACHE_MS = 10 * 60 * 1000;
+const BACKLOG_STORE_MS = 30 * 60 * 1000; // the scan kept in the database for instances that have not scanned
 const SCORE_FIELDS = ["score", "fit.version", "fit.profileStamp", "fit.screened", "fit.method", "fit.targetsKey", "fit.aiPending", "fit.roleFit"];
 const JOB_FIELDS = ["title", "companyKey", "companyName", "locationName", "source", "externalId", "jobUrl", "sourceUpdatedTs", "firstSourceUpdatedTs", "firstSeenAt", "fetchedAt", "el"];
 const backlogCache = new WeakMap(); // db -> Map(key -> { at, rows, scanned, fetched })
@@ -178,6 +179,21 @@ async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, 
   const key = `${uid}|${adminUid}|${minScore}`;
   const held = backlogCache.get(db)?.get(key);
   if (held && cacheMs > 0 && nowMs - held.at < cacheMs) return Object.assign(held.rows.filter((r) => !skip(r.job.id)), { scanned: held.scanned, fetched: held.fetched, cached: true });
+  // A new server instance starts with nothing held: the last scan is kept in the database for BACKLOG_STORE_MS, so
+  // most calls read one document instead of up to 3,400 (the scan ran on most calls: they come minutes apart, on
+  // instances that had not scanned yet, 2026-12-10).
+  const storeRef = cacheMs > 0 && typeof db.collection("users").doc(uid).collection("syncState")?.doc === "function" ? db.collection("users").doc(uid).collection("syncState").doc("backlogScan") : null;
+  if (storeRef) {
+    try {
+      const st = (await storeRef.get()).data();
+      if (st && st.key === key && nowMs - Number(st.at) < BACKLOG_STORE_MS) {
+        const rows = JSON.parse(st.json || "[]");
+        if (!backlogCache.has(db)) backlogCache.set(db, new Map());
+        backlogCache.get(db).set(key, { at: Number(st.at), rows, scanned: st.scanned || 0, fetched: st.fetched || 0 });
+        return Object.assign(rows.filter((r) => !skip(r.job.id)), { scanned: st.scanned || 0, fetched: st.fetched || 0, cached: true });
+      }
+    } catch { /* unreadable: scan */ }
+  }
   const since = nowMs - BACKLOG_DAYS * 24 * 60 * 60 * 1000;
   let q = col.where("score", ">=", minScore);
   if (typeof q.select === "function") q = q.select(...SCORE_FIELDS);
@@ -219,6 +235,10 @@ async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, 
   if (cacheMs > 0) {
     if (!backlogCache.has(db)) backlogCache.set(db, new Map());
     backlogCache.get(db).set(key, { at: nowMs, rows, scanned: snap.docs.length, fetched: ask.length });
+    // Dates as text, so the stored copy reads the same as the scan (msOf reads both).
+    const plain = (v) => (v && typeof v.toMillis === "function" ? new Date(v.toMillis()).toISOString() : v);
+    const stored = rows.map((r) => ({ score: r.score, job: Object.fromEntries(Object.entries(r.job).map(([k, v]) => [k, plain(v)])) }));
+    if (storeRef && typeof storeRef.set === "function") await Promise.resolve(storeRef.set({ key, at: nowMs, scanned: snap.docs.length, fetched: ask.length, json: JSON.stringify(stored) })).catch(() => {});
   }
   return Object.assign(rows, { scanned: snap.docs.length, fetched: ask.length, cached: false });
 }
@@ -237,7 +257,10 @@ const CAP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const companyKeyOf = (name) => String(name || "").replace(/\(.*?\)/g, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // onSkip(jobId, why): told why a supported board's job was left out (for a trace; optional).
-async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, backlogCacheMs = BACKLOG_CACHE_MS, onSkip = null } = {}) {
+// appsFrom "index": the applications come from their summaries (lib/appIndex.cjs: a few pages, plus the records
+// changed in the last 15 minutes) instead of every record, about 4,500 reads a call (2026-12-10). With no index yet,
+// the records are read as before.
+async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, backlogCacheMs = BACKLOG_CACHE_MS, onSkip = null, appsFrom = "collection" } = {}) {
   const ctx = createAssistantContext(db, uid, { adminUid });
   const aggs = db.collection("users").doc(adminUid).collection("aggregations");
   // The admin's feeds come from the feedList aggregation (one read; it holds
@@ -245,11 +268,15 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   // read on every call (review, 2026-12-05). Only a list without the
   // archived ids (built before they were kept) falls back to the collection.
   const apps = db.collection("users").doc(uid).collection("applications");
+  const readApps = async () => {
+    const rows = appsFrom === "index" ? await require("../appIndex.cjs").appRows(db, uid, { fields: APP_FIELDS }) : null;
+    return rows ? { docs: rows, fromIndex: true } : (typeof apps.select === "function" ? apps.select(...APP_FIELDS) : apps).get();
+  };
   const [allSnap, recentSnap, feedListSnap, appsSnap, listedScores, jobTypes, sponsorship, prefs] = await Promise.all([
     aggs.doc("allJobs").get(),
     aggs.doc("recentJobs").get(),
     aggs.doc("feedList").get(),
-    (typeof apps.select === "function" ? apps.select(...APP_FIELDS) : apps).get(),
+    readApps(),
     ctx.scores(), ctx.jobTypes(), ctx.sponsorship(), ctx.prefs(),
   ]);
   // Citizenship, U.S.-person status and sponsorship need, for the posting flags (eligibility.cjs).

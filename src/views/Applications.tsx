@@ -9,8 +9,10 @@
 // Layout follows the Profile page: PageHeader, then cards on the one card
 // surface. An opened row is a single column: when, the actions, and the form
 // top to bottom with what still needs the person in red.
-import React, { useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
+import React, { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion } from "framer-motion";
 import { httpsCallable } from "firebase/functions";
 import { ArrowUpRight, ChevronDown, Copy, Download } from "lucide-react";
@@ -21,8 +23,15 @@ import { useToast } from "../components/Toast/ToastProvider";
 import type { AnswerLogEntry, AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";
 import { ActionButton, Badge, JobRowSkeleton, PageHeader, SearchInput, cardSurfaceCls, cn, eyebrowCls } from "../components/kit";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CHART, ChartCard, ChartTooltip, Legend } from "../components/charts/ChartKit";
+import { useApplicationIndex } from "../hooks/useApplicationIndex";
+import { BOARD_NAME, DAILY_FROM, type DayCount } from "./applications/shared";
+
+// The chart library is large: it is downloaded after the list is on the page. The placeholder is the chart's height,
+// so the list below does not move when it arrives.
+const SubmittedPerDay = dynamic(() => import("./applications/SubmittedPerDay"), {
+  ssr: false,
+  loading: () => <div className="h-[392px] rounded-2xl bg-white shadow-sm ring-1 ring-gray-200" aria-hidden />,
+});
 interface StatusStyle {
   label: string;
   tone: "positive" | "negative" | "neutral" | "dark";
@@ -34,13 +43,6 @@ interface Tab {
   key: TabKey;
   label: string;
   match: (a: ApplicationRow) => boolean;
-}
-
-/** Submitted applications on one day, split by board. */
-interface DayCount {
-  key: string;
-  total: number;
-  boards: Record<string, number>;
 }
 
 const STATUS: Record<ApplicationStatus, StatusStyle> = {
@@ -78,9 +80,6 @@ function toDate(v: FirestoreDate | null | undefined): Date | null {
   if (typeof v === "object" && "toDate" in v) return v.toDate();
   return new Date(v);
 }
-// The daily count starts here (local midnight, the day tracking began).
-const DAILY_FROM = "2026-11-03T00:00:00";
-const BOARD_NAME: Record<string, string> = { ashby: "Ashby", greenhouse: "Greenhouse", lever: "Lever", workday: "Workday", rippling: "Rippling" };
 const when = (a: ApplicationRow): Date => toDate(a.updatedAt) || toDate(a.submittedAt) || toDate(a.appliedAt) || toDate(a.startedAt) || new Date(0);
 function fmt(v: FirestoreDate | null | undefined): string {
   const d = toDate(v);
@@ -136,93 +135,194 @@ function postedLabel(a: ApplicationRow): string {
 }
 
 
-// ── Submitted per day ────────────────────────────────────────────────────────
-// A smooth stacked area, one layer per job board, a point per day from the
-// first day counted to today (days with nothing are zero, so the line is true).
-const BOARD_ORDER = ["greenhouse", "ashby", "workday", "lever", "rippling"];
-
-function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
-  // Follows the clock, so "today" moves on at midnight without a reload.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  const dayKey = (ms: number) => new Date(ms).toLocaleDateString("en-CA");
-  const todayKey = dayKey(now);
-  const weekAgo = dayKey(now - 6 * 86400000);
-  const total = daily.reduce((n, d) => n + d.total, 0);
-  const today = daily.find((d) => d.key === todayKey)?.total ?? 0;
-  const week = daily.filter((d) => d.key >= weekAgo).reduce((n, d) => n + d.total, 0);
-  const boards = [...BOARD_ORDER, ...new Set(daily.flatMap((d) => Object.keys(d.boards)).filter((b) => !BOARD_ORDER.includes(b)))].filter((b) => daily.some((d) => d.boards[b]));
-  const since = new Date(DAILY_FROM).toLocaleDateString([], { month: "short", day: "numeric" });
-
-  const points = useMemo(() => {
-    if (daily.length === 0) return [];
-    const byKey = new Map(daily.map((d) => [d.key, d]));
-    const first = new Date(`${daily[daily.length - 1].key}T12:00:00`).getTime();
-    const out: Record<string, string | number>[] = [];
-    for (let t = first; dayKey(t) <= todayKey; t += 86400000) {
-      const k = dayKey(t);
-      out.push({ label: new Date(t).toLocaleDateString([], { month: "short", day: "numeric" }), ...Object.fromEntries(boards.map((b) => [b, byKey.get(k)?.boards[b] ?? 0])) });
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- boards is derived from daily
-  }, [daily, todayKey]);
-
-  return (
-    <ChartCard
-      label="Applications submitted per day"
-      value={total.toLocaleString()}
-      hint={`submitted since ${since}`}
-      aside={
-        <>
-          <dl className="flex gap-6 text-right">
-            {[["Today", today], ["Last 7 days", week]].map(([label, n]) => (
-              <div key={label}>
-                <dt className="text-[10px] font-bold uppercase tracking-widest text-gray-400">{label}</dt>
-                <dd className="text-sm font-bold tabular-nums text-gray-900">{Number(n).toLocaleString()}</dd>
-              </div>
-            ))}
-          </dl>
-          <Legend items={boards.map((b) => ({ name: BOARD_NAME[b] || b, color: CHART.boards[b] || CHART.other }))} />
-        </>
-      }
-    >
-      {points.length < 2 ? (
-        <p className="text-sm text-gray-500">{daily.length === 0 ? `Nothing submitted since ${since} yet.` : "The chart starts after a second day of applications."}</p>
-      ) : (
-        <ResponsiveContainer width="100%" height={240}>
-          <AreaChart data={points} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-            <defs>
-              {boards.map((b) => (
-                <linearGradient key={b} id={`sub-${b}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={CHART.boards[b] || CHART.other} stopOpacity={0.45} />
-                  <stop offset="95%" stopColor={CHART.boards[b] || CHART.other} stopOpacity={0.08} />
-                </linearGradient>
-              ))}
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} />
-            <XAxis dataKey="label" tick={CHART.tick} axisLine={false} tickLine={false} minTickGap={24} />
-            <YAxis tick={CHART.tick} axisLine={false} tickLine={false} allowDecimals={false} />
-            <Tooltip content={<ChartTooltip total />} />
-            {boards.map((b) => (
-              <Area key={b} type="monotone" stackId="boards" dataKey={b} name={BOARD_NAME[b] || b} stroke={CHART.boards[b] || CHART.other} strokeWidth={2} fill={`url(#sub-${b})`} />
-            ))}
-          </AreaChart>
-        </ResponsiveContainer>
-      )}
-    </ChartCard>
-  );
+// ── One application in the list ──────────────────────────────────────────────
+// Drawn from its summary row; the whole record (`full`: the answers, what still needs the person, errors) is read
+// only while the row is open. Memoised: a click that opens one row redraws that row and the one that closes, not
+// the list (every click redrew all 4,010 rows of the Submitted tab: 784 ms, 2026-12-10).
+interface AppRowProps {
+  a: ApplicationRow;
+  full: ApplicationRow | null;
+  isOpen: boolean;
+  showBadge: boolean;
+  downloading: boolean;
+  copying: boolean;
+  onToggle: (id: string, isOpen: boolean) => void;
+  onStatus: (a: ApplicationRow, status: ApplicationStatus) => void;
+  onDownload: (a: ApplicationRow) => void;
+  onCopy: (a: ApplicationRow) => void;
 }
 
+/** How many things on the form still need the person: from the record when it is here, else the summary's count. */
+const openCount = (a: ApplicationRow, full: ApplicationRow | null): number =>
+  a.status === "submitted" ? 0 : full ? (Array.isArray(full.needsAttention) ? full.needsAttention.length : 0) : Number(a.needsCount) || 0;
+
+const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, copying, onToggle, onStatus, onDownload, onCopy }: AppRowProps) {
+  const st = statusStyle(a.status) || STATUS.in_progress;
+  // The record once it has loaded (it has the form's link and answers); the summary until then.
+  const rec = full || a;
+  const open_ = openCount(a, full);
+  const stamp = a.status === "submitted" ? (a.submittedAt || a.appliedAt) : a.updatedAt;
+  const canResolve = a.status !== "submitted" && a.status !== "dismissed";
+  const items = isOpen && full ? formItems(full) : [];
+
+  return (
+    <div data-app={a.id} className={cn("transition-colors", isOpen ? "bg-gray-900/[0.02]" : "hover:bg-gray-900/[0.02]")}>
+      <button type="button" onClick={() => onToggle(a.id, isOpen)} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left">
+        <div className="min-w-0 flex-1">
+          <p className={cn(eyebrowCls, "truncate")}>
+            {a.companyName || a.org || "Unknown company"}
+            {a.source && <span className="text-gray-400"> · {BOARD_NAME[String(a.source).toLowerCase()] || a.source}</span>}
+          </p>
+          <h3 className="mt-1 truncate text-base/6 font-medium text-gray-900">{a.jobTitle || "Untitled role"}</h3>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
+            {showBadge && <Badge tone={st.tone}>{st.label}</Badge>}
+            {a.status === "submitted" && fullDate(stamp) ? (
+              <span>
+                {fullDate(stamp)}
+                {submittedAfter(a, stamp) && <><span aria-hidden className="px-1.5 text-gray-300">·</span>Submitted within {submittedAfter(a, stamp)} of posting</>}
+              </span>
+            ) : (
+              <>
+                {postedLabel(a) && <span>{postedLabel(a)}</span>}
+                <span>{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
+              </>
+            )}
+            {open_ > 0 && <span className="font-medium text-red-700">{open_} need{open_ === 1 ? "s" : ""} you</span>}
+            {(a.attempts ?? 0) > 1 && <span>{a.attempts} attempts</span>}
+          </div>
+        </div>
+        <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-gray-400 transition-transform", isOpen && "rotate-180 text-gray-900")} />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="overflow-hidden"
+          >
+            <div className="space-y-8 px-6 pb-8">
+              {/* When: posted, started, filled, submitted. */}
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-gray-900/10 pt-6 sm:grid-cols-4">
+                {([
+                  // No date: the board no longer lists the posting (closed), or the record has no posting to ask about.
+                  ["Job posted", a.postedAt ? (a.postedDayOnly ? postedLabel(a).replace(/^Posted /, "") : fmt(a.postedAt)) : a.postedUnknown ? "Not shown: posting closed" : "Checking with the board…"],
+                  ["Started", fmt(a.startedAt)],
+                  ["Filled", fmt(a.filledAt)],
+                  [a.status === "dismissed" ? "Dismissed" : "Submitted", fmt(a.status === "dismissed" ? a.dismissedAt : a.submittedAt)],
+                ] as [string, string][]).map(([k, v]) => (
+                  <div key={k}>
+                    <dt className={eyebrowCls}>{k}</dt>
+                    <dd className={cn("mt-1 text-sm", v ? "text-gray-900" : "text-gray-400")}>{v || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {rec.jobUrl && (
+                  <a href={rec.jobUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-gray-900 px-6 text-sm font-medium text-page hover:bg-gray-900/90">
+                    Open application <ArrowUpRight className="size-4" aria-hidden />
+                  </a>
+                )}
+                <ActionButton variant="secondary" icon={<Download className="size-4" aria-hidden />} loading={downloading} loadingLabel="Preparing resume…" onClick={() => onDownload(rec)}>
+                  Download resume
+                </ActionButton>
+                <ActionButton variant="secondary" icon={<Copy className="size-4" aria-hidden />} loading={copying} loadingLabel="Copying…" onClick={() => onCopy(rec)}>
+                  Copy job description
+                </ActionButton>
+                {canResolve && <ActionButton variant="secondary" onClick={() => onStatus(rec, "submitted")}>Mark submitted</ActionButton>}
+                {canResolve && <ActionButton variant="ghost" onClick={() => onStatus(rec, "dismissed")}>Dismiss</ActionButton>}
+                {a.status === "dismissed" && (
+                  <ActionButton variant="secondary" onClick={() => onStatus(rec, openCount({ ...a, status: "needs_attention" }, full) ? "needs_attention" : "ready")}>Reopen</ActionButton>
+                )}
+              </div>
+
+              {/* The form, top to bottom: what was filled, and in red what still needs you. */}
+              <section>
+                <div className="flex items-baseline justify-between gap-4 border-b border-gray-900/10 pb-3">
+                  <h4 className="text-base/6 font-medium text-gray-900">Application</h4>
+                  {full && (
+                    <p className="text-sm text-gray-500">
+                      {items.filter((x) => !x.needs).length} filled{open_ ? <span className="text-red-700"> · {open_} need{open_ === 1 ? "s" : ""} you</span> : null}
+                    </p>
+                  )}
+                </div>
+                {!full ? (
+                  // The record is on its way (one read).
+                  <div className="space-y-3 py-4" aria-busy="true" aria-label="Loading the application">
+                    {[0, 1, 2].map((i) => <div key={i} className="h-5 animate-pulse rounded bg-gray-900/5" />)}
+                  </div>
+                ) : items.length === 0 ? (
+                  <p className="py-4 text-sm text-gray-500">No answers recorded.</p>
+                ) : (
+                  <ol>
+                    {items.map((x, i) => (
+                      // The line above each row; under one heading (the second job on), it starts a quarter in.
+                      <li key={`${x.key}-${i}`} className={cn("relative grid gap-1 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6", i > 0 && "before:absolute before:right-0 before:top-0 before:h-px before:bg-gray-900/5", i > 0 && (x.cont ? "before:left-1/4" : "before:left-0"), x.needs && "-mx-3 bg-red-50/60 px-3")}>
+                        <div className={cn("text-sm/6", x.needs ? "font-medium text-red-700" : "text-gray-500")}>{x.label}</div>
+                        <div className="min-w-0 text-sm/6">
+                          {x.needs ? (
+                            <p className="text-red-700">
+                              <span className="font-mono text-xs uppercase tracking-widest">Needs you</span>
+                              {x.note && <span className="mt-0.5 block text-red-600">{x.note}</span>}
+                            </p>
+                          ) : x.type === "file" && /resume|cv/i.test(x.label) ? (
+                            <button type="button" onClick={() => onDownload(rec)} disabled={downloading} className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
+                              {x.answer || "Resume"} <Download className="size-3.5 shrink-0" aria-hidden />
+                            </button>
+                          ) : (
+                            <>
+                              {x.links ? (
+                                <p className="break-words text-gray-900">
+                                  {x.links.map((u, k) => (
+                                    <React.Fragment key={u}>
+                                      {k > 0 && <span className="mx-2 text-gray-300">|</span>}
+                                      {linkify(u)}
+                                    </React.Fragment>
+                                  ))}
+                                </p>
+                              ) : (
+                                <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
+                              )}
+                              {x.detail && <p className="text-gray-500">{x.detail}</p>}
+                              {x.more && <p className="mt-1 line-clamp-2 text-gray-500">{x.more}</p>}
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+
+              {full?.lastError && (
+                <div>
+                  <p className={cn(eyebrowCls, "text-red-700")}>Last error</p>
+                  <p className="mt-1 whitespace-pre-wrap break-all font-mono text-xs/5 text-red-700">{full.lastError}</p>
+                </div>
+              )}
+              {/* Only the reasons themselves: a list of trace lines alone showed an empty "Stopped before submit:". */}
+              {full && a.status !== "submitted" && Array.isArray(full.gateReasons) && full.gateReasons.some((r) => !/^trace:/.test(r)) && (
+                <p className="text-sm text-gray-500">Stopped before submit: {full.gateReasons.filter((r) => !/^trace:/.test(r)).join("; ")}</p>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+});
+
 export default function Applications({ user }: { user: AuthUser }) {
-  const [rows, setRows] = useState<ApplicationRow[] | null>(null);
+  // Every application as a summary row (hooks/useApplicationIndex): about 2 MB, not the 21 MB of full records.
+  const rows = useApplicationIndex(user?.uid);
   const [tab, setTab] = useState<TabKey>("attention");
   // One application open at a time; opening one closes the other and brings
   // the opened one's header to the top of the window, under the fixed bar.
   const [open, setOpen] = useState<string | null>(null);
-  const toggle = (id: string, isOpen: boolean) => {
+  const toggle = useCallback((id: string, isOpen: boolean) => {
     setOpen(isOpen ? null : id);
     if (isOpen) return;
     // After the other row has closed (0.2s), so its height is gone from the page.
@@ -232,17 +332,22 @@ export default function Applications({ user }: { user: AuthUser }) {
       const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
       window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - Math.max(bar, 0) - 12), behavior: "smooth" });
     }, 230);
-  };
+  }, []);
   const [q, setQ] = useState("");
+  // The list follows the search box a beat behind, so typing is never held up by filtering 4,000 rows.
+  const needle = useDeferredValue(q).trim().toLowerCase();
   const { showToast } = useToast();
 
+  // The open application's whole record, live while it is open (one document, not the collection).
+  const [loaded, setLoaded] = useState<ApplicationRow | null>(null);
   useEffect(() => {
-    if (!user?.uid) return undefined;
-    const unsub = onSnapshot(collection(db, "users", user.uid, "applications"), (snap) => {
-      setRows(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ApplicationRow));
-    }, (err) => { console.error(err); showToast("Could not load applications", "error"); });
-    return unsub;
-  }, [user?.uid, showToast]);
+    if (!user?.uid || !open) return undefined;
+    return onSnapshot(doc(db, "users", user.uid, "applications", open), (snap) => {
+      setLoaded(snap.exists() ? ({ id: snap.id, ...snap.data() } as ApplicationRow) : null);
+    }, (err) => { console.error(err); showToast("Could not load the application", "error"); });
+  }, [user?.uid, open, showToast]);
+  // Only the record of the row that is open now (the last one's stays until the next arrives).
+  const full = loaded && loaded.id === open ? loaded : null;
 
   // users/{uid}.applicationsSince: the page lists only activity from then on.
   // Older records stay in the database (they are what stops a second
@@ -275,24 +380,23 @@ export default function Applications({ user }: { user: AuthUser }) {
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.key, shown.filter(t.match).length])), [shown]);
   const list = useMemo(() => {
     const t = TABS.find((x) => x.key === tab) || TABS[0];
-    const needle = q.trim().toLowerCase();
     return shown.filter(t.match)
       .filter((a) => !needle || `${a.companyName} ${a.jobTitle} ${a.org}`.toLowerCase().includes(needle))
       .sort((a, b) => when(b).getTime() - when(a).getTime());
-  }, [shown, tab, q]);
+  }, [shown, tab, needle]);
 
-  async function setStatus(a: ApplicationRow, status: ApplicationStatus) {
+  const setStatus = useCallback(async (a: ApplicationRow, status: ApplicationStatus) => {
     const now = new Date().toISOString();
     const patch: Record<string, FirestoreDate> = { status, updatedAt: now };
-    if (status === "submitted") { patch.submittedAt = a.submittedAt || now; patch.appliedAt = a.appliedAt || now; if (a.needsAttention?.length) patch.attentionResolvedAt = now; }
+    if (status === "submitted") { patch.submittedAt = a.submittedAt || now; patch.appliedAt = a.appliedAt || now; if (a.needsAttention?.length || Number(a.needsCount) > 0) patch.attentionResolvedAt = now; }
     if (status === "dismissed") patch.dismissedAt = now;
     try { await updateDoc(doc(db, "users", user.uid, "applications", a.id), patch); showToast(`Marked ${STATUS[status]?.label.toLowerCase() || status}`, "success"); }
     catch (e) { console.error(e); showToast("Update failed", "error"); }
-  }
+  }, [user.uid, showToast]);
 
   const [downloading, setDownloading] = useState<string | null>(null);
   // The resume JobWatch uploads for this job: its tailored resume, typeset and named as on the form.
-  async function downloadResume(a: ApplicationRow) {
+  const downloadResume = useCallback(async (a: ApplicationRow) => {
     setDownloading(a.id);
     try {
       const fn = httpsCallable<Record<string, string>, { fileName?: string; pdfBase64?: string } | null>(functions, "tailoredResumeFile", { timeout: 300_000 });
@@ -317,12 +421,12 @@ export default function Applications({ user }: { user: AuthUser }) {
     } finally {
       setDownloading(null);
     }
-  }
+  }, [showToast]);
 
   const [copying, setCopying] = useState<string | null>(null);
   // The job as JobWatch saved it, as plain text: title, company, place, pay, who can apply, the requirements the
   // AI read from the posting, and the job text without the company's repeated wording (about us, benefits, legal).
-  async function copyJobDescription(a: ApplicationRow) {
+  const copyJobDescription = useCallback(async (a: ApplicationRow) => {
     setCopying(a.id);
     try {
       const id = String(a.jobId || "");
@@ -346,161 +450,33 @@ export default function Applications({ user }: { user: AuthUser }) {
     } finally {
       setCopying(null);
     }
-  }
+  }, [user.uid, showToast]);
 
   const tabLabel = TABS.find((t) => t.key === tab)?.label || "All";
+  const showBadge = tab === "all" || tab === "attention";
 
-  const renderRow = (a: ApplicationRow) => {
-    const st = statusStyle(a.status) || STATUS.in_progress;
-    const isOpen = open === a.id;
-    const attention = Array.isArray(a.needsAttention) ? a.needsAttention : [];
-    const open_ = a.status !== "submitted" ? attention : [];
-    const stamp = a.status === "submitted" ? (a.submittedAt || a.appliedAt) : a.updatedAt;
-    const canResolve = a.status !== "submitted" && a.status !== "dismissed";
-    const items = isOpen ? formItems(a) : [];
-
-    return (
-      <li key={a.id} data-app={a.id} className={cn("transition-colors", isOpen ? "bg-gray-900/[0.02]" : "hover:bg-gray-900/[0.02]")}>
-        <button type="button" onClick={() => toggle(a.id, isOpen)} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left">
-          <div className="min-w-0 flex-1">
-            <p className={cn(eyebrowCls, "truncate")}>
-              {a.companyName || a.org || "Unknown company"}
-              {a.source && <span className="text-gray-400"> · {BOARD_NAME[String(a.source).toLowerCase()] || a.source}</span>}
-            </p>
-            <h3 className="mt-1 truncate text-base/6 font-medium text-gray-900">{a.jobTitle || "Untitled role"}</h3>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500">
-              {(tab === "all" || tab === "attention") && <Badge tone={st.tone}>{st.label}</Badge>}
-              {a.status === "submitted" && fullDate(stamp) ? (
-                <span>
-                  {fullDate(stamp)}
-                  {submittedAfter(a, stamp) && <><span aria-hidden className="px-1.5 text-gray-300">·</span>Submitted within {submittedAfter(a, stamp)} of posting</>}
-                </span>
-              ) : (
-                <>
-                  {postedLabel(a) && <span>{postedLabel(a)}</span>}
-                  <span>{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
-                </>
-              )}
-              {open_.length > 0 && <span className="font-medium text-red-700">{open_.length} need{open_.length === 1 ? "s" : ""} you</span>}
-              {(a.attempts ?? 0) > 1 && <span>{a.attempts} attempts</span>}
-            </div>
-          </div>
-          <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-gray-400 transition-transform", isOpen && "rotate-180 text-gray-900")} />
-        </button>
-
-        <AnimatePresence initial={false}>
-          {isOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="overflow-hidden"
-            >
-              <div className="space-y-8 px-6 pb-8">
-                {/* When: posted, started, filled, submitted. */}
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-gray-900/10 pt-6 sm:grid-cols-4">
-                  {([
-                    // No date: the board no longer lists the posting (closed), or the record has no posting to ask about.
-                    ["Job posted", a.postedAt ? (a.postedDayOnly ? postedLabel(a).replace(/^Posted /, "") : fmt(a.postedAt)) : a.postedUnknown ? "Not shown: posting closed" : "Checking with the board…"],
-                    ["Started", fmt(a.startedAt)],
-                    ["Filled", fmt(a.filledAt)],
-                    [a.status === "dismissed" ? "Dismissed" : "Submitted", fmt(a.status === "dismissed" ? a.dismissedAt : a.submittedAt)],
-                  ] as [string, string][]).map(([k, v]) => (
-                    <div key={k}>
-                      <dt className={eyebrowCls}>{k}</dt>
-                      <dd className={cn("mt-1 text-sm", v ? "text-gray-900" : "text-gray-400")}>{v || "—"}</dd>
-                    </div>
-                  ))}
-                </dl>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  {a.jobUrl && (
-                    <a href={a.jobUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-gray-900 px-6 text-sm font-medium text-page hover:bg-gray-900/90">
-                      Open application <ArrowUpRight className="size-4" aria-hidden />
-                    </a>
-                  )}
-                  <ActionButton variant="secondary" icon={<Download className="size-4" aria-hidden />} loading={downloading === a.id} loadingLabel="Preparing resume…" onClick={() => downloadResume(a)}>
-                    Download resume
-                  </ActionButton>
-                  <ActionButton variant="secondary" icon={<Copy className="size-4" aria-hidden />} loading={copying === a.id} loadingLabel="Copying…" onClick={() => copyJobDescription(a)}>
-                    Copy job description
-                  </ActionButton>
-                  {canResolve && <ActionButton variant="secondary" onClick={() => setStatus(a, "submitted")}>Mark submitted</ActionButton>}
-                  {canResolve && <ActionButton variant="ghost" onClick={() => setStatus(a, "dismissed")}>Dismiss</ActionButton>}
-                  {a.status === "dismissed" && (
-                    <ActionButton variant="secondary" onClick={() => setStatus(a, attention.length ? "needs_attention" : "ready")}>Reopen</ActionButton>
-                  )}
-                </div>
-
-                {/* The form, top to bottom: what was filled, and in red what still needs you. */}
-                <section>
-                  <div className="flex items-baseline justify-between gap-4 border-b border-gray-900/10 pb-3">
-                    <h4 className="text-base/6 font-medium text-gray-900">Application</h4>
-                    <p className="text-sm text-gray-500">
-                      {items.filter((x) => !x.needs).length} filled{open_.length ? <span className="text-red-700"> · {open_.length} need{open_.length === 1 ? "s" : ""} you</span> : null}
-                    </p>
-                  </div>
-                  {items.length === 0 ? (
-                    <p className="py-4 text-sm text-gray-500">No answers recorded.</p>
-                  ) : (
-                    <ol>
-                      {items.map((x, i) => (
-                        // The line above each row; under one heading (the second job on), it starts a quarter in.
-                        <li key={`${x.key}-${i}`} className={cn("relative grid gap-1 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6", i > 0 && "before:absolute before:right-0 before:top-0 before:h-px before:bg-gray-900/5", i > 0 && (x.cont ? "before:left-1/4" : "before:left-0"), x.needs && "-mx-3 bg-red-50/60 px-3")}>
-                          <div className={cn("text-sm/6", x.needs ? "font-medium text-red-700" : "text-gray-500")}>{x.label}</div>
-                          <div className="min-w-0 text-sm/6">
-                            {x.needs ? (
-                              <p className="text-red-700">
-                                <span className="font-mono text-xs uppercase tracking-widest">Needs you</span>
-                                {x.note && <span className="mt-0.5 block text-red-600">{x.note}</span>}
-                              </p>
-                            ) : x.type === "file" && /resume|cv/i.test(x.label) ? (
-                              <button type="button" onClick={() => downloadResume(a)} disabled={downloading === a.id} className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
-                                {x.answer || "Resume"} <Download className="size-3.5 shrink-0" aria-hidden />
-                              </button>
-                            ) : (
-                              <>
-                                {x.links ? (
-                                  <p className="break-words text-gray-900">
-                                    {x.links.map((u, k) => (
-                                      <React.Fragment key={u}>
-                                        {k > 0 && <span className="mx-2 text-gray-300">|</span>}
-                                        {linkify(u)}
-                                      </React.Fragment>
-                                    ))}
-                                  </p>
-                                ) : (
-                                  <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
-                                )}
-                                {x.detail && <p className="text-gray-500">{x.detail}</p>}
-                                {x.more && <p className="mt-1 line-clamp-2 text-gray-500">{x.more}</p>}
-                              </>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </section>
-
-                {a.lastError && (
-                  <div>
-                    <p className={cn(eyebrowCls, "text-red-700")}>Last error</p>
-                    <p className="mt-1 whitespace-pre-wrap break-all font-mono text-xs/5 text-red-700">{a.lastError}</p>
-                  </div>
-                )}
-                {/* Only the reasons themselves: a list of trace lines alone showed an empty "Stopped before submit:". */}
-                {a.status !== "submitted" && Array.isArray(a.gateReasons) && a.gateReasons.some((r) => !/^trace:/.test(r)) && (
-                  <p className="text-sm text-gray-500">Stopped before submit: {a.gateReasons.filter((r) => !/^trace:/.test(r)).join("; ")}</p>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </li>
-    );
-  };
+  // Only the rows in and near the window are on the page (the Submitted tab put 169,000 elements on it: 150 MB,
+  // 2026-12-10). The list scrolls with the window; `listTop` is where it starts on the page, measured again whenever
+  // the page above it changes height (the chart arriving, the window resized).
+  const listRef = useRef<HTMLUListElement>(null);
+  const [listTop, setListTop] = useState(0);
+  const hasList = rows !== null && list.length > 0;
+  useLayoutEffect(() => {
+    if (!hasList) return undefined;
+    const measure = () => { const el = listRef.current; if (el) setListTop(Math.round(el.getBoundingClientRect().top + window.scrollY)); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.body);
+    window.addEventListener("resize", measure);
+    return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
+  }, [hasList]);
+  const virtual = useWindowVirtualizer({
+    count: list.length,
+    estimateSize: () => 117,
+    overscan: 6,
+    scrollMargin: listTop,
+    getItemKey: (i) => list[i]?.id ?? i,
+  });
 
   return (
     <div className="page-wrapper">
@@ -549,7 +525,35 @@ export default function Applications({ user }: { user: AuthUser }) {
               <p className="mt-1 text-sm text-gray-500">{q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}</p>
             </div>
           ) : (
-            <ul className="mt-2 divide-y divide-gray-900/10 border-t border-gray-900/10">{list.map(renderRow)}</ul>
+            <ul ref={listRef} className="relative mt-2 border-t border-gray-900/10" style={{ height: virtual.getTotalSize() }}>
+              {virtual.getVirtualItems().map((v) => {
+                const a = list[v.index];
+                if (!a) return null;
+                const isOpen = open === a.id;
+                return (
+                  <li
+                    key={v.key}
+                    data-index={v.index}
+                    ref={virtual.measureElement}
+                    className="absolute left-0 top-0 w-full border-b border-gray-900/10"
+                    style={{ transform: `translateY(${v.start - virtual.options.scrollMargin}px)` }}
+                  >
+                    <AppRow
+                      a={a}
+                      full={isOpen ? full : null}
+                      isOpen={isOpen}
+                      showBadge={showBadge}
+                      downloading={downloading === a.id}
+                      copying={copying === a.id}
+                      onToggle={toggle}
+                      onStatus={setStatus}
+                      onDownload={downloadResume}
+                      onCopy={copyJobDescription}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </section>
       </div>

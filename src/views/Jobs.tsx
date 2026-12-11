@@ -1,14 +1,16 @@
 "use client";
 
 import { JobRowSkeleton } from "../components/kit";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { arrayRemove, arrayUnion, collection, doc, onSnapshot, query, setDoc, where, type Unsubscribe } from "firebase/firestore";
+import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc, type Unsubscribe } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import { httpsCallable, type HttpsCallableOptions } from "firebase/functions";
 import { functions } from "../firebase";
 import { db } from "../firestore";
+import { useApplicationIndex } from "../hooks/useApplicationIndex";
+import { usePageVisible } from "../hooks/usePageVisible";
 import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import { useDataCache } from "../contexts/DataCacheContext";
@@ -238,9 +240,15 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   //         (full projection, up to RECENT_JOBS_LIMIT = 500 jobs)
   //     Both docs are maintained by Cloud Functions: scoreNewJobsForUser,
   //     syncUserRecentJobs, and dailyAggregationReconciliation all rebuild them.
+  // Not while the tab is hidden: the lists are rewritten every minute, and a tab left in the background downloaded
+  // each rewrite (about 1 MB) for nobody (hooks/usePageVisible).
+  const visible = usePageVisible();
+  const loadedFor = useRef("");
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading flag for the subscription this effect starts
-    setLoading(true);
+    if (!visible) return undefined;
+    // The loading rows only for a list not shown yet (a first load, another time frame), not on coming back to the tab.
+    if (loadedFor.current !== timeframe) setLoading(true);
+    loadedFor.current = timeframe;
     const primaryDocId = timeframe === "all" ? "allJobs" : "recentJobs";
     const fallbackDocId = timeframe === "all" ? "recentJobs" : null;
 
@@ -292,7 +300,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
       unsubPrimary();
       if (unsubFallback) unsubFallback();
     };
-  }, [timeframe, enrichJob, showToast]);
+  }, [timeframe, enrichJob, showToast, visible]);
 
   // ─── Per-user AI scores ──────────────────────────────────────────────
   //  Subscribes to /users/{currentUser.uid}/aggregations/myJobScores, a single
@@ -300,7 +308,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   //  Cost: 1 read per session + 1 per backend rebuild (after scoring).
   //  Non-admin users with AI disabled simply get an empty doc.
   useEffect(() => {
-    if (!user?.uid) return undefined;
+    if (!user?.uid || !visible) return undefined;
     const ref = doc(db, "users", user.uid, "aggregations", "myJobScores");
     const unsub = onSnapshot(
       ref,
@@ -318,32 +326,27 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
       }
     );
     return () => unsub();
-  }, [user?.uid]);
+  }, [user?.uid, visible]);
 
   // Jobs already submitted (users/{uid}/applications, status "submitted"):
   // gone from the page, so it lists only what is still to apply to. Matched
   // like the auto-apply queue: by job id, else by company + title.
-  const [applied, setApplied] = useState<AppliedJobs>({ ids: new Set(), roles: new Set(), posts: new Set() });
-  useEffect(() => {
-    if (!user?.uid) return undefined;
-    return onSnapshot(
-      query(collection(db, "users", user.uid, "applications"), where("status", "==", "submitted")),
-      (snap) => {
-        const ids = new Set<string>();
-        const roles = new Set<string>();
-        const posts = new Set<string>();
-        for (const d of snap.docs) {
-          const a = d.data();
-          if (a.jobId) ids.add(String(a.jobId));
-          if (a.source && a.postingId) posts.add(`${String(a.source).toLowerCase().replace("ashbyhq", "ashby")}|${String(a.postingId).toLowerCase()}`);
-          const rk = roleKey(a.companyName, a.jobTitle || a.title);
-          if (rk) roles.add(rk);
-        }
-        setApplied({ ids, roles, posts });
-      },
-      (err) => console.warn("applications snapshot error:", err)
-    );
-  }, [user?.uid]);
+  // From the application summaries (hooks/useApplicationIndex), not every full record: this page downloaded all
+  // 4,010 submitted applications with their answers just to know which jobs they were (2026-12-10).
+  const appRows = useApplicationIndex(user?.uid);
+  const applied = useMemo<AppliedJobs>(() => {
+    const ids = new Set<string>();
+    const roles = new Set<string>();
+    const posts = new Set<string>();
+    for (const a of appRows || []) {
+      if (a.status !== "submitted") continue;
+      if (a.jobId) ids.add(String(a.jobId));
+      if (a.source && a.postingId) posts.add(`${String(a.source).toLowerCase().replace("ashbyhq", "ashby")}|${String(a.postingId).toLowerCase()}`);
+      const rk = roleKey(a.companyName, a.jobTitle || (a.title as string | undefined));
+      if (rk) roles.add(rk);
+    }
+    return { ids, roles, posts };
+  }, [appRows]);
 
   // Whether this user has a resume yet — scores are measured against it.
   useEffect(() => {

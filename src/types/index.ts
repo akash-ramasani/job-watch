@@ -277,6 +277,10 @@ export interface Application {
   /** The job JobWatch held (its tailored resume is keyed by it). */
   jobId?: string;
   postingId?: string;
+  formKey?: string;
+  roleKey?: string;
+  /** On a summary row (users/{uid}/applicationIndex): how many things still need the person. The record has the list. */
+  needsCount?: number;
   [field: string]: unknown;
 }
 
