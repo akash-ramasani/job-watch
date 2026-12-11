@@ -6132,7 +6132,10 @@ exports.getAutoApplyQueue = onCall(
     // Invited, active accounts only: any Firebase Auth account could call this.
     if (!(await isMember(uid))) throw new HttpsError("permission-denied", "This account is not active.");
     const locationOk = (name, title) => jobMatchesLocationFilter({ title, locationTokens: extractLocationTokens(name) });
-    const [queue, userSnap] = await Promise.all([queueWithParity(uid, locationOk), db.collection("users").doc(uid).get()]);
+    const [built, userSnap] = await Promise.all([queueWithParity(uid, locationOk), db.collection("users").doc(uid).get()]);
+    // Postings that closed are left out (asked of each board; a closed one is asked again an hour later before it is
+    // dropped for good, and comes back when the board shows it updated): lib/apply/postingOpen.cjs.
+    const queue = await require("./lib/apply/postingOpen.cjs").withoutClosed(db, uid, built).catch((e) => { logger.warn(`getAutoApplyQueue: the closed-posting check failed (${e.message})`); return built; });
     // When the person last added a saved answer: jobs that waited on them are retried after it.
     const at = userSnap.exists ? userSnap.data()?.answersUpdatedAt : null;
     const answersUpdatedAt = at?.toMillis ? at.toMillis() : (Date.parse(at) || 0);
@@ -6148,7 +6151,7 @@ exports.getAutoApplyQueue = onCall(
         ...(j.fresh ? { fresh: true } : {}), ...(j.priority ? { priority: true } : {}), ...(j.retryToken ? { retry: true } : {}), ...(j.backlog ? { backlog: true } : {}),
       })),
     }).catch((e) => logger.warn(`getAutoApplyQueue: the queue was not saved for the page (${e.message})`));
-    logger.info(`getAutoApplyQueue: uid=${uid} queue=${queue.length} | ${line("ashby")} | ${line("greenhouse")} | ${line("lever")} | ${line("workday")} | ${line("rippling")} | ${line("oracle")}`);
+    logger.info(`getAutoApplyQueue: uid=${uid} queue=${queue.length} | ${line("ashby")} | ${line("greenhouse")} | ${line("lever")} | ${line("workday")} | ${line("rippling")} | ${line("oracle")} | closed ${JSON.stringify(st.closed || {})}`);
     return { queue, count: queue.length, answersUpdatedAt, stats: st };
   }
 );

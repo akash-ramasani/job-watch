@@ -259,7 +259,7 @@ test("rippling queue: offered like Lever (board filter, applied forms, stats), w
 
   let q = await build();
   assert.deepEqual(q.map((j) => j.jobId), ["r1", "r2", "l1"]);
-  assert.deepEqual({ ...q[0] }, { jobId: "r1", source: "rippling", applyUrl: `https://ats.rippling.com/bedrock-data/jobs/${U1}/apply?step=application`, title: "Deployment Engineer", companyName: "Bedrock Data", externalId: U1, locationName: "San Mateo, CA", postedAt: Date.parse("2026-12-01T00:00:00Z"), seenAt: Date.parse("2026-12-01T00:00:00Z"), score: 90 });
+  assert.deepEqual({ ...q[0] }, { jobId: "r1", source: "rippling", applyUrl: `https://ats.rippling.com/bedrock-data/jobs/${U1}/apply?step=application`, title: "Deployment Engineer", companyName: "Bedrock Data", externalId: U1, locationName: "San Mateo, CA", postedAt: Date.parse("2026-12-01T00:00:00Z"), seenAt: Date.parse("2026-12-01T00:00:00Z"), score: 90, updatedAt: Date.parse("2026-12-01T00:00:00Z") });
   assert.deepEqual(Object.keys(q[2]).sort(), Object.keys(q[0]).sort(), "the same fields as a Lever entry");
   assert.deepEqual(q.stats.rippling, { total: 2, applied: 0, left: 2 });
 

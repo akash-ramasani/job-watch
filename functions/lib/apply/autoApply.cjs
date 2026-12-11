@@ -427,7 +427,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     out.push({
       jobId: j.id, source: board, applyUrl,
       title: j.title || "", companyName: j.companyName || "", externalId: String(j.externalId || ""),
-      locationName: j.locationName || "", postedAt, seenAt, score, roleKey: rk, ...(fresh ? { fresh: true } : {}), ...(test ? { test: true } : {}),
+      locationName: j.locationName || "", postedAt, seenAt, score, roleKey: rk, updatedAt: ms(j.sourceUpdatedTs) || 0, ...(fresh ? { fresh: true } : {}), ...(test ? { test: true } : {}),
       ...(isLate ? { backlog: true } : {}),
       ...(board === "workday" && !test && (submitAll || submitJobs.has(String(j.id))) ? { submit: true } : {}),
     });
