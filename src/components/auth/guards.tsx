@@ -2,10 +2,15 @@
 import { GenericPageSkeleton, SignedInSkeleton } from "../skeletons/PageSkeletons";
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../../contexts/AuthContext";
 import { liftRestoringCover, SIGNED_IN_HINT_KEY } from "../../contexts/signedInHint";
 import type { AuthUser, Preferences, UserMeta } from "../../types";
+
+// The signed-in person's lists, opened on every signed-in page so the page that shows them has them at once
+// (lib/liveStore). Loaded on its own: it brings the database library, which visitor pages must not load.
+const KeepWarm = dynamic(() => import("./KeepWarm"), { ssr: false });
 
 /** What a signed-in route gets: the same values the old `<Route>` elements passed as props. */
 export interface SignedInAuth {
@@ -74,7 +79,7 @@ export function RequireAuth({ children }: { children: SignedInChildren }) {
   const { user, loading, userMeta, preferences, isAdmin, extInstalled } = useAuth();
   if (loading) return <AuthLoading />;
   if (!user) return <Redirect to="/" />;
-  return <>{renderSignedIn(children, { user, userMeta, preferences, isAdmin, extInstalled })}</>;
+  return <><KeepWarm uid={user.uid} />{renderSignedIn(children, { user, userMeta, preferences, isAdmin, extInstalled })}</>;
 }
 
 /** The admin account only; everyone else (signed in or not) goes to `/`. */
@@ -82,7 +87,7 @@ export function RequireAdmin({ children }: { children: SignedInChildren }) {
   const { user, loading, userMeta, preferences, isAdmin, extInstalled } = useAuth();
   if (loading) return <AuthLoading />;
   if (!user || !isAdmin) return <Redirect to="/" />;
-  return <>{renderSignedIn(children, { user, userMeta, preferences, isAdmin, extInstalled })}</>;
+  return <><KeepWarm uid={user.uid} />{renderSignedIn(children, { user, userMeta, preferences, isAdmin, extInstalled })}</>;
 }
 
 /**

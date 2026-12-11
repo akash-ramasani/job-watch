@@ -2933,9 +2933,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           node.click();
           await sleep(120);
           set("");
-          const perChar = Math.max(6, Math.min(35, Math.round(1400 / Math.max(1, text.length))));
-          let typed = "";
-          for (const ch of text) { typed += ch; set(typed); await sleep(perChar); }
+          // In a few steps, whatever the length. A pause in a hidden tab is a round trip to the extension (about
+          // 0.1 s, content/wake.js), so one pause per character made a 27-character email take 3 s (2026-12-10);
+          // the page still sees the text arrive in pieces, each an input event.
+          const size = Math.max(1, Math.ceil(text.length / 6));
+          for (let i = size; i < text.length + size; i += size) { set(text.slice(0, i)); await sleep(20); }
           node.dispatchEvent(new Event("change", { bubbles: true }));
           await sleep(120);
           node.dispatchEvent(new Event("blur", { bubbles: true }));

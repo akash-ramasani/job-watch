@@ -9,7 +9,7 @@
 // Layout follows the Profile page: PageHeader, then cards on the one card
 // surface. An opened row is a single column: when, the actions, and the form
 // top to bottom with what still needs the person in red.
-import React, { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
@@ -23,7 +23,8 @@ import { useToast } from "../components/Toast/ToastProvider";
 import type { AnswerLogEntry, AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";
 import { ActionButton, Badge, JobRowSkeleton, PageHeader, SearchInput, cardSurfaceCls, cn, eyebrowCls } from "../components/kit";
-import { useApplicationIndex } from "../hooks/useApplicationIndex";
+import { useApplicationIndexState } from "../hooks/useApplicationIndex";
+import { cachedRecord, readAhead, rememberRecord } from "../lib/liveStore";
 import { BOARD_NAME, DAILY_FROM, type DayCount } from "./applications/shared";
 
 // The chart library is large: it is downloaded after the list is on the page. The placeholder is the chart's height,
@@ -315,10 +316,31 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
   );
 });
 
+// The tab in use, remembered by this browser (and in memory where storage is refused). Read through
+// useSyncExternalStore so the page's first paint matches the server's.
+const TAB_KEY = "jw.applications.tab";
+let tabNow: TabKey | null = null;
+const tabSubs = new Set<() => void>();
+const subscribeTab = (l: () => void) => { tabSubs.add(l); return () => { tabSubs.delete(l); }; };
+function readTab(): TabKey {
+  if (tabNow) return tabNow;
+  try { const t = localStorage.getItem(TAB_KEY); if (TABS.some((x) => x.key === t)) return t as TabKey; } catch { /* storage refused */ }
+  return "attention";
+}
+function setTab(t: TabKey) {
+  tabNow = t;
+  try { localStorage.setItem(TAB_KEY, t); } catch { /* storage refused */ }
+  for (const l of tabSubs) l();
+}
+const READ_AHEAD = 20; // whole records read ahead from the top of the list
+
 export default function Applications({ user }: { user: AuthUser }) {
   // Every application as a summary row (hooks/useApplicationIndex): about 2 MB, not the 21 MB of full records.
-  const rows = useApplicationIndex(user?.uid);
-  const [tab, setTab] = useState<TabKey>("attention");
+  // The newest days arrive first (`complete` false): the top of the list is there at once; counts, the chart and a
+  // search are whole once every day has arrived.
+  const { rows, complete } = useApplicationIndexState(user?.uid);
+  // The tab last used is the tab shown (this browser remembers it).
+  const tab = useSyncExternalStore(subscribeTab, readTab, () => "attention" as TabKey);
   // One application open at a time; opening one closes the other and brings
   // the opened one's header to the top of the window, under the fixed bar.
   const [open, setOpen] = useState<string | null>(null);
@@ -343,11 +365,13 @@ export default function Applications({ user }: { user: AuthUser }) {
   useEffect(() => {
     if (!user?.uid || !open) return undefined;
     return onSnapshot(doc(db, "users", user.uid, "applications", open), (snap) => {
-      setLoaded(snap.exists() ? ({ id: snap.id, ...snap.data() } as ApplicationRow) : null);
+      const rec = snap.exists() ? ({ id: snap.id, ...snap.data() } as ApplicationRow) : null;
+      if (rec) rememberRecord(user.uid, rec);
+      setLoaded(rec);
     }, (err) => { console.error(err); showToast("Could not load the application", "error"); });
   }, [user?.uid, open, showToast]);
-  // Only the record of the row that is open now (the last one's stays until the next arrives).
-  const full = loaded && loaded.id === open ? loaded : null;
+  // Only the record of the row that is open now: its live copy, and until that arrives the copy read ahead (below).
+  const full = loaded && loaded.id === open ? loaded : cachedRecord(user?.uid, open);
 
   // users/{uid}.applicationsSince: the page lists only activity from then on.
   // Older records stay in the database (they are what stops a second
@@ -452,6 +476,16 @@ export default function Applications({ user }: { user: AuthUser }) {
     }
   }, [user.uid, showToast]);
 
+  // The first rows of the list are the ones the person opens: their whole records are read ahead (a moment after the
+  // list settles), so opening one shows its answers at once.
+  const topIds = list.slice(0, READ_AHEAD).map((a) => a.id).join("\n");
+  useEffect(() => {
+    if (!user?.uid || !topIds) return undefined;
+    let alive = true;
+    const t = setTimeout(() => { void readAhead(user.uid, topIds.split("\n"), () => alive); }, 300);
+    return () => { alive = false; clearTimeout(t); };
+  }, [user?.uid, topIds]);
+
   const tabLabel = TABS.find((t) => t.key === tab)?.label || "All";
   const showBadge = tab === "all" || tab === "attention";
 
@@ -491,7 +525,7 @@ export default function Applications({ user }: { user: AuthUser }) {
       />
 
       <div className="space-y-6">
-        <SubmittedPerDay daily={daily} />
+        {complete ? <SubmittedPerDay daily={daily} /> : <div className="h-[392px] rounded-2xl bg-white shadow-sm ring-1 ring-gray-200" aria-hidden />}
 
         <section className={cn("overflow-hidden", cardSurfaceCls)}>
           <div className="flex flex-col gap-4 border-b border-gray-900/10 px-6 py-5">
@@ -504,7 +538,7 @@ export default function Applications({ user }: { user: AuthUser }) {
                   className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-sm transition-colors", tab === t.key ? "bg-gray-900 text-page" : "text-gray-500 hover:bg-gray-900/5 hover:text-gray-900")}
                 >
                   {t.label}
-                  <span className={cn("font-mono text-xs", tab === t.key ? "text-page/70" : "text-gray-400")}>{counts[t.key] ?? 0}</span>
+                  <span className={cn("font-mono text-xs", tab === t.key ? "text-page/70" : "text-gray-400")}>{complete ? counts[t.key] ?? 0 : "…"}</span>
                 </button>
               ))}
             </div>
@@ -512,10 +546,10 @@ export default function Applications({ user }: { user: AuthUser }) {
           </div>
 
           <div className="flex items-center justify-between px-6 pt-4 text-gray-500">
-            <p className={eyebrowCls}>{tabLabel}{rows !== null && <span className="text-gray-400"> ({list.length})</span>}</p>
+            <p className={eyebrowCls}>{tabLabel}{complete && <span className="text-gray-400"> ({list.length})</span>}</p>
           </div>
 
-          {rows === null ? (
+          {rows === null || (!complete && list.length === 0) ? (
             <div className="divide-y divide-gray-900/10">
               {Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}
             </div>

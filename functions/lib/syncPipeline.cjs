@@ -103,14 +103,20 @@ function minScoreOf(prefs) {
  *  score at or above the minimum on a board auto-apply handles. A rule score
  *  still waiting for the AI is not final. results: [{ jobId, score, fit }]. */
 function signalFor(results, minScore = DEFAULT_MIN_SCORE) {
-  let best = null;
+  return signalHits(results, minScore)[0] || null;
+}
+
+/** Every job of the batch that qualifies for the signal, best score first (one entry per job). */
+function signalHits(results, minScore = DEFAULT_MIN_SCORE) {
+  const best = new Map();
   for (const r of results || []) {
     if (!r || typeof r.score !== "number" || r.score < 0 || r.score < minScore) continue;
     if (r.fit?.aiPending || r.fit?.screened || r.fit?.blocked) continue;
     if (!signalBoard(r.jobId)) continue;
-    if (!best || r.score > best.score) best = { jobId: r.jobId, score: r.score };
+    if (!best.has(r.jobId) || r.score > best.get(r.jobId).score) best.set(r.jobId, { jobId: r.jobId, score: r.score });
   }
-  return best;
+  // A stable sort: of equal scores the first in the batch stays first, as signalFor always chose.
+  return [...best.values()].sort((a, b) => b.score - a.score);
 }
 
 // ------------------------------------------------------- ID-tracked feed state
@@ -192,7 +198,7 @@ function orderFeeds(feeds, lastOk, first = new Set(["greenhouse", "ashby", "ashb
 }
 
 module.exports = {
-  firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, signalBoard, minScoreOf, signalFor, seenAfterRun,
+  firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, signalBoard, minScoreOf, signalFor, signalHits, seenAfterRun,
   parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
   QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,
 };

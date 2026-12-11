@@ -375,9 +375,11 @@
     const text = String(value ?? "");
     focusIn(node);
     setNative(node, "");
-    const perChar = Math.max(6, Math.min(35, Math.round(1400 / Math.max(1, text.length))));
-    let typed = "";
-    for (const ch of text) { typed += ch; setNative(node, typed); await sleep(perChar); }
+    // In a few steps, whatever the length. A pause in a hidden tab is a round trip to the extension (about 0.1 s,
+    // content/wake.js), so one pause per character made a 27-character email take 3 s and a 500-character answer
+    // 54 s (2026-12-10); the page still sees the text arrive in pieces, each an input event.
+    const size = Math.max(1, Math.ceil(text.length / 6));
+    for (let i = size; i < text.length + size; i += size) { setNative(node, text.slice(0, i)); await sleep(20); }
     node.dispatchEvent(new Event("change", { bubbles: true }));
   }
   const alnum = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");

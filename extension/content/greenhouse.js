@@ -322,8 +322,10 @@
     async function bringIntoView(f) {
       const el = elementFor(f);
       if (!el) return;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      await sleep(380);
+      // A hidden tab draws no smooth scroll: there it jumps (a watched one still glides).
+      const hidden = document.visibilityState === "hidden";
+      el.scrollIntoView({ behavior: hidden ? "auto" : "smooth", block: "center" });
+      await sleep(hidden ? 60 : 380);
     }
 
     /** Every field on the page, for the check before Submit (one item per
@@ -575,7 +577,7 @@
             res = await fillOne(f);
             if (!res.ok && final(res)) { f.settled = true; if (res.userTyped) f.userOwned = true; }
           }
-          await sleep(260);
+          await sleep(document.visibilityState === "hidden" ? 100 : 260);
           if (f.eeo === "hispanic" && res.ok) {
             // Race appears once this is answered: wait for it (up to 3 s) so it is filled next.
             const race = pending.find((x) => x.eeo === "race");

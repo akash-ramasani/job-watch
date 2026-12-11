@@ -130,12 +130,15 @@
   }
 
   // ── Fillers ──────────────────────────────────────────────────────────────
+  const TYPE_STEPS = 6, TYPE_PAUSE_MS = 20; // a typed value arrives in this many pieces (typeInto)
   /** Bring a field into the middle of the screen the way a person scrolls. */
   async function scrollTo(path) {
     const wrap = wrapperOf(path);
     if (!wrap) return { ok: false, error: "field not found" };
-    wrap.scrollIntoView({ behavior: "smooth", block: "center" });
-    await sleep(380);
+    // A hidden tab draws no smooth scroll: there it jumps (a watched one still glides).
+    const hidden = document.visibilityState === "hidden";
+    wrap.scrollIntoView({ behavior: hidden ? "auto" : "smooth", block: "center" });
+    await sleep(hidden ? 60 : 380);
     return { ok: true };
   }
   /** Type like a person: one character at a time with a small pause, faster
@@ -143,13 +146,14 @@
    *  a half. React sees every keystroke as an input event. */
   async function typeInto(node, value) {
     const text = String(value ?? "");
-    const perChar = Math.max(6, Math.min(35, Math.round(1400 / Math.max(1, text.length))));
     setNativeValue(node, "");
-    let typed = "";
-    for (const ch of text) {
-      typed += ch;
-      setNativeValue(node, typed);
-      await sleep(perChar);
+    // In a few steps, whatever the length. A pause in a hidden tab is a round trip to the extension (about 0.1 s,
+    // content/wake.js), so one pause per character made a 27-character email take 3 s and a 500-character answer
+    // 54 s (2026-12-10); the page still sees the text arrive in pieces, each an input event.
+    const size = Math.max(1, Math.ceil(text.length / TYPE_STEPS));
+    for (let i = size; i < text.length + size; i += size) {
+      setNativeValue(node, text.slice(0, i));
+      await sleep(TYPE_PAUSE_MS);
     }
   }
   async function fillText(path, value) {

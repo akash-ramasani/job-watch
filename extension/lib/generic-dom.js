@@ -513,14 +513,23 @@
     const text = String(value ?? "");
     focusIn(node);
     setNative(node, "");
-    const perChar = Math.max(6, Math.min(35, Math.round(1400 / Math.max(1, text.length))));
-    let typed = "";
-    for (const ch of text) {
-      typed += ch;
-      if (keys) node.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
-      setNative(node, typed);
-      if (keys) node.dispatchEvent(new KeyboardEvent("keyup", { key: ch, bubbles: true }));
-      await sleep(perChar);
+    if (keys) {
+      // A box that listens for keys (a search): every character with its key events, as before.
+      const perChar = Math.max(6, Math.min(35, Math.round(1400 / Math.max(1, text.length))));
+      let typed = "";
+      for (const ch of text) {
+        typed += ch;
+        node.dispatchEvent(new KeyboardEvent("keydown", { key: ch, bubbles: true }));
+        setNative(node, typed);
+        node.dispatchEvent(new KeyboardEvent("keyup", { key: ch, bubbles: true }));
+        await sleep(perChar);
+      }
+    } else {
+      // In a few steps, whatever the length. A pause in a hidden tab is a round trip to the extension (about 0.1 s,
+      // content/wake.js), so one pause per character made a 27-character email take 3 s and a 500-character answer
+      // 54 s (2026-12-10); the page still sees the text arrive in pieces, each an input event.
+      const size = Math.max(1, Math.ceil(text.length / 6));
+      for (let i = size; i < text.length + size; i += size) { setNative(node, text.slice(0, i)); await sleep(20); }
     }
     node.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -1014,8 +1023,10 @@
     const r = record(id);
     const el = r ? (r.box || r.el) : null;
     if (!el) return { ok: false };
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    await sleep(300);
+    // A hidden tab draws no smooth scroll: there it jumps (a watched one still glides).
+    const hidden = document.visibilityState === "hidden";
+    el.scrollIntoView({ behavior: hidden ? "auto" : "smooth", block: "center" });
+    await sleep(hidden ? 60 : 300);
     return { ok: true };
   }
   /** The element to outline for a field (the content script's highlight). */

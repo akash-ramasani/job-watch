@@ -97,8 +97,10 @@
     const el = byName(name)[0];
     const target = el ? questionOf(el) || el : null;
     if (!target) return { ok: false, error: "field not found" };
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
-    await sleep(380);
+    // A hidden tab draws no smooth scroll: there it jumps (a watched one still glides).
+    const hidden = document.visibilityState === "hidden";
+    target.scrollIntoView({ behavior: hidden ? "auto" : "smooth", block: "center" });
+    await sleep(hidden ? 60 : 380);
     return { ok: true };
   }
 
@@ -106,14 +108,15 @@
    *  whole paragraph still lands in about a second and a half. */
   async function typeInto(node, value) {
     const text = String(value ?? "");
-    const perChar = Math.max(6, Math.min(35, Math.round(1400 / Math.max(1, text.length))));
     setValue(node, "");
-    let typed = "";
-    for (const ch of text) {
-      typed += ch;
-      node.value = typed;
+    // In a few steps, whatever the length. A pause in a hidden tab is a round trip to the extension (about 0.1 s,
+    // content/wake.js), so one pause per character made a 27-character email take 3 s and a 500-character answer
+    // 54 s (2026-12-10); the page still sees the text arrive in pieces, each an input event.
+    const size = Math.max(1, Math.ceil(text.length / 6));
+    for (let i = size; i < text.length + size; i += size) {
+      node.value = text.slice(0, i);
       node.dispatchEvent(new Event("input", { bubbles: true }));
-      await sleep(perChar);
+      await sleep(20);
     }
     node.dispatchEvent(new Event("change", { bubbles: true }));
   }

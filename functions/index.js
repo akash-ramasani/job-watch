@@ -189,7 +189,12 @@ const READ_LOCK_MS = 175 * 1000;
 const SLOW_SOURCE_GAP_MS = 100 * 1000;
 // New jobs wait at most this long, mid-run, before they are put on the Jobs
 // page lists and handed to the scorer (a "wave"); the run's end sends the rest.
-const WAVE_MS = 10 * 1000;
+// The functions an application waits on keep one instance running (the owner, 2026-12-10: speed before cost). A
+// function not called for a while took about 3 s to start (2.7 to 3.3 s measured), and an application calls the
+// queue, the start record, the answers, the resume and the review one after another: up to 10 s of an application
+// was functions waking up. About $8 a month each while idle.
+const HOT = { minInstances: 1 };
+const WAVE_MS = 3 * 1000; // 2026-12-10: 10 s → 3 s (a new job waited up to 10 s in the run before it was written and scored)
 const FEED_CONCURRENCY = 120; // 2026-11-11: 15 → 120; the run waits on the boards' responses, so more at once is what shortens it
 
 const RECENT_WINDOW_MINUTES = 20;
@@ -947,13 +952,17 @@ async function scoreAndSignal(uid, jobs, opts = {}) {
 async function writeApplySignal(uid, results) {
   if (!pipeline.signalFor(results, 1)) return null;
   const prefs = (await db.collection("users").doc(uid).collection("settings").doc("preferences").get()).data() || {};
-  const hit = pipeline.signalFor(results, pipeline.minScoreOf(prefs));
+  const hits = pipeline.signalHits(results, pipeline.minScoreOf(prefs));
+  const hit = hits[0] || null;
   if (!hit) return null;
+  // Their tailored resumes start now (exports.warmTailoredResume), before the extension has heard of them.
+  const warm = queueResumeWarm(uid, hits.map((h) => h.jobId)).catch(() => {});
   await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set(
     { at: admin.firestore.FieldValue.serverTimestamp(), jobId: hit.jobId, score: hit.score, n: admin.firestore.FieldValue.increment(1) },
     { merge: true }
   );
-  logger.info(`apply signal for ${uid}: ${hit.jobId} scored ${hit.score}`);
+  await warm;
+  logger.info(`apply signal for ${uid}: ${hit.jobId} scored ${hit.score}; resume head start for ${Math.min(5, hits.length)} job(s)`);
   return hit;
 }
 
@@ -968,6 +977,7 @@ async function aiEnabledUserIdsCached() {
 exports.scoreQueuedJobs = onDocumentCreated(
   {
     document: "scoreQueue/{id}",
+    ...HOT,
     region: REGION,
     timeoutSeconds: 540,
     memory: "1GiB",
@@ -1470,7 +1480,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     }).catch((err) => logger.error(`sync ${userId}: wave failed: ${err?.message || err}`));
     return waveChain;
   };
-  const waveTimer = setInterval(() => { if (firstPendingAt && !waveBusy && Date.now() - firstPendingAt >= WAVE_MS) runWave(); }, 1000);
+  const waveTimer = setInterval(() => { if (firstPendingAt && !waveBusy && Date.now() - firstPendingAt >= WAVE_MS) runWave(); }, 250);
 
   // Each budgeted host (Greenhouse, and Ashby and Lever as insurance): this
   // run's share of its boards. A budget is boards per 2 minutes; the share is
@@ -5108,9 +5118,39 @@ exports.generateTailoredResume = onCall(
       }
     }
 
-    const { jobId, force, posting = null } = request.data || {};
-    if (!jobId) throw new HttpsError("invalid-argument", "Missing jobId.");
+    return makeTailoredResume(uid, request.data || {});
+  }
+);
 
+// How long a resume being made holds its place (a second request waits for it), and how long that wait may last.
+const RESUME_MAKING_MS = 60 * 1000;
+const RESUME_WAIT_MS = 45 * 1000;
+
+/**
+ * The tailored resume for one job: from the cache, or made now. One at a time per job: a request that arrives while
+ * another is making the same resume waits for that one (the head start made on scoring, exports.warmTailoredResume,
+ * is usually still running when the extension asks; without the wait each made its own).
+ */
+async function makeTailoredResume(uid, data = {}) {
+  const { jobId, force } = data;
+  if (!jobId) throw new HttpsError("invalid-argument", "Missing jobId.");
+  const ref = db.collection("users").doc(uid).collection("tailoredResumes").doc(String(jobId));
+  if (!force) {
+    for (let waited = 0; waited < RESUME_WAIT_MS; waited += 500) {
+      const c = (await ref.get()).data();
+      if (!(c?.makingAt && Date.now() - Number(c.makingAt) < RESUME_MAKING_MS)) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  try { return await makeTailoredResumeNow(uid, data); }
+  catch (err) {
+    await ref.set({ makingAt: admin.firestore.FieldValue.delete() }, { merge: true }).catch(() => {});
+    throw err;
+  }
+}
+
+async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {}) {
+  {
     const settingsSnap = await db.collection("users").doc(uid).collection("settings").doc("preferences").get();
     if (settingsSnap.exists && settingsSnap.data()?.aiScoringEnabled === false) {
       throw new HttpsError("failed-precondition", "AI features are currently disabled in your settings.");
@@ -5192,6 +5232,8 @@ exports.generateTailoredResume = onCall(
       resumeText: (profile.rawText || "").slice(0, 4000),
     };
 
+    // This resume is being made: a second request for it waits (makeTailoredResume).
+    await cacheRef.set({ makingAt: Date.now() }, { merge: true }).catch(() => {});
     const client = requireOpenAI();
 
     // The match report is the same assessment that scores the job card, so the
@@ -5504,10 +5546,10 @@ Return ONLY JSON: { "unsupported": [ { "id": "r0:2", "reason": "short reason", "
       createdAt: admin.firestore.Timestamp.now(),
     });
 
-    logger.info(`generateTailoredResume: uid=${uid} job=${jobId} coverage=${matchReport.coveragePct} trimmed=${trimmedBullets.length} removed=${removedBullets.length} restored=${restoredPoints.length} droppedSkills=${droppedSkills.length}`);
+    logger.info(`makeTailoredResume: uid=${uid} job=${jobId} coverage=${matchReport.coveragePct} trimmed=${trimmedBullets.length} removed=${removedBullets.length} restored=${restoredPoints.length} droppedSkills=${droppedSkills.length}`);
     return { ok: true, cached: false, resume, matchReport };
   }
-);
+}
 
 /**
  * =====================================================================================
@@ -5932,7 +5974,7 @@ exports.generateNamePronunciation = onRequest(
 // Compute a full Greenhouse application (answers + cover letter + resume bytes)
 // for the browser extension to fill. Reuses the tested answer engine.
 exports.prepareGreenhouseApplication = onCall(
-  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
+  { ...HOT, region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -5958,7 +6000,7 @@ exports.prepareGreenhouseApplication = onCall(
 // for the browser extension to fill. Same engine as Greenhouse; the content
 // script sends the DOM-scraped fields as a fallback schema.
 exports.prepareAshbyApplication = onCall(
-  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
+  { ...HOT, region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -6015,7 +6057,7 @@ exports.prepareLeverApplication = onCall(
 // empty domFields still returns the resume and its history (Workday asks for
 // them on later steps).
 exports.prepareGenericApplication = onCall(
-  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
+  { ...HOT, region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -6076,7 +6118,7 @@ async function queueWithParity(uid, locationOk) {
 }
 
 exports.getAutoApplyQueue = onCall(
-  { region: REGION, maxInstances: 5, memory: "512MiB", timeoutSeconds: 60 },
+  { ...HOT, region: REGION, maxInstances: 5, memory: "512MiB", timeoutSeconds: 60 },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -6100,7 +6142,8 @@ exports.getAutoApplyQueue = onCall(
 // and named "First_Last_Resume_Job_Title.pdf". Input { jobId } or
 // { source, externalId } for a page opened outside the queue.
 exports.tailoredResumeFile = onCall(
-  { region: REGION, maxInstances: 5, memory: "1GiB", timeoutSeconds: 300 },
+  // Makes the resume itself (it called exports.generateTailoredResume over HTTP: a second function to wake).
+  { ...HOT, region: REGION, maxInstances: 5, memory: "1GiB", timeoutSeconds: 300, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -6126,36 +6169,79 @@ exports.tailoredResumeFile = onCall(
       if (posting) jobId = `posting|${(ledger.formKeyFromUrl(String(applyUrl))?.formKey || String(applyUrl)).replace(/\//g, "_").slice(0, 300)}`;
     }
     if (!jobId || (!held && !posting)) throw new HttpsError("not-found", "This job is not in JobWatch, so it has no tailored resume.");
-    const projectId = admin.app().options.projectId || process.env.GCLOUD_PROJECT || "greenhouse-jobs-scrapper";
-    const res = await fetch(`https://${REGION}-${projectId}.cloudfunctions.net/generateTailoredResume`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: request.rawRequest?.headers?.authorization || "" },
-      body: JSON.stringify({ data: { jobId: String(jobId), ...(posting ? { posting } : {}) } }),
-    });
-    const json = await res.json().catch(() => ({}));
-    const resume = json?.result?.resume;
-    if (!res.ok || json.error || !resume) throw new HttpsError("internal", `Tailored resume failed: ${json?.error?.message || res.status}`);
-    const [userSnap, jobSnap] = await Promise.all([db.collection("users").doc(uid).get(), jobsCol.doc(String(jobId)).get()]);
-    const u = userSnap.exists ? userSnap.data() : {};
-    const job = jobSnap.exists ? jobSnap.data() : (posting || {});
-    // Same contact block as the web app's downloads (src/lib/resumeDownloads.js contactFromUser).
-    const contact = { name: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim(), location: u.city || "", phone: u.phone || "", email: u.email || "", github: u.github || "", linkedin: u.linkedin || "" };
-    const { buildResumeLatex } = await import("./lib/resumeLatex.mjs");
-    const tex = buildResumeLatex(resume, contact);
-    try { validateResumeTex(tex); } catch (err) { throw new HttpsError("internal", err.message); }
-    if (!(await tectonicAvailable())) throw new HttpsError("unavailable", "The LaTeX compiler is not available on the server.");
-    const { pdf } = await compileResumeTex(tex);
-    const fileName = autoResumeFileName(contact.name || resume.header?.name, job.title || "");
-    logger.info(`tailoredResumeFile: uid=${uid} job=${jobId} ${fileName} ${pdf.length} bytes cached=${!!json.result.cached}`);
-    return { jobId: String(jobId), fileName, pdfBase64: pdf.toString("base64"), bytes: pdf.length };
+    return tailoredResumePdf(uid, { jobId: String(jobId), posting });
   }
 );
+
+/**
+ * The tailored resume of a job as the PDF auto-apply uploads: the resume (made or cached, makeTailoredResume), typeset.
+ * The PDF is kept with a fingerprint of its LaTeX (users/{uid}/tailoredResumePdfs/{jobId}, cleared after 3 days), so
+ * a second request for the same resume, same contact details and same city is two reads instead of a compile.
+ */
+async function tailoredResumePdf(uid, { jobId, posting = null }) {
+  const t0 = Date.now();
+  const made = await makeTailoredResume(uid, { jobId, ...(posting ? { posting } : {}) });
+  const resume = made?.resume;
+  if (!resume) throw new HttpsError("internal", "Tailored resume failed: no resume was returned.");
+  const jobsCol = db.collection("users").doc(ADMIN_UID).collection("jobs");
+  const pdfRef = db.collection("users").doc(uid).collection("tailoredResumePdfs").doc(String(jobId));
+  const [userSnap, jobSnap, heldSnap] = await Promise.all([db.collection("users").doc(uid).get(), jobsCol.doc(String(jobId)).get(), pdfRef.get().catch(() => null)]);
+  const u = userSnap.exists ? userSnap.data() : {};
+  const job = jobSnap.exists ? jobSnap.data() : (posting || {});
+  // Same contact block as the web app's downloads (src/lib/resumeDownloads.js contactFromUser).
+  const contact = { name: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim(), location: u.city || "", phone: u.phone || "", email: u.email || "", github: u.github || "", linkedin: u.linkedin || "" };
+  const { buildResumeLatex } = await import("./lib/resumeLatex.mjs");
+  const tex = buildResumeLatex(resume, contact);
+  try { validateResumeTex(tex); } catch (err) { throw new HttpsError("internal", err.message); }
+  const hash = require("node:crypto").createHash("sha256").update(tex).digest("hex");
+  const held = heldSnap?.exists ? heldSnap.data() : null;
+  let pdf = held?.hash === hash && held.pdf ? Buffer.from(held.pdf) : null;
+  const pdfCached = !!pdf;
+  if (!pdf) {
+    if (!(await tectonicAvailable())) throw new HttpsError("unavailable", "The LaTeX compiler is not available on the server.");
+    ({ pdf } = await compileResumeTex(tex));
+    await pdfRef.set({ hash, pdf, bytes: pdf.length, at: admin.firestore.Timestamp.now() }).catch((err) => logger.warn(`tailoredResumePdf: the PDF was not kept (${err?.message || err})`));
+  }
+  const fileName = autoResumeFileName(contact.name || resume.header?.name, job.title || "");
+  logger.info(`tailoredResumePdf: uid=${uid} job=${jobId} ${fileName} ${pdf.length} bytes resumeCached=${!!made.cached} pdfCached=${pdfCached} ${Date.now() - t0} ms`);
+  return { jobId: String(jobId), fileName, pdfBase64: pdf.toString("base64"), bytes: pdf.length };
+}
+
+/**
+ * The head start. A job that scores at or above the person's auto-apply minimum gets its tailored resume and PDF made
+ * at once (users/{uid}/resumeWarm/{id} = { jobId, at }, written with the apply signal), while the extension is still
+ * learning of the job and opening its form: the form waited about 18 s for the resume (2026-12-10), most of what stood
+ * between opening a form and filling it. Applications are unchanged; a resume no application asks for is the cost.
+ */
+exports.warmTailoredResume = onDocumentCreated(
+  { ...HOT, document: "users/{uid}/resumeWarm/{id}", region: REGION, memory: "1GiB", timeoutSeconds: 180, maxInstances: 5, retry: false, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
+  async (event) => {
+    const { uid } = event.params;
+    const jobId = String(event.data?.data()?.jobId || "");
+    try {
+      if (!jobId) return;
+      await requireAiAccess(uid);
+      await tailoredResumePdf(uid, { jobId });
+    } catch (err) {
+      logger.warn(`warmTailoredResume: ${uid} ${jobId}: ${err?.message || err}`);
+    } finally {
+      await event.data?.ref.delete().catch(() => {});
+    }
+  }
+);
+
+/** Ask for the head start of these jobs (at most 5 a batch; an id is a document, so the same job is asked once). */
+async function queueResumeWarm(uid, jobIds) {
+  const col = db.collection("users").doc(uid).collection("resumeWarm");
+  await Promise.all(jobIds.slice(0, 5).map((jobId) =>
+    col.doc(String(jobId).replace(/\//g, "_").slice(0, 400)).create({ jobId: String(jobId), at: Date.now() }).catch(() => {})));
+}
 
 // A required field the fill could not finish: the extension sends its HTML
 // (controls tagged data-jw-ref) and Claude returns the steps to complete it
 // from the person's profile, or says what is missing (lib/apply/rescue.cjs).
 exports.rescueField = onCall(
-  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 90, secrets: [ANTHROPIC_API_KEY] },
+  { ...HOT, region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 90, secrets: [ANTHROPIC_API_KEY] },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -6229,7 +6315,7 @@ exports.freshJobText = onCall(
 // that contradicts the answer before it); the extension fixes each one with
 // the AI rescue before pressing Submit (lib/apply/review.cjs).
 exports.reviewApplication = onCall(
-  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 90, secrets: [ANTHROPIC_API_KEY] },
+  { ...HOT, region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 90, secrets: [ANTHROPIC_API_KEY] },
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -6327,7 +6413,7 @@ async function fillPostedAt(uid, docId, { jobId, source, org, postingId, jobUrl 
   return p;
 }
 
-exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (request) => {
+exports.recordApplication = onCall({ ...HOT, region: REGION, maxInstances: 10 }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
   const d = request.data || {};
@@ -6695,6 +6781,14 @@ exports.dailyAggregationReconciliation = onSchedule(
         await u.ref.collection("syncState").doc("appIndexAudit").set({ ...r, at: admin.firestore.Timestamp.now() });
         logger.info(`appIndex audit ${u.id}: ${r.applications} applications on ${r.pages} pages; missing ${r.missing}, stale ${r.stale}, extra ${r.extra}${r.built ? " (built)" : ""}`);
       } catch (err) { logger.error(`appIndex audit failed for ${u.id}: ${err?.message || err}`); }
+      // Kept resume PDFs older than 3 days, and head-start requests nothing answered (exports.warmTailoredResume).
+      try {
+        const old = await u.ref.collection("tailoredResumePdfs").where("at", "<", admin.firestore.Timestamp.fromMillis(Date.now() - 3 * 86400000)).select().get();
+        const stuck = await u.ref.collection("resumeWarm").where("at", "<", Date.now() - 3600000).select().get();
+        const refs = [...old.docs, ...stuck.docs].map((d) => d.ref);
+        for (let i = 0; i < refs.length; i += 400) { const b = db.batch(); for (const r of refs.slice(i, i + 400)) b.delete(r); await b.commit(); }
+        if (refs.length) logger.info(`resume PDFs ${u.id}: ${old.size} older than 3 days removed, ${stuck.size} unanswered head start(s) removed`);
+      } catch (err) { logger.warn(`resume PDF clean-up failed for ${u.id}: ${err?.message || err}`); }
     }
 
     // The sync updates these incrementally; rebuild every user's score rollup

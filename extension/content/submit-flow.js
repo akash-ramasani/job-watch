@@ -254,8 +254,9 @@
       }
       say(round ? `submitting again (try ${round + 1} of ${PRESSES})…` : "submitting…");
       glide(btn);
-      // A person reads the form over before Submit; a shorter look on a retry.
-      await sleep(round ? 1500 + Math.random() * 1500 : 3000 + Math.random() * 5000);
+      // A last pause before Submit (the review has just passed the form). 2026-12-10: 3 to 8 s → 1 to 2 s; the
+      // 131 Ashby and 90 Greenhouse applications that were opened and submitted within 30 s all went through.
+      await sleep(1000 + Math.random() * 1000);
       await send({ type: "AUTO_SUBMITTING" }); // the runner watches for the thank-you page
       if (!pressedAt) pressedAt = Date.now();
       await press(btn);

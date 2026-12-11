@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 const HeroUSMap = dynamic(() => import("../components/HeroUSMap"), { ssr: false });
 import HeroOverlays from "../components/HeroOverlays";
 import SpeedCard from "../components/SpeedCard";
+import KeepWarm from "../components/auth/KeepWarm";
 import type { AuthUser, UserMeta } from "../types";
 import type { BubblePositions } from "../types/landing";
 import DotField from "../components/DotField";
@@ -33,6 +34,8 @@ export default function Home({ user, userMeta }: HomeProps) {
 
   return (
     <>
+      {/* The person's lists start loading here, so Jobs and Applications open with them (lib/liveStore). */}
+      {user?.uid && <KeepWarm uid={user.uid} />}
       {/* ═══ HERO ═══ the landing page's (its globe, rotating word, numbers), full width and under the header as
           there; its buttons go to this person's jobs and applications. */}
       <div className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] -mt-20 w-screen bg-background text-foreground">
