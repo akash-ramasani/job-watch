@@ -6157,6 +6157,13 @@ exports.tailoredResumeFile = onCall(
     await requireAiAccess(uid);
     let { jobId = "", source = "", externalId = "", applyUrl = "", title = "", companyName = "" } = request.data || {};
     const jobsCol = db.collection("users").doc(ADMIN_UID).collection("jobs");
+    // An application's "Download resume" (asSent): the resume that application uploaded, as it was saved then, even
+    // when the job has expired or the Profile has changed since. Without it a job no longer held was looked up under
+    // a new "posting|" id and a new resume was written from today's Profile, with the default city (Tenon, 2026-12-11).
+    if ((request.data?.asSent === true || request.data?.asSent === "true") && jobId) {
+      const saved = await db.collection("users").doc(uid).collection("tailoredResumes").doc(String(jobId)).get();
+      if (saved.exists && saved.data()?.resume) return tailoredResumePdf(uid, { jobId: String(jobId), saved: saved.data(), title: String(title || "") });
+    }
     if (!jobId && externalId) {
       const want = source === "ashby" ? ["ashby", "ashbyhq"] : source ? [String(source).toLowerCase()] : null;
       const snap = await jobsCol.where("externalId", "==", String(externalId)).limit(5).get();
@@ -6185,9 +6192,10 @@ exports.tailoredResumeFile = onCall(
  * The PDF is kept with a fingerprint of its LaTeX (users/{uid}/tailoredResumePdfs/{jobId}, cleared after 3 days), so
  * a second request for the same resume, same contact details and same city is two reads instead of a compile.
  */
-async function tailoredResumePdf(uid, { jobId, posting = null }) {
+async function tailoredResumePdf(uid, { jobId, posting = null, saved = null, title = "" }) {
   const t0 = Date.now();
-  const made = await makeTailoredResume(uid, { jobId, ...(posting ? { posting } : {}) });
+  // saved: a stored tailored resume, typeset exactly as stored (tailoredResumeFile asSent).
+  const made = saved ? { resume: saved.resume, cached: true } : await makeTailoredResume(uid, { jobId, ...(posting ? { posting } : {}) });
   const resume = made?.resume;
   if (!resume) throw new HttpsError("internal", "Tailored resume failed: no resume was returned.");
   const jobsCol = db.collection("users").doc(ADMIN_UID).collection("jobs");
@@ -6209,7 +6217,7 @@ async function tailoredResumePdf(uid, { jobId, posting = null }) {
     ({ pdf } = await compileResumeTex(tex));
     await pdfRef.set({ hash, pdf, bytes: pdf.length, at: admin.firestore.Timestamp.now() }).catch((err) => logger.warn(`tailoredResumePdf: the PDF was not kept (${err?.message || err})`));
   }
-  const fileName = autoResumeFileName(contact.name || resume.header?.name, job.title || "");
+  const fileName = autoResumeFileName(contact.name || resume.header?.name, job.title || saved?.jobTitle || title || "");
   logger.info(`tailoredResumePdf: uid=${uid} job=${jobId} ${fileName} ${pdf.length} bytes resumeCached=${!!made.cached} pdfCached=${pdfCached} ${Date.now() - t0} ms`);
   return { jobId: String(jobId), fileName, pdfBase64: pdf.toString("base64"), bytes: pdf.length };
 }

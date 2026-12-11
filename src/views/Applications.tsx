@@ -469,8 +469,10 @@ export default function Applications({ user }: { user: AuthUser }) {
   const downloadResume = useCallback(async (a: ApplicationRow) => {
     setDownloading(a.id);
     try {
-      const fn = httpsCallable<Record<string, string>, { fileName?: string; pdfBase64?: string } | null>(functions, "tailoredResumeFile", { timeout: 300_000 });
+      const fn = httpsCallable<Record<string, string | boolean>, { fileName?: string; pdfBase64?: string } | null>(functions, "tailoredResumeFile", { timeout: 300_000 });
+      // asSent: the resume this application uploaded, as saved then (not one made again from today's Profile).
       const res = await fn({
+        asSent: true,
         jobId: String(a.jobId || ""), source: String(a.source || ""), externalId: String(a.postingId || ""),
         applyUrl: String(a.jobUrl || ""), title: String(a.jobTitle || ""), companyName: String(a.companyName || ""),
       });
