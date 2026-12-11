@@ -140,6 +140,40 @@ function applyEvent(existing, ev, nowISO) {
   // Old records have jobUrl but no formKey; never lose their fields.
   if (!meta.jobTitle && cur.jobTitle) delete meta.jobTitle;
 
+  // ── A second try at a form already submitted (the person's "#jwforce") ──
+  // It is kept beside the submission, in `again` = { status, startedAt, filledAt?, answersLog?, needsAttention?… },
+  // and the submission stays as it was: its dates, its answers, and status "submitted", which is what stops
+  // auto-apply from applying to the job again. (A forced fill used to write its Filled time, answers and open
+  // questions over the submission's own: "Filled Dec 11" on an application submitted Dec 7, 2026-12-11.) The
+  // Applications page lists the open try under Needs attention or Ready. When the try is submitted it becomes the
+  // record: Started, Filled and Submitted are its own, and firstSubmittedAt keeps the first submission's time.
+  const again = cur.status === SUBMITTED && cur.again && typeof cur.again === "object" ? cur.again : null;
+  if (cur.status === SUBMITTED && event === "start" && ev.force) {
+    return { duplicate: false, patch: { ...meta, status: SUBMITTED, attempts: int(cur.attempts) + 1, forcedAt: nowISO, again: { status: "in_progress", startedAt: nowISO } } };
+  }
+  if (again && event === "filled") {
+    const attention = cleanAttention(ev.needsAttention);
+    const answers = cleanAnswers(ev.answersLog);
+    return { duplicate: false, patch: { ...meta, status: SUBMITTED, again: {
+      ...again, status: attention.length ? "needs_attention" : "ready", filledAt: nowISO, answersLog: answers, needsAttention: attention,
+      filledCount: int(ev.filledCount ?? Object.keys(answers).length), totalFields: int(ev.totalFields), requiredTotal: int(ev.requiredTotal), flow: str(ev.flow, 20) || "engine",
+    } } };
+  }
+  if (again && event === "submitted") {
+    const sent = ev.answersLog && Object.keys(ev.answersLog).length ? cleanAnswers(ev.answersLog) : again.answersLog;
+    return { duplicate: false, patch: {
+      ...meta, status: SUBMITTED,
+      firstSubmittedAt: cur.firstSubmittedAt || cur.submittedAt || cur.appliedAt || nowISO,
+      lastStartedAt: again.startedAt || nowISO, filledAt: again.filledAt || nowISO, submittedAt: nowISO,
+      ...(sent && Object.keys(sent).length ? { answersLog: sent } : {}),
+      needsAttention: [], gateReasons: [], lastError: null,
+      ...(again.flow ? { flow: again.flow } : {}), ...(again.filledCount != null ? { filledCount: again.filledCount, totalFields: again.totalFields, requiredTotal: again.requiredTotal } : {}),
+      attempts: int(cur.attempts) || 1, again: null,
+    } };
+  }
+  if (again && event === "error") return { duplicate: false, patch: { ...meta, status: SUBMITTED, again: { ...again, status: "error", lastError: str(ev.error, 500), erroredAt: nowISO } } };
+  if (again && event === "dismiss") return { duplicate: false, patch: { ...meta, status: SUBMITTED, again: null } };
+
   if (event === "start") {
     if (cur.status === SUBMITTED && !ev.force) return { duplicate: true, doc: cur, reason: "same form" };
     return {
@@ -265,7 +299,10 @@ async function recordEvent(db, uid, ev, now = new Date()) {
     }
     const r = applyEvent(cur, ev, nowISO);
     if (r.duplicate) return { ok: true, duplicate: true, reason: r.reason, status: SUBMITTED, docId: ref.id, submittedAt: r.doc.submittedAt || r.doc.appliedAt || null, attempts: int(r.doc.attempts) };
-    tx.set(ref, r.patch, { merge: true });
+    // `again` (a second try at a submitted form) is replaced whole, never merged into an earlier try's.
+    const { again: againNow, ...rest } = r.patch;
+    tx.set(ref, rest, { merge: true });
+    if (againNow !== undefined) tx.update(ref, { again: againNow });
     if (ev.event === "submitted" && ev.jobId) {
       tx.set(db.collection("users").doc(uid).collection("jobs").doc(String(ev.jobId)), { autoApplied: true, appliedAt: nowISO }, { merge: true });
     }

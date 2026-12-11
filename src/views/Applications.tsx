@@ -67,10 +67,13 @@ const awaitingRetry = (a: ApplicationRow): boolean => {
   const started = Date.parse(toDate(a.lastStartedAt)?.toISOString() || "") || 0;
   return asked > started && Date.now() - asked < RETRY_WAIT_MS;
 };
+// A second try at a submitted form (the person's "#jwforce"), still open: the application stays under Submitted as
+// it was sent, and the try is listed where a first try in that state would be, until it is submitted or dropped.
+const againState = (a: ApplicationRow): string => (a.status === "submitted" ? String(a.againStatus || a.again?.status || "") : "");
 const TABS: Tab[] = [
-  { key: "attention", label: "Needs attention", match: (a) => ["needs_attention", "error", "in_progress"].includes(a.status ?? "") && !awaitingRetry(a) },
+  { key: "attention", label: "Needs attention", match: (a) => (["needs_attention", "error", "in_progress"].includes(a.status ?? "") && !awaitingRetry(a)) || ["needs_attention", "error", "in_progress"].includes(againState(a)) },
   { key: "retrying", label: "Retrying", match: awaitingRetry },
-  { key: "ready", label: "Ready", match: (a) => a.status === "ready" && !awaitingRetry(a) },
+  { key: "ready", label: "Ready", match: (a) => (a.status === "ready" && !awaitingRetry(a)) || againState(a) === "ready" },
   { key: "submitted", label: "Submitted", match: (a) => a.status === "submitted" },
 ];
 
@@ -153,22 +156,35 @@ interface AppRowProps {
   /** Try this application again now (not offered while it already waits on a retry). */
   onRetry: (a: ApplicationRow) => void;
   retrying: boolean;
+  /** This row shows the open second try of a submitted application (not the submission itself). */
+  second: boolean;
 }
 
 /** How many things on the form still need the person: from the record when it is here, else the summary's count. */
 const openCount = (a: ApplicationRow, full: ApplicationRow | null): number =>
   a.status === "submitted" ? 0 : full ? (Array.isArray(full.needsAttention) ? full.needsAttention.length : 0) : Number(a.needsCount) || 0;
 
-const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, copying, retrying, onToggle, onStatus, onDownload, onCopy, onRetry }: AppRowProps) {
+const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, downloading, copying, retrying, second, onToggle, onStatus, onDownload, onCopy, onRetry }: AppRowProps) {
+  // The second try, drawn as an application of its own: its state, its times, its answers and what it still needs.
+  const try2 = second ? (whole?.again || null) : null;
+  const a: ApplicationRow = second
+    ? { ...row, status: (againState(row) || "in_progress") as ApplicationStatus, updatedAt: row.againFilledAt || row.againStartedAt || row.updatedAt, needsCount: row.againNeeds || 0, retryRequested: undefined }
+    : row;
+  const full: ApplicationRow | null = second
+    ? (whole ? { ...whole, status: a.status, answersLog: try2?.answersLog, needsAttention: try2?.needsAttention || [], lastError: try2?.lastError, gateReasons: [] } : null)
+    : whole;
   const st = statusStyle(a.status) || STATUS.in_progress;
   // The record once it has loaded (it has the form's link and answers); the summary until then.
   const rec = full || a;
   const open_ = openCount(a, full);
   const stamp = a.status === "submitted" ? (a.submittedAt || a.appliedAt) : a.updatedAt;
   const canResolve = a.status !== "submitted" && a.status !== "dismissed";
-  // Retry: for an application that stopped and is not already waiting on its next try.
-  const canRetry = canResolve && !awaitingRetry(a);
+  // Retry: for an application that stopped and is not already waiting on its next try. Not for a second try at a
+  // submitted form: sending another application is done by the person, on the form.
+  const canRetry = canResolve && !second && !awaitingRetry(a);
   const items = isOpen && full ? formItems(full) : [];
+  // What "Mark submitted" and "Drop this try" act on: for a second try, the submitted application itself.
+  const target: ApplicationRow = second ? { ...row, again: whole?.again ?? row.again ?? null, __second: true } : rec;
 
   return (
     <div data-app={a.id} className={cn("transition-colors", isOpen ? "bg-gray-900/[0.02]" : "hover:bg-gray-900/[0.02]")}>
@@ -186,7 +202,8 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
             {a.status === "submitted" && fullDate(stamp) ? (
               <span>
                 {fullDate(stamp)}
-                {submittedAfter(a, stamp) && <><span aria-hidden className="px-1.5 text-gray-300">·</span>Submitted within {submittedAfter(a, stamp)} of posting</>}
+                {submittedAfter(a, a.firstSubmittedAt || stamp) && <><span aria-hidden className="px-1.5 text-gray-300">·</span>Submitted within {submittedAfter(a, a.firstSubmittedAt || stamp)} of posting</>}
+                {a.firstSubmittedAt && fullDate(a.firstSubmittedAt) && <><span aria-hidden className="px-1.5 text-gray-300">·</span>Submitted again (first on {fullDate(a.firstSubmittedAt)})</>}
               </span>
             ) : (
               <>
@@ -194,6 +211,7 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
                 <span>{a.status === "submitted" ? "Submitted" : "Updated"} {fmtAgo(stamp)}</span>
               </>
             )}
+            {second && <span>Second try{fullDate(row.submittedAt || row.appliedAt) ? `: submitted ${fullDate(row.submittedAt || row.appliedAt)}` : ""}</span>}
             {open_ > 0 && <span className="font-medium text-red-700">{open_} need{open_ === 1 ? "s" : ""} you</span>}
             {(a.attempts ?? 0) > 1 && <span>{a.attempts} attempts</span>}
           </div>
@@ -222,9 +240,11 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
                 {([
                   // No date: the board no longer lists the posting (closed), or the record has no posting to ask about.
                   ["Job posted", a.postedAt ? (a.postedDayOnly ? postedLabel(a).replace(/^Posted /, "") : fmt(a.postedAt)) : a.postedUnknown ? "Not shown: posting closed" : "Checking with the board…"],
-                  ["Started", fmt(a.startedAt)],
-                  ["Filled", fmt(a.filledAt)],
-                  ["Submitted", fmt(a.submittedAt)],
+                  // A second try: its own start and fill, not yet submitted. An application submitted again: the
+                  // start of the try that was sent.
+                  ["Started", fmt(second ? row.againStartedAt : a.firstSubmittedAt ? a.lastStartedAt || a.startedAt : a.startedAt)],
+                  ["Filled", fmt(second ? try2?.filledAt || row.againFilledAt : a.filledAt)],
+                  ["Submitted", second ? "" : fmt(a.submittedAt)],
                 ] as [string, string][]).map(([k, v]) => (
                   <div key={k}>
                     <dt className={eyebrowCls}>{k}</dt>
@@ -246,8 +266,8 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
                   Copy job description
                 </ActionButton>
                 {canRetry && <ActionButton variant="secondary" icon={<RotateCw className="size-4" aria-hidden />} loading={retrying} loadingLabel="Retrying…" onClick={() => onRetry(a)}>Retry</ActionButton>}
-                {canResolve && <ActionButton variant="secondary" onClick={() => onStatus(rec, "submitted")}>Mark submitted</ActionButton>}
-                {canResolve && <ActionButton variant="ghost" onClick={() => onStatus(rec, "dismissed")}>Dismiss</ActionButton>}
+                {canResolve && <ActionButton variant="secondary" onClick={() => onStatus(target, "submitted")}>Mark submitted</ActionButton>}
+                {canResolve && <ActionButton variant="ghost" onClick={() => onStatus(target, "dismissed")}>{second ? "Drop this try" : "Dismiss"}</ActionButton>}
               </div>
 
               {/* The form, top to bottom: what was filled, and in red what still needs you. */}
@@ -399,7 +419,7 @@ export default function Applications({ user }: { user: AuthUser }) {
     const byDay = new Map<string, DayCount>();
     for (const a of rows || []) {
       if (a.status !== "submitted") continue;
-      const t = toDate(a.submittedAt) || toDate(a.appliedAt) || toDate(a.updatedAt);
+      const t = toDate(a.firstSubmittedAt) || toDate(a.submittedAt) || toDate(a.appliedAt) || toDate(a.updatedAt);
       if (!t || t.getTime() < from) continue;
       const key = t.toLocaleDateString("en-CA");
       const d = byDay.get(key) || { key, total: 0, boards: {} };
@@ -421,6 +441,17 @@ export default function Applications({ user }: { user: AuthUser }) {
 
   const setStatus = useCallback(async (a: ApplicationRow, status: ApplicationStatus) => {
     const now = new Date().toISOString();
+    // A second try at a submitted form. Submitted by hand: the try becomes the record (its start and fill, now as
+    // the time submitted; the first submission's time is kept). Dropped: the application stays as it was sent.
+    if (a.__second) {
+      const t = a.again || null;
+      const second: Record<string, unknown> = status === "submitted"
+        ? { firstSubmittedAt: a.firstSubmittedAt || a.submittedAt || a.appliedAt || now, submittedAt: now, lastStartedAt: t?.startedAt || a.againStartedAt || now, filledAt: t?.filledAt || a.againFilledAt || now, ...(t?.answersLog ? { answersLog: t.answersLog } : {}), needsAttention: [], again: null, updatedAt: now }
+        : { again: null, updatedAt: now };
+      try { await updateDoc(doc(db, "users", user.uid, "applications", a.id), second); showToast(status === "submitted" ? "Marked submitted" : "Second try dropped", "success"); }
+      catch (e) { console.error(e); showToast("Update failed", "error"); }
+      return;
+    }
     const patch: Record<string, FirestoreDate> = { status, updatedAt: now };
     if (status === "submitted") { patch.submittedAt = a.submittedAt || now; patch.appliedAt = a.appliedAt || now; if (a.needsAttention?.length || Number(a.needsCount) > 0) patch.attentionResolvedAt = now; }
     if (status === "dismissed") patch.dismissedAt = now;
@@ -612,6 +643,7 @@ export default function Applications({ user }: { user: AuthUser }) {
                       onCopy={copyJobDescription}
                       onRetry={retryApplication}
                       retrying={retrying === a.id}
+                      second={tab !== "submitted" && againState(a) !== ""}
                     />
                   </li>
                 );

@@ -317,11 +317,11 @@ async function callMapFormFields(fields, jobTitle, companyName, jobLocationName,
 }
 
 // Compute a full Greenhouse application (answers + resume + cover letter).
-async function callPrepareGreenhouse(token, id, idToken, auto = false) {
+async function callPrepareGreenhouse(token, id, idToken, auto = false, force = false) {
   const res = await fetch(`${FUNCTIONS_BASE}/prepareGreenhouseApplication`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-    body: JSON.stringify({ data: { token, id, auto } }),
+    body: JSON.stringify({ data: { token, id, auto, ...(force ? { force: true } : {}) } }),
   });
   const json = await res.json();
   if (!res.ok || json.error) throw new Error(json.error?.message || "prepareGreenhouseApplication failed");
@@ -1003,10 +1003,19 @@ async function autoJobForTab(tabId) {
   const st = await autoState();
   return (st.on && st.running.find((j) => j.tabId != null && j.tabId === tabId)) || null;
 }
+/** The person asked to fill a form they already submitted: "#jwforce" on the page (or on the frame the form is in).
+ *  Never for an auto-apply tab. The server then computes the whole application, not only "already applied". */
+const pageForced = (sender, message) => !message?.auto && /#.*jwforce/.test(`${sender?.url || ""} ${sender?.tab?.url || ""}`);
+/** The page's own address without its "#…": for a job JobWatch no longer holds, the tailored resume is made from
+ *  the posting read at this address (functions tailoredResumeFile). */
+const pageUrl = (sender) => String(sender?.tab?.url || sender?.url || "").split("#")[0];
 /** Start making the job's tailored resume (runs alongside the answers). */
 function startTailored(sender, ref) {
   const jobP = autoJobForTab(sender?.tab?.id).catch(() => null);
-  const p = jobP.then((job) => tailoredResumeFor(job ? trRef(job) : ref));
+  // Opened by hand: the page's address goes with the request, so an expired job still gets its tailored resume (a
+  // forced second try at a four-day-old job had none and went up without a resume, Pelico, 2026-12-11).
+  const byHand = { ...ref, ...(!ref.applyUrl && /^https?:/.test(pageUrl(sender)) ? { applyUrl: pageUrl(sender) } : {}) };
+  const p = jobP.then((job) => tailoredResumeFor(job ? trRef(job) : byHand));
   p.jwAutoP = jobP.then(Boolean);
   return p;
 }
@@ -2641,7 +2650,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ data: {
-              org: message.org, id: message.id, domFields: message.domFields || [], auto: !!message.auto,
+              org: message.org, id: message.id, domFields: message.domFields || [], auto: !!message.auto, ...(pageForced(sender, message) ? { force: true } : {}),
               jobTitle: job?.title || "", companyName: job?.companyName || "", jobLocationName: job?.locationName || "",
             } }),
           });
@@ -2666,7 +2675,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ data: {
-              site: message.site, id: message.id, eu: !!message.eu, domFields: message.domFields || [],
+              site: message.site, id: message.id, eu: !!message.eu, domFields: message.domFields || [], ...(pageForced(sender, message) ? { force: true } : {}),
               jobTitle: message.jobTitle || job?.title || "", companyName: message.companyName || job?.companyName || "", jobLocationName: message.locationName || job?.locationName || "",
             } }),
           });
@@ -2708,7 +2717,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ data: {
               source: message.source || "web", applyUrl: message.applyUrl || sender?.tab?.url || "", formKey: message.formKey || "",
-              externalId: message.externalId || "", domFields: message.domFields || [],
+              externalId: message.externalId || "", domFields: message.domFields || [], ...(!autoJob && pageForced(sender, message) ? { force: true } : {}),
               jobTitle: job?.title || autoJob?.title || message.jobTitle || "", companyName: job?.companyName || autoJob?.companyName || message.companyName || "",
               jobLocationName: job?.locationName || autoJob?.locationName || message.locationName || "", descriptionText: message.descriptionText || "",
             } }),
@@ -2843,7 +2852,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try {
           const tailoredP = startTailored(sender, { source: "greenhouse", externalId: message.id });
           const { idToken } = await getFreshToken();
-          const data = await callPrepareGreenhouse(message.token, message.id, idToken, !!message.auto);
+          const data = await callPrepareGreenhouse(message.token, message.id, idToken, !!message.auto, pageForced(sender, message));
           // Auto-apply on a job the person is not eligible for: nothing to fill.
           sendResponse({ ok: true, data: data?.notEligible && message.auto ? data : await withTailoredResume(data, tailoredP) });
         } catch (err) {

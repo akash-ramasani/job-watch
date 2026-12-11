@@ -5973,6 +5973,13 @@ exports.generateNamePronunciation = onRequest(
 
 // Compute a full Greenhouse application (answers + cover letter + resume bytes)
 // for the browser extension to fill. Reuses the tested answer engine.
+/**
+ * The person asked to fill a form they already submitted ("#jwforce" on the page): the application is computed in
+ * full, as for a new one. Never for auto-apply. Without this the server answered only "already applied", and the
+ * forced fill fell back to the old field-by-field path, which has no resume (Pelico, 2026-12-11).
+ */
+const forcedByPerson = (data) => data?.force === true && !data?.auto;
+
 exports.prepareGreenhouseApplication = onCall(
   { ...HOT, region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 120, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
   async (request) => {
@@ -5983,7 +5990,7 @@ exports.prepareGreenhouseApplication = onCall(
     // Never compute (or spend AI) for a form this person already submitted.
     const formKey = ledger.formKeyOf("greenhouse", token, id);
     const dup = await ledger.alreadyApplied(db, uid, formKey);
-    if (dup.alreadyApplied) { logger.info(`prepareGreenhouseApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
+    if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareGreenhouseApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
     let openai = null;
     try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareGreenhouseApplication: no OpenAI client, free text will park:", e.message); }
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
@@ -6008,7 +6015,7 @@ exports.prepareAshbyApplication = onCall(
     if (!org || !id) throw new HttpsError("invalid-argument", "org and id are required.");
     const formKey = ledger.formKeyOf("ashby", org, id);
     const dup = await ledger.alreadyApplied(db, uid, formKey);
-    if (dup.alreadyApplied) { logger.info(`prepareAshbyApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
+    if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareAshbyApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
     let openai = null;
     try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareAshbyApplication: no OpenAI client, free text will park:", e.message); }
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
@@ -6036,7 +6043,7 @@ exports.prepareLeverApplication = onCall(
     if (!Array.isArray(domFields) || !domFields.length) throw new HttpsError("invalid-argument", "domFields (the scraped form) are required.");
     const formKey = ledger.formKeyOf("lever", site, id);
     const dup = await ledger.alreadyApplied(db, uid, formKey);
-    if (dup.alreadyApplied) { logger.info(`prepareLeverApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
+    if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareLeverApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
     let openai = null;
     try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareLeverApplication: no OpenAI client, free text will park:", e.message); }
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
@@ -6066,7 +6073,7 @@ exports.prepareGenericApplication = onCall(
     if (!Array.isArray(domFields)) throw new HttpsError("invalid-argument", "domFields must be a list.");
     if (formKey) {
       const dup = await ledger.alreadyApplied(db, uid, String(formKey));
-      if (dup.alreadyApplied) { logger.info(`prepareGenericApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
+      if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareGenericApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
     }
     let openai = null;
     try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareGenericApplication: no OpenAI client, free text will park:", e.message); }

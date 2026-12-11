@@ -36,6 +36,7 @@ const STALE_MS = 2 * 60 * 60 * 1000;
 // MAX_SWEEPS tries it waits for the person's Retry (exports.retryApplication), which starts the count again.
 const SETTLE_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const AGAIN_KEEP_MS = DAY_MS; // an unfinished second try at a submitted form is kept this long
 // A stopped record nobody has touched for this long is expired (dismissed,
 // reopenable on the Applications page): a filled form waiting for Submit
 // after a week, anything else after two.
@@ -282,6 +283,14 @@ async function sweepApplications(deps) {
     if ((a.retrySweeps || 0) >= MAX_SWEEPS) { outcomes.triedEnough++; continue; }
     outcomes.retry++;
     writes.push([a.ref, { retryRequested: iso, retryApplyUrl: url, retryPriority: true, retryScore: score, retrySweeps: (a.retrySweeps || 0) + 1, updatedAt: iso }]);
+  }
+  // A second try at a submitted form (ledger.cjs `again`) left open for a day: dropped. The submission stands as it
+  // was; the person can force another try whenever they like. It is never retried by itself: sending a second
+  // application is the person's call.
+  for (const a of apps) {
+    if (a.status !== "submitted") continue;
+    const started = ms(a.againStartedAt) || ms(a.again?.startedAt);
+    if (started > 0 && now - started > AGAIN_KEEP_MS) { outcomes.againDropped = (outcomes.againDropped || 0) + 1; writes.push([a.ref, { again: null, updatedAt: iso }]); }
   }
   if (!deps.dryRun) {
     for (let i = 0; i < writes.length; i += 400) {

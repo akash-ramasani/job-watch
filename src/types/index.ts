@@ -281,6 +281,18 @@ export interface Application {
   roleKey?: string;
   /** On a summary row (users/{uid}/applicationIndex): how many things still need the person. The record has the list. */
   needsCount?: number;
+  /**
+   * A second try at this submitted form, still open (the person's "#jwforce"; functions/lib/apply/ledger.cjs). The
+   * submission above it is untouched until the try is itself submitted. null or absent: none.
+   */
+  again?: { status?: string; startedAt?: FirestoreDate; filledAt?: FirestoreDate; answersLog?: Application["answersLog"]; needsAttention?: Application["needsAttention"]; lastError?: string } | null;
+  /** On a summary row: the open second try's state, times and count of things it still needs. */
+  againStatus?: string;
+  againStartedAt?: FirestoreDate;
+  againFilledAt?: FirestoreDate;
+  againNeeds?: number;
+  /** Submitted more than once: when it was first submitted (submittedAt is the latest). */
+  firstSubmittedAt?: FirestoreDate;
   [field: string]: unknown;
 }
 

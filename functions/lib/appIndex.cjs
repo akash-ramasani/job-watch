@@ -21,9 +21,9 @@ const admin = require("firebase-admin");
 // errors (the opened application reads its record). dismissReason is here for the queue: a job dismissed only for
 // its score comes back when its score meets the minimum (autoApply.cjs SCORE_DISMISS).
 const FIELDS = ["status", "dismissReason", "jobId", "formKey", "roleKey", "companyName", "org", "jobTitle", "source", "postingId",
-  "startedAt", "lastStartedAt", "filledAt", "submittedAt", "appliedAt", "dismissedAt", "updatedAt",
+  "startedAt", "lastStartedAt", "filledAt", "submittedAt", "firstSubmittedAt", "appliedAt", "dismissedAt", "updatedAt",
   "postedAt", "postedDayOnly", "postedUnknown", "attempts", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore"];
-const DATES = new Set(["startedAt", "lastStartedAt", "filledAt", "submittedAt", "appliedAt", "dismissedAt", "updatedAt", "postedAt", "retryRequested"]);
+const DATES = new Set(["startedAt", "lastStartedAt", "filledAt", "submittedAt", "firstSubmittedAt", "appliedAt", "dismissedAt", "updatedAt", "postedAt", "retryRequested"]);
 
 /** A stored date as an ISO string (a Timestamp, a number of milliseconds or a string), or "". */
 function iso(v) {
@@ -46,6 +46,15 @@ function rowOf(a) {
   }
   const open = a && Array.isArray(a.needsAttention) ? a.needsAttention.length : 0;
   if (open) row.needsCount = open;
+  // A second try at a submitted form, still open (ledger.cjs `again`): its state, when it started and how many
+  // things it still needs, so the lists can show it without the record.
+  const again = a && a.again && typeof a.again === "object" ? a.again : null;
+  if (again && again.status) {
+    row.againStatus = String(again.status);
+    if (iso(again.startedAt)) row.againStartedAt = iso(again.startedAt);
+    if (iso(again.filledAt)) row.againFilledAt = iso(again.filledAt);
+    if (Array.isArray(again.needsAttention) && again.needsAttention.length) row.againNeeds = again.needsAttention.length;
+  }
   return row;
 }
 
@@ -104,7 +113,7 @@ async function readAll(db, uid) {
  */
 async function audit(db, uid) {
   const apps = db.collection("users").doc(uid).collection("applications");
-  const [appSnap, idx] = await Promise.all([apps.select(...FIELDS, "needsAttention").get(), readAll(db, uid)]);
+  const [appSnap, idx] = await Promise.all([apps.select(...FIELDS, "needsAttention", "again").get(), readAll(db, uid)]);
   const want = new Map(appSnap.docs.map((d) => [d.id, { row: rowOf(d.data()), day: dayOf(d.data()) }]));
   if (idx.empty && want.size) {
     const byDay = new Map();
