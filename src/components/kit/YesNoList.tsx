@@ -3,11 +3,14 @@
 import { Check, X } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 import { cn } from "./tokens";
+import cards from "./YesNoCards.module.css";
 
 // A list of Yes / No questions inside a card. No hairlines between them (the card already separates its groups): each
 // question is a row that lights up under the pointer, with a pill switch whose thumb slides to the answer. A question
 // not answered yet shows no thumb at all, so it stands out from the answered ones.
-export type YesNoItem = { key: string; label: string; hint?: string };
+// `cards`: the answer as two notched cards (YesNoCards below) in place of the switch. On trial for two of the Profile's
+// common questions (the owner, 2026-12-11), to be kept, widened or taken back.
+export type YesNoItem = { key: string; label: string; hint?: string; cards?: boolean };
 
 export function YesNoList({
   items,
@@ -23,12 +26,14 @@ export function YesNoList({
   return (
     <div className={cn("col-span-full -mx-3 flex flex-col gap-1", className)}>
       {items.map((it) => (
-        <div key={it.key} className="flex items-center justify-between gap-6 px-3 py-2.5 transition-colors hover:bg-gray-900/[0.02]">
+        <div key={it.key} className={cn("flex justify-between gap-x-6 gap-y-3 px-3 py-2.5 transition-colors hover:bg-gray-900/[0.02]", it.cards ? "flex-col sm:flex-row sm:items-center" : "items-center")}>
           <div className="min-w-0 flex-1">
             <p id={`yn-${it.key}`} className="text-sm/6 text-gray-900">{it.label}</p>
             {it.hint && <p className="text-xs/5 text-gray-500">{it.hint}</p>}
           </div>
-          <YesNoSwitch labelledBy={`yn-${it.key}`} value={value(it.key)} onChange={(a) => onChange(it.key, a)} />
+          {it.cards
+            ? <YesNoCards name={`yn-${it.key}`} labelledBy={`yn-${it.key}`} value={value(it.key)} onChange={(a) => onChange(it.key, a)} />
+            : <YesNoSwitch labelledBy={`yn-${it.key}`} value={value(it.key)} onChange={(a) => onChange(it.key, a)} />}
         </div>
       ))}
     </div>
@@ -39,6 +44,26 @@ const OPTIONS = [
   { answer: "Yes", Icon: Check },
   { answer: "No", Icon: X },
 ] as const;
+
+/**
+ * Yes and No as two cards, each with a notch at its top-left corner that holds the check (YesNoCards.module.css). Real
+ * radio buttons under the cards: the arrow keys move between the two, and a screen reader says "1 of 2". Neither is
+ * checked until the question has an answer.
+ */
+function YesNoCards({ name, value, onChange, labelledBy }: { name: string; value: string; onChange: (a: "Yes" | "No") => void; labelledBy: string }) {
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className={cards.group}>
+      {OPTIONS.map(({ answer }) => (
+        <label key={answer} className={cards.card}>
+          <span aria-hidden className={cards.outline}><span className={cards.shape} /></span>
+          <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => onChange(answer)} className={cards.input} />
+          <span aria-hidden className={cards.badge}><Check strokeWidth={3} /></span>
+          <span className={cards.text}>{answer}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 function YesNoSwitch({ value, onChange, labelledBy }: { value: string; onChange: (a: "Yes" | "No") => void; labelledBy: string }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
