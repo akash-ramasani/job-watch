@@ -124,7 +124,9 @@ const FRESH_PUBLISHED_MS = 24 * 60 * 60 * 1000;
 // An attempt started this recently is still being filled.
 const IN_FLIGHT_MS = 2 * 60 * 60 * 1000;
 // The ledger fields the queue reads (not answersLog, the bulk of each record).
-const APP_FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "jobTitle", "source", "postingId", "lastStartedAt", "startedAt", "submittedAt", "appliedAt", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore"];
+// dismissReason: the rule that brings back a job dismissed only for its score (SCORE_DISMISS) reads it. It was not in
+// this list until 2026-12-10, so the reason was never read and the rule never fired outside the tests.
+const APP_FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "jobTitle", "source", "postingId", "lastStartedAt", "startedAt", "submittedAt", "appliedAt", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore", "dismissReason"];
 
 // ── Matching jobs that left the Jobs page lists ─────────────────────────────
 // allJobs holds the newest 1,500 jobs of every kind (about 8 hours at 10,000
@@ -516,4 +518,4 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   return list;
 }
 
-module.exports = { buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, ripplingApplyUrl, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };
+module.exports = { APP_FIELDS, buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, ripplingApplyUrl, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };

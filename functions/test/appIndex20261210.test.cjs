@@ -49,7 +49,7 @@ test("a row is the list's fields only: no answers, dates as text, open questions
   assert.equal(row.answersLog, undefined);
   assert.equal(row.gateReasons, undefined);
   assert.equal(row.lastError, undefined);
-  assert.equal(row.dismissReason, undefined);
+  assert.equal(row.dismissReason, "match score 55 is below 60"); // the queue reads it (a job dismissed only for its score comes back)
   assert.equal(row.needsCount, 2);
   assert.equal(row.updatedAt, "2026-12-02T00:00:00.000Z");
   assert.equal(row.companyName, "Acme");

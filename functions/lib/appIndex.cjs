@@ -18,9 +18,9 @@
 const admin = require("firebase-admin");
 
 // The fields a list, the queue or a count needs. Not the answer log, the open questions' text, the gate reasons or
-// errors (the opened application reads its record), and not dismissReason: the queue's own field list never had it,
-// and adding it would change which dismissed jobs come back.
-const FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "org", "jobTitle", "source", "postingId",
+// errors (the opened application reads its record). dismissReason is here for the queue: a job dismissed only for
+// its score comes back when its score meets the minimum (autoApply.cjs SCORE_DISMISS).
+const FIELDS = ["status", "dismissReason", "jobId", "formKey", "roleKey", "companyName", "org", "jobTitle", "source", "postingId",
   "startedAt", "lastStartedAt", "filledAt", "submittedAt", "appliedAt", "dismissedAt", "updatedAt",
   "postedAt", "postedDayOnly", "postedUnknown", "attempts", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore"];
 const DATES = new Set(["startedAt", "lastStartedAt", "filledAt", "submittedAt", "appliedAt", "dismissedAt", "updatedAt", "postedAt", "retryRequested"]);

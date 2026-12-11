@@ -39,3 +39,17 @@ test("a board auto-apply does not handle gets no signal and no head start", () =
   assert.ok(!p.signalBoard("oracle|corp|3_x"));
   assert.deepEqual(p.signalHits(other, 60), []);
 });
+
+// The queue brings back a job dismissed only for its score. The rule read `dismissReason`, which neither the queue's
+// field list nor the application summaries carried, so in production it never fired.
+test("the dismiss reason reaches the queue: in its field list and in the summaries", () => {
+  const { APP_FIELDS } = require("../lib/apply/autoApply.cjs");
+  const appIndex = require("../lib/appIndex.cjs");
+  assert.ok(APP_FIELDS.includes("dismissReason"));
+  assert.ok(appIndex.FIELDS.includes("dismissReason"));
+  // Every field the queue reads from an application is in its summary row.
+  for (const f of APP_FIELDS) assert.ok(appIndex.FIELDS.includes(f), `${f} is missing from the summaries`);
+  const row = appIndex.rowOf({ status: "dismissed", dismissReason: "match score 55 is below 60", jobId: "greenhouse|a|1", answersLog: { q: 1 } });
+  assert.equal(row.dismissReason, "match score 55 is below 60");
+  assert.equal(row.answersLog, undefined);
+});
