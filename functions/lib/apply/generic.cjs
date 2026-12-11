@@ -296,9 +296,12 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
     if (v) return { ...base, kind: dom.widget === "typeahead" ? "typeahead" : "select", value: v, match: v };
   }
   // County (Workday asks it beside the address): from the city when it is a known one.
-  if (/^county$|^county\/parish$/.test(l) && ["text", "select"].includes(dom.type || "text")) {
+  // Oracle's County is a lookup box (typeahead): the AI answered it "Oakland County is not something I can say for
+  // sure…" and the list took San Mateo for a San Francisco address (JPMorgan Chase, 2026-12-11).
+  if (/^county$|^county\/parish$/.test(l) && ["text", "select", "typeahead"].includes(dom.type || "text")) {
     const county = countyOf(profile.city, profile.region || profile.state);
     if (county) {
+      if (dom.type === "typeahead" || dom.widget === "typeahead") return { ...base, kind: "typeahead", value: county, match: county, alternates: [`${county} County`] };
       if (!hasOpts) return { ...base, kind: "text", value: county };
       const v = pickOption(q, [new RegExp(`^${county}( county)?$`, "i"), new RegExp(county, "i")]);
       if (v) return { ...base, kind: "select", value: v };
@@ -323,6 +326,8 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   }
   // "Phone Extension": blank.
   if (/^(phone )?extension$/.test(l)) return { ...base, kind: "skip" };
+  // A third address line: the Profile's address has two. It was given the street again (JPMorgan Chase on Oracle).
+  if (/^address (line )?(3|three)$|^(third|3rd) address line$/.test(l)) return { ...base, kind: "skip" };
   // "I have a preferred name": unchecked unless the person has one.
   if (/^i have a preferred name/.test(l)) return { ...base, kind: "boolean", value: profile.preferredName ? "Yes" : "No" };
   // Self-identification forms: "Date" / "Today's Date" next to the signature name.

@@ -627,6 +627,15 @@
         // A street suggestion must carry the Profile's ZIP: "1025 SUTTER STREET, SAN FRANCISCO BAY AREA, CALIFORNIA,
         // 94590" names San Francisco yet is Vallejo (2026-12-10, round 6). None: the street stays typed, the ZIP list
         // does the rest.
+        // Two cities of one name ("San Francisco, San Mateo, CA" / "San Francisco, San Francisco, CA"): the one in the
+        // Profile's county. Picking a City fills County and State: the shorter, wrong one made County San Mateo and
+        // the ZIP 94109 then matched nothing (JPMorgan Chase, the first Oracle auto-apply, 2026-12-11).
+        const byCounty = (list) => {
+          if (!geo || !/^city\b|\btown\b/i.test(f.label || "") || !home.county || list.length < 2) return list;
+          const c = nrm(home.county).replace(/ county$/, "");
+          const hit = list.filter((x) => nrm(textOf(x)).split(",").slice(1).some((part) => part.trim().replace(/ county$/, "") === c));
+          return hit.length ? hit : list;
+        };
         const streetWords = String(want).toLowerCase().replace(/\bst\b/, "").split(/\s+/).filter((w) => w.length >= 2);
         const alts = [...(f.alternates || []), ...(stateBox ? [STATE_CODES[nrm(want)] || ""] : []), ...(county && home.city ? [home.city] : [])].filter(Boolean);
         const o = zip
@@ -635,7 +644,7 @@
             ? (home.zip ? opts.find((x) => nrm(textOf(x)).includes(home.zip) && streetWords.every((w) => nrm(textOf(x)).includes(w))) : null)
             : county || stateBox
               ? bestOption(opts, String(want), alts) || (opts.length === 1 ? opts[0] : null)
-              : bestOption(opts.filter(inHome), String(want), alts) || (opts.length === 1 && inHome(opts[0]) ? opts[0] : null);
+              : bestOption(byCounty(opts.filter(inHome)), String(want), alts) || (opts.length === 1 && inHome(opts[0]) ? opts[0] : null);
         if (o) {
           press(o.closest("[role=option], [role=gridcell], li") || o);
           await sleep(geo ? 2500 : 600);
@@ -866,6 +875,7 @@
       if (/^city\b|\btown\b/.test(l) && !HOME.city) HOME.city = v;
       else if (/zip|postal/.test(l) && !HOME.zip) HOME.zip = v.replace(/\D/g, "").slice(0, 5);
       else if (/^state\b|province/.test(l) && !HOME.state) HOME.state = v;
+      else if (/^county\b/.test(l) && !HOME.county) HOME.county = v;
     }
   }
   /** After the address block is filled: City and County must be the Profile's city (wrong city = failure). */

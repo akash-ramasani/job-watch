@@ -816,6 +816,8 @@ function classify(label, kind = "") {
   if (/\baddress\b.{0,20}\bcountry\??$|^country of (home |mailing |residential )?address\b/.test(l)) return "country";
   // "Street Number and Name or P.O. Box" (Ford on Oracle): the street line.
   if (/^street (number|no\.?) and (street )?name\b|^(house|street) number and street\b|^number and street\b/.test(l.trim())) return "addressLine1";
+  // "Address Line 3" is not the street (it went in twice, JPMorgan Chase on Oracle, 2026-12-11).
+  if (/^address (line )?(3|three)$|\b(third|3rd) (line of (your |the )?address|address line)\b/.test(l)) return null;
   if (any("address line 1", "street address") || (l.includes("address") && !l.includes("email") && !l.includes("ip") && !ADDRESS_VERB.test(l))) return "addressLine1";
   // "Hear about" only as the source of the application: "We would love to
   // hear about why you are interested" (Scale AI) is a motivation question.
