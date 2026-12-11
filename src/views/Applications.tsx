@@ -319,6 +319,7 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
                                 <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
                               )}
                               {x.detail && <p className="text-gray-500">{x.detail}</p>}
+                              {x.prefilled && <p className="text-xs/5 text-gray-400">Filled in by the site (your résumé or an earlier application there)</p>}
                               {x.more && <p className="mt-1 line-clamp-2 text-gray-500">{x.more}</p>}
                             </>
                           )}
@@ -673,7 +674,7 @@ export default function Applications({ user }: { user: AuthUser }) {
 
 // ── The form, in order ───────────────────────────────────────────────────────
 
-interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string; links?: string[]; cont?: boolean }
+interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string; links?: string[]; cont?: boolean; prefilled?: boolean }
 
 // Records from before the form's order was saved: the person's details, then
 // the board's questions by id (Greenhouse numbers them down the form), then
@@ -693,7 +694,10 @@ function fallbackRank(key: string, label: string): number {
 function formItems(a: ApplicationRow): FormItem[] {
   const log = a.answersLog;
   const entries: [string, AnswerLogEntry][] = Array.isArray(log) ? log.map((v, i) => [String(i), v]) : log && typeof log === "object" ? Object.entries(log) : [];
-  const filled = entries.map(([key, v]) => ({ key, label: String(v?.label || key), answer: String(v?.answer ?? ""), type: String(v?.type || ""), needs: false, note: "", order: v?.order }));
+  // Every field is saved, the ones left blank too ("empty"); the blank ones are not listed here.
+  const filled = entries
+    .filter(([, v]) => !(v?.source === "empty" && !String(v?.answer ?? "").trim()))
+    .map(([key, v]) => ({ key, label: String(v?.label || key), answer: String(v?.answer ?? ""), type: String(v?.type || ""), needs: false, note: "", order: v?.order, prefilled: v?.source === "prefilled" }));
   const needs = (a.status !== "submitted" && Array.isArray(a.needsAttention) ? a.needsAttention : [])
     .map((n) => ({ key: String(n.path || n.label || ""), label: String(n.label || n.path || ""), answer: "", type: "", needs: true, note: String(n.note || ""), order: n.order }));
   // An item still open is shown once, as open.

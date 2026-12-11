@@ -101,11 +101,13 @@ for (const r of rows) {
   rowLocation = String(Object.values(r.answersLog || {}).find((v) => /^location( \(city\))?$|^city$/i.test(String(v.label || "").trim()))?.answer || "").split(",")[0].trim();
   for (const v of Object.values(r.answersLog || {})) {
     const label = String(v.label || ""), answer = String(v.answer ?? "").trim(), type = String(v.type || "");
-    if (!label || !answer) continue;
+    if (!label || !answer || v.source === "empty") continue;
     answers++;
+    // What the site filled itself (its résumé import, an earlier application: source "prefilled") went out and is
+    // checked, but today's rules did not write it, so it is not replayed.
     const key = `${label}|${type}|${/^(yes|no)$/i.test(answer)}`;
-    if (!seenLabel.has(key)) seenLabel.set(key, nowAnswer(label, type, answer));
-    const now = seenLabel.get(key);
+    if (v.source !== "prefilled" && !seenLabel.has(key)) seenLabel.set(key, nowAnswer(label, type, answer));
+    const now = v.source === "prefilled" ? null : seenLabel.get(key);
     for (const [id, [, test]] of Object.entries(CHECKS)) {
       let hit = false; try { hit = test(label, answer); } catch { hit = false; }
       if (hit) { const t = tally[id]; t.was.add(r.id); t.wasAnswers++; const at = String(r.submittedAt || r.appliedAt || ""); if (at > t.last) t.last = at; }

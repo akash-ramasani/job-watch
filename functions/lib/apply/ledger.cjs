@@ -97,7 +97,8 @@ const int = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.trunc(Number(v
 function cleanAnswers(log) {
   const out = {};
   if (!log || typeof log !== "object") return out;
-  for (const [k, v] of Object.entries(log).slice(0, 150)) {
+  // Every field of the form is kept, the ones the site filled and the blank ones too (2026-12-11): up to 400.
+  for (const [k, v] of Object.entries(log).slice(0, 400)) {
     if (!v || typeof v !== "object") continue;
     out[str(k, 200)] = { label: str(v.label, 300), answer: str(v.answer, 4000), type: str(v.type, 30), ...(v.source ? { source: str(v.source, 20) } : {}), ...(Number.isFinite(Number(v.order)) && v.order !== null && v.order !== "" ? { order: int(v.order) } : {}) };
   }

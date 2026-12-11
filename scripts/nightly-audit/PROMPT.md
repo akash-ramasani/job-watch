@@ -10,7 +10,9 @@ the report under "Needs the owner".
 ## Data (read-only)
 
 - `node scripts/replay-history.mjs --pull` refreshes `scripts/.cache/apps.jsonl` (every application of the
-  owner: `answersLog` = { key: { label, answer, type, source, order } }, `needsAttention`, `gateReasons`,
+  owner: `answersLog` = { key: { label, answer, type, source, order } } (every field of the form: source "prefilled" is
+  what the site filled itself from the résumé import or an earlier application, "empty" a field left blank),
+  `needsAttention`, `gateReasons`,
   `lastError`, `status`, `submittedAt`, `attempts`, `source` = board) and then replays every submitted answer
   through today's rules: the "today's rules" column of its checks must stay 0.
 - `node scripts/replay-history.mjs --diffs` lists Yes/No answers today's rules would answer differently.

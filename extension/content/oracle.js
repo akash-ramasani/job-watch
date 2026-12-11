@@ -126,7 +126,7 @@
   function ledger(event, extra = {}) {
     if (!AUTO || !JOB?.id) return Promise.resolve({ ok: false, error: "not an auto-apply tab" });
     if (event === "filled") filledNeeds = Array.isArray(extra.needsAttention) ? extra.needsAttention.length : 0;
-    const meta = event === "start" ? { jobTitle: JOB.title || "", companyName: JOB.companyName || "" } : { jobTitle: JOB.title || "", companyName: JOB.companyName || "", answersLog: ANSWERS, filledCount: Object.keys(ANSWERS).length, flow: "engine", schemaSource: "oracle-dom" };
+    const meta = event === "start" ? { jobTitle: JOB.title || "", companyName: JOB.companyName || "" } : { jobTitle: JOB.title || "", companyName: JOB.companyName || "", answersLog: ANSWERS, filledCount: Object.values(ANSWERS).filter((a) => a.source !== "empty").length, flow: "engine", schemaSource: "oracle-dom" };
     return sendMsg({ type: "APPLICATION_EVENT", event, ...formKeyNow(), ...meta, ...extra });
   }
   const SUBMITTED_KEY = "jwOrcSubmitPressed";
@@ -1042,6 +1042,7 @@
     const imported = await limit(doImport(fields), 90000, "profile import");
     if (imported) {
       trace("profile-import", imported);
+      if (imported.picked) ANSWERS["résumé import"] = ANSWERS["résumé import"] || { label: "Resume (imported into the form)", answer: String(imported.picked), type: "file", order: answerOrder++, source: "resume" };
       // The page after the import: read again from the top.
       const again = await limit(scan({ readOptions: true }), 120000, "reading the page after the import");
       if (Array.isArray(again)) { fields = again; for (const f of fields) fieldTypes.set(f.id, f.type); }
@@ -1219,15 +1220,32 @@
     errors = errors.filter((e) => !(e.id && parkedIds.includes(e.id)) && !e.partner);
     for (const l of parked) PARKED.add(l);
     const diag = after.filter((f) => f.required && !f.filled && !personal(f)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
-    // What this page now holds, for the application's record (the Applications page lists it in the form's order).
+    // What this page now holds, for the application's record (the Applications page lists it in the form's order):
+    // every field (the owner, 2026-12-11: "save all fields"). What JobWatch filled carries its source; what the
+    // site filled itself (its résumé import, the person's earlier application on that site) is "prefilled"; a field
+    // left blank is kept too, as "empty".
     for (const f of after) {
-      if (!f.filled) continue;
       const fill = allFills.find((x) => x.path === f.id);
-      const ans = f.type === "file" ? String(results[f.id]?.picked || f.current || "attached") : String(f.current ?? "").slice(0, 2000);
-      if (!clean(ans)) continue;
+      const ans = !f.filled ? "" : f.type === "file" ? String(results[f.id]?.picked || f.current || "attached") : String(f.current ?? "").slice(0, 2000);
+      const had = fields.find((x) => x.id === f.id);
+      const source = !clean(ans) ? "empty" : fill?.source ? String(fill.source) : had?.filled ? "prefilled" : "";
       const key = `${f.section || title}|${f.label}`.slice(0, 300);
-      if (ANSWERS[key]) ANSWERS[key].answer = ans;
-      else ANSWERS[key] = { label: f.label, answer: ans, type: f.type, order: answerOrder++, ...(fill?.source ? { source: String(fill.source) } : {}) };
+      if (ANSWERS[key]) { if (clean(ans) || ANSWERS[key].source === "empty") Object.assign(ANSWERS[key], { answer: ans, ...(source ? { source } : {}) }); }
+      else ANSWERS[key] = { label: f.label, answer: ans, type: f.type, order: answerOrder++, ...(source ? { source } : {}) };
+    }
+    // Entries the site keeps as tiles, not boxes (work and education history, licenses, skills, languages: Oracle's
+    // résumé import or an earlier application put them there): each block's entries as they read on the page.
+    for (const blk of [...document.querySelectorAll(".apply-flow-block--work-and-education-timeline, .apply-flow-block--tile-profile-items, .apply-flow-block--unique-tile-profile-items")].filter(visible)) {
+      const head = clean(textOf(blk.querySelector(".apply-flow-block__title")) || "");
+      const list = blk.querySelector(".apply-flow-block__form-list") || blk;
+      // The live text (a detached copy has no line breaks), less the "Add Experience"-style buttons.
+      const buttons = new Set([...list.querySelectorAll("button, [role=button]")].map((b) => clean(textOf(b))).filter((t) => /^add\b/i.test(t)));
+      const lines = String(list.innerText || "").split(/\n+/).map((l) => clean(l)).filter((l) => l && !buttons.has(l) && !/^(edit|delete|remove|add [a-z ]+|fields to fix:? ?\d*)$/i.test(l));
+      if (!head) continue;
+      const key = `${title}|tiles|${head}`.slice(0, 300);
+      const ans = [...new Set(lines)].join(" · ").slice(0, 3000);
+      if (ANSWERS[key]) { ANSWERS[key].answer = ans; ANSWERS[key].source = ans ? "prefilled" : "empty"; }
+      else ANSWERS[key] = { label: head, answer: ans, type: "entries", order: answerOrder++, source: ans ? "prefilled" : "empty" };
     }
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
     trace("page", {

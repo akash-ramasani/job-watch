@@ -142,6 +142,11 @@
   // ── Fill one batch of fields ──────────────────────────────────────────────
   let pkgCache = null; // the last computed package (resume bytes, history)
   const answersLog = {};
+  // Every other field the steps showed (the owner, 2026-12-11: "save all fields"): what the site filled itself (its
+  // résumé parse, the person's earlier application on that site) as "prefilled", a field left blank as "empty".
+  // Kept apart from answersLog, which also says what this run filled (a resume is never uploaded twice).
+  const pageLog = {};
+  const fullLog = () => ({ ...pageLog, ...answersLog });
   const attention = new Map(); // label -> { path, note }
   const ripFills = new Map();  // Rippling: path -> every fill computed for this form (put back when the form drops one)
   let started = false;
@@ -614,6 +619,13 @@
     currentWork = "";
     after = await scanNow().then((x) => (x.length ? x : after));
     errs = await errorsNow();
+    for (const d of after) {
+      if (d.type === "password" || answersLog[d.id]) continue;
+      const st = await gen("fieldState", d.id).catch(() => null);
+      const text = String(st?.text ?? d.current ?? "").replace(/\s+/g, " ").trim();
+      const has = (st ? !!st.filled : !!d.filled) && !!text && !(d.type === "yesno" && text === "no");
+      pageLog[d.id] = { label: d.label || d.id, answer: has ? text.slice(0, 2000) : "", type: d.type, source: has ? "prefilled" : "empty", step: lastStep };
+    }
     for (const d of after.filter((x) => x.required && !x.filled)) {
       if (!attention.has(d.label)) attention.set(d.label, { path: d.id, note: "still empty after the check" });
     }
@@ -658,7 +670,7 @@
       banner(`JobWatch filled ${filled} field${filled === 1 ? "" : "s"}${stepLabel ? ` (${stepLabel})` : ""}. Review, then ${next} yourself.`);
     }
     ledger("filled", {
-      jobTitle: header.jobTitle, companyName: header.companyName, answersLog,
+      jobTitle: header.jobTitle, companyName: header.companyName, answersLog: fullLog(),
       needsAttention: [...attention.entries()].map(([label, v]) => ({ label, path: v.path, note: v.note })),
       filledCount: filled, flow: "engine", schemaSource: `${source}-dom`, reasons: pkgCache?.reasons || [],
     }).then((r) => { if (!r?.ok) warn("ledger(filled) failed:", r?.error); });
@@ -1006,7 +1018,7 @@
       if (await gen("submitted").catch(() => false)) {
         const text = (document.body?.innerText || "").slice(0, 3000);
         trace("result", { status: "submitted", note: "", confirmation: text.slice(0, 1500) });
-        await ledger("submitted", { jobTitle: header.jobTitle, companyName: header.companyName, answersLog });
+        await ledger("submitted", { jobTitle: header.jobTitle, companyName: header.companyName, answersLog: fullLog() });
         submittedSeen = true;
         banner("JobWatch: submitted. Workday confirmed the application.");
         return autoReport("submitted", "");
@@ -1204,7 +1216,7 @@
     if (!st) return autoReport("needs_attention", "filled; not submitted: could not read Rippling's page");
     // Rippling's confirmation is already up (sent by hand while this ran): recorded, nothing pressed.
     if (st.submitted) {
-      if (!submittedSeen) { submittedSeen = true; await ledger("submitted", { ...meta, answersLog }); }
+      if (!submittedSeen) { submittedSeen = true; await ledger("submitted", { ...meta, answersLog: fullLog() }); }
       stopped = true;
       return autoReport("submitted", "submitted by hand");
     }
@@ -1270,7 +1282,7 @@
       const wrong = left.filter((i) => i.severity === "wrong" && required.get(nrm(i.question)));
       if (wrong.length) {
         const needsAttention = wrong.map((i) => ({ label: String(i.question).slice(0, 200), path: "", note: `review before Submit: ${i.problem}${i.fix ? ` (should be: ${i.fix})` : ""}` }));
-        ledger("filled", { ...meta, answersLog, needsAttention, flow: "engine", schemaSource: `${source}-dom`, reasons: pkgCache?.reasons || [] });
+        ledger("filled", { ...meta, answersLog: fullLog(), needsAttention, flow: "engine", schemaSource: `${source}-dom`, reasons: pkgCache?.reasons || [] });
         say("these answers look wrong and could not be fixed. Check them, then press Apply.");
         return autoReport("needs_attention", `review: ${wrong.map((i) => `${String(i.question).slice(0, 50)}: ${i.problem}`).slice(0, 3).join("; ")}`.slice(0, 300));
       }
@@ -1278,6 +1290,7 @@
     if (!AUTO) return; // the person took over meanwhile
 
     let readyAtPress = false, pressedAt = 0;
+    const sfLog = fullLog(); // the submit flow adds its fixes to it; they come back to answersLog below
     const r = await window.__jwSubmit({
       name: "Rippling",
       prefix: "Auto-apply",
@@ -1310,11 +1323,12 @@
       beforeClick: async () => { readyAtPress = (await stateNow())?.button === "ready"; pressedAt = Date.now(); },
       afterWatch: async (round) => log(`after Apply ${round + 1}:`, await stateNow()),
       ledger: (event, extra) => ledger(event, { ...meta, flow: "engine", schemaSource: `${source}-dom`, ...extra }),
-      answersLog,
+      answersLog: sfLog,
       meta,
       needs: [...attention.keys()],
       quietMs: 35000,
     }).catch((e) => ({ status: "needs_attention", note: `the Submit flow failed: ${String(e?.message || e).slice(0, 160)}` }));
+    for (const [k, v] of Object.entries(sfLog)) if (!(k in pageLog) && !answersLog[k]) answersLog[k] = v;
     log("apply result:", r);
     if (r?.status === "submitted") { submittedSeen = true; stopped = true; return autoReport("submitted", ""); }
     // Rippling says an application from this person is already there.
@@ -1374,7 +1388,7 @@
     if (isWorkday && started && !submittedSeen && !onApplyFlow() && await gen("submitted").catch(() => false)) {
       submittedSeen = true;
       trace("result", { status: "submitted", note: "submitted by hand", page: location.href });
-      await ledger("submitted", { jobTitle: header.jobTitle, companyName: header.companyName, answersLog });
+      await ledger("submitted", { jobTitle: header.jobTitle, companyName: header.companyName, answersLog: fullLog() });
       banner("JobWatch: application recorded as submitted.");
       if (AUTO) autoReport("submitted", "submitted by hand");
       return;
@@ -1389,7 +1403,7 @@
       if (started && await gen("submitted").catch(() => false)) {
         if (started && !submittedSeen) {
           submittedSeen = true;
-          ledger("submitted", { jobTitle: header.jobTitle, companyName: header.companyName, answersLog }).then(() => banner("JobWatch: application recorded as submitted."));
+          ledger("submitted", { jobTitle: header.jobTitle, companyName: header.companyName, answersLog: fullLog() }).then(() => banner("JobWatch: application recorded as submitted."));
         }
         // A Rippling auto-apply tab the person sent by hand before auto-apply did.
         if (AUTO && isRippling) autoReport("submitted", "submitted by hand");
