@@ -290,8 +290,13 @@ export interface FetchRun {
   jobsKeptRecent?: number;
   jobsWritten?: number;
   recentCutoffIso?: string;
+  /** Jobs this run kept out of the feed, by reason. */
+  dropped?: Partial<Record<DropReason, number>> | null;
   [field: string]: unknown;
 }
+
+/** Why a job was kept out of the feed (functions/index.js DROP_KEY, recheckJobPlaces). */
+export type DropReason = "abroadLocation" | "abroadBoard" | "abroadDescription" | "notUs" | "old" | "purged";
 
 /** A user row on the admin Users page: the user document plus its id. */
 export interface AdminUserRow extends UserMeta {

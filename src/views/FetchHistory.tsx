@@ -3,10 +3,10 @@
 import { RowSkeleton } from "../components/kit";
 import { useEffect, useMemo, useState } from "react";
 import { db } from "../firestore";
-import { collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
+import { collection, query, orderBy, limit, onSnapshot, doc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import { ADMIN_UID } from "../lib/constants";
-import type { AuthUser, FetchRun, FirestoreDate } from "../types";
+import type { AuthUser, DropReason, FetchRun, FirestoreDate } from "../types";
 import { hasToDate, type ChartTooltipProps, type SyncChartPoint } from "../types/admin";
 import {
   AreaChart,
@@ -64,6 +64,17 @@ function fmtDuration(ms: number): string {
 }
 
 
+// Why jobs were kept out of the feed, in the order shown.
+const DROP_LABEL: Record<DropReason, string> = {
+  abroadLocation: "Location abroad",
+  abroadBoard: "Board says abroad",
+  abroadDescription: "Description says abroad",
+  notUs: "No US location",
+  old: "Older than the cutoff",
+  purged: "Removed by the nightly re-check",
+};
+const DROP_ORDER = Object.keys(DROP_LABEL) as DropReason[];
+
 function CustomTooltip({ active, payload, label }: ChartTooltipProps) {
   if (!active || !payload?.length) return null;
   return (
@@ -82,6 +93,20 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
   const [runs, setRuns] = useState<FetchRun[]>([]);
   const [runsLoaded, setRunsLoaded] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [dropDays, setDropDays] = useState<Record<string, Partial<Record<DropReason, number>>>>({});
+
+  // Daily counts of jobs kept out of the feed (users/{admin}/syncState/drops, written by the sync and the 3 AM re-check).
+  useEffect(() => {
+    if (!user?.uid) return;
+    return onSnapshot(doc(db, "users", ADMIN_UID, "syncState", "drops"), (d) => setDropDays((d.data()?.days as Record<string, Partial<Record<DropReason, number>>>) || {}), () => setDropDays({}));
+  }, [user?.uid]);
+
+  const dropWeek = useMemo(() => {
+    const days = Object.keys(dropDays).sort().slice(-7);
+    const totals = Object.fromEntries(DROP_ORDER.map((k) => [k, 0])) as Record<DropReason, number>;
+    for (const d of days) for (const k of DROP_ORDER) totals[k] += Number(dropDays[d]?.[k] || 0);
+    return { days, totals, sum: DROP_ORDER.reduce((n, k) => n + totals[k], 0) };
+  }, [dropDays]);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -134,6 +159,7 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
     const keptRecent = Number(r.jobsKeptRecent ?? 0);
     const durationMs = Number(r.durationMs ?? 0);
     const recentCutoffIso = r.recentCutoffIso ? new Date(r.recentCutoffIso) : null;
+    const droppedHere = DROP_ORDER.filter((k) => Number(r.dropped?.[k] || 0) > 0);
 
     return (
       <li
@@ -252,6 +278,17 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
                   </div>
                 </div>
 
+                {droppedHere.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700 bg-gray-50/50 p-4 rounded-xl ring-1 ring-inset ring-gray-100">
+                    <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest">Kept out</span>
+                    {droppedHere.map((k) => (
+                      <span key={k}>
+                        {DROP_LABEL[k]} <span className="font-bold">{Number(r.dropped?.[k] || 0).toLocaleString()}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {hasError && (
                   <div className="p-4 rounded-xl bg-red-50 border border-red-100">
                     <span className="text-[10px] font-black uppercase text-red-700 tracking-widest block mb-2">
@@ -307,6 +344,33 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
               <Tooltip content={<CustomTooltip />} />
               <Area type="monotone" dataKey="written" stroke="#1a1919" strokeWidth={2} fill="url(#colorJobs)" name="Jobs Written" />
             </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {/* ═══ KEPT OUT OF THE FEED ═══ */}
+      {dropWeek.days.length > 0 && (
+        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
+          <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400">Jobs kept out, last {dropWeek.days.length} day{dropWeek.days.length === 1 ? "" : "s"}</h3>
+          <p className="text-2xl font-bold text-gray-900 mt-1">{dropWeek.sum.toLocaleString()}</p>
+          <ul className="mt-4 divide-y divide-gray-100">
+            {DROP_ORDER.map((k) => (
+              <li key={k} className="flex items-center justify-between py-2 text-sm">
+                <span className="text-gray-600">{DROP_LABEL[k]}</span>
+                <span className="font-semibold tabular-nums text-gray-900">{dropWeek.totals[k].toLocaleString()}</span>
+              </li>
+            ))}
+          </ul>
+          <ResponsiveContainer width="100%" height={160}>
+            <BarChart data={dropWeek.days.map((d) => ({ label: d.slice(5), ...Object.fromEntries(DROP_ORDER.map((k) => [k, Number(dropDays[d]?.[k] || 0)])) }))} margin={{ top: 16, right: 5, left: -20, bottom: 5 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f4f2f0" />
+              <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} allowDecimals={false} />
+              <Tooltip content={<CustomTooltip />} />
+              {DROP_ORDER.map((k, i) => (
+                <Bar key={k} dataKey={k} stackId="d" name={DROP_LABEL[k]} fill={["#1a1919", "#3f3f46", "#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7"][i]} />
+              ))}
+            </BarChart>
           </ResponsiveContainer>
         </div>
       )}

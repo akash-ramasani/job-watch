@@ -125,6 +125,7 @@ const { normalizeToMapLocation } = require("./lib/locationNormalizer.cjs");
 const { describeDevice, relayName } = require("./lib/deviceInfo.cjs");
 const { tectonicAvailable, validateResumeTex, compileResumeTex } = require("./lib/resumePdf.cjs");
 const { chooseResumeLocation } = require("./lib/resumeLocation.cjs");
+const jobPlace = require("./lib/jobPlace.cjs");
 const { FIT_VERSION, assessJobFit, buildProfileText, profileStampOf, candidateYearsOf, screenedFit, isSoftwareCandidate, recentTitlesOf, PROMPT_VERSION } = require("./lib/jobFit.cjs");
 const { familiesForProfile, shouldAssess, targetsKey, FAMILY_IDS } = require("./lib/jobFamilies.cjs");
 const { ruleAssessJob, profileSkills, RULE_VERSION } = require("./lib/ruleScore.cjs");
@@ -865,6 +866,7 @@ async function syncAllUsersNow() {
             fetchMs: summary.fetchMs ?? null,
             jobsFetched: summary.jobsFetched,
             jobsKeptRecent: summary.jobsKeptRecent,
+            dropped: summary.dropped || null,
             deferredFeeds: summary.deferredFeeds ?? 0,
             workdayRead: summary.workdayRead ?? 0,
           },
@@ -1179,6 +1181,7 @@ async function runSyncNowLocked(req, res, userId) {
           fetchMs: summary.fetchMs ?? null,
           jobsFetched: summary.jobsFetched,
           jobsKeptRecent: summary.jobsKeptRecent,
+          dropped: summary.dropped || null,
         },
         { merge: true }
       );
@@ -1434,6 +1437,8 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
 
   let jobsFetched = 0;
   let jobsKeptRecent = 0;
+  const dropped = { abroadLocation: 0, abroadBoard: 0, abroadDescription: 0, notUs: 0, old: 0 };
+  const droppedSamples = []; // location strings kept out this run, for the 3 AM audit
   let jobsWritten = 0;
   let jdStructured = 0;
 
@@ -1581,13 +1586,21 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           .map((j) => normalizeJobMinimal(j, { source, companyName, companyKey: feedId, now, url }))
           .filter(Boolean);
 
-        const locationFiltered = normalized.filter(jobMatchesLocationFilter);
+        // Jobs kept out, by reason (Sync History's "kept out" card; the nightly audit reads them too).
+        const locationFiltered = normalized.filter((j) => {
+          if (jobInUS(j)) return true;
+          const k = DROP_KEY[j.place?.why] || "notUs";
+          dropped[k] = (dropped[k] || 0) + 1;
+          if (droppedSamples.length < 40 && j.locationName) droppedSamples.push({ l: String(j.locationName).slice(0, 200), w: k, ...(j.place?.abroad ? { e: String(j.place.abroad).slice(0, 160) } : {}) });
+          return false;
+        });
 
         const recentOnly = isIdSource
           ? locationFiltered
           : locationFiltered.filter(
             (j) => j.sourceUpdatedTs && j.sourceUpdatedTs.toMillis() >= recentCutoffMs
           );
+        dropped.old += locationFiltered.length - recentOnly.length;
 
         jobsKeptRecent += recentOnly.length;
 
@@ -1845,7 +1858,8 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     logger.warn(`feed cache save failed for ${userId}: ${err?.message || err}`);
   }
   if (notDue) logger.info(`sync ${userId}: ${notDue} feed(s) of the slower sources read under ${SLOW_SOURCE_GAP_MS / 1000} s ago wait for the next run`);
-  logger.info(`sync ${userId}: ${jobsWritten} job(s) written (${jobsNew} new), ${scoreQueued} handed to the scorer in ${waves} wave(s)`);
+  logger.info(`sync ${userId}: ${jobsWritten} job(s) written (${jobsNew} new), ${scoreQueued} handed to the scorer in ${waves} wave(s); kept out: ${JSON.stringify(dropped)}`);
+  await recordDrops(db, userId, dropped, droppedSamples).catch((err) => logger.warn(`drop counts not saved for ${userId}: ${err?.message || err}`));
 
   return {
     ok: true,
@@ -1856,6 +1870,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     fetchMs,
     jobsFetched,
     jobsKeptRecent,
+    dropped,
     deferredFeeds,
     workdayRead: Object.keys(wdRead).length,
     workdayWaiting,
@@ -1894,7 +1909,7 @@ async function harvestFeedJobs({ userId, feed, since, until, wantJob, retainUnti
   const jobs = raw
     .map((j) => normalizeJobMinimal(j, { source, companyName, companyKey: feed.id, now, url }))
     .filter(Boolean)
-    .filter(jobMatchesLocationFilter)
+    .filter(jobInUS)
     .filter((j) => {
       const t = j.sourceUpdatedTs?.toMillis?.();
       return t != null && t >= since.getTime() && t < until.getTime();
@@ -3126,13 +3141,31 @@ function descPartsOf(rawJob, source) {
 }
 
 function normalizeJobMinimal(rawJob, ctx) {
-  const job = normalizeJobFields(rawJob, ctx);
+  const job = withPlace(normalizeJobFields(rawJob, ctx), rawJob, ctx);
   if (!job || job.descParts) return job;
   try {
     const source = String(ctx.source || "");
     const apiPay = source.includes("ashby") ? rawJob.compensation?.compensationTierSummary || rawJob.compensation?.scrapeableCompensationSalarySummary || null : null;
     return attachDescParts(job, descPartsOf(rawJob, source), apiPay);
   } catch { return job; }
+}
+
+/** Where the job is, read once (lib/jobPlace.cjs): the board's countries, the location text, then the description. */
+function withPlace(job, rawJob, ctx) {
+  if (!job) return job;
+  try {
+    job.countries = jobPlace.countriesOf(rawJob, String(ctx?.source || ""));
+    job.place = placeOfJob(job);
+  } catch (err) { logger.warn(`place not read for ${job.jobDocId}: ${err?.message || err}`); }
+  return job;
+}
+const usWording = (s) => US_SIGNAL_RE.test(String(s || "").replace(/\bnon[-\s]?(?:us|u\.s\.)\b/gi, " ").replace(/[-–—_]+/g, " "));
+function placeOfJob(job) {
+  return jobPlace.placeOfJob(job, { textInUS: jobMatchesLocationFilter, abroadOnly: locationOnlyAbroad, usWording });
+}
+/** In the US by the job's place when it has one (read at intake), else by its location text. */
+function jobInUS(job) {
+  return job?.place && typeof job.place.inUS === "boolean" ? job.place.inUS : jobMatchesLocationFilter(job);
 }
 
 function normalizeJobFields(rawJob, ctx) {
@@ -3561,6 +3594,68 @@ function jobMatchesLocationFilter(job) {
   if (!jobMatchesLocationFilterBase(job)) return false;
   const tokens = Array.isArray(job.locationTokens) ? job.locationTokens : [];
   return !locationOnlyAbroad(String(tokens[0] || ""), tokens.slice(1));
+}
+
+// ── Jobs kept out of the feed, counted by reason ────────────────────────────────────────────────────────────────
+const DROP_KEY = { "abroad-location": "abroadLocation", "abroad-board": "abroadBoard", "abroad-description": "abroadDescription", "not-us-text": "notUs" };
+/** Today's counts (Pacific day) in users/{uid}/syncState/drops: { days: { "2026-12-10": { abroadLocation: 3, … } } }. */
+async function recordDrops(dbi, userId, counts, samples = []) {
+  const inc = {};
+  for (const [k, v] of Object.entries(counts || {})) if (v > 0) inc[k] = admin.firestore.FieldValue.increment(v);
+  if (!Object.keys(inc).length && !samples.length) return;
+  const day = new Date(Date.now() - 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const data = { updatedAt: admin.firestore.Timestamp.now() };
+  if (Object.keys(inc).length) data.days = { [day]: inc };
+  // The location strings kept out, each once a day (arrayUnion), for the nightly audit.
+  if (samples.length) data.samples = { [day]: admin.firestore.FieldValue.arrayUnion(...samples) };
+  await dbi.collection("users").doc(userId).collection("syncState").doc("drops").set(data, { merge: true });
+}
+
+/**
+ * The nightly re-check: every saved job is read again with today's location rules (lib/jobPlace.cjs, without the
+ * description, which was read when the job came in). A job that is no longer in the US is removed with its scores, so
+ * a rule fixed today also clears the jobs that came in before it (27 jobs abroad sat in the feed until 2026-12-10).
+ */
+async function recheckJobPlaces(userId) {
+  const col = db.collection("users").doc(userId).collection("jobs");
+  const gone = [];
+  const why = {};
+  let last = null, seen = 0;
+  for (;;) {
+    let q = col.orderBy(admin.firestore.FieldPath.documentId()).select("locationName", "locationTokens", "title", "countries", "isRemote", "place").limit(1000);
+    if (last) q = q.startAfter(last);
+    const snap = await q.get();
+    if (snap.empty) break;
+    for (const d of snap.docs) {
+      seen += 1;
+      const j = d.data();
+      if (!j.locationName && !(j.locationTokens || []).length) continue;
+      const p = placeOfJob({ ...j, locationTokens: Array.isArray(j.locationTokens) && j.locationTokens.length ? j.locationTokens : extractLocationTokens(j.locationName || ""), fullDescription: null });
+      if (!p.inUS) { gone.push(d.id); why[p.why] = (why[p.why] || 0) + 1; }
+    }
+    last = snap.docs[snap.docs.length - 1];
+    if (snap.size < 1000) break;
+  }
+  if (gone.length) {
+    const users = await db.collection("users").listDocuments();
+    for (let i = 0; i < gone.length; i += 400) {
+      const b = db.batch();
+      for (const id of gone.slice(i, i + 400)) {
+        b.delete(col.doc(id));
+        for (const u of users) b.delete(u.collection("jobScores").doc(id));
+      }
+      await b.commit();
+    }
+    await recordDrops(db, userId, { purged: gone.length });
+  }
+  // Keep two weeks of daily counts.
+  const ref = db.collection("users").doc(userId).collection("syncState").doc("drops");
+  const dropsDoc = (await ref.get()).data() || {};
+  const old = Object.keys(dropsDoc.days || {}).sort().slice(0, -14);
+  const oldSamples = Object.keys(dropsDoc.samples || {}).sort().slice(0, -3);
+  if (old.length || oldSamples.length) await ref.update(Object.fromEntries([...old.map((d) => [`days.${d}`, admin.firestore.FieldValue.delete()]), ...oldSamples.map((d) => [`samples.${d}`, admin.firestore.FieldValue.delete()])]));
+  logger.info(`recheckJobPlaces ${userId}: ${seen} jobs read, ${gone.length} no longer in the US removed ${JSON.stringify(why)}`);
+  return { seen, removed: gone.length, why };
 }
 
 /** Does this location name only places outside the US? Tokens added beside it from a US country code count as US. */
@@ -6475,6 +6570,8 @@ exports.dailyAggregationReconciliation = onSchedule(
       const lockToken = await acquireSyncLock("nightlyRebuild", { holdMs: 5 * 60 * 1000, waitMs: 4 * 60 * 1000 });
       if (!lockToken) logger.warn("dailyAggregationReconciliation: the sync lock is still held; rebuilding anyway");
       try {
+        // Saved jobs read again with today's location rules first; the lists are rebuilt without the ones removed.
+        if (userId === ADMIN_UID) await recheckJobPlaces(userId).catch((err) => logger.error(`recheckJobPlaces failed: ${err?.message || err}`));
         const result = await rebuildAggregations(userId).finally(() => releaseSyncLock(lockToken));
         logger.info(`Aggregation rebuilt for ${userId}: ${result.totalJobs} jobs, ${result.cities} cities, ${result.companies} companies`);
         await archiveDeadFeeds(userId).catch((err) => logger.error(`archiveDeadFeeds failed: ${err?.message || err}`));
@@ -6498,5 +6595,5 @@ exports.dailyAggregationReconciliation = onSchedule(
 // so Firebase's function discovery never sees it and nothing is deployed for it.
 Object.defineProperty(module.exports, "__internals", {
   enumerable: false,
-  value: { fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, locationOnlyAbroad, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
+  value: { fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, locationOnlyAbroad, placeOfJob, jobInUS, recheckJobPlaces, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
 });

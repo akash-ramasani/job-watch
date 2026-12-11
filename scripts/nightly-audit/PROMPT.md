@@ -48,6 +48,25 @@ Look at applications whose `updatedAt` or `submittedAt` is in the last 24 hours.
   "today's rules" above 0 that was 0 before, and `--diffs` shows no new difference that is not the intended fix.
 - Comments in code say what was found and when (as the existing comments do).
 
+## Locations (every night, beside the applications)
+
+`node scripts/location-audit.mjs` lists the location strings the feed met in the last 24 hours that today's rules
+read in a doubtful way, and the jobs kept out of the feed and why. The rules: `functions/lib/jobPlace.cjs` (where a
+job is: board country, location text, then description), `functions/lib/resumeLocation.cjs` (the resume's city and
+ZIP, from the Census data in `functions/lib/data`), `functions/lib/eligibility.cjs` `abroadFromDescription`, and
+`jobMatchesLocationFilter` / `placeIsForeign` in `functions/index.js`.
+
+For each line, decide whether the rules got it right:
+- A US job kept out, or a job abroad kept in: wrong. Fix the rule.
+- The resume's city: the job's own city or its metro within 40 miles, a real ZIP of that place; San Francisco only
+  for remote, US-wide or abroad. A city the Census does not know yet (a new town, a base, a campus) goes in
+  `SITE_ALIASES` with the nearest real town.
+- Every fix gets a test with the real location string in `functions/test/resumeLocationAll.test.cjs` or
+  `functions/test/feedAbroad20261210.test.cjs`, and `cd functions && npm test` must pass, including the check of
+  all 12,124 saved locations.
+In the report, add "Locations": the counts (new jobs, kept out by reason), what you fixed, and anything doubtful you
+left, with the string.
+
 ## Rules you must keep
 
 - Legal-status answers come only from the Profile and are never guessed; when the Profile has no answer, the
@@ -64,6 +83,7 @@ Look at applications whose `updatedAt` or `submittedAt` is in the last 24 hours.
 ## Shipping (only when you changed code and every test passes)
 
 1. `git add` only the files you changed; commit to `main` with a message that says what was wrong and what now.
+   The message never names Claude: no "Co-Authored-By" or session lines, no mention of Claude anywhere.
 2. `git push origin main` (the website deploys itself from main).
 3. Server code changed: `cd functions && npx firebase deploy --only functions --non-interactive`. If some functions
    fail with "409 unable to queue", deploy those again by name.

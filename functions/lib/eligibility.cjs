@@ -272,4 +272,43 @@ function formEligibility(questions) {
   return [];
 }
 
-module.exports = { eligibilityOf, formEligibility, blockedReason, needsSponsorship, standingOf, restricted, sentencesOf, REASONS };
+// ── A job that is outside the US by its description ────────────────────────────────────────────────────────────
+// A posting whose location says only "Remote" (or nothing) but whose description says where the work is: "must be
+// based in Canada", "right to work in the UK", "LATAM-based", "Remote (Europe)", pay only in CAD/EUR/GBP. Clara's
+// three LATAM roles and Storyblok's Europe role were applied to on "Remote" (2026-11-23, 2026-12-10). A sentence that
+// also names the US ("based in the US or Canada") is a US job.
+const ABROAD = "canada|the uk|uk|united kingdom|great britain|england|scotland|ireland|europe|the eu|eu|european union|the eea|emea|latam|latin america|south america|mexico|brazil|argentina|colombia|chile|peru|costa rica|india|the philippines|philippines|germany|france|spain|portugal|poland|the netherlands|netherlands|sweden|denmark|norway|finland|italy|switzerland|austria|belgium|romania|ukraine|israel|australia|new zealand|singapore|japan|south africa|nigeria|kenya|egypt|turkey|türkiye|the uae|uae|united arab emirates|apac|asia";
+const ABROAD_RULES = [
+  // "must be based in Canada", "you need to be located in Europe", "should reside in LATAM"
+  new RegExp(String.raw`\b(?:must|need to|needs to|required to|should|have to|has to|will need to)\s+(?:be\s+)?(?:currently\s+|physically\s+|permanently\s+)?(?:based|located|living|residing|reside|live|resident)\s+(?:full[- ]time\s+)?(?:in|within)\s+(?:one of\s+)?(?:the following\s+)?(?:${ABROAD})\b`, "i"),
+  // "candidates must be residents of the UK", "applicants based in Mexico only"
+  new RegExp(String.raw`\b(?:candidates|applicants|you)\s+(?:must|need to|should)\s+(?:be\s+)?(?:legal\s+)?(?:residents?|citizens?)\s+of\s+(?:${ABROAD})\b`, "i"),
+  // "the right to work in the UK", "eligible to work in Canada", "authorized to work in the EU"
+  new RegExp(String.raw`\b(?:right|eligib\w*|authori[sz]\w*|permission|legally entitled|entitlement)\s+to\s+(?:live and\s+)?work\s+in\s+(?:${ABROAD})\b`, "i"),
+  // "this role is open to candidates in Canada", "the position is only available to those based in Europe"
+  new RegExp(String.raw`\b(?:this|the)\s+(?:role|position|job|opportunity|vacancy)\s+is\s+(?:only\s+)?(?:open|available)\s+(?:only\s+)?to\s+(?:candidates|applicants|residents|people|those|individuals)\s+(?:who are\s+)?(?:based\s+|located\s+|residing\s+|living\s+)?in\s+(?:${ABROAD})\b`, "i"),
+  // "LATAM-based", "Canada-only", "EU-based", "UK only"
+  new RegExp(String.raw`\b(?:${ABROAD})[- ](?:based|only)\b`, "i"),
+  // "Remote (LATAM)", "Remote - Europe", "fully remote within Canada"
+  new RegExp(String.raw`\bremote\s*(?:\(|-|–|—|,|within|in|across)\s*(?:${ABROAD})\b`, "i"),
+];
+const US_NAMED = /\b(?:us|u\.s\.|usa|united states|america(?!s)|american)\b/i;
+// Pay: amounts in other currencies, and none in US dollars.
+const FOREIGN_PAY = /(?:(?<![A-Za-z])(?:CAD|C\$|CA\$|A\$|AUD|GBP|EUR|MXN|MX\$|BRL|R\$|INR|SGD|S\$|NZD|CHF|SEK|PLN)\s?\d|[£€₹]\s?\d|\d[\d,.]*\s?(?:k\s)?(?:CAD|AUD|GBP|EUR|MXN|BRL|INR|SGD|NZD|CHF|SEK|PLN)\b)/;
+const US_PAY = /(?:\bUSD\b|(?<![A-Za-z])\$\s?\d)/;
+
+/** Where the description puts the job outside the US: the sentence, or "". */
+// A posting that also hires in the US ("For US based hires: …", "United States: $150,000") is a US job too.
+const US_HIRES = /\bfor\b[^.:]{0,40}\b(?:us|u\.s\.|usa|united states)\b[^.:]{0,25}\b(?:based|hires|candidates|applicants|employees)\b|\b(?:us|u\.s\.|usa|united states)(?:[- ]based)?\s*(?:pay|salary|base|compensation)?\s*(?:range)?\s*:\s*(?:USD\s?)?\$\s?\d/i;
+function abroadFromDescription(description) {
+  if (US_HIRES.test(String(description || ""))) return "";
+  for (const sentence of sentencesOf(description)) {
+    if (QUESTION.test(sentence) || US_NAMED.test(sentence)) continue;
+    if (ABROAD_RULES.some((re) => re.test(sentence))) return sentence.slice(0, 300);
+  }
+  const text = String(description || "");
+  if (FOREIGN_PAY.test(text) && !US_PAY.test(text.replace(/\b(?:C|CA|A|MX|R|S)\$/g, "X"))) return (text.match(FOREIGN_PAY) || [""])[0];
+  return "";
+}
+
+module.exports = { eligibilityOf, formEligibility, blockedReason, needsSponsorship, standingOf, restricted, sentencesOf, abroadFromDescription, REASONS };

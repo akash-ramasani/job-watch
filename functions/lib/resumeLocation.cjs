@@ -191,7 +191,7 @@ const SITE_ALIASES = [
   [/\bpeterson\s+(afb|sfb)\b/i, "Colorado Springs", "CO"], [/\bbuckley\s+(afb|sfb)\b/i, "Aurora", "CO"], [/\btinker\s+afb\b/i, "Oklahoma City", "OK"],
   [/\bwright[- ]patterson\s+afb\b/i, "Dayton", "OH"], [/\bkennedy\s+space\s+center\b/i, "Titusville", "FL"], [/\bpatrick\s+(afb|sfb)\b/i, "Cocoa Beach", "FL"],
   [/\beglin\s+afb\b/i, "Fort Walton Beach", "FL"], [/\bhill\s+afb\b/i, "Ogden", "UT"], [/\bminot\s+afb\b/i, "Minot", "ND"], [/\bfort\s+cavazos\b/i, "Killeen", "TX"],
-  [/\bfort\s+meade\b/i, "Fort Meade", "MD"], [/\bfort\s+detrick\b/i, "Frederick", "MD"], [/\bfort\s+bragg\b/i, "Fayetteville", "NC"], [/\bjb\s+lindsey\s+graham\b/i, "Charleston", "SC"], [/\bredstone\s+arsenal\b/i, "Huntsville", "AL"],
+  [/\bfort\s+meade\b/i, "Fort Meade", "MD"], [/\bfort\s+detrick\b/i, "Frederick", "MD"], [/\bstarbase\b/i, "Brownsville", "TX"], [/\bvandenberg\b/i, "Lompoc", "CA"], [/\bfort\s+bragg\b/i, "Fayetteville", "NC"], [/\bjb\s+lindsey\s+graham\b/i, "Charleston", "SC"], [/\bredstone\s+arsenal\b/i, "Huntsville", "AL"],
   [/\brocket\s+center\b/i, "Keyser", "WV"], [/\blos\s+alamos\b/i, "Los Alamos", "NM"], [/\bspace\s+coast\b/i, "Melbourne", "FL"],
 ];
 // Hyphenated city names that must survive dash splitting.
