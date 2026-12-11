@@ -193,6 +193,14 @@ const SITE_ALIASES = [
   [/\beglin\s+afb\b/i, "Fort Walton Beach", "FL"], [/\bhill\s+afb\b/i, "Ogden", "UT"], [/\bminot\s+afb\b/i, "Minot", "ND"], [/\bfort\s+cavazos\b/i, "Killeen", "TX"],
   [/\bfort\s+meade\b/i, "Fort Meade", "MD"], [/\bfort\s+detrick\b/i, "Frederick", "MD"], [/\bstarbase\b/i, "Brownsville", "TX"], [/\bvandenberg\b/i, "Lompoc", "CA"], [/\bfort\s+bragg\b/i, "Fayetteville", "NC"], [/\bjb\s+lindsey\s+graham\b/i, "Charleston", "SC"], [/\bredstone\s+arsenal\b/i, "Huntsville", "AL"],
   [/\brocket\s+center\b/i, "Keyser", "WV"], [/\blos\s+alamos\b/i, "Los Alamos", "NM"], [/\bspace\s+coast\b/i, "Melbourne", "FL"],
+  // Nightly location audit 2026-12-11: neighbourhoods, regions, bases and campuses the Census does not name, each read
+  // as its state's main city ("Crystal City, Virginia" and "Rosslyn, VA" as Richmond, "Southern CA" as San Francisco,
+  // "UT MAIN CAMPUS" as Salt Lake City) or as Washington, DC from a distribution centre's "DC" ("OMI Southaven MS DC").
+  [/\bcrystal\s+city\b.*\b(va|virginia)\b/i, "Arlington", "VA"], [/\brosslyn\b.*\b(va|virginia)\b/i, "Arlington", "VA"],
+  [/\bnorthern\s+(va|virginia)\b|\bnova\b(?=.*\b(va|virginia)\b)/i, "Arlington", "VA"], [/\bwestfields?\b.*\b(va|virginia)\b/i, "Chantilly", "VA"],
+  [/^\s*(southern\s+(ca|california)|so\s?cal)\s*$/i, "Los Angeles", "CA"] /* alone; beside Northern California it stays the state's city */, [/\but\s+main\s+campus\b/i, "Austin", "TX"],
+  [/\bsouthaven\b/i, "Southaven", "MS"], [/\bmccarran\b.*\b(nv|nevada)\b/i, "Sparks", "NV"] /* the town by Reno (Redwood Materials), not Las Vegas's old airport name */, [/\balys\s+beach\b/i, "Panama City Beach", "FL"],
+  [/\b(jb|joint\s+base)\s+lewis[- ]mcchord\b/i, "Lakewood", "WA"], [/\barizona\s+state\s+university\b/i, "Tempe", "AZ"],
 ];
 // Hyphenated city names that must survive dash splitting.
 const HYPHENATED = ["winston-salem", "wilkes-barre", "fuquay-varina", "sedro-woolley", "wright-patterson"];
@@ -260,6 +268,9 @@ function parseSegment(seg) {
     .replace(/\bnew york city\b/gi, "New York")
     .replace(/\bnyc\b/gi, "New York")
     .replace(/\bd\.c\.\b/gi, "DC")
+    // "Erie, Pa": a state code written in title case at the end (read as no place, so San Francisco; location audit
+    // 2026-12-11). Not "In", "Or", "Me", "Hi", "Oh", "Ok", which are also words.
+    .replace(/,\s*([A-Z][a-z])\s*$/, (m, c) => (STATE_CODES.has(c.toUpperCase()) && !/^(In|Or|Me|Hi|Oh|Ok|Ma|Mo|Al|De|La|Co|Id|Ne)$/.test(c) ? `, ${c.toUpperCase()}` : m))
     .trim();
   if (!s) return [];
   // "Great Neck, Nassau", "Mount Kisco, Westchester": New York's counties name the state.

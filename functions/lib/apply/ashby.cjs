@@ -468,7 +468,7 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     // Dates too: "Are you currently employed?" reads the present role, and
     // without endDate it answered No while the person works at Runn (The
     // Hartford, SHI, 2026-12).
-    roles: roles.map((r) => ({ title: r.title || r.role || "", company: r.company || r.employer || "", description: r.description || "", startDate: r.startDate || r.start || "", endDate: r.endDate || r.end || "", ...(r.current === true ? { current: true } : {}) })),
+    roles: roles.map((r) => ({ title: r.title || r.role || "", company: r.company || r.employer || "", description: r.description || "", startDate: r.startDate || r.start || "", endDate: r.endDate || r.end || "", location: r.location || "", ...(r.current === true ? { current: true } : {}) })),
     // For degree, license and "have you worked here" gates.
     education: Array.isArray(resume.education) ? resume.education : [],
     certifications: Array.isArray(resume.certifications) ? resume.certifications : [],

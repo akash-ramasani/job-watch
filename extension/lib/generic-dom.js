@@ -34,6 +34,16 @@
   function schoolishMismatch(term, got) {
     return SCHOOLISH.test(String(got || "")) && !SCHOOLISH.test(String(term || ""));
   }
+  // Inside a "How did you hear" category ("Job Board" > …) with no board of the person's: a board everyone in the US
+  // knows, then "Other", never another country's board. The first entry, "Instahyre" (an Indian board), went out for
+  // Workday's own posting (nightly audit 2026-12-11).
+  const ABROAD_BOARD = /\b(instahyre|naukri|foundit|monster ?india|timesjobs|shine(\.com)?|hirist|iimjobs|cutshort|apna|104|seek|jobstreet|jobsdb|stepstone|xing|totaljobs|reed|cv-?library|infojobs|computrabajo|occ|bumeran|catho|gupy|pracuj|hh\.ru|bayt|naukrigulf|zhaopin|51job|liepin|boss|rozee|mynavi|rikunabi|jobkorea|saramin|jobindex|kariera|eluta|jobbank|workopolis)\b|\b(india|asia|apac|emea|europe|latam|china|japan|canada|uk|mexico|brazil)\b/i;
+  const US_BOARD = [/^linkedin\b/i, /^indeed\b/i, /^glassdoor\b/i, /^ziprecruiter\b/i, /^dice\b/i, /^built ?in\b/i, /^monster\b(?!.*india)/i, /^careerbuilder\b/i];
+  function heardLeaf(labels) {
+    const ok = (labels || []).filter((t) => !ABROAD_BOARD.test(t) && !SCHOOLISH.test(t));
+    for (const re of US_BOARD) { const hit = ok.find((t) => re.test(String(t).trim())); if (hit) return hit; }
+    return ok.find((t) => /^other\b/i.test(String(t).trim())) || null;
+  }
 
   const sleep = (ms) => (window.__jwMainWait ? window.__jwMainWait(ms) : new Promise((r) => setTimeout(r, ms)));
   const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
@@ -630,6 +640,13 @@
         for (const w of [match, value, ...alternates].filter(Boolean)) if (!leaf && (leaf = bestMatch(sub, w, optText))) break;
         // No named board inside: "Other" before the first entry ("104", a
         // Taiwanese job site, under Kyndryl's "Job Board", 2026-11-10).
+        if (leaf && heardList && ABROAD_BOARD.test(optText(leaf))) leaf = null;
+        if (!leaf && heardList) {
+          const name = heardLeaf(sub.map(optText));
+          leaf = name ? sub.find((o) => optText(o) === name) : null;
+          // Nothing fit: leave the box empty rather than send a stranger's board.
+          if (!leaf) { await closeList(el); focusOut(el); return { ok: false, error: "no fitting board in the category", picked, seen: sub.map(optText).slice(0, 12) }; }
+        }
         leaf = leaf || sub.find((o) => /^other\b/i.test(optText(o))) || sub[0];
         realClick(optTarget(leaf));
         await sleep(450);
@@ -1422,5 +1439,5 @@
     }
     return { filled: !!clean(el.value), text: String(el.value ?? "") };
   }
-  window.__jwGeneric = { schoolishMismatch, fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
+  window.__jwGeneric = { schoolishMismatch, heardLeaf, fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
 })();

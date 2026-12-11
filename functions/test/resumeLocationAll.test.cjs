@@ -147,7 +147,7 @@ table("street addresses", [
 
 // ── Words that are not places ─────────────────────────────────────────────────────────────────────────────────────
 table("words that are not places", [
-  ["Work At Home-New Jersey", "New York, NY"], ["Client Site - Washington, D.C.", "Washington, DC"], ["UT MAIN CAMPUS", "Salt Lake City, UT"],
+  ["Work At Home-New Jersey", "New York, NY"], ["Client Site - Washington, D.C.", "Washington, DC"], ["UT MAIN CAMPUS", "Austin, TX"],
   ["Enterprise - US, Texas, Frisco", "Dallas, TX"], ["Hamilton, Township, New Jersey", "Philadelphia, PA"], ["NY office", "New York, NY"],
   ["Connecticut CVS Pharmacy, L.L.C.", "Hartford, CT"], ["07047 - North Carolina CVS Pharmacy, L.L.C.", "Raleigh, NC"],
   ["University of Maryland College Park", "Washington, DC"], ["Arizona State University", "Phoenix, AZ"], ["Georgia South", "Atlanta, GA"],
@@ -160,7 +160,7 @@ table("words that are not places", [
 // ── Military and federal sites ────────────────────────────────────────────────────────────────────────────────────
 table("military and federal sites", [
   ["Fort Detrick, MD", "Frederick, MD"], ["Fort Bragg, NC", "Fayetteville, NC"], ["Edwards AFB, CA", "Edwards, CA"], ["Peterson AFB, CO", "Colorado Springs, CO"],
-  ["Wright Patterson AFB, OH", "Dayton, OH"], ["United States-West Virginia-Rocket Center", "Keyser, WV"], ["McCarran, NV", "Las Vegas, NV"],
+  ["Wright Patterson AFB, OH", "Dayton, OH"], ["United States-West Virginia-Rocket Center", "Keyser, WV"], ["McCarran, NV", "Sparks, NV"],
   ["Wallops Island, VA", "Wallops Island, VA"], ["Saint Inigoes, MD", "Saint Inigoes, MD"],
 ]);
 
@@ -207,6 +207,13 @@ table("US towns named after places abroad", [
 ]);
 
 // ── A slip in the state, or a code that is no state there ─────────────────────────────────────────────────────────
+// Nightly location audit 2026-12-11: places read as their state's main city, as Washington from a "DC" that is a
+// distribution centre, or as San Francisco from a title-case state code.
+table("neighbourhoods, regions, bases and campuses (2026-12-11)", [
+  ["Crystal City, Virginia, USA", "Washington, DC"], ["Rosslyn, VA", "Washington, DC"], ["Northern VA ", "Washington, DC"], ["Westfield, VA", "Washington, DC"],
+  ["Southern CA ", "Los Angeles, CA"], ["UT MAIN CAMPUS", "Austin, TX"], ["OMI Southaven MS DC", "Memphis, TN"], ["McCarran, NV", "Sparks, NV"],
+  ["Alys Beach, Florida, United States", "Panama City Beach, FL"], ["Arizona State University", "Phoenix, AZ"], ["Erie, Pa", "Erie, PA"],
+]);
 table("state slips", [["Denver, California", "Denver, CO"], ["Towson, MA", "Baltimore, MD"], ["01350 Fort Worth DC", "Dallas, TX"], ["06 Sioux Falls DC", "Sioux Falls, SD"]]);
 
 // ── An office with no city: the city the job description names ───────────────────────────────────────────────────

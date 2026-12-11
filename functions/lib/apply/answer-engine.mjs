@@ -277,6 +277,12 @@ function classify(label, kind = "") {
   // "…If I become employed at Freddie Mac, I understand and acknowledge that…" was read as "do you have outside
   // employment" and got "No - I do not acknowledge" (2026-11): a statement to acknowledge, not a question about the person.
   if (choice && /\bi understand and acknowledge\b|\bi acknowledge and (agree|understand)\b|\bi (hereby )?acknowledge that\b/.test(l)) return "acknowledgement";
+  // "In the last 5 years, how many have you lived in the Continental United States?": from where the resume's jobs
+  // were. The AI said "5+ years" for someone here since 2024 (Nava, nightly audit 2026-12-11).
+  if (/\b(lived|resided|living|residing)\b.{0,20}\b(in|within) (the )?(continental |contiguous )?(united states|u\.?s\.?a?\b)/.test(l) && /\bhow (many|long)\b|\bnumber of years\b/.test(l)) return "yearsInUS";
+  // Agreeing to a school's statement of faith is the person's own belief, never the AI's: Liberty University's "Have
+  // you read and agreed to Liberty University's Doctrinal Statement?" went out Yes from the AI (nightly audit 2026-12-11).
+  if (/\bdoctrinal statement\b|\bstatement of faith\b|\bfaith statement\b|\b(christian|personal|religious) (faith|beliefs?|testimony|commitment)\b|\blifestyle (covenant|statement|expectations)\b|\bchurch (membership|attendance|member)\b/.test(l)) return "faithStatement";
   // ── Questions with one fixed answer that still went to the AI (2,085 times, 2026-12-09 audit) ──────────────────
   // Each is routed to the class that already holds its answer (FIXED_ANSWERS, the Profile, the resume).
   if (choice) {
@@ -288,7 +294,10 @@ function classify(label, kind = "") {
     if (/\bfinra\b|\bseries (6|7|24|27|63|65|66|79|99)\b|\bregistered in the securities industry\b|\b(licenses|registrations)\b.{0,40}\b(series|securities)/.test(l)) return "securitiesLicense";
     // A residency permit is a legal status the Profile does not hold an answer for: the person's to give, never the AI's
     // (it said No 17 times and Yes 7).
-    if (/\bresidency permit\b|\bresidence permit\b/.test(l)) return "residencyPermit";
+    // Not a sponsorship question that lists a residence permit among the things sponsored ("Will you now or in the
+    // future require any type of sponsorship for an employment visa, work permit, residence permit…": the Profile's
+    // residency-permit No would say no sponsorship is needed; nightly audit 2026-12-11, replay of 2026-11).
+    if (/\bresidency permit\b|\bresidence permit\b/.test(l) && !/\bsponsor/.test(l)) return "residencyPermit";
     // Relatives and close relationships at the company.
     if (/\brelated to,? or (are you )?in a close personal relationship\b|\bimmediate family (member )?relationship\b|\bfamily members? or persons? with whom\b|\brelative of a (current|former)\b|\brelated to anyone who\b|\b(family member|relative|spouse|domestic partner|close personal relationship)\b.{0,80}\b(employed by|works? (for|at)|working (for|at)|employee of|officer|director)\b|\bto the best of your knowledge, do you have a "?family member/.test(l) && !/\bgovernment official\b/.test(l)) return "relatedToEmployee";
     // Worked for the company, its affiliates, its auditors or a named firm, in any capacity.
@@ -537,7 +546,10 @@ function classify(label, kind = "") {
   // relocate, please type "relocating"") is not a check: the question is answered (Anthropic got "relocating" for a
   // San Francisco job from a San Francisco home, nightly audit 2026-12-10).
   if (text && /\baddress\b.{0,30}\b(from which|where) you('ll| will| would)?\s*(plan|intend|expect)?\s*(on|to)?\s*(be )?work/.test(l)) return "workAddress";
-  const ifType = /\bif\b[^.?!]{0,80}\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l);
+  // The case may also follow the word: "(Enter in "N/A" if marked Yes above)" under Apptronik's "If NO, please indicate
+  // your country of citizenship" sent "N/A" after a No (nightly audit 2026-12-11).
+  const ifType = /\bif\b[^.?!]{0,80}\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l)
+    || /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]\s*(if|when|in case)\b/.test(l);
   if (text && !ifType && /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l) && !/password/.test(l)) return "typeToken";
   if (text && /what('s| is) (\d+)\s*(\+|plus|-|minus|\*|x|times|multiplied by)\s*(\d+)/.test(l)) return "arithmetic";
   if (/(did|have|do) you use(d)? (any |an |generative |gen )?(ai|llms?|chatgpt|language models?|ai tools?)\b.{0,80}\b(application|answers?|responses?|apply|form|fill|complete|writ|prepare)|(was|were) (this|these|your|the) (application|answers?|responses?) (written|generated|completed|filled|prepared|drafted) (with|by|using)\b|\b(ai|chatgpt|an? llm)\b.{0,40}\bto (write|complete|fill|prepare|draft) (this|your|the) (application|answers?|responses?)/.test(l)) return "aiUsageDisclosure";
@@ -558,7 +570,10 @@ function classify(label, kind = "") {
   if (text && /^(current |your |most recent )?(job )?title$|current (job )?title\b|most recent (job )?title\b|(current|most recent|present)(\s*\/\s*| or )(previous|past|most recent|last) (job )?(title|role|position)\b/.test(l)) return "currentTitle";
   // "Please select the location you anticipate working in for the role": the job's own place.
   if (text && /\blocation (you )?(anticipate|plan|expect|intend|would like|want)( to)? (be )?work(ing)?\b|where (do )?you (anticipate|plan|expect|intend) (to )?work(ing)?\b/.test(l)) return "workLocation";
-  if (text && /universit|college|school.{0,25}attend|alma mater/.test(l) && !/degree|graduat|relocat/.test(l)) return "university";
+  // Not a why-here question at a university ("Liberty University is a Christian higher education institution. What
+  // draws you to apply for a position at Liberty University?" got the applicant's own school, nightly audit 2026-12-11).
+  if (text && /universit|college|school.{0,25}attend|alma mater/.test(l) && !/degree|graduat|relocat/.test(l)
+    && !/\bwhat (draws|drew|attracts|attracted|interests|interested|excites|motivates)\b|\bwhy (do|did|are|would)\b|\b(interest|interested) in (working|joining|this)/.test(l)) return "university";
   if (/\b(us|u\.s\.|united states)\b.{0,15}(or equivalent )?time ?zone|time ?zone.{0,20}\b(us|u\.s\.)\b/.test(l)) return "usTimezone";
   // "If located in the US, in what city and state do you reside?" asks for the place.
   if (text && !asksWholeAddress(l) && /\b(what|which) city\b|city and state|city\/state|city, state/.test(l)) return /\bstate\b/.test(l) ? "cityState" : "city";
@@ -823,7 +838,7 @@ const LONGTEXT_FACT_KEYS = new Set(["scheduleFlexibility", "otherNames", "jobBoa
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
   // "Please initial that you acknowledge…" in a paragraph box (Samsung).
-  "initials", "driversLicense", "unrestrictedAuth", "otherNames", "relatedToEmployee", "hourlyRate",
+  "initials", "driversLicense", "unrestrictedAuth", "otherNames", "relatedToEmployee", "hourlyRate", "yearsInUS",
   // The person's own high school evidence and degree result, word for word.
   "highSchoolEvidence", "degreeResult"]);
 
@@ -1211,6 +1226,29 @@ export function humanOption(q) {
     if (human && vals.some((v) => v !== human && BOT_OPTION.test(String(v.label ?? "")))) return { name: f.name, value: human.value };
   }
   return null;
+}
+
+// Years lived in the U.S. up to now, from the resume's job places: since the first U.S. job after the last one abroad.
+// "Remote" says nothing about where. null when the resume does not tell.
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+function monthOf(s, now) {
+  const t = String(s || "").trim().toLowerCase();
+  if (!t || /present|current|now/.test(t)) return now.getFullYear() * 12 + now.getMonth();
+  const m = t.match(/([a-z]{3})[a-z]*\.?\s+(\d{4})/) || t.match(/(\d{1,2})\/(\d{4})/);
+  if (!m) { const y = t.match(/\d{4}/); return y ? Number(y[0]) * 12 : null; }
+  const mo = /^\d+$/.test(m[1]) ? Number(m[1]) - 1 : MON[m[1]];
+  return mo == null ? null : Number(m[2]) * 12 + mo;
+}
+export function yearsInUSOf(roles, now = new Date()) {
+  const US = /\b(united states|usa|u\.s\.a?\.?)\b|,\s*(a[klrz]|c[aot]|d[ce]|fl|ga|hi|i[adln]|k[sy]|la|m[adeinost]|n[cdehjmvy]|o[hkr]|pa|ri|s[cd]|t[nx]|ut|v[at]|w[aivy])\b|\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming)\b/i;
+  const placed = (roles || []).map((r) => ({ loc: String(r.location || "").trim(), s: monthOf(r.startDate, now), e: monthOf(r.endDate, now) }))
+    .filter((r) => r.loc && !/^remote\b/i.test(r.loc) && r.s != null && r.e != null);
+  if (!placed.length) return null;
+  const abroadEnd = Math.max(-Infinity, ...placed.filter((r) => !US.test(r.loc)).map((r) => r.e));
+  const usStarts = placed.filter((r) => US.test(r.loc) && r.s >= abroadEnd - 1).map((r) => r.s);
+  const nowM = now.getFullYear() * 12 + now.getMonth();
+  if (!usStarts.length) return abroadEnd >= nowM - 1 ? 0 : null;
+  return Math.max(0, (nowM - Math.min(...usStarts)) / 12);
 }
 
 export function answerQuestion(q, profile, ai, ctx = {}) {
@@ -2560,6 +2598,19 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     }
     return pickYesNo(ans, "from the resume's education", SOURCE.RESUME, 0.9);
   }
+  if (key === "faithStatement") return unanswered("Only you can answer: a statement of faith or belief");
+  if (key === "yearsInUS") {
+    const y = yearsInUSOf(profile.roles);
+    if (y == null) return unanswered("Only you can answer: the resume does not show where each job was");
+    const window = Number((norm(label).match(/\blast (\d+|five|three|ten) years\b/) || [])[1]?.replace("five", "5").replace("three", "3").replace("ten", "10")) || null;
+    const years = window ? Math.min(y, window) : y;
+    if (isSelect) {
+      const opts = (primary.values || []).map((o) => ({ o, lo: /\bnone\b|^0$|less than (1|one)/.test(norm(o.label)) ? 0 : Number((norm(o.label).match(/\d+/) || [])[0]) }))
+        .filter((x) => Number.isFinite(x.lo) && x.lo <= years).sort((a, b) => b.lo - a.lo);
+      return opts.length ? out([{ name, value: opts[0].o.value }], SOURCE.RESUME, 0.9, `in the U.S. ${years.toFixed(1)} years (resume)`) : unanswered("no option fits the years in the U.S.");
+    }
+    return out([{ name, value: String(Math.floor(years)) }], SOURCE.RESUME, 0.9, `in the U.S. ${years.toFixed(1)} years (resume)`);
+  }
   if (key === "licenseGate") {
     // A named credential only: "a license or certification relevant to this
     // application" named "a", found in the resume text, and answered Yes for a
@@ -2571,7 +2622,23 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       // "a certificate in Phlebotomy", "a license to be a Phlebotomist" name it after the word (Labcorp).
       .concat([...ll.matchAll(/\b(?:license|licence|certification|certificate)s? (?:in|as an?|to be an?|for) ([a-z0-9+#]{4,})/g)].map((m) => `${m[1].replace(/ist$|y$/, "")} license`).filter((w) => !GENERIC.test(w.replace(/ license$/, ""))));
     const listed = (profile.certifications || []).map((c) => String(c || "").trim()).filter(Boolean);
-    const certs = norm([...listed, profile.resumeText || ""].join(" "));
+    // Only the certifications themselves: the Profile's list, and resume lines that name a certificate or licence or
+    // sit under a Certifications / Licenses heading. The whole resume said Yes to "Do you hold AWS certifications?"
+    // because it names AWS as a tool, and the AI said Yes to NewRocket's "Do you possess Anthropic Experience and
+    // Certifications?" because the resume uses the Anthropic API (nightly audit 2026-12-11).
+    const lines = String(profile.resumeText || "").split(/\n|•/).map((x) => x.trim());
+    const certLineList = [];
+    lines.forEach((x, i) => {
+      if (/certif|licen[cs]|\bseries \d+\b|\bcpa\b|\bregistered\b/i.test(x)) certLineList.push(x);
+      if (/^(licen[cs]es?( (and|&) certifications?)?|certifications?( (and|&) licen[cs]es?)?)$/i.test(x)) certLineList.push(...lines.slice(i + 1, i + 7));
+    });
+    const certs = norm([...listed, ...certLineList].join(" "));
+    const vendor = (ll.match(/\b([a-z0-9+#.]{3,}) (?:experience (?:and|&) )?certifications?\b/) || [])[1];
+    if (!wanted.length && vendor && !GENERIC.test(vendor) && !/^(experience|license|licenses|and|with)$/.test(vendor)) {
+      const certLines = certs;
+      const has = new RegExp(`(^|[^a-z0-9])${escapeRe(vendor)}($|[^a-z0-9])`).test(certLines);
+      return pickYesNo(has ? "Yes" : "No", has ? `${vendor} certification listed` : `no ${vendor} certification listed`, SOURCE.RESUME, 0.9);
+    }
     if (!wanted.length && listed.length) return unanswered("certification question without a named credential: the AI weighs the listed certifications");
     const ans = wanted.length && wanted.every((w) => certs.includes(w.replace(/ (license|certification|certificate)$/, ""))) ? "Yes" : "No";
     return pickYesNo(ans, ans === "Yes" ? "certification on the resume" : "no such license on the resume", SOURCE.RESUME, 0.9);
@@ -2632,7 +2699,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // Hourly rate from the profile (users/{uid}.hourlyRate); without one, the salary answer.
   if (key === "hourlyRate") {
     const rate = String(profile.hourlyRate || "").trim();
-    if (rate) {
+    // "What salary (or hourly rate) do you expect?" offers both: the yearly salary, unless the posting itself pays by
+    // the hour. Bloomberg Industry Group's salaried architect role got "75" (nightly audit 2026-12-11).
+    const r = profile.jobSalaryRange;
+    const hourlyJob = !!(r && r.hi > 0 && r.hi < 1000);
+    if (/\bsalary\b|\bannual(ly)?\b|\byearly\b|\bper year\b/.test(norm(label)) && !hourlyJob && (profile.salaryExpectation || profile.desiredSalary)) key = "salaryExpectation";
+    else if (rate) {
       if (kinds[0] === "number") { const d = rate.match(/\d+(\.\d+)?/); if (d) return out([{ name, value: d[0] }], SOURCE.PROFILE, 1); }
       if (!isSelect) return out([{ name, value: rate }], SOURCE.PROFILE, 1, "hourly rate");
       const n = Number((rate.match(/\d+(\.\d+)?/) || [])[0]);

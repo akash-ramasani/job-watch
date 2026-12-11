@@ -70,11 +70,16 @@ function profileSummary(user, resume) {
   // profile does not include a GPA", 2026-11-12).
   const education = (resume.education || []).slice(0, 3).map((e) => `${[e.degree, e.field].filter(Boolean).join(" in ")}, ${e.institution || ""} ${[e.startDate, e.endDate].filter(Boolean).join(" to ")}${e.gpa ? `, GPA ${e.gpa}` : ""}`.trim());
   const skills = [...(resume.skills || []), ...(resume.skillGroups || []).flatMap((g) => g.skills || [])].slice(0, 60);
+  // The resume's projects (with their links) and certifications: without them the rescue said "I don't have specific
+  // open source projects" (GitLab) and the review rewrote Supabase's open-source answer to "I have not made open source
+  // contributions yet", though the resume lists the open-sourced JobWatch with its GitHub link (nightly audit 2026-12-11).
+  const projects = (resume.projects || []).slice(0, 5).map((x) => `${x.name || ""}${x.link ? ` (${x.link})` : ""}: ${String(x.description || "").replace(/\*\*/g, "").slice(0, 300)}`);
+  const certifications = [...(Array.isArray(user.certifications) ? user.certifications : []), ...(resume.certifications || []).map((c) => (typeof c === "string" ? c : c?.name || ""))].filter(Boolean).slice(0, 10);
   const immigration = immigrationFacts(user);
   if (immigration) p.immigrationStatus = immigration;
   const notes = applicantNotes(user);
   if (notes) p.inTheirOwnWords = notes;
-  return { profile: p, resume: { summary: String(resume.summary || "").replace(/\*\*/g, "").slice(0, 800), roles, education, skills } };
+  return { profile: p, resume: { summary: String(resume.summary || "").replace(/\*\*/g, "").slice(0, 800), roles, education, skills, projects, certifications: [...new Set(certifications)] } };
 }
 
 /** yyyy-mm-dd today in the applicant's time zone. */

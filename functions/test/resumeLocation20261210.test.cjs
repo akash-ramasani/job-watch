@@ -19,7 +19,7 @@ const CASES = [
   ["Work At Home-New Jersey", "New York, NY"],
   ["Work At Home-North Carolina", "Raleigh, NC"],
   ["Client Site - Washington, D.C.", "Washington, DC"],
-  ["UT MAIN CAMPUS", "Salt Lake City, UT"],
+  ["UT MAIN CAMPUS", "Austin, TX"], // UT Austin's own label (9 of its jobs, location audit 2026-12-11), not Utah
   ["Enterprise - US, Texas, Frisco", "Dallas, TX"],
   ["Hamilton, Township, New Jersey ", "Philadelphia, PA"],
   ["MountainView, CA, United States  ", "San Jose, CA"],

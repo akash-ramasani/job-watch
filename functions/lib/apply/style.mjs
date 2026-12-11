@@ -91,6 +91,9 @@ export function sanitizeText(input) {
 
   s = s
     .replace(/[‒–—―]/g, ". ") // figure/en/em dashes, horizontal bar end a thought
+    // A dash inside a name ("the Software Engineer - Cloud job") is not a sentence end: AMP's letter read "the
+    // Software Engineer. Cloud job" (nightly audit 2026-12-11).
+    .replace(/(?<=\b[A-Z][A-Za-z]*)\s+-\s+(?=[A-Z][A-Za-z]*\b)(?!I\b)/g, " ")
     .replace(/\s+-\s+/g, ". ") // a spaced hyphen used as a dash
     .replace(/\s*[;:]\s*/g, ". ") // semicolon and colon end a thought
     .replace(/[!?]+/g, ".") // exclamations / questions become periods
@@ -114,7 +117,11 @@ export function sanitizeText(input) {
     // "and"/"but"/"so" start a new sentence only before a subject ("and I
     // liked it"); ", and an MCP server" in a list stays in it (xAI, 2026-11-10).
     const SUBJ = /^(i|we|you|they|it|he|she|this|that|my|our)$/i;
-    const clause = before.length >= 3 && after.length >= 3 && (SUBJ.test(after[0] || "") || (/^(so|but|and|then)$/i.test(after[0] || "") && SUBJ.test(after[1] || "")));
+    // An opening phrase is not a clause: "At Compass Group, I used…" and "Before that at Compass Group, I led…" read
+    // "At Compass Group. I used…" in 6 letters and answers (nightly audit 2026-12-11).
+    const LEAD = /^(at|in|on|before|after|during|since|for|from|with|by|over|across|within|throughout|outside|unlike|like|as|when|while|until|once|today|now|recently|currently|previously|earlier|later|then|also|still|beyond|besides|through|right|most|more|in)$/i;
+    const opener = LEAD.test(before[0] || "") && !before.some((w) => /^(i|we|you|they|he|she)$/i.test(w));
+    const clause = !opener && before.length >= 3 && after.length >= 3 && (SUBJ.test(after[0] || "") || (/^(so|but|and|then)$/i.test(after[0] || "") && SUBJ.test(after[1] || "")));
     return clause ? ". " : " ";
   });
 
