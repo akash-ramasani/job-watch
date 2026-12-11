@@ -747,7 +747,12 @@ const AUTO_POLL_MS = 20 * 1000; // nothing to do: check whether the job list cha
 const AUTO_RETRY_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000]; // after the 1st and 2nd failure
 const AUTO_MAX_TRIES = 3;
 const AUTO_MAX_OPEN = 3; // "needs you" tabs left open at once
-const AUTO_PARALLEL = 3; // jobs applied to at the same time, each in its own tab
+const AUTO_PARALLEL = 3; // Greenhouse, Ashby, Lever… jobs applied to at the same time, each in its own tab
+// Workday, Oracle and Rippling (several minutes a job, one at a time each) run in lanes of their own beside those
+// three, so a quick Greenhouse or Ashby job never waits behind them (the owner, 2026-12-11).
+const SLOW_LANES = new Set(["workday", "oracle", "rippling"]);
+const AUTO_MAX_RUNNING = AUTO_PARALLEL + SLOW_LANES.size;
+const laneOf = (j) => (SLOW_LANES.has(jobBoard(j)) ? jobBoard(j) : "fast");
 // Workday forms take up to 25 minutes; at most this many of the slots go to
 // them, so a new Greenhouse/Ashby job (about a minute) never waits behind them.
 const WORKDAY_MAX_PARALLEL = 1;
@@ -1138,7 +1143,7 @@ async function signalWatch() {
       await new Promise((r) => setTimeout(r, SIGNAL_WATCH_MS));
       const st = await autoState();
       if (!st.on) break;
-      if ((st.pausedUntil && Date.now() < st.pausedUntil) || st.running.length >= AUTO_PARALLEL || autoBusy) continue;
+      if ((st.pausedUntil && Date.now() < st.pausedUntil) || st.running.length >= AUTO_MAX_RUNNING || autoBusy) continue;
       await loadQueue();
       if (!autoQueue.at) continue; // no queue yet: the tick fetches it
       signalRead.at = 0; // a fresh read, not the tick's 15-second copy
@@ -1168,7 +1173,9 @@ async function autoNextJob(st, busy = new Set()) {
   const ripRunning = st.running.filter((r) => jobBoard(r) === "rippling").length;
   const orcRunning = st.running.filter((r) => r.source === "oracle").length;
   const orcTesting = autoQueue.list.some((j) => j.source === "oracle") ? !!(await orcState()).on : false;
+  const fastRunning = st.running.filter((r) => laneOf(r) === "fast").length;
   for (const j of autoQueue.list) {
+    if (laneOf(j) === "fast" && fastRunning >= AUTO_PARALLEL) continue;
     if (jobBoard(j) === "rippling" && ripRunning >= RIPPLING_MAX_PARALLEL) continue;
     if (j.source === "oracle") {
       if (orcTesting || orcRunning >= ORACLE_MAX_PARALLEL) continue;
@@ -1501,12 +1508,12 @@ async function autoTick() {
       if (changed) await saveAuto(st);
     });
     // 2. Fill the free slots, one job at a time.
-    for (let slot = 0; slot < AUTO_PARALLEL; slot++) {
+    for (let slot = 0; slot < AUTO_MAX_RUNNING; slot++) {
       if (epoch !== accountEpoch) break;
       const job = await withAutoLock(async () => {
         const st = await autoState();
         if (st.__epoch !== epoch) return null;
-        if (st.running.length >= AUTO_PARALLEL) return null;
+        if (st.running.length >= AUTO_MAX_RUNNING) return null;
         if (st.pausedUntil && Date.now() < st.pausedUntil) return null;
         if (st.nextAt && Date.now() < st.nextAt) return null;
         const busy = new Set(st.running.map((r) => r.jobId));

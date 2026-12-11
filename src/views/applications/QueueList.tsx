@@ -4,9 +4,10 @@
  *
  * The queue is the one the extension last fetched (getAutoApplyQueue saves it to users/{uid}/syncState/autoQueue):
  * priority retries first, then jobs first seen in the last two hours, then the best match, then the newest. The
- * extension runs up to three applications at once, but only one at a time on Workday, on Rippling and on Oracle; a
- * job on a board that is busy waits and the next one in the queue starts instead. The order here plays that out
- * with each board's usual time per application, so it is the real order and the times are estimates.
+ * extension runs up to three quick applications at once (Greenhouse, Ashby, Lever…) and, beside them, one at a time
+ * on Workday, on Oracle and on Rippling, each in a lane of its own, so a quick job never waits behind a slow one. An
+ * Oracle site gets ten minutes between applications. The order here plays that out with each board's usual time
+ * per application, so it is the real order and the times are estimates.
  */
 import { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
@@ -22,9 +23,12 @@ export interface QueueItem {
 interface QueueDoc { at?: string; count?: number; items?: QueueItem[] }
 export interface QueueRow extends QueueItem { now?: boolean; startsInMin: number; since?: number }
 
-// extension/background.js: AUTO_PARALLEL and the per-board limits.
+// extension/background.js: AUTO_PARALLEL, SLOW_LANES and ORACLE_SITE_GAP_MS.
 const SLOTS = 3;
 const ONE_AT_A_TIME = new Set(["workday", "rippling", "oracle"]);
+const ORACLE_SITE_GAP_MIN = 10;
+const laneOf = (source: string) => (ONE_AT_A_TIME.has(source) ? source : "fast");
+const siteOf = (url?: string) => { try { return new URL(String(url)).hostname; } catch { return ""; } };
 // Minutes per application, as measured (2026-12-11: Greenhouse 54 s, Ashby 50 s, Workday 228 s; Oracle's test runs).
 const MINUTES: Record<string, number> = { greenhouse: 1, ashby: 1, lever: 1.5, rippling: 1.5, workday: 4, oracle: 4 };
 const minutesOf = (source: string) => MINUTES[source] ?? 1.5;
@@ -67,26 +71,32 @@ export function orderQueue(q: QueueDoc | null, rows: ApplicationRow[] | null, no
     const a = byJob.get(j.jobId);
     return !(a && (a.status === "submitted" || a.status === "dismissed"));
   });
-  // Play the runner out: free slots take the first job in queue order whose board is not busy.
-  const busy = running.map((r) => ({ source: r.source, endsAt: Math.max(0.5, minutesOf(r.source) - (nowMs - (r.since || nowMs)) / 60000) }));
+  // Play the runner out: a free slot or lane takes the first job in queue order that can start.
+  const busy = running.map((r) => ({ lane: laneOf(r.source), endsAt: Math.max(0.5, minutesOf(r.source) - (nowMs - (r.since || nowMs)) / 60000) }));
+  const oracleFreeAt = new Map<string, number>(); // site -> minute its next application may start
+  const free = (j: QueueItem, t: number) => {
+    const lane = laneOf(j.source);
+    if (lane === "fast" ? busy.filter((b) => b.lane === "fast").length >= SLOTS : busy.some((b) => b.lane === lane)) return false;
+    return j.source !== "oracle" || (oracleFreeAt.get(siteOf(j.applyUrl)) ?? 0) <= t;
+  };
   const left = [...pending];
   const out: QueueRow[] = [];
   let t = 0;
   for (let guard = 0; left.length && guard < 5000; guard++) {
     for (let i = 0; i < busy.length; i++) if (busy[i].endsAt <= t) busy.splice(i--, 1);
-    let started = false;
-    while (busy.length < SLOTS) {
-      const k = left.findIndex((j) => !(ONE_AT_A_TIME.has(j.source) && busy.some((b) => b.source === j.source)));
+    for (;;) {
+      const k = left.findIndex((j) => free(j, t));
       if (k < 0) break;
       const [j] = left.splice(k, 1);
       out.push({ ...j, startsInMin: t });
-      busy.push({ source: j.source, endsAt: t + minutesOf(j.source) });
-      started = true;
+      const ends = t + minutesOf(j.source);
+      busy.push({ lane: laneOf(j.source), endsAt: ends });
+      if (j.source === "oracle") oracleFreeAt.set(siteOf(j.applyUrl), ends + ORACLE_SITE_GAP_MIN);
     }
     if (!left.length) break;
-    const next = Math.min(...busy.map((b) => b.endsAt));
+    const next = Math.min(...busy.map((b) => b.endsAt).filter((e) => e > t), ...[...oracleFreeAt.values()].filter((e) => e > t));
     if (!Number.isFinite(next)) break;
-    t = started && next <= t ? t + 0.1 : next;
+    t = next;
   }
   return [...running, ...out];
 }
@@ -107,7 +117,7 @@ export function QueueList({ rows, savedAt, needle }: { rows: QueueRow[]; savedAt
   return (
     <>
       <div className="px-6 pt-1 text-sm text-gray-500">
-        In the order auto-apply will start them: up to three at once, one at a time on Workday, Rippling and Oracle. Times are estimates.
+        In the order auto-apply will start them: up to three quick ones at once (Greenhouse, Ashby, Lever), and beside them one at a time on Workday, Oracle and Rippling. Times are estimates.
         {at && !Number.isNaN(at.getTime()) && <> Queue as the extension last fetched it, {at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
       </div>
       {shown.length === 0 ? (
