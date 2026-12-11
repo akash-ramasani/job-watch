@@ -291,8 +291,15 @@ const ABROAD_RULES = [
   new RegExp(String.raw`\b(?:${ABROAD})[- ](?:based|only)\b`, "i"),
   // "Remote (LATAM)", "Remote - Europe", "fully remote within Canada"
   new RegExp(String.raw`\bremote\s*(?:\(|-|–|—|,|within|in|across)\s*(?:${ABROAD})\b`, "i"),
+  // "This role is based in the UK" (Gen Digital, "GBR - Remote", 2026-12-10), "the position is located in Canada"
+  new RegExp(String.raw`\b(?:this|the)\s+(?:role|position|job|opportunity|vacancy)\s+(?:is|will be)\s+(?:fully\s+|primarily\s+)?(?:based|located|remote)\s+(?:in|within|from)\s+(?:${ABROAD})\b`, "i"),
+  // "Location: United Kingdom", "Location: Remote - Canada"
+  new RegExp(String.raw`^\s*(?:job\s+)?location\s*:\s*(?:remote\s*[-–—,(]?\s*)?(?:${ABROAD})\b`, "i"),
+  // "a Sales Development Representative based in Latin America" (GoFasti, 2026-12-10): the person hired, not the company
+  new RegExp(String.raw`\b(?:candidates?|applicants?|someone|you|representative|engineer|developer|designer|talent|professional|specialist|manager|consultant|administrator|associate|hire)\b[^.;:]{0,80}?\b(?:based|located|living|residing)\s+in\s+(?:${ABROAD})\b`, "i"),
 ];
-const US_NAMED = /\b(?:us|u\.s\.|usa|united states|america(?!s)|american)\b/i;
+// ("Latin America" and "South America" are not the US; "North America" is, in part.)
+const US_NAMED = /\b(?:us|u\.s\.|usa|united states|(?<!latin |south |central )america(?!s)|(?<!latin )american)\b/i;
 // Pay: amounts in other currencies, and none in US dollars.
 const FOREIGN_PAY = /(?:(?<![A-Za-z])(?:CAD|C\$|CA\$|A\$|AUD|GBP|EUR|MXN|MX\$|BRL|R\$|INR|SGD|S\$|NZD|CHF|SEK|PLN)\s?\d|[£€₹]\s?\d|\d[\d,.]*\s?(?:k\s)?(?:CAD|AUD|GBP|EUR|MXN|BRL|INR|SGD|NZD|CHF|SEK|PLN)\b)/;
 const US_PAY = /(?:\bUSD\b|(?<![A-Za-z])\$\s?\d)/;

@@ -63,3 +63,14 @@ test("new places the Census does not have yet", () => {
   assert.equal(chooseResumeLocation({ locationName: "Starbase, TX" }).display, "Brownsville, TX");
   assert.equal(chooseResumeLocation({ locationName: "Vandenberg, CA" }).display, "Lompoc, CA");
 });
+
+test("descriptions that put a 'Remote' job abroad (second pass, 2026-12-10)", () => {
+  const abroad = ["We need an English-proficient AWS Systems Administrator , based in Latin America, available to work remotely.",
+    "Location: United Kingdom", "This role is based in the UK, and the team has colleagues in the UK, Germany, Spain and Czechia."];
+  const us = ["We are headquartered in London and growing fast.", "Our company is based in Canada with US customers.",
+    "Listed on Nasdaq and headquartered in Amsterdam, we have R&D hubs across Europe, the UK, North America and Israel.",
+    "This role is remote-first, so it can be executed from New York, London or anywhere within neighboring time zones.",
+    "We are hiring remotely across the Americas (United States, Canada, LATAM).", "Remote within North America."];
+  assert.deepEqual(abroad.filter((t) => !abroadFromDescription(t)), []);
+  assert.deepEqual(us.filter((t) => abroadFromDescription(t)), []);
+});

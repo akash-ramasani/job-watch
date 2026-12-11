@@ -3591,9 +3591,17 @@ function titleNamesNonUS(title) {
  * as the resume's city.
  */
 function jobMatchesLocationFilter(job) {
-  if (!jobMatchesLocationFilterBase(job)) return false;
   const tokens = Array.isArray(job.locationTokens) ? job.locationTokens : [];
-  return !locationOnlyAbroad(String(tokens[0] || ""), tokens.slice(1));
+  const raw = String(tokens[0] || "");
+  if (locationOnlyAbroad(raw, tokens.slice(1))) return false;
+  if (jobMatchesLocationFilterBase(job)) return true;
+  // A US town or state the Census knows, which the board's own rules missed ("Athens, Ohio", "Oregon", "Playa Vista;
+  // Santa Monica", "Richardson" were dropped when no board country stood beside them, 2026-12-10).
+  if (!raw) return false;
+  // Not when the board's own rules read a place in it as abroad ("Tbilisi, Georgia").
+  if (placesOf(raw).some(placeIsForeign)) return false;
+  const r = chooseResumeLocation({ locationName: raw });
+  return !/default|description/.test(r.reason);
 }
 
 // ── Jobs kept out of the feed, counted by reason ────────────────────────────────────────────────────────────────
@@ -3665,8 +3673,8 @@ function locationOnlyAbroad(raw, extra = []) {
   const text = String(raw || "").replace(/\bnon[-\s]?(?:us|u\.s\.)\b/gi, " ").replace(/\bnew england\b/gi, " ").replace(/[-–—_]+/g, " ");
   if (US_SIGNAL_RE.test(text)) return false;
   // A name that is also a US town (Birmingham, Dublin) is not enough on its own.
-  const { NON_US_STRONG_RE: STRONG } = require("./lib/resumeLocation.cjs");
-  if (!(STRONG.test(text) || NON_US_LOCATION_RE.test(text) || FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || NON_US_REMOTE_RE.test(text))) return false;
+  const { NON_US_STRONG_RE: STRONG, COUNTRY_RE } = require("./lib/resumeLocation.cjs");
+  if (!(STRONG.test(text) || COUNTRY_RE.test(String(raw || "")) || NON_US_LOCATION_RE.test(text) || FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || NON_US_REMOTE_RE.test(text))) return false;
   return /default/.test(chooseResumeLocation({ locationName: raw }).reason);
 }
 
@@ -3726,8 +3734,9 @@ function placesOf(raw) {
 }
 
 // UK nations and Canadian provinces (names and codes), and the cities of
+// (New Brunswick alone is the New Jersey city, Rutgers and J&J: the province only beside Canada or a city of it.)
 // Georgia the country, none of which NON_US_LOCATION_RE names.
-const FOREIGN_REGION_RE = /\b(england|scotland|(?<!north )wales|northern ireland|great britain|britain|uk|u\.k\.|ontario|quebec|québec|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick|newfoundland|prince edward island|yukon|nunavut|northwest territories|tbilisi|batumi|kutaisi|rustavi)\b/i;
+const FOREIGN_REGION_RE = /\b(england|scotland|(?<!north )wales|northern ireland|great britain|britain|uk|u\.k\.|ontario|quebec|québec|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick(?=[^;|]*\b(?:canada|NB|moncton|fredericton|saint john)\b)|newfoundland|prince edward island|yukon|nunavut|northwest territories|tbilisi|batumi|kutaisi|rustavi)\b/i;
 const GEORGIA_COUNTRY_RE = /\b(tbilisi|batumi|kutaisi|rustavi)\b/i;
 const CANADA_CODE_RE = /,\s*(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\s*(?:$|[,(])/;
 

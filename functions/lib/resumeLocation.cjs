@@ -204,6 +204,11 @@ function expandAbbr(name) {
 
 // Cities outside the US that show up with US-looking codes ("IL - Tel Aviv", "CA-Toronto", "London, New York").
 const NON_US_STRONG_RE = /\b(bangalore|bengaluru|hyderabad|pune|chennai|mumbai|new delhi|gurgaon|gurugram|noida|singapore|tel aviv|toronto|montr[eé]al|calgary|ottawa|krak[oó]w|munich|zurich|stockholm|sydney|tokyo|seoul|shanghai|beijing|hong kong|taipei|manila|mexico city|guadalajara|monterrey|s[aã]o paulo|buenos aires|bogot[aá]|cairo|nairobi|johannesburg|cape town|jaipur|kolkata|ahmedabad|kochi|coimbatore|indore|chandigarh|lucknow|trivandrum|thiruvananthapuram|nagpur|mysore|mysuru|visakhapatnam|vizag|bhubaneswar|karnataka|tamil nadu|maharashtra|telangana|kerala|rajasthan|gujarat|quebec|british columbia|alberta|lucan|co\. dublin|united kingdom|england|scotland|canada|israel|ireland|germany|france|ciudad de m[eé]xico|cdmx|brazil|australia|japan|colombia|argentina|costa rica|uruguay|ecuador|guatemala|t[uü]rkiye|istanbul|netherlands|spain|italy|portugal|switzerland|austria|belgium|czech|czechia|hungary|romania|ukraine|philippines|vietnam|indonesia|malaysia|thailand|pakistan|bangladesh|sri lanka|nepal|nigeria|kenya|south africa|egypt|uae|dubai|abu dhabi|saudi arabia|qatar|new zealand|emea|apac|latam)\b/i;
+// Countries, UK nations, Canadian provinces and world regions, and the ISO codes of countries that are no US state.
+const COUNTRY_NAMES = /\b(united kingdom|uk|u\.k\.|great britain|britain|(?<!new )england|scotland|(?<!north )wales|northern ireland|ireland|canada|(?<!new )mexico|costa rica|brazil|argentina|colombia|chile|peru|india|china|japan|south korea|korea|singapore|philippines|vietnam|indonesia|malaysia|thailand|australia|new zealand|germany|france|spain|portugal|italy|netherlands|belgium|switzerland|austria|poland|czechia|czech republic|hungary|romania|bulgaria|greece|t[uü]rkiye|israel|egypt|nigeria|kenya|south africa|united arab emirates|uae|saudi arabia|qatar|sweden|norway|denmark|finland|ukraine|pakistan|bangladesh|sri lanka|nepal|ontario|quebec|qu[eé]bec|british columbia|alberta|manitoba|saskatchewan|nova scotia|newfoundland|europe|emea|apac|latam|latin america|asia)\b/i;
+// Two-letter codes only at the end of a place ("San Jose, CR"); three-letter ISO codes anywhere ("GBR - Remote").
+const COUNTRY_CODES = /\b(AU|NZ|UK|GB|IE|NL|SG|HK|MX|BR|JP|KR|CN|PH|ZA|AE|PL|FR|CR|ON|BC|QC|AB)\b(?=\W*$|\W*[;|/)-])|\b(GBR|CAN|MEX|BRA|IND|DEU|FRA|ESP|NLD|IRL|POL|PRT|AUS|NZL|SGP|JPN|CHN|ISR|ARG|COL|CHL|PER|CRI|PHL|ZAF|ROU|UKR|TUR|SWE|NOR|DNK|FIN|CHE|AUT|BEL|CZE|HUN|GRC|ITA|ARE|SAU|EGY|NGA|KEN|PAK|VNM|IDN|MYS|THA|KOR|TWN|HKG)\b/; // upper case only: "in", "or" are words
+const COUNTRY_RE = { test: (t) => COUNTRY_NAMES.test(String(t)) || COUNTRY_CODES.test(String(t)) };
 // Names that are also US places (Paris, TX; Panama City, FL; Mexico, MO; Delhi, NY): foreign only with no US state.
 const NON_US_WEAK_RE = /\b(london|dublin|paris|berlin|warsaw|melbourne|vancouver|lima|santiago|madrid|milan|birmingham|ontario|amsterdam|richmond hill|cambridge uk|uk|wales|india|china|(?<!new )mexico|panama|peru|chile|turkey|poland|sweden|norway|denmark|finland|greece|delhi)\b/i;
 const STATE_NAME_TOKEN = (t) => stateName(t) != null;
@@ -272,6 +277,9 @@ function parseSegment(seg) {
     const st = parts.map((t) => stateCode(t) || stateName(t)).find(Boolean);
     return !!st && parts.some((t) => !stateCode(t) && !stateName(t) && (NON_US_STRONG_RE.test(t) || NON_US_WEAK_RE.test(t)) && isRealCity(t, st));
   })();
+  // A country, UK nation or Canadian province named in the place, with no US state or US wording: the place is there,
+  // whatever US namesake it holds ("Cambridge, UK" is not Boston, "San Jose, Costa Rica" is not San Jose, CA).
+  if (!usPlaceNamed && !hasUsState && COUNTRY_RE.test(s) && !/\b(us|usa|u\.s\.a?\.?|united states|america(?!s))\b/i.test(s)) return [];
   const foreign = !usPlaceNamed && (NON_US_STRONG_RE.test(s) || (!hasUsState && NON_US_WEAK_RE.test(s)));
   if (foreign) {
     // A street address names no city ("CAN: Toronto (111 Richmond Street West)" is not Richmond, VA).
@@ -591,4 +599,4 @@ function cityFromDescription(desc) {
   return { display: b.display, zip: b.zip, city: b.city, state: b.state, tier: Math.floor(b.tier) };
 }
 
-module.exports = { chooseResumeLocation, cityFromDescription, placeOf, NON_US_STRONG_RE, NON_US_WEAK_RE, parseSegment, splitSegments, METROS, DEFAULT };
+module.exports = { chooseResumeLocation, cityFromDescription, placeOf, NON_US_STRONG_RE, NON_US_WEAK_RE, COUNTRY_RE, parseSegment, splitSegments, METROS, DEFAULT };

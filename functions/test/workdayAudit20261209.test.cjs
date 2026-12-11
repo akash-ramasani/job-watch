@@ -225,3 +225,28 @@ test("Oracle round 32: 'Are you able to meet this requirement?' in a text box (R
   assert.equal(eng.answerQuestion(txt("This position is essential during campus emergencies and weather events and may require you to remain on campus during the event. Are you able to meet this requirement?"), P, null).answers?.[0]?.value, "Yes");
   assert.equal(eng.answerQuestion(txt("Give any former name(s) that may appear on transcripts or other formal documents."), { ...P, otherNames: "" }, null).answers?.[0]?.value, "None");
 });
+
+test("STEM OPT dates and status: never the initial OPT's end as the STEM end, never 'on STEM OPT' when only eligible (Oracle, 2026-12-10)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const Q = { ...P, optStage: "Initial OPT", visaStatus: { student: true, sponsored: false, stemOpt: false } };
+  const a = (q) => eng.answerQuestion(q, Q, null).answers?.[0]?.value ?? null;
+  const date = (label) => ({ label, required: true, fields: [{ name: "q", type: "date" }] });
+  assert.match(a(one("When will the STEM OPT expire (last possible date of STEM OPT):")), /^July 16, 2029, if the 24-month STEM OPT extension is approved\. I am on initial OPT now, through July 16, 2027\.$/);
+  assert.equal(a(date("When will the STEM OPT expire (last possible date of STEM OPT):")), "2029-07-16");
+  assert.match(a(one("When will your STEM OPT extension end, if approved?")), /^July 16, 2029, if/);
+  assert.match(a(one("Expected end date of your work authorization including any extensions")), /^July 16, 2029, if/);
+  assert.equal(a(one("What is your OPT expiration date:")), "July 16, 2027");
+  assert.equal(a(one("When does your current work authorization expire?")), "July 16, 2027");
+  assert.equal(a(sel("Are you currently on STEM OPT?", ["Yes", "No"])), "No");
+  assert.equal(a(sel("Are you currently on the STEM OPT extension?", ["Yes", "No"])), "No");
+  assert.equal(a(sel("Are you eligible for STEM OPT extension?", ["Yes", "No"])), "Yes");
+  assert.equal(a(sel("Are you currently under EAD authorization?", ["Yes", "No"])), "Yes");
+  assert.match(a(one("If yes, please describe your current visa and expiration date, if applicable.")), /F-1 OPT.*July 16, 2027/);
+  assert.match(a(txt("If applicable, what type of employment authorization or immigration support would you require?")), /H-1B sponsorship/);
+  // an OPT start date is not the job's start date
+  assert.equal(eng.answerQuestion(date("What is your OPT start date?"), Q, null).answers?.length || 0, 0);
+  // on STEM OPT now: the Profile's end date is the STEM end
+  const S = { ...Q, visaExpiration: "2029-07-16", visaStatus: { student: true, sponsored: false, stemOpt: true } };
+  assert.equal(eng.answerQuestion(one("When does your STEM OPT expire?"), S, null).answers?.[0]?.value, "July 16, 2029");
+  assert.equal(eng.answerQuestion(sel("Are you currently on STEM OPT?", ["Yes", "No"]), S, null).answers?.[0]?.value, "Yes");
+});

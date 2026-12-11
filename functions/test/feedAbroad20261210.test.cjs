@@ -26,3 +26,17 @@ const US = ["Remote", "Remote - US", "United States", "US or Canada", "Remote Un
 test("US jobs stay, including US towns named after places abroad and lists with a US place", () => {
   assert.deepEqual(US.filter((l) => !inFeed(l)), []);
 });
+
+// Second pass (2026-12-10): every saved location and every "Remote" job's description checked both ways.
+test("US towns and states the board rules missed stay in the feed", () => {
+  const us = ["Athens, Ohio", "Oregon", "Playa Vista; Santa Monica", "Richardson", "Thousand Oaks", "Fort Wayne", "Klamath Falls", "Eagle Pass",
+    "Marietta; Woodstock; Canton", "OR - Lake Oswego; OR - Tigard; OR - Wilsonville", "WV - Wheeling; WV - Morgantown", "Henrico - 087",
+    "New Brunswick; Rutgers University-New Brunswick", "West Chester OH; Hamilton OH", "Eugene, Oregon; Medford, Oregon; Roseburg, Oregon",
+    "Toronto, OH", "Peru, IN", "Warsaw, IN", "North Wales, PA", "Albuquerque, New Mexico", "New Mexico-Remote", "Remote (US & Canada)"];
+  assert.deepEqual(us.filter((l) => !inFeed(l)), []);
+});
+test("a country, or its code, beside a US namesake is abroad", () => {
+  const abroad = ["Cambridge, UK", "Cambridge, England, United Kingdom", "San Jose, Costa Rica", "San Jose, CR", "Alexandria, Egypt", "Dublin, Ireland",
+    "GBR - Remote", "AUS - Remote", "Remote - IND", "CAN - Remote", " -REMOTE, AU-", "Northeast Asia (Remote)", "Remote, Asia Pacific Region"];
+  assert.deepEqual(abroad.filter((l) => inFeed(l)), []);
+});

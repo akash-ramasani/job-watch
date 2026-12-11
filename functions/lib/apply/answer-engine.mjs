@@ -246,6 +246,7 @@ function classify(label, kind = "") {
   // (Ally, Bloomberg, RELX, Citi: the AI wrote "through August 2029", 2026-12-09 Workday audit).
   // "What type of immigration support would you require, if hired?" (JPMorgan, Oracle; 2026-12-10): the Profile's
   // sentence, as for sponsorship details.
+  if (text && /\b(what|which) (type|kind)s? of (immigration|visa|work authori[sz]ation|employment authori[sz]ation)( or (immigration|visa) )?(support|assistance|help|sponsorship)?\b.{0,40}\b(would|will|do) you (require|need)\b/.test(l)) return "sponsorshipDetails";
   if (text && /\b(what|which) (type|kind)s? of (immigration|visa|work authori[sz]ation|employment authori[sz]ation) (support|assistance|help)\b/.test(l)) return "sponsorshipDetails";
   // ("What type of sponsorship will you require?" on its own stays a type question, answered with the visa's name.)
   if (text && /sponsor/.test(l) && /\b(explain|describe|details?|elaborate|timeframe|time frame|requirements?)\b/.test(l) && !/^(do|does|will|would|are|is|have|has|can|could|if)\b/.test(l)) return "sponsorshipDetails";
@@ -380,6 +381,9 @@ function classify(label, kind = "") {
   // "Other Source Explain" (Seton Hill on Oracle: "How did you hear about this position?" had no LinkedIn, so Other)
   // and "If other, please specify where you heard about us": the Profile's own source, true whichever option was shown.
   if (text && (/^other (referral |recruiting |job )?source\b|^source,? other\b|^(please )?(specify|explain|describe) (the )?other source\b/.test(l) || (/^if (you )?(selected |chose |answered )?["“']?other\b/.test(l) && /\b(hear|heard|learn(ed)?|found|find|source|referr(ed|al))\b/.test(l)))) return "heardAboutUs";
+  // "If yes, please describe your current visa and expiration date", "If yes, please identify what type of work visa
+  // you currently have and date of expiration": the Profile's status, not "N/A" (2026-12-10).
+  if (text && /^if (yes|so)\b/.test(l) && /\b(visa|work permit|work authori[sz]ation|immigration status)\b/.test(l) && /\b(expir\w*|date|type|describe|identify|basis|details?)\b/.test(l) && !/sponsor\w* (type|requirement)|restriction|agreement|non-?compete/.test(l)) return "visaExpiration";
   if (text && /^if (you )?(selected|chose|answered|said|indicated|other\b|yes\b|no\b)/.test(l)) return "conditionalFollowup";
   if (/referred you|referral.{0,30}\b(name|email)\b|someone at .{0,40}\brefer|refer(red|ral) .{0,30}(name|email) (here|below)/.test(l) && !any("how did you hear", "hear about")) return "referral";
   if (/\bpassword\b/.test(l)) return "password";
@@ -610,6 +614,16 @@ function classify(label, kind = "") {
   if (choice && /\b(work|employment) authori[sz]ation\b.{0,25}\b(temporary|time.?limited|limited in time|expir\w*)\b|^(is|will) your (right|authori[sz]ation) to work .{0,30}\b(temporary|expire)/.test(l) && !/veteran|sponsor/.test(l)) return "temporaryAuth";
   // The visa's end date ("When does your current work authorization expire?", "Please provide visa status and
   // expiration", "OPT end date"): Profile > Current visa expiration. An employment "End date" names no status.
+  // "When will the STEM OPT expire (last possible date of STEM OPT)?" (an Oracle form got the initial OPT's July 16,
+  // 2027, 2026-12-10), "When will your STEM OPT extension end, if approved?", "the end date of your work authorization
+  // including any extensions": the STEM extension's end, not the current OPT's.
+  if (/\bstem\b/.test(l) && /\b(expir\w*|expiry|end date|end|ends|last (possible )?(day|date)|valid (until|through)|through when)\b/.test(l) && !/sponsor|i-?983|training plan|degree|major/.test(l)) return "stemExpiration";
+  if (/\b(end|expir\w*|expiry)\b.{0,40}\b(work|employment) authori[sz]ation\b.{0,40}\bincluding (any |all )?(possible )?extensions?\b/.test(l)) return "stemExpiration";
+  // "Are you currently on STEM OPT?", "Are you on the STEM OPT extension now?": being on it, not being eligible
+  // (both got Yes for someone on initial OPT, 2026-12-10).
+  if (/\bstem\b/.test(l) && /\b(currently|now|presently|at present)\b|^(are|is) you (on|in|holding)\b/.test(l) && !/\beligib\w*|qualif\w*|sponsor|require|need\b/.test(l)) return "stemCurrent";
+  // "Are you currently under EAD authorization?", "Is your work authorization based on an EAD?" (no rule, 2026-12-10).
+  if (/\b(ead|employment authori[sz]ation document|employment authori[sz]ation card)\b/.test(l) && /^(are|is|do|does|have|has)\b/.test(l) && !/sponsor|expir|without|category|code|asylum|\bh-?4\b|\bl-?2\b/.test(l)) return "eadBased";
   if (/\b(expir\w*|expiry|end date|valid (until|through))\b/.test(l) && /\b(visa|opt|ead|(immigration|work|employment|current) (status|authori[sz]ation)|work permit|status or work authori[sz]ation)\b/.test(l) && !/sponsor|assistance|support|passport|driver|licen[cs]e|clearance|permanent resident/.test(l)) return "visaExpiration";
   // "If you currently hold OPT, are you eligible for a 24-month extension ... (STEM)?", "List any extension options
   // for your current work authorization": Profile > Eligible for the STEM extension.
@@ -804,7 +818,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["scheduleFlexibility", "otherNames", "jobBoardName", "memberships", "outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["scheduleFlexibility", "otherNames", "jobBoardName", "memberships", "outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemExpiration", "stemCurrent", "eadBased", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -1425,7 +1439,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // a number: let the AI write it.
   if (key === "yearsExperience" && !isSelect && /describe|briefly|tell us|explain|detail/.test(norm(label))) key = null;
   // A date picker only ever means a start date here; anything else parks.
-  if (kinds[0] === "date" && key !== "availability" && key !== "visaExpiration" && key !== "graduationDate") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) ? "availability" : null;
+  // ("What is your OPT start date?" got the job's start date, 2026-12-10: a status date is never the start date.)
+  if (kinds[0] === "date" && key !== "availability" && key !== "visaExpiration" && key !== "stemExpiration" && key !== "graduationDate") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) && !/\b(opt|ead|visa|authori[sz]ation|status|cpt|sevis|i-?20)\b/.test(norm(label)) ? "availability" : null;
 
   // Self-identification (gender, Hispanic, race, veteran, disability): the one option that says the Profile's
   // answer, whatever the wording (lib/apply/eeo.cjs). No single match falls through to the decline below.
@@ -2127,6 +2142,37 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       return out([{ name, value: asks ? `Yes. ${sent}` : sent }], SOURCE.PROFILE, 1, "visa status and expiration");
     }
     return out([{ name, value: /mm\/dd/.test(ll) ? iso.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1") : longDateOf(iso) }], SOURCE.PROFILE, 1, "visa expiration");
+  }
+  // The STEM extension's end: on STEM OPT now, the Profile's expiration; on initial OPT and eligible, 24 months after
+  // the OPT's end, said as what it would be (never as held now); a date box gets that date.
+  if (key === "stemExpiration") {
+    const vs = profile.visaStatus || {}, iso = String(profile.visaExpiration || ""), ll = norm(label);
+    const fmt = (d) => (/mm\/dd/.test(ll) ? d.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$2/$3/$1") : longDateOf(d));
+    if (!vs.student || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return unanswered("Only you can answer: the STEM OPT end date (Profile)");
+    if (vs.stemOpt) return kinds[0] === "date" ? out([{ name, value: iso }], SOURCE.PROFILE, 1, "STEM OPT end") : out([{ name, value: fmt(iso) }], SOURCE.PROFILE, 1, "STEM OPT end");
+    if (norm(profile.stemEligible) !== "yes") return isSelect || kinds[0] === "date" ? unanswered("Only you can answer: STEM OPT end (not eligible per the Profile)") : out([{ name, value: "N/A. I am not on STEM OPT." }], SOURCE.PROFILE, 1, "not on STEM OPT");
+    const stemIso = `${Number(iso.slice(0, 4)) + 2}${iso.slice(4)}`;
+    if (kinds[0] === "date") return out([{ name, value: stemIso }], SOURCE.PROFILE, 1, "STEM OPT end, 24 months after the OPT");
+    if (isSelect) return unanswered("Only you can answer: STEM OPT end (a list)");
+    // A bare date only where a date is asked ("STEM OPT end date", "MM/DD/YYYY"); in words, said as what it would be.
+    const short = /mm\/dd|date\W*$/.test(ll);
+    return out([{ name, value: short ? fmt(stemIso) : `${longDateOf(stemIso)}, if the 24-month STEM OPT extension is approved. I am on initial OPT now, through ${longDateOf(iso)}.` }], SOURCE.PROFILE, 1, "STEM OPT end, 24 months after the OPT");
+  }
+  // On STEM OPT now (not merely eligible): Profile > visa status.
+  if (key === "stemCurrent") {
+    const vs = profile.visaStatus || {};
+    if (!profile.currentVisaStatus) return unanswered("Only you can answer: whether you are on STEM OPT now (Profile)");
+    const ans = vs.stemOpt ? "Yes" : "No";
+    if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, "STEM OPT now") : unanswered(`no "${ans}" option`); }
+    return out([{ name, value: vs.stemOpt ? "Yes. I am on the 24-month STEM OPT extension." : `No. I am on initial OPT${profile.visaExpiration ? ` through ${longDateOf(profile.visaExpiration)}` : ""}${norm(profile.stemEligible) === "yes" ? " and eligible for the STEM OPT extension" : ""}.` }], SOURCE.PROFILE, 1, "STEM OPT now");
+  }
+  // Work authorization through an EAD: OPT (and STEM OPT) is; a green card, a citizen's or an H-1B's is not.
+  if (key === "eadBased") {
+    const vs = profile.visaStatus || {}, s = STATUSES[profile.currentVisaStatus];
+    const ans = vs.student ? "Yes" : profile.visaStatus?.type === "U.S. citizen" || s?.permanent || vs.sponsored ? "No" : null;
+    if (!ans) return unanswered("Only you can answer: whether you work on an EAD");
+    if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, "EAD") : unanswered(`no "${ans}" option`); }
+    return out([{ name, value: ans === "Yes" ? `Yes. My OPT work authorization is on an EAD${profile.visaExpiration ? ` valid through ${longDateOf(profile.visaExpiration)}` : ""}.` : "No." }], SOURCE.PROFILE, 1, "EAD");
   }
   // The 24-month STEM OPT extension, from Profile > Eligible for the STEM extension (Yes on STEM OPT already).
   if (key === "stemEligible") {
