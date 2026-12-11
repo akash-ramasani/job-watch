@@ -434,9 +434,14 @@ export default function Applications({ user }: { user: AuthUser }) {
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.key, shown.filter(t.match).length])), [shown]);
   const list = useMemo(() => {
     const t = TABS.find((x) => x.key === tab) || TABS[0];
+    // Submitted: newest submission first. By the record's last change, any later touch of an old application (a
+    // posting date filled in, a repair) put it at the top of the list (2026-12-11). The other tabs: last change first.
+    const at = tab === "submitted"
+      ? (a: ApplicationRow) => (toDate(a.submittedAt) || toDate(a.appliedAt) || when(a)).getTime()
+      : (a: ApplicationRow) => when(a).getTime();
     return shown.filter(t.match)
       .filter((a) => !needle || `${a.companyName} ${a.jobTitle} ${a.org}`.toLowerCase().includes(needle))
-      .sort((a, b) => when(b).getTime() - when(a).getTime());
+      .sort((a, b) => at(b) - at(a));
   }, [shown, tab, needle]);
 
   const setStatus = useCallback(async (a: ApplicationRow, status: ApplicationStatus) => {
