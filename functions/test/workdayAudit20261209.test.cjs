@@ -211,3 +211,11 @@ test("'Citizen Status' (US Citizen | US Permanent Resident | Other) is answered 
   assert.equal(eng.answerQuestion(q, { ...P, usPersonExportControl: "No", visaStatus: { student: true, sponsored: false } }, null).answers?.[0]?.value, "Other");
   assert.equal(eng.answerQuestion(q, { ...P, usPersonExportControl: "", citizenshipStatus: "US Citizen" }, null).answers?.[0]?.value, "US Citizen");
 });
+
+test("'Other Source Explain' is the Profile's own source (Seton Hill on Oracle: the source list had no LinkedIn)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const Q = { ...P, heardAboutUs: "LinkedIn" };
+  assert.equal(eng.answerQuestion(txt("Other Source Explain"), Q, null).answers?.[0]?.value, "LinkedIn");
+  assert.equal(eng.answerQuestion(txt("If other, please specify where you heard about us"), Q, null).answers?.[0]?.value, "LinkedIn");
+  assert.equal(eng.classifyQuestion(txt("If other, please explain")), "conditionalFollowup");
+});

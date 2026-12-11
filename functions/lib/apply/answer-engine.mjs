@@ -377,6 +377,9 @@ function classify(label, kind = "") {
   // text box is the honest answer. Only text kinds take this exit, since a
   // yes/no phrased "If not in the Bay Area, are you willing to relocate" is a
   // real question.
+  // "Other Source Explain" (Seton Hill on Oracle: "How did you hear about this position?" had no LinkedIn, so Other)
+  // and "If other, please specify where you heard about us": the Profile's own source, true whichever option was shown.
+  if (text && (/^other (referral |recruiting |job )?source\b|^source,? other\b|^(please )?(specify|explain|describe) (the )?other source\b/.test(l) || (/^if (you )?(selected |chose |answered )?["“']?other\b/.test(l) && /\b(hear|heard|learn(ed)?|found|find|source|referr(ed|al))\b/.test(l)))) return "heardAboutUs";
   if (text && /^if (you )?(selected|chose|answered|said|indicated|other\b|yes\b|no\b)/.test(l)) return "conditionalFollowup";
   if (/referred you|referral.{0,30}\b(name|email)\b|someone at .{0,40}\brefer|refer(red|ral) .{0,30}(name|email) (here|below)/.test(l) && !any("how did you hear", "hear about")) return "referral";
   if (/\bpassword\b/.test(l)) return "password";
