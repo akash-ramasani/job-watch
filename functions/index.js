@@ -6234,6 +6234,24 @@ function jobPosted(j) {
   return Number.isFinite(t) ? { postedAt: new Date(t).toISOString() } : null;
 }
 
+/** Fill an application's "Job posted" when it has none: the held job, else the board (lib/apply/boardPosted.cjs). */
+async function fillPostedAt(uid, docId, { jobId, source, org, postingId, jobUrl }) {
+  const appRef = db.collection("users").doc(uid).collection("applications").doc(docId);
+  const app = (await appRef.get()).data() || {};
+  if (app.postedAt) return null;
+  const snap = await heldJobFor(jobId || app.jobId, source || app.source, postingId || app.postingId);
+  let p = snap ? jobPosted(snap.data()) : null;
+  let from = "held";
+  if (!p) {
+    const { postedFromBoard } = require("./lib/apply/boardPosted.cjs");
+    p = await postedFromBoard({ source: source || app.source, org: org || app.org, postingId: postingId || app.postingId, jobUrl: jobUrl || app.jobUrl || "" });
+    from = "board";
+  }
+  if (!p) return null;
+  await appRef.set({ ...p, postedFrom: from }, { merge: true });
+  return p;
+}
+
 exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
@@ -6268,9 +6286,11 @@ exports.recordApplication = onCall({ region: REGION, maxInstances: 10 }, async (
         ]);
       })().catch((e) => logger.warn("recordApplication job link:", e.message));
     }
-    if (event === "start" && r.docId && !r.duplicate) {
-      await heldJobFor(d.jobId, source, postingId)
-        .then((snap) => { const p = snap && jobPosted(snap.data()); return p && db.collection("users").doc(uid).collection("applications").doc(r.docId).set(p, { merge: true }); })
+    // When the job was posted: from the job JobWatch holds, else asked of the board (a page opened from LinkedIn or a
+    // company site, or a job whose saved copy expired: 3,183 submitted applications showed none, 2026-12-10). Tried
+    // at the start and again at the submit, until the record has it.
+    if ((event === "start" || event === "submitted") && r.docId && !r.duplicate) {
+      await fillPostedAt(uid, r.docId, { jobId: d.jobId, source, org, postingId, jobUrl: d.applyUrl || d.jobUrl || "" })
         .catch((e) => logger.warn("recordApplication postedAt:", e.message));
     }
     // Why a form needed the person, and how its resume went: labels and the
@@ -6415,6 +6435,16 @@ exports.sweepApplications = onSchedule(
         if (any.empty) continue;
         const r = await sweepStopped({ db, uid, adminUid: ADMIN_UID });
         logger.info(`sweepApplications: uid=${uid} checked=${r.checked} writes=${r.writes} min=${r.minScore} ${JSON.stringify(r.outcomes)} ms=${Date.now() - t0}`);
+        // "Job posted" for submissions of the last 3 days still without it (the board did not answer at the submit).
+        const since = new Date(Date.now() - 3 * 86400000).toISOString();
+        const recent = await db.collection("users").doc(uid).collection("applications").where("submittedAt", ">=", since).select("postedAt", "status", "postedTries").get();
+        const todo = recent.docs.filter((x) => x.get("status") === "submitted" && !x.get("postedAt") && (Number(x.get("postedTries")) || 0) < 6).slice(0, 40);
+        let filled = 0;
+        for (const x of todo) {
+          const p = await fillPostedAt(uid, x.id, {}).catch(() => null);
+          if (p) filled += 1; else await x.ref.set({ postedTries: admin.firestore.FieldValue.increment(1) }, { merge: true });
+        }
+        if (todo.length) logger.info(`sweepApplications: uid=${uid} job posted filled ${filled}/${todo.length}`);
       } catch (e) { logger.error(`sweepApplications: uid=${uid}: ${e.message}`); }
     }
   }

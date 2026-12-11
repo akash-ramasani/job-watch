@@ -401,7 +401,8 @@ export default function Applications({ user }: { user: AuthUser }) {
                 {/* When: posted, started, filled, submitted. */}
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-gray-900/10 pt-6 sm:grid-cols-4">
                   {([
-                    ["Job posted", a.postedDayOnly ? postedLabel(a).replace(/^Posted /, "") : fmt(a.postedAt)],
+                    // No date: the board no longer lists the posting (closed), or the record has no posting to ask about.
+                    ["Job posted", a.postedAt ? (a.postedDayOnly ? postedLabel(a).replace(/^Posted /, "") : fmt(a.postedAt)) : a.postedUnknown ? "Not shown: posting closed" : "Checking with the board…"],
                     ["Started", fmt(a.startedAt)],
                     ["Filled", fmt(a.filledAt)],
                     [a.status === "dismissed" ? "Dismissed" : "Submitted", fmt(a.status === "dismissed" ? a.dismissedAt : a.submittedAt)],
@@ -489,7 +490,8 @@ export default function Applications({ user }: { user: AuthUser }) {
                     <p className="mt-1 whitespace-pre-wrap break-all font-mono text-xs/5 text-red-700">{a.lastError}</p>
                   </div>
                 )}
-                {Array.isArray(a.gateReasons) && a.gateReasons.length > 0 && (
+                {/* Only the reasons themselves: a list of trace lines alone showed an empty "Stopped before submit:". */}
+                {a.status !== "submitted" && Array.isArray(a.gateReasons) && a.gateReasons.some((r) => !/^trace:/.test(r)) && (
                   <p className="text-sm text-gray-500">Stopped before submit: {a.gateReasons.filter((r) => !/^trace:/.test(r)).join("; ")}</p>
                 )}
               </div>

@@ -270,6 +270,10 @@ export interface Application {
   postedAt?: FirestoreDate;
   /** postedAt is a day only (Workday's posting date), shown as Workday shows it. */
   postedDayOnly?: boolean;
+  /** Where the posting date came from: the job JobWatch held, or the board. */
+  postedFrom?: "held" | "board";
+  /** No posting date to be had: the board no longer lists the posting, or the record names none. */
+  postedUnknown?: "closed" | "no-posting";
   /** The job JobWatch held (its tailored resume is keyed by it). */
   jobId?: string;
   postingId?: string;
