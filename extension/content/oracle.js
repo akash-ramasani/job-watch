@@ -436,6 +436,7 @@
         // Oracle redraws its upload button (resume-upload-button / cover-letter-upload-button) and our mark goes with
         // it: the input is found again by its label ("Upload Resume", "Upload Cover Letter").
         let input = row.querySelector("input[type=file]");
+        let addSeen = "", dropSeen = "";
         if (!input || !input.isConnected) {
           const want = nrm(f.label).replace(/^upload\s+/, "");
           const lab = [...document.querySelectorAll("label.file-form-element__label, label[for]")].find((l) => nrm(textOf(l)) === nrm(f.label))
@@ -453,6 +454,7 @@
           const comp = /cover/i.test(f.label) ? "cover-letter-upload-button" : /resume|cv/i.test(f.label) ? "resume-upload-button" : "";
           const add = [...document.querySelectorAll("button, [role=button], a")].find((b) => visible(b) && new RegExp(`(add|upload|attach)\\b.{0,20}${f.file === "cover" || /cover/i.test(f.label) ? "cover letter" : "(resume|cv)"}`, "i").test(textOf(b)) && !submitLike(b))
             || (comp ? [...document.querySelectorAll(`${comp} button, ${comp} [role=button], ${comp} a`)].find((b) => visible(b) && !submitLike(b)) : null);
+          addSeen = add ? textOf(add).slice(0, 60) || add.className?.slice?.(0, 60) || add.tagName : "none";
           if (add) {
             document.querySelectorAll("[data-jw-orc-picked]").forEach((x) => x.removeAttribute("data-jw-orc-picked"));
             document.documentElement.setAttribute("data-jw-orc-arm", "1");
@@ -465,9 +467,33 @@
             if (!input) input = [...document.querySelectorAll("input[type=file]")].pop() || null;
           }
         }
+        // No input at all: Oracle's upload box also takes a dropped file (its drop handler reads
+        // event.dataTransfer.files), so the file is dropped on it.
+        if (!input && b64) {
+          const comp = /cover/i.test(f.label) ? "cover-letter-upload-button" : /resume|cv/i.test(f.label) ? "resume-upload-button" : "";
+          const own = rowOf(f.path) || rowByLabel(f.label);
+          const zone = (comp && document.querySelector(`${comp} .attachment-upload-button, ${comp} .attachment-upload-button-mobile`))
+            || own?.querySelector(".attachment-upload-button, .attachment-upload-button-mobile, [class*='drag-and-drop']")
+            || own?.closest(".attachment-upload-button") || null;
+          if (zone) {
+            const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+            const dt = new DataTransfer();
+            dt.items.add(new File([bytes], (f.file === "cover" ? pkg.coverName : pkg.resumeName) || "resume.pdf", { type: "application/pdf" }));
+            for (const type of ["dragenter", "dragover", "drop"]) zone.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+            const base = nrm(String((f.file === "cover" ? pkg.coverName : pkg.resumeName) || "").replace(/\.[a-z0-9]+$/i, "")).slice(0, 24);
+            const box = zone.closest(comp || ".apply-flow-block") || zone.closest(".apply-flow-block") || document.body;
+            for (let i = 0; i < 40; i++) {
+              await sleep(750);
+              if (base && nrm(box.innerText || "").includes(base)) return { ok: true, picked: f.file === "cover" ? pkg.coverName : pkg.resumeName, verified: true, via: "dropped" };
+            }
+            dropSeen = "dropped, not shown";
+          } else dropSeen = "no drop zone";
+        }
         if (!input || !b64) {
-          const near = [...document.querySelectorAll(".apply-flow-block, section, [class*='upload']")].filter(visible).find((x) => nrm(x.innerText || "").includes(nrm(f.label).replace(/^upload\s+/, "")));
-          return { ok: false, error: b64 ? "no file input" : "no resume bytes", html: near ? rowHtml(near) : "", inputs: [...document.querySelectorAll("input[type=file]")].map((i) => `${i.id}|${i.closest("[class]")?.className?.slice?.(0, 60)}`).slice(0, 8) };
+          const own = rowOf(f.path) || rowByLabel(f.label);
+          const comp = /cover/i.test(f.label) ? document.querySelector("cover-letter-upload-button") : /resume|cv/i.test(f.label) ? document.querySelector("resume-upload-button") : null;
+          const near = own && own !== document.body ? own : comp || [...document.querySelectorAll("[class*='upload']")].filter(visible).find((x) => nrm(x.innerText || "").includes(nrm(f.label).replace(/^upload\s+/, "")));
+          return { ok: false, error: b64 ? "no file input" : "no resume bytes", add: addSeen, drop: dropSeen, html: near ? rowHtml(near.parentElement || near) : "", inputs: [...document.querySelectorAll("input[type=file]")].map((i) => `${i.id}|${i.closest("[class]")?.className?.slice?.(0, 60)}`).slice(0, 8) };
         }
         const section = input.closest(".file-upload-wrapper__section, resume-upload-button, cover-letter-upload-button") || input.closest(".apply-flow-block")
           || (input.hasAttribute("data-jw-orc-picked") && document.querySelector(/cover/i.test(f.label) ? "cover-letter-upload-button" : /resume|cv/i.test(f.label) ? "resume-upload-button" : "nothing-matches")?.closest(".apply-flow-block")) || document.body;
