@@ -481,6 +481,11 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     // The posting's own pay range ("$114.5K – $148K"), for number-only salary boxes.
     jobSalaryRange: salaryRangeIn(`${job.compensationTierSummary || ""} ${stripHtml(job.descriptionHtml || "")}`),
     jobLocationName: job.locationName || "",
+    // The city this application gives as the person's: the Location box and the tailored resume's header both take
+    // the job's own city (locationFill below, resumeLocation.cjs). A question that offers "already based in <that
+    // city>" is answered in agreement with them (answer-engine.mjs willingToRelocate). Empty when the person's own
+    // city is used everywhere (locationStrategy "profile") or the posting names no city.
+    presentedCity: user.locationStrategy === "profile" ? "" : (jobPlaceOf(job.locationName || "", user.city || user.remoteLocation || REMOTE_LOCATION_DEFAULT, job.companyName || "")?.city || ""),
     country: user.country || "United States",
     heardAboutUs: user.heardAboutUs || "LinkedIn",
     salaryExpectation: user.salaryExpectation || "Open to discussion",

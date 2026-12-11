@@ -91,6 +91,19 @@ const NON_US_COUNTRY_RE = /\b(canada|(?<!new )mexico|united kingdom|\buk\b|great
 // "the US and Canada", "Canada and the United States": both countries at once.
 const US_RE_SRC = "(?:united states(?: of america)?|\\bu\\.?s\\.?a?\\b\\.?|\\bamerica\\b)";
 const US_AND_OTHER_RE = new RegExp(`${US_RE_SRC}\\s*,?\\s*(?:and|&|as well as)\\s+(?:the |in )?(?:${NON_US_COUNTRY_RE.source})|(?:${NON_US_COUNTRY_RE.source})\\s*,?\\s*(?:and|&|as well as)\\s+(?:the |in )?${US_RE_SRC}`);
+/** The one option saying the person is already based in the city the form's Location box and the resume give
+ *  (profile.presentedCity), or null. Never an option that says no, not, neither or nor, or one about relocating. */
+function shownCityOption(field, profile) {
+  const shown = norm(profile?.presentedCity || "");
+  if (!shown || !field) return null;
+  const hits = (field.values || field.options || []).filter((o) => {
+    const t = norm(o.label);
+    return placeHit(t, shown) && !/^no\b|\bnot\b|\bneither\b|\bnor\b/.test(t) && !/relocat/.test(t)
+      && /\b(already|currently|based|located|live|living|reside|residing|local)\b/.test(t);
+  });
+  return hits.length === 1 ? { value: hits[0].value, label: hits[0].label } : null;
+}
+
 function placeHit(ol, t) {
   if (!ol || !t) return false;
   if (ol === t) return true;
@@ -3001,6 +3014,11 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       if (isSelect) { const m = matchOption(primary, a) || findOnly(primary, [new RegExp("^" + a.toLowerCase() + "\\b")]); return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 0.9, there ? "lives near the job's location" : "lives elsewhere") : unanswered(`no "${a}" option`); }
       return out([{ name, value: a }], SOURCE.PROFILE, 0.9, there ? "lives near the job's location" : "lives elsewhere");
     }
+    // "Located in Austin, or willing to relocate?" with an option naming the form's own city: that one (shownCityOption).
+    if (isSelect && /relocat/.test(body)) {
+      const s = shownCityOption(primary, profile);
+      if (s) return out([{ name, value: s.value }], SOURCE.RULE, 0.9, `based in ${profile.presentedCity}, as the form's location and the resume say`);
+    }
     // "...within commutable distance to the office or intend to relocate?"
     // (PayPal got No, 2026-11-11): willing to relocate makes it Yes.
     if (/\b(intend|plan|planning|willing|open|able)\b.{0,20}\brelocat|\bor relocat/.test(body) && norm(profile.willingToRelocate) === "yes") {
@@ -3183,6 +3201,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
         const ll = norm(loc);
         return !!ll && cityTerms(profile).some((t) => placeHit(ll, t));
       };
+      // The city the form's Location box and the resume's header give (the job's own, profile.presentedCity): an
+      // option saying the person is already based there agrees with them. Vay "This position is based in Austin or
+      // Las Vegas… already located in one of these cities, or open to relocate": Location and resume said Austin and
+      // "I'm open to relocation to Las Vegas" went in (2026-12-11).
+      if (key === "willingToRelocate") {
+        const s = shownCityOption(primary, profile);
+        if (s) return out([{ name, value: s.value }], SOURCE.RULE, 0.9, `based in ${profile.presentedCity}, as the form's location and the resume say`);
+      }
       if (key === "willingToRelocate" && norm(desired) !== "yes" && /commut/.test(norm(label)) && nearJob(label)) {
         const y = matchOption(primary, "Yes") || findOnly(primary, [/^yes\b/, /already reside|currently (live|reside)|within commuting/]);
         if (y) return out([{ name, value: y.value }], SOURCE.PROFILE, 1, "within commuting distance");
