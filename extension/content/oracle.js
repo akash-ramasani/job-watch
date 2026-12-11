@@ -1309,7 +1309,9 @@
     const out = [];
     const marked = [...document.querySelectorAll("*")].filter((el) => visible(el) && el.children.length <= 12 && TO_FIX.test(el.innerText || "") && ![...el.children].some((c) => TO_FIX.test(c.innerText || "")));
     for (const mark of marked.slice(0, 6)) {
-      const tile = mark.closest("button, [role=button], .apply-flow-profile-item-tile, .profile-item-tile, li") || mark;
+      let tile = mark.closest("button, [role=button], .apply-flow-profile-item-tile, .profile-item-tile, li") || mark;
+      // A marker on its own ("Fields to fix: 1", Akamai's work tile): the box around it that names the entry.
+      for (let up = 0; up < 3 && !/[a-z]{3,}.*[a-z]{3,}/i.test(textOf(tile).replace(/fields to fix:?\s*\d*/i, "")) && tile.parentElement; up++) tile = tile.parentElement;
       const text = textOf(tile);
       const isEdu = !!tile.closest(".apply-flow-block")?.querySelector(".apply-flow-block__title, apply-flow-block-title") && /educat/i.test(textOf(tile.closest(".apply-flow-block").querySelector(".apply-flow-block__title, apply-flow-block-title"))) || /university|college|school|institute/i.test(text);
       const kind = isEdu ? "education" : "work";
@@ -1346,7 +1348,10 @@
         fieldTypes.set(fd.id, fd.type);
         const v = timelineValue(fd, kind, entry);
         if (v == null) continue;
-        const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v, alternates: /degree|qualification|level/i.test(fd.label) ? degreeNames(v) : [] }, pkgCache || {});
+        // A Major list without the résumé's exact name ("Computer Science and Artificial Intelligence", Akamai): its
+        // first part, then the broad field.
+        const majorAlt = /major|field|area of study|discipline|course/i.test(fd.label) ? [...new Set([String(v).split(/\s+(?:and|&)\s+|,|\(/)[0].trim(), ...(/computer|software|artificial|data/i.test(v) ? ["Computer Science", "Computer Engineering", "Information Technology"] : [])])].filter((x) => x && x !== v) : [];
+        const r = await applyFill({ path: fd.id, label: fd.label, kind: fd.type, value: v, alternates: /degree|qualification|level/i.test(fd.label) ? degreeNames(v) : majorAlt }, pkgCache || {});
         filled.push({ label: fd.label, value: v, ok: !!r?.ok });
       }
       // The entry's Save is often outside the form element read above (as when entries are added, addTimeline):
