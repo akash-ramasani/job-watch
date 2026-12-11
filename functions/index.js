@@ -144,7 +144,7 @@ const RESCUE_MODEL = process.env.RESCUE_MODEL || "claude-haiku-5-5";
 // The check of the whole form before Submit: accuracy over cost (about 1-2 cents a form).
 const REVIEW_MODEL = process.env.REVIEW_MODEL || "claude-haiku-5-5"; // the check before Submit: Haiku 5.5 (cost, 2026-11-10)
 const { postingFromUrl } = require("./lib/apply/postingFromUrl.cjs");
-const { sweepApplications: sweepStopped, tabCounts } = require("./lib/apply/sweep.cjs");
+const { sweepApplications: sweepStopped, tabCounts, retryNow: retryApplicationNow } = require("./lib/apply/sweep.cjs");
 const { buildQueue: buildAutoApplyQueue, resumeFileName: autoResumeFileName } = require("./lib/apply/autoApply.cjs");
 const savedAnswers = require("./lib/apply/savedAnswers.cjs");
 const { createAssistantContext, runTool, toolsForOpenAI, buildSystemPrompt } = require("./lib/assistantTools.cjs");
@@ -6584,9 +6584,32 @@ const { rebuildAggregations } = require("./lib/aggregations.cjs");
 // place: dismissed with its reason (closed, not eligible, below the score,
 // submitted elsewhere), retried ahead of new jobs, or left in Needs
 // attention only when the person alone can finish it (lib/apply/sweep.cjs).
+/**
+ * Retry on the Applications page: this application is tried again now, ahead of new jobs. The person's way to help
+ * an application the automatic tries could not finish (it is tried by itself 10 to 15 minutes after it stops, up to
+ * three times; after that it waits here).
+ */
+exports.retryApplication = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+  if (!(await isMember(uid))) throw new HttpsError("permission-denied", "This account is not active.");
+  const id = String(request.data?.id || "");
+  if (!id) throw new HttpsError("invalid-argument", "Missing application.");
+  const r = await retryApplicationNow({ db, uid, id });
+  if (!r.ok) throw new HttpsError(r.why === "not found" ? "not-found" : "failed-precondition", `This application cannot be retried: ${r.why}.`);
+  // The extension watches this document: it fetches its queue within a second and finds the retry first.
+  await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set({ at: admin.firestore.FieldValue.serverTimestamp(), n: admin.firestore.FieldValue.increment(1) }, { merge: true }).catch(() => {});
+  logger.info(`retryApplication: uid=${uid} ${id}`);
+  return { ok: true };
+});
+
 exports.sweepApplications = onSchedule(
-  { region: REGION, schedule: "every 30 minutes", timeZone: "America/Los_Angeles", timeoutSeconds: 540, memory: "512MiB" },
+  // 2026-12-11: every 5 minutes (it was every 30): a stopped application is tried again 10 to 15 minutes after it
+  // stopped (lib/apply/sweep.cjs SETTLE_MS). It reads the application summaries, not every record.
+  { region: REGION, schedule: "every 5 minutes", timeZone: "America/Los_Angeles", timeoutSeconds: 540, memory: "512MiB", maxInstances: 1 },
   async () => {
+    // The posting dates below are asked of the boards twice an hour, as before, not on every run.
+    const datesNow = new Date().getMinutes() % 30 < 5;
     // Every account that auto-applies, not only the admin's (Riti, 2026-11-13).
     const users = (await db.collection("users").select().get()).docs.map((d) => d.id);
     for (const uid of users) {
@@ -6595,7 +6618,10 @@ exports.sweepApplications = onSchedule(
         const any = await db.collection("users").doc(uid).collection("applications").limit(1).get();
         if (any.empty) continue;
         const r = await sweepStopped({ db, uid, adminUid: ADMIN_UID });
-        logger.info(`sweepApplications: uid=${uid} checked=${r.checked} writes=${r.writes} min=${r.minScore} ${JSON.stringify(r.outcomes)} ms=${Date.now() - t0}`);
+        if (r.checked || r.writes) logger.info(`sweepApplications: uid=${uid} checked=${r.checked} writes=${r.writes} min=${r.minScore} ${JSON.stringify(r.outcomes)} ms=${Date.now() - t0}`);
+        // A retry just marked: the extension hears of it at once (it watches the apply signal), not at its next look.
+        if (r.outcomes?.retry > 0) await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set({ at: admin.firestore.FieldValue.serverTimestamp(), n: admin.firestore.FieldValue.increment(1) }, { merge: true }).catch(() => {});
+        if (!datesNow) continue;
         // "Job posted" for submissions of the last 3 days still without it (the board did not answer at the submit).
         const since = new Date(Date.now() - 3 * 86400000).toISOString();
         const recent = await db.collection("users").doc(uid).collection("applications").where("submittedAt", ">=", since).select("postedAt", "status", "postedTries").get();

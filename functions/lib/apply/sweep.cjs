@@ -31,7 +31,10 @@ const ledger = require("./ledger.cjs");
 
 const MAX_SWEEPS = 3;
 const STALE_MS = 2 * 60 * 60 * 1000;
-const SETTLE_MS = 15 * 60 * 1000;
+// How long a stopped application waits before it is tried again by itself. 2026-12-11: 15 → 10 minutes, and the sweep
+// runs every 5 (it was every 30), so a stopped form is tried again 10 to 15 minutes after it stopped. After
+// MAX_SWEEPS tries it waits for the person's Retry (exports.retryApplication), which starts the count again.
+const SETTLE_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A stopped record nobody has touched for this long is expired (dismissed,
 // reopenable on the Applications page): a filled form waiting for Submit
@@ -162,6 +165,44 @@ function stoppedRecords(apps, now = Date.now()) {
 }
 
 /**
+ * The applications the sweep looks at: every one as its summary row (lib/appIndex.cjs: 74 small pages), and the whole
+ * record only of those neither submitted nor dismissed, which are the ones it may act on. It read every whole record
+ * on every run (4,200 records, 18 MB, 48 times a day, 2026-12-11). With no summaries yet, the records as before.
+ */
+async function readApps(db, uid) {
+  const col = db.collection("users").doc(uid).collection("applications");
+  let idx = null;
+  try { idx = await require("../appIndex.cjs").readAll(db, uid); } catch { idx = null; }
+  if (!idx || idx.empty) return (await col.get()).docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data() }));
+  const out = [];
+  const open = [];
+  for (const [id, r] of idx.rows) (["submitted", "dismissed"].includes(r.status) ? out : open).push({ id, ref: col.doc(id), ...r });
+  for (let i = 0; i < open.length; i += 20) {
+    const snaps = await Promise.all(open.slice(i, i + 20).map((r) => r.ref.get()));
+    for (const d of snaps) if (d.exists) out.push({ id: d.id, ref: d.ref, ...d.data() });
+  }
+  return out;
+}
+
+/**
+ * The person's Retry on the Applications page: the application is marked to be tried again now, ahead of new jobs,
+ * and its count of automatic tries starts again. Returns { ok, url } or { ok: false, why }.
+ */
+async function retryNow({ db, uid, id, now = Date.now() }) {
+  const ref = db.collection("users").doc(uid).collection("applications").doc(String(id));
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, why: "not found" };
+  const a = snap.data() || {};
+  if (a.status === "submitted") return { ok: false, why: "already submitted" };
+  if (a.status === "dismissed") return { ok: false, why: "dismissed" };
+  const url = applyUrlOf(a, snap.id) || String(a.retryApplyUrl || "");
+  if (!url) return { ok: false, why: `auto-apply does not take ${String(a.formKey || snap.id).split("|")[0]} forms` };
+  const iso = new Date(now).toISOString();
+  await ref.update({ retryRequested: iso, retryApplyUrl: url, retryPriority: true, retrySweeps: 0, retryBy: "person", updatedAt: iso });
+  return { ok: true, url };
+}
+
+/**
  * deps = { db, uid, adminUid, fetch?, now?, minScore? }
  * Returns { checked, outcomes: {…counts}, writes } and applies the writes
  * unless deps.dryRun.
@@ -171,13 +212,12 @@ async function sweepApplications(deps) {
   const fetchFn = deps.fetch || DEFAULT_FETCH;
   const now = deps.now || Date.now();
   const U = db.collection("users").doc(uid);
-  const [appsSnap, userSnap, resumeSnap, prefsSnap] = await Promise.all([
-    U.collection("applications").get(),
+  const [apps, userSnap, resumeSnap, prefsSnap] = await Promise.all([
+    readApps(db, uid),
     U.get(),
     U.collection("resume").doc("profile").get(),
     U.collection("settings").doc("preferences").get(),
   ]);
-  const apps = appsSnap.docs.map((d) => ({ id: d.id, ref: d.ref, ...d.data() }));
   const prefs = prefsSnap.exists ? prefsSnap.data() : {};
   const minScore = Number.isFinite(Number(deps.minScore ?? prefs.autoApplyRetryMinScore)) ? Number(deps.minScore ?? prefs.autoApplyRetryMinScore) : 60;
   const sponsorship = needsSponsorship(userSnap.exists ? userSnap.data() : {});
@@ -273,4 +313,4 @@ function tabCounts(apps, now = Date.now(), { since = 0, dayStart = 0 } = {}) {
   };
 }
 
-module.exports = { sweepApplications, stoppedRecords, postingStatus, applyUrlOf, tabCounts, awaitingRetry, MAX_SWEEPS, EXPIRE_DAYS, RETRY_WAIT_MS };
+module.exports = { sweepApplications, retryNow, readApps, stoppedRecords, postingStatus, applyUrlOf, tabCounts, awaitingRetry, MAX_SWEEPS, EXPIRE_DAYS, RETRY_WAIT_MS };

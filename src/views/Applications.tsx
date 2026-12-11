@@ -15,7 +15,7 @@ import { onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion } from "framer-motion";
 import { httpsCallable } from "firebase/functions";
-import { ArrowUpRight, ChevronDown, Copy, Download } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Copy, Download, RotateCw } from "lucide-react";
 import { ADMIN_UID } from "../lib/constants";
 import { db } from "../firestore";
 import { functions } from "../firebase";
@@ -150,24 +150,31 @@ interface AppRowProps {
   onStatus: (a: ApplicationRow, status: ApplicationStatus) => void;
   onDownload: (a: ApplicationRow) => void;
   onCopy: (a: ApplicationRow) => void;
+  /** Try this application again now (not offered while it already waits on a retry). */
+  onRetry: (a: ApplicationRow) => void;
+  retrying: boolean;
 }
 
 /** How many things on the form still need the person: from the record when it is here, else the summary's count. */
 const openCount = (a: ApplicationRow, full: ApplicationRow | null): number =>
   a.status === "submitted" ? 0 : full ? (Array.isArray(full.needsAttention) ? full.needsAttention.length : 0) : Number(a.needsCount) || 0;
 
-const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, copying, onToggle, onStatus, onDownload, onCopy }: AppRowProps) {
+const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, copying, retrying, onToggle, onStatus, onDownload, onCopy, onRetry }: AppRowProps) {
   const st = statusStyle(a.status) || STATUS.in_progress;
   // The record once it has loaded (it has the form's link and answers); the summary until then.
   const rec = full || a;
   const open_ = openCount(a, full);
   const stamp = a.status === "submitted" ? (a.submittedAt || a.appliedAt) : a.updatedAt;
   const canResolve = a.status !== "submitted" && a.status !== "dismissed";
+  // Retry: for an application that stopped and is not already waiting on its next try.
+  const canRetry = canResolve && !awaitingRetry(a);
   const items = isOpen && full ? formItems(full) : [];
 
   return (
     <div data-app={a.id} className={cn("transition-colors", isOpen ? "bg-gray-900/[0.02]" : "hover:bg-gray-900/[0.02]")}>
-      <button type="button" onClick={() => onToggle(a.id, isOpen)} aria-expanded={isOpen} className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left">
+      {/* The row: its own button (opens it), Retry beside it (a button cannot hold another), and the arrow. */}
+      <div className="flex items-center">
+      <button type="button" onClick={() => onToggle(a.id, isOpen)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center py-5 pl-6 pr-4 text-left">
         <div className="min-w-0 flex-1">
           <p className={cn(eyebrowCls, "truncate")}>
             {a.companyName || a.org || "Unknown company"}
@@ -191,8 +198,14 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
             {(a.attempts ?? 0) > 1 && <span>{a.attempts} attempts</span>}
           </div>
         </div>
+      </button>
+      {canRetry && (
+        <ActionButton variant="secondary" size="sm" className="shrink-0" icon={<RotateCw className="size-3.5" aria-hidden />} loading={retrying} loadingLabel="Retrying…" onClick={() => onRetry(a)}>Retry</ActionButton>
+      )}
+      <button type="button" tabIndex={-1} aria-hidden onClick={() => onToggle(a.id, isOpen)} className="flex shrink-0 items-center self-stretch py-5 pl-4 pr-6">
         <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-gray-400 transition-transform", isOpen && "rotate-180 text-gray-900")} />
       </button>
+      </div>
 
       <AnimatePresence initial={false}>
         {isOpen && (
@@ -232,6 +245,7 @@ const AppRow = memo(function AppRow({ a, full, isOpen, showBadge, downloading, c
                 <ActionButton variant="secondary" icon={<Copy className="size-4" aria-hidden />} loading={copying} loadingLabel="Copying…" onClick={() => onCopy(rec)}>
                   Copy job description
                 </ActionButton>
+                {canRetry && <ActionButton variant="secondary" icon={<RotateCw className="size-4" aria-hidden />} loading={retrying} loadingLabel="Retrying…" onClick={() => onRetry(a)}>Retry</ActionButton>}
                 {canResolve && <ActionButton variant="secondary" onClick={() => onStatus(rec, "submitted")}>Mark submitted</ActionButton>}
                 {canResolve && <ActionButton variant="ghost" onClick={() => onStatus(rec, "dismissed")}>Dismiss</ActionButton>}
               </div>
@@ -443,6 +457,23 @@ export default function Applications({ user }: { user: AuthUser }) {
     }
   }, [showToast]);
 
+  // Retry: the server marks the application to be tried again now and wakes the extension (retryApplication). It
+  // then shows under Retrying until the extension opens it. An application is also tried again by itself 10 to 15
+  // minutes after it stops (up to three times); this is for the ones that are still here after that.
+  const [retrying, setRetrying] = useState<string | null>(null);
+  const retryApplication = useCallback(async (a: ApplicationRow) => {
+    setRetrying(a.id);
+    try {
+      await httpsCallable<{ id: string }, { ok: boolean }>(functions, "retryApplication", { timeout: 30_000 })({ id: a.id });
+      showToast("Retrying now: the extension will open it again", "success");
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof Error && /cannot be retried/i.test(e.message) ? e.message : "Could not start the retry", "error");
+    } finally {
+      setRetrying(null);
+    }
+  }, [showToast]);
+
   const [copying, setCopying] = useState<string | null>(null);
   // The job as JobWatch saved it, as plain text: title, company, place, pay, who can apply, the requirements the
   // AI read from the posting, and the job text without the company's repeated wording (about us, benefits, legal).
@@ -579,6 +610,8 @@ export default function Applications({ user }: { user: AuthUser }) {
                       onStatus={setStatus}
                       onDownload={downloadResume}
                       onCopy={copyJobDescription}
+                      onRetry={retryApplication}
+                      retrying={retrying === a.id}
                     />
                   </li>
                 );

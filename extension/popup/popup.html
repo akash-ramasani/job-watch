@@ -95,12 +95,22 @@
     .auto-box:has(.info:hover), .auto-box:has(.info:focus-visible) { z-index: 20; }
     /* Every card's content starts 12px under its head, whatever line above it is empty. */
     .pw-wrap { position: relative; margin-top: 12px; }
-    #wd-email:not(:empty) + .row { margin-top: 0; }
-    .pw-wrap .auto-input { padding-right: 68px; }
-    .pw-show { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); height: 28px; padding: 0 10px; border: 0; border-radius: 999px;
-      background: transparent; color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
+    #wd-email:not(:empty) + .pw-wrap { margin-top: 0; }
+    /* The password has the panel's whole width, and an eye in place of the word "Show" (it took a third of the box:
+       a shown password was cut off, 2026-12-11). Shown, it is set in the mono face and made smaller until it fits
+       (popup.js fitPassword); one too long even for that is written out in full on the line below. */
+    .pw-wrap .auto-input { padding-right: 42px; }
+    .pw-wrap .auto-input.shown { font-family: var(--mono); letter-spacing: 0; }
+    .pw-show { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--muted); cursor: pointer; }
+    .pw-show svg { width: 16px; height: 16px; display: block; }
+    .pw-show .eye-off { display: none; }
+    .pw-show[aria-pressed="true"] .eye { display: none; }
+    .pw-show[aria-pressed="true"] .eye-off { display: block; }
     .pw-show:hover { background: rgba(8,5,3,0.05); color: var(--text); }
     .pw-show:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+    .pw-full { display: none; margin-top: 8px; font: 400 11px/16px var(--mono); color: var(--body); word-break: break-all; user-select: all; }
+    .pw-full.on { display: block; }
 
     /* ── "?": the explanation, only when asked for ── */
     .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; border-radius: 50%;
@@ -171,10 +181,8 @@
       font: 500 12px var(--sans); cursor: pointer; transition: background-color .2s; }
     .btn-mini:hover { background: rgba(8,5,3,0.05); }
     .btn-mini:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    /* An input and its button on one line (Workday's password and Save). */
-    .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-    .row .pw-wrap { flex: 1; min-width: 0; margin-top: 0; }
-    .row .btn { width: auto; height: 38px; padding: 0 18px; flex-shrink: 0; }
+    .btn-mini.go { background: var(--ink); border-color: var(--ink); color: var(--page); }
+    .btn-mini.go:hover { background: rgba(8,5,3,0.9); }
     /* Waiting for the sign-in on the site. */
     @keyframes shimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
     .btn-syncing { background: linear-gradient(135deg, #080503, #4a423b, #080503) !important; background-size: 200% auto !important; animation: shimmer 1.8s linear infinite !important; }
@@ -280,15 +288,16 @@
     </div>
 
     <div class="auto-box anim-slide last">
-      <div class="auto-head"><span class="section-label">Workday<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">One password for every company's Workday account, signed in with your connected Gmail address. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from that inbox. Saved only in this browser. Without it, Workday jobs are skipped.</span></span></span><span id="wd-pill" class="auto-pill">Off</span></div>
+      <div class="auto-head"><span class="section-label">Workday<span class="info" tabindex="0" aria-label="What is this?">?<span class="tip" role="tooltip">One password for every company's Workday account, signed in with your connected Gmail address. Auto-apply signs in, creates the account, or resets an older account's password to this one, reading Workday's emails from that inbox. Saved only in this browser. Without it, Workday jobs are skipped.</span></span></span><span class="head-end"><button id="btn-wd-save" class="btn-mini go" type="button" style="display:none;">Save</button><span id="wd-pill" class="auto-pill">Off</span></span></div>
       <p id="wd-email" class="section-hint" style="margin:10px 0 8px;"></p>
-      <div class="row">
-        <div class="pw-wrap">
-          <input id="wd-password" class="auto-input" type="password" placeholder="Password (16+ characters)" autocomplete="new-password" spellcheck="false" />
-          <button id="wd-show" class="pw-show" type="button" aria-label="Show password">Show</button>
-        </div>
-        <button class="btn btn-secondary" id="btn-wd-save">Save</button>
+      <div class="pw-wrap">
+        <input id="wd-password" class="auto-input" type="password" placeholder="Password (16+ characters)" autocomplete="new-password" spellcheck="false" />
+        <button id="wd-show" class="pw-show" type="button" aria-label="Show password" aria-pressed="false" title="Show password">
+          <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1"/><path d="M6.6 6.6A17.300 17.300 0 0 0 2 12s3.600 7 10 7a10.400 10.400 0 0 0 5.400-1.500"/><path d="M9.900 9.900a3 3 0 0 0 4.200 4.200"/></svg>
+        </button>
       </div>
+      <p id="wd-full" class="pw-full" aria-live="polite"></p>
       <p id="wd-status" class="section-hint" style="margin:8px 0 0;"></p>
     </div>
 

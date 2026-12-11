@@ -356,7 +356,9 @@ function renderWorkday(res) {
     $("wd-pill").textContent = res.set ? "On" : "Off";
     $("wd-pill").className = `auto-pill${res.set ? " on" : ""}`;
     // The saved password, shown so it can be read and changed; not while the person is typing a new one.
-    if (document.activeElement !== $("wd-password") && !$("wd-password").dataset.edited) $("wd-password").value = res.password || "";
+    if (document.activeElement !== $("wd-password") && !$("wd-password").dataset.edited) { $("wd-password").value = res.password || ""; fitPassword(); }
+    // Save shows once the password has been typed in or changed.
+    $("btn-wd-save").style.display = $("wd-password").dataset.edited && $("wd-password").value ? "" : "none";
     // Only what to do is said: nothing once Gmail is connected.
     $("wd-email").textContent = res.gmailEmail ? "" : res.email ? "Connect Gmail above so Workday's emails can be read" : "Connect Gmail above first";
     if ($("wd-status").dataset.msg) return;
@@ -371,12 +373,32 @@ function refreshWorkday() {
     saveCache({ workday: res });
   });
 }
-$("wd-password").addEventListener("input", () => { $("wd-password").dataset.edited = "1"; });
+/** A shown password is read whole: smaller type until it fits the box (14px down to 11px), and one still too long
+ *  is written out in full on the line below. Hidden, the box is as it was. */
+function fitPassword() {
+  const box = $("wd-password"), full = $("wd-full");
+  const shown = box.type === "text";
+  box.classList.toggle("shown", shown);
+  box.style.fontSize = "";
+  full.classList.remove("on");
+  full.textContent = "";
+  if (!shown || !box.value) return;
+  for (let px = 14; px >= 11 && box.scrollWidth > box.clientWidth; px -= 0.5) box.style.fontSize = `${px}px`;
+  if (box.scrollWidth > box.clientWidth) { box.style.fontSize = ""; full.textContent = box.value; full.classList.add("on"); }
+}
+$("wd-password").addEventListener("input", () => {
+  $("wd-password").dataset.edited = "1";
+  $("btn-wd-save").style.display = $("wd-password").value ? "" : "none";
+  fitPassword();
+});
+$("wd-password").addEventListener("keydown", (e) => { if (e.key === "Enter" && $("wd-password").dataset.edited) $("btn-wd-save").click(); });
 $("wd-show").addEventListener("click", () => {
   const shown = $("wd-password").type === "text";
   $("wd-password").type = shown ? "password" : "text";
-  $("wd-show").textContent = shown ? "Show" : "Hide";
+  $("wd-show").setAttribute("aria-pressed", String(!shown));
   $("wd-show").setAttribute("aria-label", shown ? "Show password" : "Hide password");
+  $("wd-show").title = shown ? "Show password" : "Hide password";
+  fitPassword();
 });
 $("btn-wd-save").addEventListener("click", () => {
   const password = $("wd-password").value;
@@ -386,7 +408,7 @@ $("btn-wd-save").addEventListener("click", () => {
     st.dataset.msg = "1";
     st.style.color = res?.ok ? "#15803d" : "#dc2626";
     st.textContent = res?.ok ? "Saved" : (res?.error || chrome.runtime.lastError?.message || "Could not save.");
-    if (res?.ok) delete $("wd-password").dataset.edited;
+    if (res?.ok) { delete $("wd-password").dataset.edited; $("btn-wd-save").style.display = "none"; }
     setTimeout(() => { delete st.dataset.msg; st.style.color = ""; refreshWorkday(); }, 4000);
   });
 });
