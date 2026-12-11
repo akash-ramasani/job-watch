@@ -754,6 +754,10 @@ const WORKDAY_MAX_PARALLEL = 1;
 // Rippling's boards are all ats.rippling.com, behind one Cloudflare Turnstile
 // check: one application there at a time (each takes about a minute).
 const RIPPLING_MAX_PARALLEL = 1;
+// Oracle Recruiting Cloud (2026-12-11): content/oracle.js signs in with the email and the PIN Oracle emails, fills
+// every page and presses Submit. One at a time: two runs would wait for PIN emails at once and could take each
+// other's code. Not while the ORC test runner (end of this file) is running.
+const ORACLE_MAX_PARALLEL = 1;
 /** The board a queued job is on, for the per-board limits: its source, or
  *  its apply link when the source is missing. */
 const jobBoard = (j) => (j?.source === "rippling" || /^https:\/\/ats\.rippling\.com\//i.test(j?.applyUrl || "") ? "rippling" : String(j?.source || ""));
@@ -1146,8 +1150,11 @@ async function autoNextJob(st, busy = new Set()) {
   const wdBusy = new Set(st.running.filter((r) => r.source === "workday").map((r) => workdayTenantOf(r.applyUrl || "")));
   const wdRunning = st.running.filter((r) => r.source === "workday").length;
   const ripRunning = st.running.filter((r) => jobBoard(r) === "rippling").length;
+  const orcRunning = st.running.filter((r) => r.source === "oracle").length;
+  const orcTesting = autoQueue.list.some((j) => j.source === "oracle") ? !!(await orcState()).on : false;
   for (const j of autoQueue.list) {
     if (jobBoard(j) === "rippling" && ripRunning >= RIPPLING_MAX_PARALLEL) continue;
+    if (j.source === "oracle" && (orcTesting || orcRunning >= ORACLE_MAX_PARALLEL)) continue;
     if (j.source === "workday" && (!workdayOk || wdRunning >= WORKDAY_MAX_PARALLEL)) continue;
     if (j.source === "workday") {
       const t = workdayTenantOf(j.applyUrl || "");
@@ -1374,6 +1381,8 @@ async function autoTick() {
     if (st0.on) signalWatch(); // starts once; ends by itself when auto-apply is turned off
     for (const j of st0.running) {
       const alive = j.tabId ? await chrome.tabs.get(j.tabId).then(() => true).catch(() => false) : true;
+      // An Oracle tab is kept awake as the test runs' were (a hidden tab froze 4-5 minutes in).
+      if (alive && j.source === "oracle" && j.tabId) orcAwake(j.tabId).catch(() => {});
       if (j.tabId && !alive) await autoFinish({ status: "error", note: "the tab was closed" }, j.tabId, j.jobId);
       // Workday down for maintenance ("Workday is currently unavailable", or the
       // company's own page: Target's /careers/workday-maintenance, 2026-11-10):
@@ -2231,6 +2240,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === "AUTO_JOB") {
         const job = await autoJobForTab(sender?.tab?.id);
         // Not awaited: the page learns its job at once; emulation follows.
+        if (job?.source === "oracle" && sender?.frameId === 0) orcAwake(sender.tab.id, true).catch(() => {});
         if (job?.source === "workday" && sender?.frameId === 0) {
           focusEmulate(sender.tab.id).catch(() => {});
           // Each page of a Workday job that started and asked (USC went silent
@@ -3864,7 +3874,7 @@ async function orcTrace(job, kind, data) {
     const { idToken, uid } = await getFreshToken();
     let json = JSON.stringify(data ?? {});
     if (json.length > 400000) json = JSON.stringify({ truncated: true, head: json.slice(0, 390000) });
-    await fsAdd(`users/${uid}`, "oracleTraces", { kind, run: job?.runId || "", jobId: job?.jobId || "", tenant: job?.tenant || "", companyName: job?.companyName || "", title: job?.title || "", test: true, at: new Date().toISOString(), version: chrome.runtime.getManifest().version, json }, idToken);
+    await fsAdd(`users/${uid}`, "oracleTraces", { kind, run: job?.runId || "", jobId: job?.jobId || "", tenant: job?.tenant || "", companyName: job?.companyName || "", title: job?.title || "", test: !job?.auto, at: new Date().toISOString(), version: chrome.runtime.getManifest().version, json }, idToken);
   } catch (e) { console.warn("[JobWatch/ORC] trace not saved:", e.message); }
 }
 async function orcEnd(st, status, note, extra = {}) {
@@ -4076,11 +4086,16 @@ async function orcMessage(message, sender, sendResponse) {
   if (message.type === "ORC_SLEEP") { await new Promise((r) => setTimeout(r, Math.max(0, Math.min(Number(message.ms) || 0, 120000)))); return sendResponse({ ok: true }); }
   const tabId = sender?.tab?.id;
   const st = await orcState();
-  const mine = st.on && st.current && st.current.tabId != null && st.current.tabId === tabId ? st.current : null;
+  let mine = st.on && st.current && st.current.tabId != null && st.current.tabId === tabId ? st.current : null;
+  // An auto-apply tab on Oracle (2026-12-11): the same steps as a test run, then Submit; its result goes to the runner.
+  if (!mine && tabId != null) {
+    const a = await autoJobForTab(tabId);
+    if (a && a.source === "oracle") mine = { auto: true, jobId: a.jobId, id: String(a.externalId || ""), companyName: a.companyName || "", title: a.title || "", locationName: a.locationName || "", url: a.applyUrl || "", runId: `auto-${a.jobId}`, tenant: String(a.applyUrl || "").split("/")[2] || "" };
+  }
   if (message.type === "ORC_TEST_START") return sendResponse({ ok: true, status: await orcStart(Number(message.target) || 650) });
   if (message.type === "ORC_TEST_STOP") return sendResponse({ ok: true, status: await self.jwOrcTest.stop() });
   if (message.type === "ORC_TEST_STATUS") return sendResponse({ ok: true, status: await orcStatus() });
-  if (message.type === "ORC_TEST_JOB") return sendResponse({ ok: true, job: mine ? { jobId: mine.jobId, id: mine.id, companyName: mine.companyName, title: mine.title, locationName: mine.locationName, url: mine.url, firstOfTenant: !!mine.firstOfTenant } : null });
+  if (message.type === "ORC_TEST_JOB") return sendResponse({ ok: true, job: mine ? { jobId: mine.jobId, id: mine.id, companyName: mine.companyName, title: mine.title, locationName: mine.locationName, url: mine.url, firstOfTenant: !!mine.firstOfTenant, auto: !!mine.auto } : null });
   if (!mine) return sendResponse({ ok: false, error: "not an ORC test tab" });
   if (message.type === "ORC_EMAIL") {
     // The connected Gmail's address first: the PIN Oracle sends a returning candidate is read from that inbox.
@@ -4097,7 +4112,15 @@ async function orcMessage(message, sender, sendResponse) {
   }
   if (message.type === "ORC_TRACE") {
     orcTrace(mine, message.kind || "step", { seq: message.seq, ms: message.ms, ...(message.data || {}) });
+    if (mine?.auto) return sendResponse({ ok: true });
     if (mine) orcLocked(async () => { const s2 = await orcState(); if (s2.current && s2.current.runId === mine.runId) { s2.current.lastTraceAt = Date.now(); await orcSave(s2); } }).catch(() => {});
+    return sendResponse({ ok: true });
+  }
+  if (message.type === "ORC_RESULT" && mine.auto) {
+    // "Already applied" on Oracle's own page counts as submitted (as AUTO_RESULT does for the other boards).
+    const already = message.status === "skipped" && /already applied/i.test(message.note || "");
+    orcTrace(mine, "result", { status: message.status, note: message.note, ms: message.ms, pages: message.pages, emptyRequired: message.emptyRequired, errorCount: message.errorCount, parked: message.parked });
+    await autoFinish({ status: already ? "submitted" : message.status || "error", note: already ? "already applied" : message.note || "" }, tabId);
     return sendResponse({ ok: true });
   }
   if (message.type === "ORC_RESULT") {

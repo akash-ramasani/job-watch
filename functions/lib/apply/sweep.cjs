@@ -96,6 +96,11 @@ function applyUrlOf(a, id) {
     const r = ripplingOf(a);
     return r ? `https://ats.rippling.com/${r.board}/jobs/${r.id}/apply?step=application` : "";
   }
+  if (source === "oracle") {
+    // The key has the pod and the requisition, not the career site: the site is in the saved link.
+    const m = String(a.jobUrl || a.retryApplyUrl || "").match(/^(https:\/\/[a-z0-9.-]+\.oraclecloud\.com\/hcmUI\/CandidateExperience\/)[^/?#]+(\/sites\/[^/?#]+\/job\/[^/?#]+)/i);
+    return m ? `${m[1]}en${m[2]}/apply/email` : "";
+  }
   return "";
 }
 

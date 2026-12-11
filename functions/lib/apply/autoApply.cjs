@@ -30,6 +30,9 @@ const ASHBY_SOURCES = new Set(["ashby", "ashbyhq"]);
 const LEVER_SOURCES = new Set(["lever"]);
 const WORKDAY_SOURCES = new Set(["workday"]);
 const RIPPLING_SOURCES = new Set(["rippling"]);
+// Oracle Recruiting Cloud (2026-12-11, after 804 test runs filled to the last page): content/oracle.js signs in with
+// the email and the PIN Oracle sends, fills every page and presses Submit when nothing is left for the person.
+const ORACLE_SOURCES = new Set(["oracle"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Board slug of a feed URL: boards-api.greenhouse.io/v1/boards/<token>/..., posting-api/job-board/<org>. */
@@ -70,6 +73,12 @@ function applyUrlFor(job, feedSlugs) {
     if (m && UUID.test(m[2])) return ripplingApplyUrl(m[1], m[2]);
     const f = feedSlugs.get(job.companyKey);
     return f?.source === "rippling" && UUID.test(ext) ? ripplingApplyUrl(f.slug, ext) : "";
+  }
+  if (ORACLE_SOURCES.has(src)) {
+    // https://<pod>.fa.<region>.oraclecloud.com/hcmUI/CandidateExperience/<locale>/sites/<site>/job/<id>: the
+    // application's email step, in English (the page the test runs opened).
+    const m = url.match(/^(https:\/\/[a-z0-9.-]+\.oraclecloud\.com\/hcmUI\/CandidateExperience\/)[a-z]{2}(?:-[A-Z]{2})?(\/sites\/[^/?#]+\/job\/[^/?#]+)/i);
+    return m ? `${m[1]}en${m[2]}/apply/email` : "";
   }
   if (WORKDAY_SOURCES.has(src)) {
     // <tenant>.wdN.myworkdayjobs.com/[locale/]<site>/job/<loc>/<Title>_<Req>
@@ -152,7 +161,7 @@ const backlogCache = new WeakMap(); // db -> Map(key -> { at, rows, scanned, fet
 const msOf = (ts) => (ts?.toMillis ? ts.toMillis() : ts?._seconds ? ts._seconds * 1000 : ts?.seconds ? ts.seconds * 1000 : (Date.parse(ts) || 0));
 const boardOf = (source) => {
   const src = String(source || "").toLowerCase();
-  return ASHBY_SOURCES.has(src) ? "ashby" : LEVER_SOURCES.has(src) ? "lever" : WORKDAY_SOURCES.has(src) ? "workday" : GH_SOURCES.has(src) ? "greenhouse" : RIPPLING_SOURCES.has(src) ? "rippling" : "";
+  return ASHBY_SOURCES.has(src) ? "ashby" : LEVER_SOURCES.has(src) ? "lever" : WORKDAY_SOURCES.has(src) ? "workday" : GH_SOURCES.has(src) ? "greenhouse" : RIPPLING_SOURCES.has(src) ? "rippling" : ORACLE_SOURCES.has(src) ? "oracle" : "";
 };
 /** A score doc as the rollup holds it (lib/userJobScores.cjs rollupFlags): what isRelatedJob reads. */
 function rollupEntry(x) {
@@ -356,7 +365,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   const seen = new Set();
   const out = [];
   // For the log: Ashby/Greenhouse jobs on the Jobs page, how many are applied to, how many are left.
-  const stats = { ashby: { total: 0, applied: 0 }, greenhouse: { total: 0, applied: 0 }, lever: { total: 0, applied: 0 }, workday: { total: 0, applied: 0 }, rippling: { total: 0, applied: 0 } };
+  const stats = { ashby: { total: 0, applied: 0 }, greenhouse: { total: 0, applied: 0 }, lever: { total: 0, applied: 0 }, workday: { total: 0, applied: 0 }, rippling: { total: 0, applied: 0 }, oracle: { total: 0, applied: 0 } };
   const lists = [...(allSnap.exists ? allSnap.data()?.jobs || [] : []), ...(recentSnap.exists ? recentSnap.data()?.jobs || [] : [])];
   // The person's scored jobs that left the lists (scoredBacklog). Not in a
   // test run. With "every job" (a minimum of 0) the backlog still asks for a match.
@@ -514,6 +523,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   stats.lever.left = out.filter((j) => j.source === "lever").length;
   stats.workday.left = out.filter((j) => j.source === "workday").length;
   stats.rippling.left = out.filter((j) => j.source === "rippling").length;
+  stats.oracle.left = out.filter((j) => j.source === "oracle").length;
   Object.defineProperty(list, "stats", { value: stats, enumerable: false });
   return list;
 }

@@ -85,7 +85,7 @@ function tooFreshForBacklog(j, nowMs, minAgeMs = BACKLOG_MIN_AGE_MS) {
 
 // ----------------------------------------------------------------- the signal
 
-const SIGNAL_BOARDS = { greenhouse: "greenhouse", ashby: "ashby", ashbyhq: "ashby", lever: "lever", workday: "workday", rippling: "rippling" };
+const SIGNAL_BOARDS = { greenhouse: "greenhouse", ashby: "ashby", ashbyhq: "ashby", lever: "lever", workday: "workday", rippling: "rippling", oracle: "oracle" };
 const DEFAULT_MIN_SCORE = 40; // lib/apply/autoApply.cjs MIN_SCORE
 
 /** The board auto-apply would use for a job id ("source|feed|id_…"), or "". */

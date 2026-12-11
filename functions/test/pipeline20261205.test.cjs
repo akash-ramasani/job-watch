@@ -244,7 +244,7 @@ test("the apply signal: the best final score at or above the minimum on a board 
   const r = [
     { jobId: "greenhouse|acme|1_x", score: 55, fit: {} },
     { jobId: "ashbyhq|beta|2_x", score: 81, fit: {} },
-    { jobId: "oracle|corp|3_x", score: 95, fit: {} }, // not a board auto-apply handles
+    { jobId: "smartrecruiters|corp|3_x", score: 95, fit: {} }, // not a board auto-apply handles
     { jobId: "lever|co|4_x", score: 90, fit: { aiPending: true } }, // a rule score waiting for the AI
     { jobId: "workday|w|5_x", score: 0, fit: { screened: true } },
     { jobId: "greenhouse|acme|6_x", score: -1 },

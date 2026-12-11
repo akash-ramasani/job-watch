@@ -105,7 +105,7 @@ test("old, unsupported, unrelated, hidden, applied and out-of-area jobs are not 
       "greenhouse|f1|role": stored("Staff Engineer (Remote)", "Dup"),
       "greenhouse|f1|sales": stored("Account Executive", "Sales"),
       "greenhouse|f1|applied": stored("Software Engineer", "Applied"),
-      "oracle|f1|other": stored("Software Engineer", "Oracle Board", { source: "oracle" }),
+      "smartrecruiters|f1|other": stored("Software Engineer", "SmartRecruiters Board", { source: "smartrecruiters" }),
     },
     scoreDocs: {
       "greenhouse|f1|good": scoreDoc(80),
@@ -119,7 +119,7 @@ test("old, unsupported, unrelated, hidden, applied and out-of-area jobs are not 
       // Scored for another set of job types and never by the AI since: not related.
       "greenhouse|f1|sales": scoreDoc(87, { fit: { version: 2, roleFit: "different" } }),
       "greenhouse|f1|applied": scoreDoc(86), // applied to by id: no read
-      "oracle|f1|other": scoreDoc(85), // not a board auto-apply takes: no read
+      "smartrecruiters|f1|other": scoreDoc(85), // not a board auto-apply takes: no read
     },
     apps: [
       ["greenhouse|acme|1", { status: "submitted", jobId: "greenhouse|f1|applied", formKey: "greenhouse|acme|1", companyName: "Applied", jobTitle: "Software Engineer", submittedAt: ago(DAY) }],

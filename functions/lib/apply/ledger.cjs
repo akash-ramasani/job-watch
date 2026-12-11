@@ -83,6 +83,10 @@ function formKeyFromUrl(url) {
     const board = decodeURIComponent(m[1]), id = m[2].toLowerCase();
     return { source: "rippling", org: board, postingId: id, formKey: formKeyOf("rippling", "ats.rippling.com", id), altKey: formKeyOf("rippling", board, id) };
   }
+  // Oracle Recruiting Cloud (2026-12-11): <pod>.fa.<region>.oraclecloud.com/hcmUI/CandidateExperience/<locale>/sites/
+  // <site>/job/<id>[/apply/...]. Keyed by the pod and the requisition id (content/oracle.js sends the same key).
+  m = u.match(/\/\/([a-z0-9-]+)\.fa\.[a-z0-9-]+\.oraclecloud\.com\/hcmUI\/CandidateExperience\/[^/?#]+\/sites\/[^/?#]+\/job\/([^/?#]+)/i);
+  if (m) return { source: "oracle", org: m[1].toLowerCase(), postingId: decodeURIComponent(m[2]), formKey: formKeyOf("oracle", m[1], decodeURIComponent(m[2])) };
   return null;
 }
 

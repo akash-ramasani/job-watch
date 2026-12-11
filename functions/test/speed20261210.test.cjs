@@ -35,8 +35,8 @@ test("signalFor is the first of signalHits (the job it named before)", () => {
 });
 
 test("a board auto-apply does not handle gets no signal and no head start", () => {
-  const other = [{ jobId: "oracle|corp|3_x", score: 99, fit: {} }];
-  assert.ok(!p.signalBoard("oracle|corp|3_x"));
+  const other = [{ jobId: "smartrecruiters|corp|3_x", score: 99, fit: {} }];
+  assert.ok(!p.signalBoard("smartrecruiters|corp|3_x"));
   assert.deepEqual(p.signalHits(other, 60), []);
 });
 

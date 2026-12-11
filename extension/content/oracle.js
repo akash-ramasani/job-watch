@@ -97,6 +97,31 @@
     sendMsg({ type: "ORC_RESULT", status, note: String(note || "").slice(0, 500), ms: Date.now() - t0, blocked, pages: pageNo, ...extra });
   }
 
+  // ── Auto-apply (2026-12-11) ────────────────────────────────────────────────
+  // In a tab the auto-apply runner opened for an Oracle job (the background answers ORC_TEST_JOB with auto: true):
+  // the same steps as a test run, the application kept in JobWatch's records like every other board's (start,
+  // filled, submitted: APPLICATION_EVENT), and on the last page Submit is pressed when nothing is left for the person.
+  let AUTO = false;
+  const ANSWERS = {}; // every field filled on every page, for the Applications page
+  let answerOrder = 0;
+  const POD = location.hostname.split(".")[0].toLowerCase();
+  // The key functions/lib/apply/ledger.cjs formKeyFromUrl gives the same job: oracle|<pod>|<requisition id>.
+  const formKeyNow = () => ({ formKey: `oracle|${POD}|${String(JOB?.id || "")}`, source: "oracle", org: POD, postingId: String(JOB?.id || ""), applyUrl: JOB?.url || location.href.split("#")[0], jobId: JOB?.jobId || "" });
+  function ledger(event, extra = {}) {
+    if (!AUTO || !JOB?.id) return Promise.resolve({ ok: false, error: "not an auto-apply tab" });
+    const meta = event === "start" ? { jobTitle: JOB.title || "", companyName: JOB.companyName || "" } : { jobTitle: JOB.title || "", companyName: JOB.companyName || "", answersLog: ANSWERS, filledCount: Object.keys(ANSWERS).length, flow: "engine", schemaSource: "oracle-dom" };
+    return sendMsg({ type: "APPLICATION_EVENT", event, ...formKeyNow(), ...meta, ...extra });
+  }
+  const SUBMITTED_KEY = "jwOrcSubmitPressed";
+  const submitPressed = () => !!JOB?.jobId && sessionStorage.getItem(SUBMITTED_KEY) === JOB.jobId;
+  async function submittedNow(how) {
+    trace("submitted", { how, url: location.href.slice(0, 300) });
+    const r = await ledger("submitted");
+    if (!r?.ok) log("ledger(submitted) failed:", r?.error);
+    sessionStorage.removeItem(SUBMITTED_KEY);
+    return finish("submitted", `submitted (${how})`);
+  }
+
   // ── Reading the page ───────────────────────────────────────────────────────
   const SPINNERS = ".apply-flow-pagination__spinner, spinner .spinner, dot-loader, .dot-loader, indeterminate-progress-bar, .app-loader, .loading-overlay, .oj-progress-circle";
   const busyNow = () => [...document.querySelectorAll(SPINNERS)].some(visible);
@@ -1161,6 +1186,16 @@
     errors = errors.filter((e) => !(e.id && parkedIds.includes(e.id)) && !e.partner);
     for (const l of parked) PARKED.add(l);
     const diag = after.filter((f) => f.required && !f.filled && !personal(f)).slice(0, 8).map((f) => ({ label: f.label, type: f.type, html: rowHtml(rowOf(f.id)) }));
+    // What this page now holds, for the application's record (the Applications page lists it in the form's order).
+    for (const f of after) {
+      if (!f.filled) continue;
+      const fill = allFills.find((x) => x.path === f.id);
+      const ans = f.type === "file" ? String(results[f.id]?.picked || f.current || "attached") : String(f.current ?? "").slice(0, 2000);
+      if (!clean(ans)) continue;
+      const key = `${f.section || title}|${f.label}`.slice(0, 300);
+      if (ANSWERS[key]) ANSWERS[key].answer = ans;
+      else ANSWERS[key] = { label: f.label, answer: ans, type: f.type, order: answerOrder++, ...(fill?.source ? { source: String(fill.source) } : {}) };
+    }
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
     trace("page", {
       pageNo, title, ms: Date.now() - started,
@@ -1196,6 +1231,53 @@
     return "stuck";
   }
 
+  /**
+   * The last page of an auto-apply run: Submit when nothing is left for the person (no required field empty, no
+   * error on the page, nothing parked for the person, no wrong address); else the tab waits for the person, with what
+   * is left recorded. After the press: Oracle's thank-you, "already applied" or a page off the application is sent;
+   * an error on the page is the person's to fix.
+   */
+  async function autoSubmit(page, open, parkedAll) {
+    const wrong = [...wrongTotal, ...(page.wrongPlace || [])];
+    const needs = [
+      ...open.map((f) => ({ label: f.label, path: f.id, note: "required, still empty" })),
+      ...parkedAll.map((l) => ({ label: l, note: "left for you" })),
+      ...page.errors.map((e) => ({ label: e.label || "The page", path: e.id || "", note: e.text })),
+      ...wrong.map((w) => ({ label: "Address", note: `not your address: ${w}` })),
+    ];
+    if (needs.length) {
+      const r = await ledger("filled", { needsAttention: needs });
+      if (!r?.ok) log("ledger(filled) failed:", r?.error);
+      return finish("needs_attention", `filled to the last page; still needs you: ${needs.map((n) => `${n.label} (${n.note})`).join("; ").slice(0, 260)}`, { emptyRequired: open.length, errorCount: page.errors.length, parked: parkedAll.length });
+    }
+    await ledger("filled", { needsAttention: [] });
+    const btn = [...document.querySelectorAll(".apply-flow-pagination__submit-button")].find(visible)
+      || [...document.querySelectorAll("button, input[type=submit]")].find((b) => visible(b) && submitLike(b) && /submit/i.test(textOf(b)));
+    if (!btn) return finish("needs_attention", "filled to the last page, but no Submit button was found");
+    if (btn.disabled || btn.getAttribute("aria-disabled") === "true") return finish("needs_attention", "filled to the last page, but Submit is disabled");
+    atStep("pressing Submit");
+    await sendMsg({ type: "AUTO_SUBMITTING" });
+    sessionStorage.setItem(SUBMITTED_KEY, JOB.jobId);
+    trace("submit", { button: textOf(btn).slice(0, 60), emptyEarlier: emptyEarlier.slice(0, 20) });
+    btn.scrollIntoView?.({ block: "center" });
+    btn.click();
+    for (let i = 0; i < 60; i++) {
+      await sleep(1500);
+      if (busyNow()) continue;
+      const kind = pageKind();
+      if (kind === "thanks" || kind === "existing" || !/\/apply(\/|$)/.test(location.pathname)) return submittedNow(kind === "thanks" ? "thank-you page" : kind === "existing" ? "Oracle shows the application" : `moved to ${location.pathname.slice(0, 80)}`);
+      const errs = pageErrors().filter((e) => !/^saved$|^saving|details added|form loaded|^apply-flow\.|a11y|fields loaded|loading screen|^uploading/i.test(e.text));
+      if (i >= 2 && errs.length && lastPageVisible()) {
+        sessionStorage.removeItem(SUBMITTED_KEY);
+        const left = errs.map((e) => ({ label: e.label || "The page", path: e.id || "", note: e.text }));
+        await ledger("filled", { needsAttention: left });
+        return finish("needs_attention", `Submit was refused: ${errs.map((e) => `${e.label ? `${e.label}: ` : ""}${e.text}`).join("; ").slice(0, 260)}`);
+      }
+    }
+    trace("submit-unconfirmed", { url: location.href.slice(0, 300), title: pageTitle().slice(0, 80), text: (document.body?.innerText || "").slice(0, 2000) });
+    return finish("needs_attention", "Submit was pressed, but the page did not confirm it within 90 seconds: check the tab");
+  }
+
   const emptyEarlier = [];
   const wrongTotal = [];
   const parkedTotal = [];
@@ -1208,12 +1290,15 @@
       await settle(10000);
       const kind = pageKind();
       atStep(`page kind ${kind}`);
+      // Submit was pressed and the page reloaded or moved on: off the application, or Oracle's thank-you / "already
+      // applied", is the application sent.
+      if (AUTO && submitPressed() && (kind === "thanks" || kind === "existing" || !/\/apply(\/|$)/.test(location.pathname))) return submittedNow(`after Submit: ${kind}`);
       if (kind === "loading") { await sleep(2000); if (pageKind() === "loading" && step > 8) { trace("unknown-page", { title: document.title.slice(0, 120), url: location.href.slice(0, 300), text: (document.body?.innerText || "").slice(0, 3000), html: formHtml() }); return finish("error", `the page did not load (${document.title.slice(0, 80)})`); } continue; }
       if (kind === "posting") { const b = [...document.querySelectorAll("button.apply-now-button")].find(visible); if (b) click(b); await sleep(4000); continue; }
       if (kind === "closed") return finish("error", "job closed: no longer available");
       if (kind === "existing") return finish("skipped", "already applied (Oracle shows an earlier application)");
       if (kind === "captcha") { trace("captcha", {}); return finish("needs_attention", "CAPTCHA shown"); }
-      if (kind === "thanks") return finish("error", "the page shows a thank-you page (not expected in a test run)");
+      if (kind === "thanks") return finish("error", AUTO ? "a thank-you page before Submit was pressed" : "the page shows a thank-you page (not expected in a test run)");
       if (kind === "email") { await doEmail(); continue; }
       if (kind === "pin") { await doPin(); continue; }
       if (kind === "identity") { await doIdentity(); continue; }
@@ -1241,6 +1326,7 @@
       if (lastPageVisible() && ![...document.querySelectorAll(".apply-flow-pagination__button")].some((b) => visible(b) && /^next$/i.test(textOf(b)))) {
         const open = page.fields.filter((f) => f.required && !f.filled && !personOnly(f) && !PARKED.has(f.label));
         const parkedAll = [...parkedTotal, ...(page.parked || [])];
+        if (AUTO) return autoSubmit(page, open, parkedAll);
         return finish("review", `test run: filled to the last page (Submit not pressed)${open.length ? `; ${open.length} required field(s) still empty: ${open.map((f) => f.label).join("; ").slice(0, 200)}` : ""}${page.errors.length ? `; the page says: ${page.errors.map((e) => e.text).join("; ").slice(0, 200)}` : ""}${parkedAll.length ? `; left for you: ${parkedAll.join("; ").slice(0, 200)}` : ""}${[...wrongTotal, ...(page.wrongPlace || [])].length ? `; WRONG ADDRESS: ${[...wrongTotal, ...(page.wrongPlace || [])].join("; ")}` : ""}`, { wrongPlace: [...wrongTotal, ...(page.wrongPlace || [])], emptyRequired: open.length, errorCount: page.errors.length, parked: parkedAll.length, emptyEarlier: emptyEarlier.length, emptyEarlierLabels: emptyEarlier.slice(0, 20) });
       }
       if (samePage >= 2) return finish("needs_attention", `stopped on "${pageTitle()}": Next did not move on after two tries (${page.errors.map((e) => `${e.label}: ${e.text}`).join("; ").slice(0, 300)})`);
@@ -1265,9 +1351,21 @@
     // Not a test tab (any more): the guard is off and the page is the person's.
     if (!r?.ok || !r.job) { TEST = false; sessionStorage.removeItem("jwOrcTest"); return; }
     JOB = r.job;
-    TEST = true;
-    sessionStorage.setItem("jwOrcTest", "1");
-    log("ORC test run:", JOB.companyName, "|", JOB.title);
+    if (JOB.auto) {
+      // Auto-apply: no Submit guard; the application is recorded and Submit pressed at the end (autoSubmit).
+      AUTO = true;
+      TEST = false;
+      sessionStorage.removeItem("jwOrcTest");
+      log("Oracle auto-apply:", JOB.companyName, "|", JOB.title);
+      if (!submitPressed()) {
+        const st = await ledger("start");
+        if (st?.duplicate) { trace("load", { duplicate: true }); return finish("skipped", "already applied (JobWatch's records)"); }
+      }
+    } else {
+      TEST = true;
+      sessionStorage.setItem("jwOrcTest", "1");
+      log("ORC test run:", JOB.companyName, "|", JOB.title);
+    }
     trace("load", { title: document.title.slice(0, 120), kind: pageKind(), firstOfTenant: !!JOB.firstOfTenant });
     // A heartbeat every minute: where the run is (a hang shows its last step in the trace).
     const beat = setInterval(() => { if (finished) return clearInterval(beat); trace("heartbeat", { at: lastStep, kind: pageKind(), title: pageTitle().slice(0, 80) }); }, 60000);
