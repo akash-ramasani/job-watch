@@ -26,6 +26,7 @@ import { ActionButton, Badge, JobRowSkeleton, PageHeader, SearchInput, cardSurfa
 import { useApplicationIndexState } from "../hooks/useApplicationIndex";
 import { cachedRecord, readAhead, rememberRecord } from "../lib/liveStore";
 import { BOARD_NAME, DAILY_FROM, type DayCount } from "./applications/shared";
+import { QueueList, orderQueue, useAutoQueue } from "./applications/QueueList";
 
 // The chart library is large: it is downloaded after the list is on the page. The placeholder is the chart's height,
 // so the list below does not move when it arrives.
@@ -38,7 +39,7 @@ interface StatusStyle {
   tone: "positive" | "negative" | "neutral" | "dark";
 }
 
-type TabKey = "attention" | "retrying" | "ready" | "submitted";
+type TabKey = "queue" | "attention" | "retrying" | "ready" | "submitted";
 
 interface Tab {
   key: TabKey;
@@ -354,7 +355,7 @@ const tabSubs = new Set<() => void>();
 const subscribeTab = (l: () => void) => { tabSubs.add(l); return () => { tabSubs.delete(l); }; };
 function readTab(): TabKey {
   if (tabNow) return tabNow;
-  try { const t = localStorage.getItem(TAB_KEY); if (TABS.some((x) => x.key === t)) return t as TabKey; } catch { /* storage refused */ }
+  try { const t = localStorage.getItem(TAB_KEY); if (t === "queue" || TABS.some((x) => x.key === t)) return t as TabKey; } catch { /* storage refused */ }
   return "attention";
 }
 function setTab(t: TabKey) {
@@ -431,7 +432,10 @@ export default function Applications({ user }: { user: AuthUser }) {
     return [...byDay.values()].sort((x, y) => y.key.localeCompare(x.key));
   }, [rows]);
 
-  const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.key, shown.filter(t.match).length])), [shown]);
+  // The Queue tab: what auto-apply will apply to next, in the order it will start them (applications/QueueList).
+  const autoQueue = useAutoQueue(user?.uid);
+  const queueRows = useMemo(() => orderQueue(autoQueue, rows), [autoQueue, rows]);
+  const counts = useMemo<Record<TabKey, number>>(() => ({ ...(Object.fromEntries(TABS.map((t) => [t.key, shown.filter(t.match).length])) as Record<TabKey, number>), queue: queueRows.length }), [shown, queueRows]);
   const list = useMemo(() => {
     const t = TABS.find((x) => x.key === tab) || TABS[0];
     // Submitted: newest submission first. By the record's last change, any later touch of an old application (a
@@ -551,7 +555,7 @@ export default function Applications({ user }: { user: AuthUser }) {
     return () => { alive = false; clearTimeout(t); };
   }, [user?.uid, topIds]);
 
-  const tabLabel = (TABS.find((t) => t.key === tab) || TABS[0]).label;
+  const tabLabel = tab === "queue" ? "Queue" : (TABS.find((t) => t.key === tab) || TABS[0]).label;
   const showBadge = tab === "attention";
 
   // Only the rows in and near the window are on the page (the Submitted tab put 169,000 elements on it: 150 MB,
@@ -595,7 +599,7 @@ export default function Applications({ user }: { user: AuthUser }) {
         <section className={cn("overflow-hidden", cardSurfaceCls)}>
           <div className="flex flex-col gap-4 border-b border-gray-900/10 px-6 py-5">
             <div className="-mx-1 flex gap-1 overflow-x-auto no-scrollbar">
-              {TABS.map((t) => (
+              {[{ key: "queue" as TabKey, label: "Queue" }, ...TABS].map((t) => (
                 <button
                   key={t.key}
                   type="button"
@@ -603,7 +607,7 @@ export default function Applications({ user }: { user: AuthUser }) {
                   className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-sm transition-colors", tab === t.key ? "bg-gray-900 text-page" : "text-gray-500 hover:bg-gray-900/5 hover:text-gray-900")}
                 >
                   {t.label}
-                  <span className={cn("font-mono text-xs", tab === t.key ? "text-page/70" : "text-gray-400")}>{complete ? counts[t.key] ?? 0 : "…"}</span>
+                  <span className={cn("font-mono text-xs", tab === t.key ? "text-page/70" : "text-gray-400")}>{complete || (t.key === "queue" && autoQueue) ? counts[t.key] ?? 0 : "…"}</span>
                 </button>
               ))}
             </div>
@@ -611,10 +615,14 @@ export default function Applications({ user }: { user: AuthUser }) {
           </div>
 
           <div className="flex items-center justify-between px-6 pt-4 text-gray-500">
-            <p className={eyebrowCls}>{tabLabel}{complete && <span className="text-gray-400"> ({list.length})</span>}</p>
+            <p className={eyebrowCls}>{tabLabel}{complete && <span className="text-gray-400"> ({tab === "queue" ? queueRows.length : list.length})</span>}</p>
           </div>
 
-          {rows === null || (!complete && list.length === 0) ? (
+          {tab === "queue" ? (
+            autoQueue === null ? (
+              <div className="divide-y divide-gray-900/10">{Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}</div>
+            ) : <QueueList rows={queueRows} savedAt={autoQueue.at} needle={needle} />
+          ) : rows === null || (!complete && list.length === 0) ? (
             <div className="divide-y divide-gray-900/10">
               {Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}
             </div>

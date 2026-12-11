@@ -6138,6 +6138,16 @@ exports.getAutoApplyQueue = onCall(
     const answersUpdatedAt = at?.toMillis ? at.toMillis() : (Date.parse(at) || 0);
     const st = queue.stats || {};
     const line = (k) => (st[k] ? `${k} ${st[k].applied}/${st[k].total} applied, ${st[k].left} left` : `${k} ?`);
+    // The queue as the runner now has it, in its order, for the Applications page's Queue tab (one document, written
+    // on each fetch: the page reads it instead of building the queue again).
+    await db.collection("users").doc(uid).collection("syncState").doc("autoQueue").set({
+      at: new Date().toISOString(), count: queue.length,
+      items: queue.slice(0, 200).map((j) => ({
+        jobId: String(j.jobId || ""), source: String(j.source || ""), title: String(j.title || "").slice(0, 200), companyName: String(j.companyName || "").slice(0, 120),
+        locationName: String(j.locationName || "").slice(0, 160), applyUrl: String(j.applyUrl || "").slice(0, 500), score: typeof j.score === "number" ? j.score : -1, postedAt: Number(j.postedAt) || 0,
+        ...(j.fresh ? { fresh: true } : {}), ...(j.priority ? { priority: true } : {}), ...(j.retryToken ? { retry: true } : {}), ...(j.backlog ? { backlog: true } : {}),
+      })),
+    }).catch((e) => logger.warn(`getAutoApplyQueue: the queue was not saved for the page (${e.message})`));
     logger.info(`getAutoApplyQueue: uid=${uid} queue=${queue.length} | ${line("ashby")} | ${line("greenhouse")} | ${line("lever")} | ${line("workday")} | ${line("rippling")} | ${line("oracle")}`);
     return { queue, count: queue.length, answersUpdatedAt, stats: st };
   }

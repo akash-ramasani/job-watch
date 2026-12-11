@@ -10,4 +10,4 @@ export interface DayCount {
 
 // The daily count starts here (local midnight, the day tracking began).
 export const DAILY_FROM = "2026-11-03T00:00:00";
-export const BOARD_NAME: Record<string, string> = { ashby: "Ashby", greenhouse: "Greenhouse", lever: "Lever", workday: "Workday", rippling: "Rippling" };
+export const BOARD_NAME: Record<string, string> = { ashby: "Ashby", greenhouse: "Greenhouse", lever: "Lever", workday: "Workday", rippling: "Rippling", oracle: "Oracle" };
