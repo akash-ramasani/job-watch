@@ -7,18 +7,12 @@ import { collection, query, orderBy, limit, onSnapshot, doc } from "firebase/fir
 import { AnimatePresence, motion } from "framer-motion";
 import { ADMIN_UID } from "../lib/constants";
 import type { AuthUser, DropReason, FetchRun, FirestoreDate } from "../types";
-import { hasToDate, type ChartTooltipProps, type SyncChartPoint } from "../types/admin";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-} from "recharts";
+import { hasToDate, type SyncChartPoint } from "../types/admin";
+import dynamic from "next/dynamic";
+
+// The charts (and the chart library) load after the page.
+const JobsPerSyncChart = dynamic(() => import("./history/Charts").then((m) => m.JobsPerSyncChart), { ssr: false, loading: () => <div className="h-[220px]" aria-hidden /> });
+const DropsChart = dynamic(() => import("./history/Charts").then((m) => m.DropsChart), { ssr: false, loading: () => <div className="h-[160px]" aria-hidden /> });
 
 /** The Date of a Firestore Timestamp or a Date; null for anything else. */
 function asDate(tsOrDate: FirestoreDate | null | undefined): Date | null {
@@ -74,20 +68,6 @@ const DROP_LABEL: Record<DropReason, string> = {
   purged: "Removed by the nightly re-check",
 };
 const DROP_ORDER = Object.keys(DROP_LABEL) as DropReason[];
-
-function CustomTooltip({ active, payload, label }: ChartTooltipProps) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="rounded-lg bg-gray-900 px-3 py-2 shadow-lg">
-      <p className="text-[10px] font-bold text-gray-400 mb-1">{label}</p>
-      {payload.map((p) => (
-        <p key={p.name} className="text-xs font-semibold text-white">
-          {p.name}: <span style={{ color: p.color }}>{p.value}</span>
-        </p>
-      ))}
-    </div>
-  );
-}
 
 export default function FetchHistory({ user }: { user: AuthUser }) {
   const [runs, setRuns] = useState<FetchRun[]>([]);
@@ -330,21 +310,7 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
               </svg>
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-              <defs>
-                <linearGradient id="colorJobs" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#1a1919" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="#1a1919" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f4f2f0" />
-              <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} allowDecimals={false} />
-              <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="written" stroke="#1a1919" strokeWidth={2} fill="url(#colorJobs)" name="Jobs Written" />
-            </AreaChart>
-          </ResponsiveContainer>
+          <JobsPerSyncChart data={chartData} />
         </div>
       )}
 
@@ -361,17 +327,10 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
               </li>
             ))}
           </ul>
-          <ResponsiveContainer width="100%" height={160}>
-            <BarChart data={dropWeek.days.map((d) => ({ label: d.slice(5), ...Object.fromEntries(DROP_ORDER.map((k) => [k, Number(dropDays[d]?.[k] || 0)])) }))} margin={{ top: 16, right: 5, left: -20, bottom: 5 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f4f2f0" />
-              <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10, fill: "#9ca3af" }} axisLine={false} tickLine={false} allowDecimals={false} />
-              <Tooltip content={<CustomTooltip />} />
-              {DROP_ORDER.map((k, i) => (
-                <Bar key={k} dataKey={k} stackId="d" name={DROP_LABEL[k]} fill={["#1a1919", "#3f3f46", "#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7"][i]} />
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
+          <DropsChart
+            data={dropWeek.days.map((d) => ({ label: d.slice(5), ...Object.fromEntries(DROP_ORDER.map((k) => [k, Number(dropDays[d]?.[k] || 0)])) }))}
+            series={DROP_ORDER.map((k) => [k, DROP_LABEL[k]])}
+          />
         </div>
       )}
 

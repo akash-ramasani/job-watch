@@ -759,6 +759,8 @@ exports.syncRecentJobsHourly = onSchedule(
     // 2026-11-11: 1 vCPU (the 1 GiB default is 0.58). 2 vCPU was tried: only
     // ~20% faster for ~2.8x the CPU cost; the run waits on the boards, not CPU.
     memory: "1GiB",
+    // 2026-12-10: half a CPU was tried for 18 runs and put back. Runs went from a median of 34 s to 44 s (longest
+    // 54 s to 61 s, past the minute), and one run put off 315 boards; it would have saved about $10 a month.
     cpu: 1,
     maxInstances: 3,
     secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY],
