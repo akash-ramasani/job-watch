@@ -746,7 +746,8 @@ function classify(label, kind = "") {
   if (choice && /\b(meet|possess|have|satisfy)\b.{0,25}\b(basic|minimum|required|stated|listed)( (job|position|role))? (qualifications|requirements)\b/.test(l) && !/preferred|\bage\b/.test(l)) return "meetsQualifications";
   // Office, onsite, hybrid and travel arrangements are willingness questions,
   // not skills ("Are you comfortable with our in-office policy?" got No).
-  if (choice && !/\b(office|onsite|on-site|in.?person|hybrid|remote|relocat|commut|travel|days? (a|per) week|schedule|shift|weekends?)\b/.test(l) && (/do you have (a )?(minimum|at least|more than|over)\b/.test(l) || /\b\d+\+? (or more )?(years?|yrs) (of )?.{0,40}experience/.test(l)
+  // "How many years have you worked as …" asks for a number, not a Yes/No (yearsExperience below).
+  if (choice && !/^how many years\b/.test(l) && !/\b(office|onsite|on-site|in.?person|hybrid|remote|relocat|commut|travel|days? (a|per) week|schedule|shift|weekends?)\b/.test(l) && (/do you have (a )?(minimum|at least|more than|over)\b/.test(l) || /\b\d+\+? (or more )?(years?|yrs) (of )?.{0,40}experience/.test(l)
     || /do you have (any |hands.?on |practical |professional |direct |prior |previous |work |industry |relevant |paid |full.?time |real.?world |significant |extensive )*experience (with|in|using|building|deploying|working|of|as)/.test(l)
     || /have you (ever |personally |previously |directly )?(worked|led|built|deployed|shipped|managed|contributed|run|designed|developed|operated|reviewed|completed|implemented|written|used|owned|trained|coached)\b/.test(l) || /^are you familiar with/.test(l)
     || /^are you (proficient|experienced|skilled|fluent|comfortable|strong) (in|with|using|at)\b/.test(l)
@@ -810,6 +811,9 @@ function classify(label, kind = "") {
   // hear about why you are interested" (Scale AI) is a motivation question.
   if (any("how did you hear", "how you hear", "referral source") || (/\bhear about (us|this|the|our|scale|[a-z]+ (role|job|position|opening|opportunity))\b/.test(l) && !/\bwhy\b/.test(l))) return "heardAboutUs";
   if (/(how many )?years (of )?.{0,90}experience/.test(l)) return "yearsExperience";
+  // "How many years have you spent writing production code professionally?" (Blank Metal, 2026-12-11: a required
+  // select that never says "experience", so it fell to the AI and the form stopped short of Submit).
+  if (/\bhow many years (have|had) you (spent |been )?(professionally |worked |working |writing |coding |programming |building |developing |shipping |engineering )/.test(l) && !/\b(lived|resided|living|residing|been (a )?(resident|citizen)|held|been (in|at) (the|this) (us|u\.s\.|united states|country|company))\b/.test(l)) return "yearsExperience";
   // A link box, not a question about LinkedIn's API or a website the person built.
   const linkBox = !prose || /^(please )?(share|provide|include|add|list)\b/.test(l) || /\b(url|links?|profile|page|handle|username|repo(sitor(y|ies))?)\b/.test(l);
   if (l.includes("linkedin") && linkBox && !/\bapi\b|integrat/.test(l)) return "linkedin";
@@ -1920,6 +1924,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const what = norm(label).replace(/\bhow many years\b.*\bhow many years\b/.test(norm(label)) ? /^.*\byears?\b\s*(of\s+)?/ : /^.*?\byears?\b\s*(of\s+)?/, "")
       .replace(/\b(professional|clinical|hands.on|work|working|relevant|direct|practical)?\s*experience\b/, " ")
       .replace(/\b(do|does) you (currently )?(have|possess)\b|\bhave you (had|got)\b/g, " ")
+      // "have you spent working with Rust" / "have you been writing Go": the subject is what follows.
+      .replace(/^\s*(have|had) you (spent |been )?(worked|working|writing|coding|programming|building|developing|shipping|engineering|using)?\s*/, "")
       .replace(/\s+/g, " ").trim().replace(/^(in|with|as|at|on|of|doing)\s+/, "");
     const domainQ = `experience in ${what}`;
     // A support desk is its own line of work: "IT" and "support" each turn up in an engineer's resume, so the phrase
