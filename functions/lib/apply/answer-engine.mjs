@@ -512,7 +512,8 @@ function classify(label, kind = "") {
   if (/^(ai|artificial intelligence|generative ai) (usage |use )?policy/.test(l)) return "ownWorkStatement";
   if (choice && !asksSponsorship && /\bitar\b|\bear\b (compliance|status)|export (regulations?|compliance|control)/.test(l)) return "usPersonExportControl";
   if (choice && /how active (are you|is your) .{0,20}(job )?search|job search (status|stage|timeline)|where are you in your (job )?search/.test(l)) return "jobSearchActivity";
-  if (choice && /^(please select your )?citizenship status/.test(l)) return "usCitizen";
+  // "Citizen Status" (UT Health on Oracle: "US Citizen | US Permanent Resident | Other") as well.
+  if (choice && /^(please select your |please indicate your |what is your |select your )?(u\.?s\.? )?citizen(ship)? status\b/.test(l)) return "usCitizen";
   // Shift and attendance statements answered "Yes, I can meet these requirements".
   if (choice && /(can|able to) (you )?meet (these|this|the) requirements?|24\/7|shifts? (for this role|are assigned|may include)|availability to work (weekends?|evenings?|nights?|holidays?)/.test(l)) return "scheduleFlexibility";
   if (choice && /requires? in.?person attendance|in.?person attendance is required/.test(l)) return "willingToWorkHybrid";

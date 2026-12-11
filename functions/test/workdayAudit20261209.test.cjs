@@ -203,3 +203,11 @@ test("'Are you on a temporary work visa?' is Yes for F-1 OPT, No for a citizen (
   assert.equal(eng.answerQuestion(q, { ...P, currentVisaStatus: "F-1 OPT", requiresSponsorship: "Yes", visaStatus: { student: true, sponsored: false } }, null).answers?.[0]?.value, "Yes");
   assert.equal(eng.answerQuestion(q, { ...P, currentVisaStatus: "US Citizen", requiresSponsorship: "No", visaStatus: { student: false, sponsored: false } }, null).answers?.[0]?.value, "No");
 });
+
+test("'Citizen Status' (US Citizen | US Permanent Resident | Other) is answered from the Profile (UT Health on Oracle)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const q = sel("Citizen Status", ["US Citizen", "US Permanent Resident", "Other"]);
+  assert.equal(eng.classifyQuestion(q), "usCitizen");
+  assert.equal(eng.answerQuestion(q, { ...P, usPersonExportControl: "No", visaStatus: { student: true, sponsored: false } }, null).answers?.[0]?.value, "Other");
+  assert.equal(eng.answerQuestion(q, { ...P, usPersonExportControl: "", citizenshipStatus: "US Citizen" }, null).answers?.[0]?.value, "US Citizen");
+});
