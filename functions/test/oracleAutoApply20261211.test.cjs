@@ -18,4 +18,7 @@ test("Oracle: form key by pod and requisition id, the same from the posting and 
   const b = ledger.formKeyFromUrl("https://ejof.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/22454/apply/email");
   assert.deepEqual([a.source, a.org, a.postingId, a.formKey], ["oracle", "ejof", "22454", "oracle|ejof|22454"]);
   assert.equal(b.formKey, a.formKey);
+  // A pod with no region in its host (JPMorgan Chase).
+  const j = ledger.formKeyFromUrl("https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/210804146/apply/email");
+  assert.equal(j?.formKey, "oracle|jpmc|210804146");
 });
