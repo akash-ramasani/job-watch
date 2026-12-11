@@ -56,3 +56,15 @@ test("closed once, open an hour later: back in the queue", async () => {
   const q = await withoutClosed(db, "u", [GH], { nowMs: t + HOUR + 1, fetch: async () => reply(200, "{}") });
   assert.deepEqual(q.map((j) => j.jobId), [GH.jobId]);
 });
+
+test("Oracle: the job-details API's items say open (one) or closed (none); an outage page says nothing", async () => {
+  const { isOpen } = require("../lib/apply/postingOpen.cjs");
+  const seen = [];
+  const answer = (body, status = 200) => async (url) => { seen.push(url); return { status, ok: status === 200, text: async () => body }; };
+  const item = { source: "oracle", applyUrl: "https://ecsr.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/10008923/apply/email" };
+  assert.equal(await isOpen(item, { fetch: answer('{"items":[]}') }), false);
+  assert.match(seen[0], /ecsr\.fa\.us2\.oraclecloud\.com\/hcmRestApi\/resources\/latest\/recruitingCEJobRequisitionDetails\?.*Id=%2210008923%22,siteNumber=CX_1/);
+  assert.equal(await isOpen(item, { fetch: answer('{"items":[{"Title":"Research Engineer"}]}') }), true);
+  assert.equal(await isOpen(item, { fetch: answer("<html><title>Unplanned Outage</title></html>") }), null);
+  assert.equal(await isOpen(item, { fetch: answer("", 503) }), null);
+});

@@ -1287,9 +1287,13 @@
    * need to be fixed…", each tile "Unnamed Major … Fields to fix: 1"; JPMorgan Chase, 2026-12-11). Each is opened,
    * its empty fields filled from the résumé entry with the same school or employer, and saved.
    */
+  // An entry the résumé import left incomplete reads "Unnamed Major …" on its tile before Submit, and "Fields to fix"
+  // once Submit refuses it.
+  const UNNAMED = /\bunnamed (major|degree|school|institution|university|employer|company|job title|position|title|field of study)\b/i;
+  const TO_FIX = new RegExp(`fields to fix|${UNNAMED.source}`, "i");
   async function fixTiles() {
     const out = [];
-    const marked = [...document.querySelectorAll("*")].filter((el) => visible(el) && el.children.length <= 12 && /fields to fix/i.test(el.innerText || "") && ![...el.children].some((c) => /fields to fix/i.test(c.innerText || "")));
+    const marked = [...document.querySelectorAll("*")].filter((el) => visible(el) && el.children.length <= 12 && TO_FIX.test(el.innerText || "") && ![...el.children].some((c) => TO_FIX.test(c.innerText || "")));
     for (const mark of marked.slice(0, 6)) {
       const tile = mark.closest("button, [role=button], .apply-flow-profile-item-tile, .profile-item-tile, li") || mark;
       const text = textOf(tile);
@@ -1400,6 +1404,7 @@
   const wrongTotal = [];
   const parkedTotal = [];
   let chooserTries = 0;
+  const preFixed = new Set();
   async function run() {
     let samePage = 0;
     let lastSig = "";
@@ -1452,6 +1457,14 @@
       lastSig = sig;
       const page = await doForm();
       if (!page || finished) return;
+      // Entries the résumé import left incomplete are repaired on their page, before Submit (a refused Submit and its
+      // repair took about two minutes: JPMorgan, 2026-12-11). Once per page; Submit's own repair stays as the fallback.
+      if (AUTO && !preFixed.has(sig) && UNNAMED.test(document.body?.innerText || "")) {
+        preFixed.add(sig);
+        atStep("repairing imported entries");
+        const fixed = await limit(fixTiles(), 120000, "repairing imported entries").catch(() => []);
+        trace("fix-tiles", { before: "Submit", fixed: Array.isArray(fixed) ? fixed : [] });
+      }
       if (lastPageVisible() && ![...document.querySelectorAll(".apply-flow-pagination__button")].some((b) => visible(b) && /^next$/i.test(textOf(b)))) {
         const open = page.fields.filter((f) => f.required && !f.filled && !personOnly(f) && !PARKED.has(f.label));
         const parkedAll = [...parkedTotal, ...(page.parked || [])];

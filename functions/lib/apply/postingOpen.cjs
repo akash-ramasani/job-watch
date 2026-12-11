@@ -67,7 +67,17 @@ async function isOpen(item, { fetch: fetchFn = globalThis.fetch, boards = new Ma
     if (gone(r) || (r && r.status === 403 && /"errorCode"\s*:\s*"S22"/.test(r.text))) return false;
     return r?.ok ? true : null;
   }
-  return null; // Oracle and others: the runner finds out on the page
+  if (source === "oracle") {
+    // Oracle Recruiting Cloud's own job-details API (the one its career pages use): one item while the posting is
+    // open, none once it is closed (Vanderbilt 10008923, 2026-12-11). A site that answers with something else
+    // (JPMorgan's "Unplanned Outage" page) is not known either way.
+    const m = url.match(/^https:\/\/([a-z0-9.-]+\.oraclecloud\.com)\/hcmUI\/CandidateExperience\/[^/?#]+\/sites\/([^/?#]+)\/job\/(\d+)/i);
+    if (!m) return null;
+    const r = await get(`https://${m[1]}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%22${m[3]}%22,siteNumber=${encodeURIComponent(m[2])}`, fetchFn);
+    if (!r?.ok) return null;
+    try { const items = JSON.parse(r.text).items; return Array.isArray(items) ? items.length > 0 : null; } catch { return null; }
+  }
+  return null; // others: the runner finds out on the page
 }
 
 /**

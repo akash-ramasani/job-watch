@@ -34,3 +34,12 @@ test("oracle.js: every auto outcome is recorded before the result is sent; Gmail
   assert.doesNotMatch("the page did not load (Akamai)", blocked);
   assert.match(b, /ORACLE_SITE_GAP_MS = 10 \* 60 \* 1000/);
 });
+
+test("oracle.js: entries the résumé import left unnamed are repaired on their page, before Submit", () => {
+  const s = ext("content/oracle.js");
+  const UNNAMED = new RegExp(s.match(/const UNNAMED = \/(.+)\/i;/)[1], "i");
+  assert.match("Unnamed Major California State University East Bay 05/2026", UNNAMED);
+  assert.doesNotMatch("Master of Science, Computer Science California State University East Bay", UNNAMED);
+  assert.match(s, /if \(AUTO && !preFixed\.has\(sig\) && UNNAMED\.test\(document\.body\?\.innerText \|\| ""\)\)/);
+  assert.match(s, /TO_FIX\.test\(el\.innerText \|\| ""\)/);
+});
