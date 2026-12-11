@@ -6378,6 +6378,30 @@ exports.saveApplicationRecord = onCall({ region: REGION, maxInstances: 10, memor
 // was already submitted returns duplicate=true and writes nothing, which is
 // how the extension refuses to apply twice.
 /** The held job for an application: by its id, else by the board's posting id. null when JobWatch no longer holds it. */
+/** Give an application its company and title when it has none: from the held job, else from the posting. */
+async function nameApplication(uid, docId, { jobId = "", source = "", postingId = "", applyUrl = "" } = {}) {
+  const ref = db.collection("users").doc(uid).collection("applications").doc(docId);
+  const a = (await ref.get()).data() || {};
+  if (a.companyName && a.jobTitle) return null;
+  let found = null;
+  const held = await heldJobFor(a.jobId || jobId, a.source || source, a.postingId || postingId);
+  if (held) found = { companyName: held.data().companyName || "", jobTitle: held.data().title || "", jobId: held.id };
+  if (!found?.companyName || !found?.jobTitle) {
+    const p = await postingFromUrl(String(a.jobUrl || applyUrl || "")).catch(() => null);
+    if (p) found = { ...(found || {}), companyName: found?.companyName || p.companyName || "", jobTitle: found?.jobTitle || p.title || "" };
+  }
+  if (!found) return null;
+  const patch = {};
+  if (!a.companyName && found.companyName) patch.companyName = String(found.companyName).slice(0, 200);
+  if (!a.jobTitle && found.jobTitle) patch.jobTitle = String(found.jobTitle).slice(0, 300);
+  if (!a.jobId && found.jobId) patch.jobId = found.jobId;
+  const rk = ledger.roleKeyOf(patch.companyName || a.companyName, patch.jobTitle || a.jobTitle);
+  if (rk && rk !== a.roleKey) patch.roleKey = rk;
+  if (!Object.keys(patch).length) return null;
+  await ref.set(patch, { merge: true });
+  return patch;
+}
+
 async function heldJobFor(jobId, source, postingId) {
   const jobs = db.collection("users").doc(ADMIN_UID).collection("jobs");
   if (jobId) { const snap = await jobs.doc(String(jobId)).get(); if (snap.exists) return snap; }
@@ -6453,6 +6477,13 @@ exports.recordApplication = onCall({ ...HOT, region: REGION, maxInstances: 10 },
           db.collection("users").doc(uid).collection("jobs").doc(hit.id).set({ autoApplied: true, appliedAt: at }, { merge: true }),
         ]);
       })().catch((e) => logger.warn("recordApplication job link:", e.message));
+    }
+    // A record with no company or title: its first event was the confirmation page alone (a form the person filled
+    // and submitted by hand; the page says who and what nowhere the extension reads). They come from the job
+    // JobWatch holds, else from the posting itself ("Untitled role" under a board's slug, Pave, 2026-12-11).
+    if (r.docId && !r.duplicate && (event === "submitted" || event === "start")) {
+      await nameApplication(uid, r.docId, { jobId: d.jobId, source, postingId, applyUrl: d.applyUrl || d.jobUrl || "" })
+        .catch((e) => logger.warn("recordApplication names:", e.message));
     }
     // When the job was posted: from the job JobWatch holds, else asked of the board (a page opened from LinkedIn or a
     // company site, or a job whose saved copy expired: 3,183 submitted applications showed none, 2026-12-10). Tried
@@ -6843,5 +6874,5 @@ exports.dailyAggregationReconciliation = onSchedule(
 // so Firebase's function discovery never sees it and nothing is deployed for it.
 Object.defineProperty(module.exports, "__internals", {
   enumerable: false,
-  value: { fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, locationOnlyAbroad, placeOfJob, jobInUS, recheckJobPlaces, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
+  value: { nameApplication, fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, locationOnlyAbroad, placeOfJob, jobInUS, recheckJobPlaces, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
 });
