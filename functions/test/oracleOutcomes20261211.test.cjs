@@ -48,3 +48,11 @@ test("oracle.js: entries the résumé import left unnamed are repaired on their 
   assert.match(s, /if \(AUTO && !preFixed\.has\(sig\) && UNNAMED\.test\(document\.body\?\.innerText \|\| ""\)\)/);
   assert.match(s, /TO_FIX\.test\(el\.innerText \|\| ""\)/);
 });
+
+test("oracle.js: the entry that opens in place is found by its Save; Highest Education Level; easy-apply summaries", () => {
+  const s = ext("content/oracle.js");
+  assert.match(s, /const newSave = \[\.\.\.document\.querySelectorAll\("button, \[role=button\]"\)\]\.find\(\(b\) => visible\(b\) && isSave\(b\) && !savesBefore\.has\(b\)\)/);
+  assert.match(s, /if \(\/highest\/\.test\(l\)\)/);
+  assert.match(s, /Profile the site sent \(easy apply\)/);
+  assert.match(s, /"Doctorate Degree"/);
+});

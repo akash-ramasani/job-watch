@@ -845,7 +845,7 @@
     const d = nrm(v);
     if (/master|m\.?s\b|mba/.test(d)) return ["Master's Degree", "Masters Degree", "Masters", "Master's", "Master", "MS", "M.S.", "Graduate Degree"];
     if (/bachelor|b\.?tech|b\.?s\b|b\.?e\b/.test(d)) return ["Bachelor's Degree", "Bachelors Degree", "Bachelors", "Bachelor's", "Bachelor", "BS", "B.S.", "Undergraduate Degree"];
-    if (/ph\.?d|doctor/.test(d)) return ["Doctorate", "Doctoral Degree", "PhD", "Ph.D."];
+    if (/ph\.?d|doctor/.test(d)) return ["Doctorate Degree", "Doctorate", "Doctoral Degree", "PhD", "Ph.D."];
     return [];
   }
   function timelineValue(fd, kind, e) {
@@ -860,6 +860,11 @@
       if (/city|location/.test(l)) return e.location || null;
       if (/description|responsibilit|duties/.test(l)) return String(e.description || "").slice(0, 1500) || null;
       return null;
+    }
+    // "Highest Education Level" (Texas Instruments): the person's highest degree, whichever entry it sits in.
+    if (/highest/.test(l)) {
+      const rank = (x) => (/ph\.?d|doctor/i.test(x) ? 4 : /master|mba|m\.?s\b/i.test(x) ? 3 : /bachelor|b\.?tech|b\.?s\b|b\.?e\b/i.test(x) ? 2 : /associate/i.test(x) ? 1 : 0);
+      return (history?.education || []).map((x) => x.degree || "").filter(Boolean).sort((a, b) => rank(b) - rank(a))[0] || null;
     }
     if (/school|institution|university|college/.test(l)) return e.school || null;
     if (/degree|qualification|level/.test(l)) return e.degree || null;
@@ -1235,7 +1240,10 @@
     }
     // Entries the site keeps as tiles, not boxes (work and education history, licenses, skills, languages: Oracle's
     // résumé import or an earlier application put them there): each block's entries as they read on the page.
-    for (const blk of [...document.querySelectorAll(".apply-flow-block--work-and-education-timeline, .apply-flow-block--tile-profile-items, .apply-flow-block--unique-tile-profile-items")].filter(visible)) {
+    // And every other block with no box in it: Oracle's "easy apply" shows the saved profile (contact details, address,
+    // résumé, answers given before) as read-only summaries and asks only for the signature (DTCC, 2026-12-11: the
+    // record held nothing but the name).
+    for (const blk of [...document.querySelectorAll(".apply-flow-block")].filter((b) => visible(b) && (b.matches(".apply-flow-block--work-and-education-timeline, .apply-flow-block--tile-profile-items, .apply-flow-block--unique-tile-profile-items") || !b.querySelector(`[${ID_ATTR}], input:not([type=hidden]), textarea, select, [role=combobox]`)))) {
       const head = clean(textOf(blk.querySelector(".apply-flow-block__title")) || "");
       const list = blk.querySelector(".apply-flow-block__form-list") || blk;
       // The live text (a detached copy has no line breaks), less the "Add Experience"-style buttons.
@@ -1246,6 +1254,12 @@
       const ans = [...new Set(lines)].join(" · ").slice(0, 3000);
       if (ANSWERS[key]) { ANSWERS[key].answer = ans; ANSWERS[key].source = ans ? "prefilled" : "empty"; }
       else ANSWERS[key] = { label: head, answer: ans, type: "entries", order: answerOrder++, source: ans ? "prefilled" : "empty" };
+    }
+    // An easy-apply page laid out some other way: its whole text, so the record says what was sent.
+    if (/easy-apply/i.test(location.pathname) && !Object.keys(ANSWERS).some((k) => k.startsWith(`${title}|tiles|`))) {
+      const root = document.querySelector(".apply-flow-section, .apply-flow-content, apply-flow-section, .apply-flow, main") || document.body;
+      const text = String(root.innerText || "").split(/\n+/).map((l) => clean(l)).filter((l) => l && !/^(edit|delete|remove|submit|back|next|cancel)$/i.test(l));
+      ANSWERS[`${title}|easy-apply profile`] = { label: "Profile the site sent (easy apply)", answer: [...new Set(text)].join(" · ").slice(0, 4000), type: "entries", order: answerOrder++, source: "prefilled" };
     }
     const snapshot = JOB.firstOfTenant || errors.length || diag.length ? formHtml() : "";
     trace("page", {
@@ -1311,12 +1325,19 @@
         || [...tile.querySelectorAll("button, [role=button], a")].find(visible) || tile;
       const FORMS = ".timeline-form-inline, .timeline-form-dialog, .apply-flow-tile-form, .profile-item-content, [role=dialog], form-builder:not(.esign-form)";
       const before = new Set([...document.querySelectorAll(FORMS)].filter(visible));
+      const isSave = (b) => /^save$/i.test(textOf(b)) && !submitLike(b);
+      const savesBefore = new Set([...document.querySelectorAll("button, [role=button]")].filter((b) => visible(b) && isSave(b)));
       opener.scrollIntoView?.({ block: "center" });
       opener.click();
       await sleep(1500); await settle(6000);
       // The form the click opened: a new one (the e-signature's "Full Name" form was taken for it: Akamai).
       const opened = [...document.querySelectorAll(FORMS)].filter(visible);
-      const form = opened.filter((f) => !before.has(f)).pop() || opened.find((f) => tile.contains(f) || f.contains(tile));
+      // Else the box around the Save button the click brought up (Akamai, Texas Instruments: the entry opens in place,
+      // Degree, Major, School, GPA, then CANCEL and SAVE).
+      const newSave = [...document.querySelectorAll("button, [role=button]")].find((b) => visible(b) && isSave(b) && !savesBefore.has(b));
+      let around = newSave?.parentElement || null;
+      while (around && around !== document.body && !around.querySelector(".input-row, input, [role=combobox]")) around = around.parentElement;
+      const form = opened.filter((f) => !before.has(f)).pop() || (around && around !== document.body ? around : null) || opened.find((f) => tile.contains(f) || f.contains(tile));
       if (!form) { out.push({ kind, tile: text.slice(0, 120), ok: false, error: "the entry did not open", opener: `${textOf(opener).slice(0, 30)} .${String(opener.className || "").slice(0, 60)}`, tileHtml: rowHtml(tile.parentElement || tile).slice(0, 8000) }); continue; }
       const fields = await scan({ readOptions: true, within: form });
       const filled = [];
