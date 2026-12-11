@@ -591,4 +591,4 @@ function cityFromDescription(desc) {
   return { display: b.display, zip: b.zip, city: b.city, state: b.state, tier: Math.floor(b.tier) };
 }
 
-module.exports = { chooseResumeLocation, cityFromDescription, placeOf, parseSegment, splitSegments, METROS, DEFAULT };
+module.exports = { chooseResumeLocation, cityFromDescription, placeOf, NON_US_STRONG_RE, NON_US_WEAK_RE, parseSegment, splitSegments, METROS, DEFAULT };

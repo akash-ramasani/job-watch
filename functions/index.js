@@ -3550,7 +3550,32 @@ function titleNamesNonUS(title) {
   return parts.some((p) => !US_SIGNAL_RE.test(p) && (NON_US_LOCATION_RE.test(p) || NON_US_REMOTE_RE.test(p) || FOREIGN_CITY_RE.test(p)));
 }
 
+/**
+ * A job enters the feed only if it is in the US. On top of the board's own location rules: a location that names a
+ * place abroad and no US city, state or US wording is abroad, whatever else it says ("IN - Jaipur" was India, not
+ * Indiana: iCapital's Python Developer was applied to, 2026-12-10; "Toronto, ON, CA", "Berlin/Remote",
+ * "India (Non-US based)", "London; Newcastle; Birmingham; Dublin"). The US places come from the Census, the same
+ * as the resume's city.
+ */
 function jobMatchesLocationFilter(job) {
+  if (!jobMatchesLocationFilterBase(job)) return false;
+  const tokens = Array.isArray(job.locationTokens) ? job.locationTokens : [];
+  return !locationOnlyAbroad(String(tokens[0] || ""), tokens.slice(1));
+}
+
+/** Does this location name only places outside the US? Tokens added beside it from a US country code count as US. */
+function locationOnlyAbroad(raw, extra = []) {
+  if (extra.some((t) => US_SIGNAL_RE.test(String(t || "")))) return false;
+  // "Non-US based" is not US wording; "New England" is not England.
+  const text = String(raw || "").replace(/\bnon[-\s]?(?:us|u\.s\.)\b/gi, " ").replace(/\bnew england\b/gi, " ").replace(/[-–—_]+/g, " ");
+  if (US_SIGNAL_RE.test(text)) return false;
+  // A name that is also a US town (Birmingham, Dublin) is not enough on its own.
+  const { NON_US_STRONG_RE: STRONG } = require("./lib/resumeLocation.cjs");
+  if (!(STRONG.test(text) || NON_US_LOCATION_RE.test(text) || FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || NON_US_REMOTE_RE.test(text))) return false;
+  return /default/.test(chooseResumeLocation({ locationName: raw }).reason);
+}
+
+function jobMatchesLocationFilterBase(job) {
   const tokens = Array.isArray(job.locationTokens) ? job.locationTokens : [];
   if (tokens.length === 0) return false;
   if (job.title && titleNamesNonUS(job.title)) {
@@ -3620,7 +3645,8 @@ const US_STATE_WORD_RE = new RegExp(`\\b(?:${US_STATE_NAMES.replace("georgia|", 
 
 /** Does this one place name somewhere outside the US (and nothing US)? */
 function placeIsForeign(place) {
-  const text = String(place || "").replace(/[-–—_]+/g, " ");
+  // "New England" is not England.
+  const text = String(place || "").replace(/\bnew england\b/gi, "New_Eng").replace(/[-–—_]+/g, " ");
   if (US_SIGNAL_RE.test(text)) return false;
   // Store numbers and ZIP codes aside: "West Des Moines, IA (10178)", "North Wales,PA 19454-1833".
   const clean = String(place).replace(/\([^)]*\)/g, " ").replace(/\b\d{5}(?:-\d{4})?\b/g, " ").replace(/\s+/g, " ").trim();
@@ -3630,10 +3656,19 @@ function placeIsForeign(place) {
   // before it ("Bengaluru, IN", "Tel Aviv, IL", "Munich, DE").
   const last = clean.split(",").pop().trim();
   const tail = (/^[A-Z.]{2,4}$/.test(last) ? last : (clean.match(/\s([A-Z]{2})$/) || [])[1] || "").replace(/\./g, "");
-  if (tail && ALL_STATE_CODES.has(tail)) return COUNTRY_CODE_TOO.test(tail) && FOREIGN_CITY_RE.test(text);
+  // A town the Census knows in that state is a US town ("Warsaw, IN", "Peru, IN").
+  // Not when anything else in it is abroad ("CA-Ontario-Toronto": Ontario, CA is a town, Toronto is not).
+  const townOf = (code, town) => {
+    const t = String(town || "").trim();
+    const rest = text.replace(new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i"), " ");
+    const { NON_US_STRONG_RE: STRONG } = require("./lib/resumeLocation.cjs");
+    if (STRONG.test(rest) || FOREIGN_REGION_RE.test(rest) || FOREIGN_CITY_RE.test(rest) || NON_US_LOCATION_RE.test(rest)) return false;
+    try { return !!require("./lib/usGeo.cjs").place(t, code); } catch { return false; }
+  };
+  if (tail && ALL_STATE_CODES.has(tail)) return COUNTRY_CODE_TOO.test(tail) && FOREIGN_CITY_RE.test(text) && !townOf(tail, clean.replace(/[,\s]+[A-Z.]{2,4}$/, "").split(",").pop());
   // "ST - Town" ("PA - North Wales", "IN-Bangalore-MSO", "CA-Ontario-Toronto").
   const head = (clean.match(/^([A-Z]{2})\s*-/) || [])[1];
-  if (head && ALL_STATE_CODES.has(head)) return COUNTRY_CODE_TOO.test(head) && (FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || NON_US_LOCATION_RE.test(text));
+  if (head && ALL_STATE_CODES.has(head)) return COUNTRY_CODE_TOO.test(head) && (FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || NON_US_LOCATION_RE.test(text)) && !townOf(head, clean.replace(/^[A-Z]{2}\s*-\s*/, "").split(/[-,]/)[0]);
   // "Town, State", or a state named in it ("Florida Tech Main Campus
   // Melbourne", "New Mexico-Remote"), unless it's Georgia the country
   // ("Tbilisi, Georgia").
@@ -3676,7 +3711,7 @@ function locationTokenMatches(token, { codes = true, remote = true } = {}) {
   return false;
 }
 
-const US_SIGNAL_RE = /\b(united states|usa|u\.\s?s\.(\s?a\.)?|us|north america|nationwide)\b/i;
+const US_SIGNAL_RE = /\b(united states|usa|u\.\s?s\.(\s?a\.)?|us|north america|nationwide|new england)\b/i;
 const ANYWHERE_RE = /\b(remote|anywhere|worldwide|global|distributed|work from home|wfh|americas)\b/i;
 // Big foreign job hubs with no common US namesake (so not London, Paris,
 // Dublin, Berlin, Vancouver, Toronto — "Vancouver, WA" is a US job).
@@ -6463,5 +6498,5 @@ exports.dailyAggregationReconciliation = onSchedule(
 // so Firebase's function discovery never sees it and nothing is deployed for it.
 Object.defineProperty(module.exports, "__internals", {
   enumerable: false,
-  value: { fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
+  value: { fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, locationOnlyAbroad, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
 });
