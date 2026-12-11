@@ -24,6 +24,12 @@ function load() {
 }
 
 const title = (k) => k.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+const NOSPACE = new Map();
+/** A state's place names with spaces and punctuation removed → the name as kept. */
+function nospace(st) {
+  if (!NOSPACE.has(st)) NOSPACE.set(st, new Map(Object.keys(PLACES[st] || {}).map((k) => [k.replace(/[\s.'-]/g, ""), k])));
+  return NOSPACE.get(st);
+}
 
 /** Great-circle distance in miles. */
 function miles(a, b) {
@@ -51,10 +57,24 @@ function place(city, state, near = null) {
   if (/\s+(township|twp|village|borough|town|city)$/.test(base)) keys.push(base.replace(/\s+(township|twp|village|borough|town|city)$/, ""));
   for (const [re, rep] of VARIANTS) if (re.test(base)) keys.push(base.replace(re, rep));
   keys.push(base.replace(/\./g, ""), base.replace(/-/g, " "));
-  for (const k of keys) {
+  const z = zipcodes();
+  for (const k0 of keys) {
+    const k = m[k0] ? k0 : nospace(st).get(k0.replace(/[\s.'-]/g, "")) || k0; // "Lavale" is La Vale
     const hit = m[k];
     if (!hit) continue;
-    const list = Array.isArray(hit[0]) ? hit : [hit];
+    let list = Array.isArray(hit[0]) ? hit : [hit];
+    // The post office knows the name too: the Census place of that name nearest its post office ("Southampton, PA" is
+    // the Bucks County one, not the township 100 miles west); none within 15 miles: the post office itself.
+    const postal = z ? z.lookupByName(title(k), st) || [] : [];
+    if (postal.length) {
+      const po = postal.map((h) => ({ lat: Number(h.latitude), lon: Number(h.longitude) }));
+      const dist = (x) => Math.min(...po.map((p) => miles({ lat: x[0], lon: x[1] }, p)));
+      const near15 = list.filter((x) => dist(x) <= 15);
+      if (!near15.length) return { name: postal[0].city, state: st, lat: po[0].lat, lon: po[0].lon, postal: true };
+      // Several places of the name, some by its post office: the caller's `near` decides among them all (the post
+      // office of "Cranberry" is not the one of Cranberry Township near Pittsburgh); without `near`, the post office's.
+      if (!near && list.length > 1) list = [near15.reduce((a, b) => (dist(a) <= dist(b) ? a : b))];
+    }
     let best = list[0];
     // `near`: a point, or a function scoring a point (lower is better).
     const score = typeof near === "function" ? (x) => near({ lat: x[0], lon: x[1] }) : near ? (x) => miles({ lat: x[0], lon: x[1] }, near) : null;
@@ -62,7 +82,6 @@ function place(city, state, near = null) {
     return { name: best[2] || title(k), state: st, lat: best[0], lon: best[1] };
   }
   // Not a Census place but a post office name (Saint Inigoes, Wallops Island): the post office's ZIP centre.
-  const z = zipcodes();
   if (z) {
     for (const k of keys) {
       const hits = z.lookupByName(title(k), st) || [];
@@ -70,6 +89,13 @@ function place(city, state, near = null) {
     }
   }
   return null;
+}
+
+/** The states that have a Census place of this name. */
+function statesNamed(city) {
+  load();
+  const k = String(city || "").toLowerCase().replace(/\s+/g, " ").trim();
+  return Object.keys(PLACES).filter((st) => PLACES[st][k]);
 }
 
 /** Centre of a ZIP code, or null. */
@@ -92,27 +118,27 @@ function zipState(zip) {
 }
 
 /**
- * The ZIP code for a place: of the ZIP codes within 12 miles whose post office carries the place's own name, the one
- * nearest its centre (Tulsa → a Tulsa ZIP); else the ZIP whose centre is nearest (Fridley → 55432, filed under
- * Minneapolis), kept inside the state.
+ * The ZIP code for a place: of its state's ZIP codes whose post office carries the place's own name (within 60 miles),
+ * the one nearest its centre (Tulsa → a Tulsa ZIP, Kingman → 86401); else the ZIP whose centre is nearest (Fridley →
+ * 55432, filed under Minneapolis), kept inside the state.
  */
 function nearestZip(pt, state = null) {
   load();
   if (pt.name) {
-    const want = String(pt.name).toLowerCase().replace(/^st\.? /, "saint ").replace(/^ft\.? /, "fort ").replace(/^mt\.? /, "mount ");
+    const want = postalKey(pt.name);
     let best = null, bestD = Infinity;
     for (const z of ZIPS) {
       const d = miles(pt, z);
-      if (d > 12 || d >= bestD) continue;
+      if (d > 60 || d >= bestD) continue;
       const info = zipInfo(z.zip);
       if (!info || (state && info.state !== state)) continue;
-      const city = String(info.city || "").toLowerCase().replace(/^st\.? /, "saint ").replace(/^ft\.? /, "fort ").replace(/^mt\.? /, "mount ");
-      if (city === want) { best = z; bestD = d; }
+      if (postalKey(info.city) === want) { best = z; bestD = d; }
     }
     if (best) return best.zip;
   }
   return nearestCentre(pt, state);
 }
+const postalKey = (s) => String(s || "").toLowerCase().replace(/^st\.?\s+/, "saint ").replace(/^ft\.?\s+/, "fort ").replace(/^mt\.?\s+/, "mount ").replace(/[\s.'-]/g, "");
 function nearestCentre(pt, state) {
   let best = null, bestD = Infinity;
   for (const z of ZIPS) {
@@ -134,4 +160,4 @@ function nearestCentre(pt, state) {
   return best ? best.zip : null;
 }
 
-module.exports = { place, nearestZip, zipCentre, miles };
+module.exports = { place, nearestZip, nearestCentre, zipCentre, miles, statesNamed, postalKey };

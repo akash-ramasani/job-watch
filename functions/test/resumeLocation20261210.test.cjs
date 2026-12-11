@@ -84,35 +84,4 @@ test("an office with no city named takes the city the job description names", ()
   assert.equal(pick("In-Office", "No city here.").display, "San Francisco, CA");
 });
 
-// The ZIP code must be right for every city: a real ZIP, in the city's state, at the city.
-function zipIsRight(r) {
-  const c = geo.zipCentre(r.zip);
-  if (!c) return `ZIP ${r.zip} unknown`;
-  const info = zipcodes.lookup(r.zip);
-  if (info && info.state !== r.state) return `ZIP ${r.zip} is in ${info.state}`;
-  const metro = METROS.find((m) => m.display === r.display);
-  const at = metro ? geo.zipCentre(metro.zip) : geo.place(r.city, r.state);
-  if (!at) return `${r.display} is not a known place`;
-  const d = geo.miles(at, c);
-  return d > 12 ? `ZIP ${r.zip} is ${Math.round(d)} miles from ${r.display}` : "";
-}
-
-test("every metro's ZIP belongs to that city", () => {
-  for (const m of METROS) {
-    const info = zipcodes.lookup(m.zip);
-    assert.ok(info, `${m.display} ${m.zip}`);
-    assert.equal(info.state, m.state, m.display);
-    assert.equal(info.city.replace(/^Saint /, "St. "), m.display.split(",")[0], `${m.display} ${m.zip}`);
-  }
-});
-
-test("every job location applied to so far gets a real city with its own ZIP", () => {
-  const bad = [];
-  for (const l of require("./fixtures/jobLocations.json")) {
-    const r = pick(l);
-    if (!/^[^,]+, [A-Z]{2} \d{5}$/.test(r.displayWithZip)) bad.push(`${l} -> ${r.displayWithZip}: no ZIP`);
-    const why = zipIsRight(r);
-    if (why) bad.push(`${l} -> ${r.displayWithZip}: ${why}`);
-  }
-  assert.deepEqual(bad, []);
-});
+// The ZIP checks over every saved job location are in resumeLocationAll.test.cjs.
