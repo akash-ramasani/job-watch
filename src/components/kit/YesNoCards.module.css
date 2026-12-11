@@ -1,85 +1,117 @@
 /*
- * Yes / No as two cards with a notch for the check (the owner's reference, 2026-12-11).
+ * Yes / No as two small cards, the size of the switch they stand beside (136 x 40px for the pair).
  *
- * The shape is the reference's own code: border-shape: polygon(round r, …), a rectangle whose top-left corner steps
+ * An answer not chosen is a plain rounded card. The chosen one grows a notch out of its top-left corner, and the
+ * check appears in it (the owner's reference and sizes, 2026-12-11).
+ *
+ * The notch is the reference's own code: border-shape: polygon(round r, …), a rectangle whose top-left corner steps
  * around a circle of radius r. border-shape is in Chrome and Edge from 150. Everywhere else (Safari, Firefox, older
  * Chromium) the same outline is made from a mask that takes the corner out of a rounded rectangle, with the line
- * drawn as four 1px shadows of that shape; both read the same --check and --gap.
+ * drawn as shadows of that shape; both read the same --check and --gap.
  *
  * Colours are the site's: the page colour, near-black ink, a hairline.
  */
+@property --yn-s {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 .group {
   display: grid;
-  grid-template-columns: repeat(2, 6.5rem);
-  gap: 0.625rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  width: 136px;
   flex-shrink: 0;
 }
 
 .card {
-  --check: 1.25rem;
-  --gap: 0.25rem;
+  --check: 0.875rem;
+  --gap: 0.1875rem;
   --r: calc(var(--check) / 2 + var(--gap));
   /* r x the square root of 2, written out: sqrt() is not in every browser the fallback serves. */
   --c: calc(var(--r) * 1.41421356);
   --ink: var(--color-gray-900);
   --fill: var(--color-page);
-  --line: color-mix(in srgb, var(--color-gray-900) 18%, transparent);
+  /* Solid colours (mixed with the page, not see-through): the fallback's line is made of shadows laid over each
+     other, and see-through ones doubled where they crossed. */
+  --line: color-mix(in srgb, var(--color-gray-900) 18%, var(--color-page));
   --line-w: 1px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
-  display: block;
-  height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
   cursor: pointer;
   isolation: isolate;
   -webkit-tap-highlight-color: transparent;
 }
-.card:hover { --line: color-mix(in srgb, var(--color-gray-900) 38%, transparent); }
+.card:hover { --line: color-mix(in srgb, var(--color-gray-900) 40%, var(--color-page)); }
 .card:has(.input:checked) {
   --line: var(--ink);
-  --line-w: 1.25px; /* the fallback's line is drawn outside the shape and reads heavier */
+  --line-w: 1px; /* the fallback's line is drawn outside the shape and reads heavier: 1px there, 1.5px as a border */
   --fill: color-mix(in srgb, var(--color-gray-900) 5%, var(--color-page));
 }
 .card:has(.input:disabled) { cursor: not-allowed; opacity: 0.5; }
 
 /* ── The shape ─────────────────────────────────────────────────────────────── */
 .outline { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.shape { position: absolute; inset: 0; background: var(--fill); transition: background-color 0.2s; }
+.shape { position: absolute; inset: 0; background: var(--fill); border-radius: var(--r); }
 
-/* Fallback: a rounded rectangle with the corner masked out, outlined by shadows of itself. The corner is drawn in
-   units of c: the notch circle, and a small curve where it meets each edge. */
+/* Fallback. Not chosen: a rounded rectangle. Chosen: its corner masked out, the mask growing from the corner. The
+   corner is drawn in units of c: the notch circle, and a small curve where it meets each edge; it reaches a little
+   past the card's edges so nothing of the corner is left under it. The line is four shadows of the shape. */
 .outline {
   filter: drop-shadow(var(--line-w) 0 0 var(--line)) drop-shadow(calc(var(--line-w) * -1) 0 0 var(--line))
     drop-shadow(0 var(--line-w) 0 var(--line)) drop-shadow(0 calc(var(--line-w) * -1) 0 var(--line));
 }
 .shape {
-  /* The notched corner has no radius of its own, and the mask reaches a little past the card's edges there: a
-     radius under the mask left a ghost of its curve in the shadows. */
-  border-radius: 0 var(--r) var(--r) var(--r);
   -webkit-mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.2 -.2 2.2 2.2'%3E%3Cpath d='M-.2 -.2L-.2 1.8337L0 1.8337A.35.35 0 0 1 .5652 1.5577A.7071.7071 0 0 0 1.5577.5652A.35.35 0 0 1 1.8337 0L1.8337 -.2Z'/%3E%3C/svg%3E") calc(var(--c) * -0.2) calc(var(--c) * -0.2) / calc(var(--c) * 2.2) calc(var(--c) * 2.2) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.2 -.2 2.2 2.2'%3E%3Cpath d='M-.2 -.2L-.2 1.8337L0 1.8337A.35.35 0 0 1 .5652 1.5577A.7071.7071 0 0 0 1.5577.5652A.35.35 0 0 1 1.8337 0L1.8337 -.2Z'/%3E%3C/svg%3E") 0 0 / 0 0 no-repeat,
     linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.2 -.2 2.2 2.2'%3E%3Cpath d='M-.2 -.2L-.2 1.8337L0 1.8337A.35.35 0 0 1 .5652 1.5577A.7071.7071 0 0 0 1.5577.5652A.35.35 0 0 1 1.8337 0L1.8337 -.2Z'/%3E%3C/svg%3E") calc(var(--c) * -0.2) calc(var(--c) * -0.2) / calc(var(--c) * 2.2) calc(var(--c) * 2.2) no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.2 -.2 2.2 2.2'%3E%3Cpath d='M-.2 -.2L-.2 1.8337L0 1.8337A.35.35 0 0 1 .5652 1.5577A.7071.7071 0 0 0 1.5577.5652A.35.35 0 0 1 1.8337 0L1.8337 -.2Z'/%3E%3C/svg%3E") 0 0 / 0 0 no-repeat,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
+  transition: background-color 0.2s, -webkit-mask-size 0.28s var(--ease), mask-size 0.28s var(--ease), -webkit-mask-position 0.28s var(--ease), mask-position 0.28s var(--ease), border-radius 0.28s var(--ease);
+}
+.card:has(.input:checked) .shape {
+  border-top-left-radius: 0;
+  -webkit-mask-size: calc(var(--c) * 2.2) calc(var(--c) * 2.2), auto;
+  mask-size: calc(var(--c) * 2.2) calc(var(--c) * 2.2), auto;
+  -webkit-mask-position: calc(var(--c) * -0.2) calc(var(--c) * -0.2), 0 0;
+  mask-position: calc(var(--c) * -0.2) calc(var(--c) * -0.2), 0 0;
 }
 
 /* The real thing, where the browser has it. */
 @supports (border-shape: polygon(round 1px, 0 0, 100% 0, 100% 100%, 0 100%)) {
   .card { --c: calc(var(--r) * sqrt(2)); }
-  .outline { filter: none; }
   .card:has(.input:checked) { --line-w: 1.5px; }
-  .shape {
+  .outline { filter: none; }
+  .shape,
+  .card:has(.input:checked) .shape {
     -webkit-mask: none;
     mask: none;
-    border-radius: 0;
     border: var(--line-w) solid var(--line);
-    border-shape: polygon(round var(--r),
-      0 var(--c), var(--c) calc(var(--c) * 2),
-      calc(var(--c) * 2) var(--c), var(--c) 0,
-      100% 0, 100% 100%, 0 100%);
+    border-radius: var(--r);
     transition: background-color 0.2s, border-color 0.2s;
   }
+  /* --yn-s scales the notch: 1 at rest, and from a third while it grows in (below). */
+  .card:has(.input:checked) .shape {
+    border-radius: 0;
+    border-shape: polygon(round var(--r),
+      0 calc(var(--c) * var(--yn-s)), calc(var(--c) * var(--yn-s)) calc(var(--c) * var(--yn-s) * 2),
+      calc(var(--c) * var(--yn-s) * 2) calc(var(--c) * var(--yn-s)), calc(var(--c) * var(--yn-s)) 0,
+      100% 0, 100% 100%, 0 100%);
+  }
+  /* Only after the person has chosen (data-live): an answer already saved is drawn at rest. */
+  .card[data-live]:has(.input:checked) .shape { animation: grow 0.3s var(--ease); }
+}
+@keyframes grow {
+  from { --yn-s: 0.3; }
+  to { --yn-s: 1; }
 }
 
 /* ── The radio itself: over the whole card, unseen ─────────────────────────── */
@@ -93,7 +125,7 @@
   cursor: inherit;
 }
 
-/* ── The check, in the notch ───────────────────────────────────────────────── */
+/* ── The check: only on the chosen card, in its notch ──────────────────────── */
 .badge {
   position: absolute;
   left: calc(var(--c) - var(--check) / 2);
@@ -104,31 +136,36 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid color-mix(in srgb, var(--color-gray-900) 25%, transparent);
-  background: var(--color-page);
-  color: transparent;
+  background: var(--ink);
+  color: var(--color-page);
   pointer-events: none;
-  transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.2s;
+  opacity: 0;
+  transform: scale(0.2);
+  transition: opacity 0.12s, transform 0.12s;
 }
-.card:hover .badge { border-color: color-mix(in srgb, var(--color-gray-900) 50%, transparent); }
-.input:checked ~ .badge { border-color: var(--ink); background: var(--ink); color: var(--color-page); }
-.input:focus-visible ~ .badge { box-shadow: 0 0 0 2px var(--color-page), 0 0 0 4px var(--ink); }
-.badge svg { width: 0.75rem; height: 0.75rem; }
+.input:checked ~ .badge {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.18s 0.06s, transform 0.3s 0.06s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.badge svg { width: 0.5625rem; height: 0.5625rem; }
+/* Keyboard focus: a ring round the card, inside the row. */
+.input:focus-visible ~ .text { text-decoration: underline; text-underline-offset: 3px; }
+.card:has(.input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--r); }
 
+/* The word: in the middle of a plain card, and moved clear of the notch on the chosen one. */
 .text {
-  position: absolute;
-  left: calc(var(--c) * 2 + 0.375rem);
-  top: 50%;
-  transform: translateY(-50%);
   font-size: 0.875rem;
   line-height: 1.25rem;
   font-weight: 500;
   color: color-mix(in srgb, var(--color-gray-900) 60%, transparent);
   pointer-events: none;
-  transition: color 0.2s;
+  transition: color 0.2s, transform 0.28s var(--ease);
 }
-.card:hover .text, .input:checked ~ .text { color: var(--ink); }
+.card:hover .text { color: var(--ink); }
+.input:checked ~ .text { color: var(--ink); transform: translateX(calc(var(--c) * 0.8)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .shape, .badge, .text { transition: none; }
+  .shape, .badge, .text, .input:checked ~ .badge { transition: none; }
+  .card[data-live]:has(.input:checked) .shape { animation: none; }
 }

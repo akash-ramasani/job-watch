@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, X } from "lucide-react";
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "./tokens";
 import cards from "./YesNoCards.module.css";
 
@@ -26,7 +26,7 @@ export function YesNoList({
   return (
     <div className={cn("col-span-full -mx-3 flex flex-col gap-1", className)}>
       {items.map((it) => (
-        <div key={it.key} className={cn("flex justify-between gap-x-6 gap-y-3 px-3 py-2.5 transition-colors hover:bg-gray-900/[0.02]", it.cards ? "flex-col sm:flex-row sm:items-center" : "items-center")}>
+        <div key={it.key} className="flex items-center justify-between gap-6 px-3 py-2.5 transition-colors hover:bg-gray-900/[0.02]">
           <div className="min-w-0 flex-1">
             <p id={`yn-${it.key}`} className="text-sm/6 text-gray-900">{it.label}</p>
             {it.hint && <p className="text-xs/5 text-gray-500">{it.hint}</p>}
@@ -46,17 +46,20 @@ const OPTIONS = [
 ] as const;
 
 /**
- * Yes and No as two cards, each with a notch at its top-left corner that holds the check (YesNoCards.module.css). Real
- * radio buttons under the cards: the arrow keys move between the two, and a screen reader says "1 of 2". Neither is
- * checked until the question has an answer.
+ * Yes and No as two small cards, the size of the switch (YesNoCards.module.css). The one not chosen is a plain card;
+ * the chosen one grows a notch at its top-left corner with the check in it. Real radio buttons under the cards: the
+ * arrow keys move between the two, and a screen reader says "1 of 2". Neither is checked until the question has an
+ * answer.
  */
 function YesNoCards({ name, value, onChange, labelledBy }: { name: string; value: string; onChange: (a: "Yes" | "No") => void; labelledBy: string }) {
+  // The notch grows in only once the person has chosen here: an answer already saved is drawn at rest.
+  const [live, setLive] = useState(false);
   return (
     <div role="radiogroup" aria-labelledby={labelledBy} className={cards.group}>
       {OPTIONS.map(({ answer }) => (
-        <label key={answer} className={cards.card}>
+        <label key={answer} className={cards.card} data-live={live ? "" : undefined}>
           <span aria-hidden className={cards.outline}><span className={cards.shape} /></span>
-          <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => onChange(answer)} className={cards.input} />
+          <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => { setLive(true); onChange(answer); }} className={cards.input} />
           <span aria-hidden className={cards.badge}><Check strokeWidth={3} /></span>
           <span className={cards.text}>{answer}</span>
         </label>
