@@ -239,6 +239,8 @@ function classify(label, kind = "") {
   // your current visa type": the Profile's current visa status, from the list (2026-12-09 Workday audit).
   // "What kind of visa do you currently hold?" (Emerson on Oracle): the Profile's current visa status.
   if (/\b(what|which) (kind|type) of visa\b.{0,30}\b(do you )?(currently )?(hold|have|on)\b/.test(l) && !/sponsor|need|require/.test(l)) return "currentVisaStatus";
+  // "Are you on a temporary work visa?" (Dell on Oracle): any time-limited status (F-1 OPT, H-1B, …) is one.
+  if (/^(are|is) (you|your (current )?(status|visa))\b.{0,30}\b(on |in |hold(ing)? |a )?(a )?(temporary|non-?immigrant|time-limited)\b.{0,15}\b(work )?(visa|status|authori[sz]ation|work permit)\b/.test(l) && !/sponsor|require|need/.test(l)) return "currentVisaStatus";
   if (/\b(confirm|select|choose|indicate|identify|specify)\b.{0,40}\b((visa|immigration) (type|status|category)|work authori[sz]ation (type|category))\b/.test(l) && !/\b(type|kind) of sponsorship\b|export|\bu\.?s\.? persons?\b/.test(l)) return "currentVisaStatus";
   // A box asking to explain the sponsorship needed (its type, timeframe, details): one sentence from the Profile
   // (Ally, Bloomberg, RELX, Citi: the AI wrote "through August 2029", 2026-12-09 Workday audit).
@@ -2161,10 +2163,16 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // ("Do you currently hold a visa for education or employment sponsorship?": a study visa is one, Oracle runs.)
     const isStudent = !j1Only && /\bf-?1\b|\bopt\b|\bcpt\b|\bstudent\b|\btrainee\b|\bj-?1\b|\bvisa for (education|study|studies|school)\b|\b(study|education(al)?) visa\b/.test(ll);
     const isSponsored = /\bo-?1\b|\bh-?1b\b|\btn\b|\be-?3\b|sponsored status/.test(ll);
+    const isTemporary = /\b(temporary|non-?immigrant|time-limited)\b/.test(ll);
     let ans = j1Only ? (/\bj-?1\b/i.test(`${profile.currentVisaStatus || ""} ${profile.visaType || ""}`) ? "Yes" : "No") : null;
     const h1b = profile.currentlyH1B;
     if (ans) { /* J-1 on its own, decided above */ }
     else if (/\bh-?1b?\b/.test(ll) && !isStudent && h1b != null && h1b !== "") ans = /^y/i.test(String(h1b)) || h1b === true ? "Yes" : "No";
+    else if (isTemporary && !isStudent && !isSponsored && (vs.student != null || vs.sponsored != null || /^(no|yes)$/i.test(String(profile.requiresSponsorship || "")))) {
+      // A time-limited status: a student (F-1 OPT) or sponsored visa; a citizen or permanent resident holds none.
+      const permanent = /citizen|permanent resident|green card/i.test(String(profile.currentVisaStatus || ""));
+      ans = !permanent && (vs.student || vs.sponsored || /^yes$/i.test(String(profile.requiresSponsorship || ""))) ? "Yes" : "No";
+    }
     else if (isStudent && vs.student != null) ans = vs.student ? "Yes" : "No";
     else if (isSponsored && vs.sponsored != null) ans = vs.sponsored ? "Yes" : "No";
     if (!ans) return unanswered("Only you can answer: current visa status (not in the Profile)");

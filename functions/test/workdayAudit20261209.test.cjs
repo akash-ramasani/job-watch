@@ -195,3 +195,11 @@ test("Oracle round 28: work authorization as statements (SUNY), 'Street Number a
   assert.equal(eng.answerQuestion(q, abroad, null).answers?.[0]?.value, opts[2]);
   assert.equal(eng.classifyQuestion(txt("Street Number and Name or P.O. Box")), "addressLine1");
 });
+
+test("'Are you on a temporary work visa?' is Yes for F-1 OPT, No for a citizen (Dell on Oracle)", async () => {
+  const eng = await import("../lib/apply/answer-engine.mjs");
+  const q = sel("Are you on a temporary work visa?", ["Yes", "No"]);
+  assert.equal(eng.classifyQuestion(q), "currentVisaStatus");
+  assert.equal(eng.answerQuestion(q, { ...P, currentVisaStatus: "F-1 OPT", requiresSponsorship: "Yes", visaStatus: { student: true, sponsored: false } }, null).answers?.[0]?.value, "Yes");
+  assert.equal(eng.answerQuestion(q, { ...P, currentVisaStatus: "US Citizen", requiresSponsorship: "No", visaStatus: { student: false, sponsored: false } }, null).answers?.[0]?.value, "No");
+});

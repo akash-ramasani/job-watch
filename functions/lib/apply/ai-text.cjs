@@ -124,6 +124,9 @@ async function chatWithRetry(openai, req, tries = 3) {
 const MOTIVATION_Q = /\bwhy\b.{0,40}\b(want|wish|like|hope|choose|chose|interested|apply|applying|join|work (at|for|with))\b|\bwhat (draws|attracts|interests|excites|motivates) you\b|\binterest(ed)? in (this|the|working|joining)\b/i;
 // "Diversity Statement" (Messiah on Oracle, 2026-12-10): the person's own view of diversity and inclusion at work.
 const DIVERSITY_Q = /\bdiversity statement\b|\b(commitment|contribut\w*|approach|perspective)\b.{0,40}\b(diversity|inclusion|inclusive|equity)\b|\bdiversity,? equity\b/i;
+const VIEW_ASK = (q) => (DIVERSITY_Q.test(`${q.label} ${q.description || ""}`)
+  ? "This question asks for your own view of diversity and inclusion at work and how you contribute to it. That is your perspective, not a private fact. In three or four sentences, say how you work with people of different backgrounds and how you make the work you do open to everyone, from real work in your experience above. Never claim a race, ethnicity, religion, gender, disability, nationality or any other identity or group membership that is not given above. Do not reply NEEDS_REVIEW."
+  : "This question asks why you want this role or this employer. That is your own view, not a private fact. In two or three sentences, say what in the job description and the employer's work draws you, and which real work from your experience above fits it. If none of your work is close to this role, say what draws you to the role and the employer and what you bring in how you work, without claiming experience you do not have. Do not invent facts about the employer beyond the job description. Do not reply NEEDS_REVIEW.");
 const OPINION_Q = /^(why|how|what|describe|tell|share|explain|which|in what|walk us|give us|is there|do you|would you|where do you see)\b/i;
 const EXPERIENCE_Q = /\b(experience|have you (ever )?(worked|led|built|used|done|taken|managed|shipped|designed|run)|familiar(ity)? with|background in|exposure to|worked (with|on)|describe (a|an|your|the|how|when|any)|tell us about|walk us through|examples? of)\b/i;
 // Questions that ask for an example from the person's own work: never left
@@ -283,10 +286,10 @@ async function answerFreeText(q, ctx, { openai, writeModel = WRITE_MODEL, saniti
     if (raw && META_REPLY.test(raw)) return { answer: null, reason: "AI did not understand the question; needs you" };
   }
   if ((!raw || /NEEDS_REVIEW/i.test(raw)) && MOTIVATION_Q.test(q.label)) {
-    raw = await ask("This question asks why you want this role or this employer. That is your own view, not a private fact. In two or three sentences, say what in the job description and the employer's work draws you, and which real work from your experience above fits it. Do not invent facts about the employer beyond the job description. Do not reply NEEDS_REVIEW.", 0.5);
+    raw = await ask(VIEW_ASK(q), 0.5);
   }
   if ((!raw || /NEEDS_REVIEW/i.test(raw)) && DIVERSITY_Q.test(`${q.label} ${q.description || ""}`)) {
-    raw = await ask("This question asks for your own view of diversity and inclusion at work and how you contribute to it. That is your perspective, not a private fact. In three or four sentences, say how you work with people of different backgrounds and how you make the work you do open to everyone, from real work in your experience above. Never claim a race, ethnicity, religion, gender, disability, nationality or any other identity or group membership that is not given above. Do not reply NEEDS_REVIEW.", 0.5);
+    raw = await ask(VIEW_ASK(q), 0.5);
   }
   if (!raw || /NEEDS_REVIEW/i.test(raw)) return { answer: null, reason: "AI could not answer honestly from the profile; needs you" };
   // Opened on what the person has not done (68 of 439 long answers,
@@ -305,7 +308,10 @@ async function answerFreeText(q, ctx, { openai, writeModel = WRITE_MODEL, saniti
     raw = await ask("Your previous draft talked about the instructions, your notes, the posting or what you cannot claim. Never do that. Answer the question itself in first person from your real work, leading with what comes closest.", 0.4);
     // A refusal for want of real experience ("I can't answer this honestly", "I will not invent one") is an honest
     // decline, and is reported as one (Flagler on Oracle, 2026-12-10).
-    if (raw && /\b(cannot|can't) (answer this honestly|point to)\b|\bi will not (invent|make up|claim)\b|\bso i (will not|won't|cannot|can't) (claim|answer|invent|make)\b/i.test(raw)) return { answer: null, reason: "AI could not answer honestly from the profile; needs you" };
+    const refused = (x) => x && /\b(cannot|can't) (answer this honestly|point to)\b|\bi will not (invent|make up|claim)\b|\bso i (will not|won't|cannot|can't) (claim|answer|invent|make)\b/i.test(x);
+    // A "why here" or diversity question is the person's own view: asked once more as that before it is declined.
+    if (refused(raw) && (MOTIVATION_Q.test(q.label) || DIVERSITY_Q.test(`${q.label} ${q.description || ""}`))) raw = await ask(VIEW_ASK(q), 0.5);
+    if (refused(raw)) return { answer: null, reason: "AI could not answer honestly from the profile; needs you" };
     if (!raw || /NEEDS_REVIEW/i.test(raw) || LEAK.test(raw)) return { answer: null, reason: "AI wrote about itself instead of answering; needs you" };
   }
   // A sentence that misstates the person's status (statusGuard.cjs): once more, then the person.

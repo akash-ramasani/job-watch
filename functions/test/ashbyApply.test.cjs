@@ -679,3 +679,13 @@ test("AI free text: a 'Diversity Statement' declined twice is asked once more as
   assert.equal(r.answer, "I build tools that work for every kind of user.");
   assert.match(calls[calls.length - 1].messages[0].content, /Never claim a race/);
 });
+
+test("AI free text: a 'why here' answer that refuses for want of experience is asked once more as the person's view", async () => {
+  const st = await import("../lib/apply/style.mjs");
+  const calls = [];
+  const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: replies.shift() } }] }; } } } });
+  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Nursing Instructor", companyName: "Northwest Mississippi Community College", jobDescription: "Teach nursing." };
+  const r = await answerFreeText({ label: "Why do you want to work at NWCC?" }, ctx, deps(fake(["Based on my resume, I cannot point to nursing work.", "Based on my resume, I can't point to nursing work, so I will not claim it.", "A college that trains people for work its region needs is a place I want to help, and I bring careful, steady work."])));
+  assert.match(String(r.answer), /college that trains people/);
+});
