@@ -1161,15 +1161,21 @@ async function extPushRegister(force = false) {
     if (!self.registration?.pushManager) return;
     const { jwUid } = await chrome.storage.local.get("jwUid");
     if (!jwUid) return;
+    // A browser that refused (Microsoft Edge: "Registration failed - permission denied", 2026-12-12) is asked again
+    // once a day, not on every tick; meanwhile the signal is read every second as before.
+    const before = (await chrome.storage.local.get(EXT_PUSH_KEY))[EXT_PUSH_KEY] || {};
+    if (!force && before.failedAt && Date.now() - before.failedAt < 24 * 3600e3) return;
     let sub = await self.registration.pushManager.getSubscription();
     if (!sub) sub = await self.registration.pushManager.subscribe({ userVisibleOnly: false, applicationServerKey: b64urlToBytes(EXT_PUSH_PUBLIC_KEY) });
     const saved = (await chrome.storage.local.get(EXT_PUSH_KEY))[EXT_PUSH_KEY] || {};
     if (!force && saved.endpoint === sub.endpoint && saved.uid === jwUid && Date.now() - (saved.sentAt || 0) < 24 * 3600e3) return;
     await callFunction("registerExtensionPush", { subscription: sub.toJSON() });
-    await chrome.storage.local.set({ [EXT_PUSH_KEY]: { ...saved, endpoint: sub.endpoint, uid: jwUid, sentAt: Date.now() } });
+    await chrome.storage.local.set({ [EXT_PUSH_KEY]: { ...saved, endpoint: sub.endpoint, uid: jwUid, sentAt: Date.now(), failedAt: 0 } });
     await extPushReport({ ok: true, endpointHost: new URL(sub.endpoint).host });
   } catch (e) {
     console.warn("[JobWatch] push subscription failed (the apply signal is read every second instead):", e?.message);
+    const saved = (await chrome.storage.local.get(EXT_PUSH_KEY).catch(() => ({})))[EXT_PUSH_KEY] || {};
+    await chrome.storage.local.set({ [EXT_PUSH_KEY]: { ...saved, failedAt: Date.now() } }).catch(() => {});
     await extPushReport({ ok: false, error: `${e?.name || "Error"}: ${e?.message || e}`.slice(0, 300) });
   }
 }
