@@ -1134,14 +1134,15 @@ async function refreshQueue() {
 // at once a minute (chrome.alarms cannot fire more often than every 30 seconds). Each round's storage and network
 // calls also keep the worker from being put to sleep; the one-minute alarm stays as the fallback.
 const SIGNAL_WATCH_MS = 1000; // 2026-12-11: 3 s → 1 s (one small read a second; a scored job starts up to 2 s sooner)
-// With pushes arriving (extPush below), the read is only a net for a push that went missing: every 30 seconds.
-const SIGNAL_WATCH_PUSHED_MS = 30 * 1000;
+// With pushes arriving (extPush below), the read is only a net for a push that went missing: every 10 seconds
+// (the owner, 2026-12-12: a lost push costs at most 10 s; about 8,600 reads a day).
+const SIGNAL_WATCH_PUSHED_MS = 10 * 1000;
 let signalWatching = false;
 
 // ── Told by the server, not asking it (the owner, 2026-12-12) ───────────────────────────────────────────────────────
 // The server sends a silent web push the moment it moves the apply signal (a job scored high enough, a retry marked:
 // functions/lib/extPush.cjs). The worker wakes, takes it as the signal moving, and fetches its queue at once. That
-// replaces reading the signal every second (about 75,000 reads a day) with a read every 30 seconds as a net.
+// replaces reading the signal every second (about 75,000 reads a day) with a read every 10 seconds as a net.
 // Pushes count as working once one has arrived (the server answers a new subscription with "hello"); a signal that
 // moved with no push in front of it (the net caught it) puts the one-second read back until the next push.
 // Chrome 121+ lets an extension take a push without showing a notification (userVisibleOnly: false).
