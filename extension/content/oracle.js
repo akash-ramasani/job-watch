@@ -160,7 +160,7 @@
     // Easy-apply's "Welcome Back <name>: we have the profile you shared on …" (Verisk): use that profile.
     if (/welcome back/i.test(body) && [...document.querySelectorAll("button, [role=button], a")].some((b) => visible(b) && /^use (my )?profile\b/i.test(textOf(b)))) return "welcome";
     if (/confirm your identity/i.test(body) && /verify your last name/i.test(body) && [...document.querySelectorAll("input")].some((i) => visible(i) && !/email/i.test(i.name || i.id || ""))) return "identity";
-    if (/you('ve| have) already applied|existing (application|submission)|already submitted an application/i.test(body) && !document.querySelector(".apply-flow-block")) return "existing";
+    if (/you('ve| have)? already applied|existing (application|submission)|already submitted an application/i.test(body) && !document.querySelector(".apply-flow-block")) return "existing";
     if (/job (is )?no longer available|this job has expired|job (posting )?(was )?not found|page not found|requisition is no longer/i.test(body)) return "closed";
     // Easy-apply's "Let's make this quick: drop your resume here … You can also manually fill out your application"
     // (Computershare): the manual form, where the résumé is uploaded like on any other.
@@ -1071,6 +1071,7 @@
     if (imported?.ok) for (const p of importPaths) results[p] = { ...imported };
     const timing = [{ scan: Date.now() - started }];
     const allFills = [];
+    const askedAgain = new Set(); // required fields asked for at the end (refillEmpty), once each
     const review = [];
     const gate = [];
     const seen = new Set();
@@ -1171,6 +1172,24 @@
         const r = await limit(applyFill({ ...prevFill, path: f.id }, pkgCache), 60000, `filling ${f.label} again`);
         results[f.id] = { ...(results[f.id] || {}), refill: r };
         n++;
+      }
+      // A required answer the page showed as given, so never asked for, that the form then reads as empty (Emerson,
+      // 2026-12-11: Gender showed "Male" from the profile, and Oracle said "This info is required"): asked for once now.
+      const orphans = nowAll.filter((x) => x.required && !x.filled && x.type !== "file" && !askedAgain.has(x.id)
+        && !allFills.some((p) => p.path === x.id || p.label === x.label));
+      if (orphans.length) {
+        for (const f of orphans) askedAgain.add(f.id);
+        const withOpts = await limit(scan({ readOptions: true }), 120000, "reading the page again").catch(() => null);
+        const all = Array.isArray(withOpts) ? withOpts : nowAll;
+        const ask = all.filter((x) => orphans.some((o) => o.id === x.id));
+        const { pkg } = await limit(compute(ask, all), 150000, "asking the server").then((x) => (x.timedOut ? {} : x)).catch(() => ({}));
+        for (const fill of (pkg?.fills || []).filter((p) => ask.some((x) => x.id === p.path))) {
+          allFills.push(fill);
+          fieldTypes.set(fill.path, ask.find((x) => x.id === fill.path)?.type);
+          const r = await limit(applyFill(fill, pkgCache), 60000, `filling ${fill.label}`);
+          results[fill.path] = { ...r, value: Array.isArray(fill.values) ? fill.values : fill.value, source: fill.source || "", note: "required, read as empty at the end: asked for again" };
+          n++;
+        }
       }
       return n;
     }
