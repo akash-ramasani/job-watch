@@ -1493,7 +1493,9 @@
       }
       if (kind === "posting") { const b = [...document.querySelectorAll("button.apply-now-button")].find(visible); if (b) click(b); await sleep(4000); continue; }
       if (kind === "closed") return finish("error", "job closed: no longer available");
-      if (kind === "existing") return finish("skipped", "already applied (Oracle shows an earlier application)");
+      // Oracle's "You already applied for this job": the application is there, so it is recorded as submitted (Mayo
+      // Clinic, 2026-12-11: the run said so, but its record stayed "in progress").
+      if (kind === "existing") { if (AUTO) { const r = await ledger("submitted"); if (!r?.ok) log("ledger(submitted) failed:", r?.error); } return finish("skipped", "already applied (Oracle shows an earlier application)"); }
       if (kind === "captcha") { trace("captcha", {}); return finish("needs_attention", "CAPTCHA shown"); }
       if (kind === "thanks") return finish("error", AUTO ? "a thank-you page before Submit was pressed" : "the page shows a thank-you page (not expected in a test run)");
       if (kind === "email") { await doEmail(); continue; }
