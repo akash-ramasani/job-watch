@@ -1,0 +1,97 @@
+# JobWatch: status and open tasks
+
+Last updated 2026-12-12, 04:30 Pacific. Read this first in a new session.
+
+## Where things stand
+
+- **Production is current.** `main` is pushed (last commit `80076ce`), all server functions were deployed at
+  04:12 PT, the website build for `main` passed on Vercel, and the extension is **1.12.144** (reloaded in the
+  owner's browser).
+- **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
+  (95% without Oracle). The queue was empty at 04:12 PT.
+- **Nightly audit** runs at 3:00 AM from a launch agent on the owner's Mac
+  (`~/Library/LaunchAgents/com.jobwatch.nightlyaudit.plist`, `scripts/nightly-audit/`). It skips the run if the
+  working tree is not clean. Reports: `scripts/.cache/nightly/<date>.md`.
+
+## Done in the session of 2026-12-11 / 12 (all live)
+
+| Area | Change |
+|---|---|
+| Oracle | 1.12.139: a required answer the page showed but read as empty is asked for again (Emerson's Gender). 1.12.140: "You already applied for this job" counts as submitted (Mayo Clinic). |
+| Oracle | Preferred Location (JPMorgan's office list) is left as the site set it; the manual filler no longer types the person's city into it. |
+| Dashboard | "Posted" in How fast you apply is a job's first publication, not the date an edit moved (Glean read as 3.5 hr). |
+| Dashboard | New cards: How quickly they go in (share in within 15 min, one split bar), Applications behind each day (two lines), Job board by job board (a tile per board). "9 in 10 within" is gone. The server now keeps `bands` (counts per span of time) in `syncState/stageClock`. |
+| Users page | Online with a pulsing green dot (as on RunnSmart's admin) or "Active 3h ago", and the last sign-in place. Pages send a heartbeat every 4 minutes (`src/hooks/usePresence.ts`); `registerSession` keeps `lastLogin`. |
+| Reads | `functions/lib/readMeter.cjs` logs reads per function and line; `node scripts/read-report.mjs 60` adds them up. The sync no longer reads each ID-tracked board's seen-ID list when the board's first page is unchanged: about 17,800 reads an hour down to about 1,500. |
+| Push | Server sends a silent web push to the extension when the apply signal moves (`functions/lib/extPush.cjs`, `registerExtensionPush`, secret `JW_PUSH_VAPID_PRIVATE`). **It does not work in Microsoft Edge**, the owner's browser ("Registration failed - permission denied"), so the extension still reads the signal every second. In Chrome it would switch on by itself (subscribe, "hello", then a 10-second net). |
+| Docs | `docs/aws-migration-plan.md`: the full AWS plan (RDS PostgreSQL, Lambda, Cognito, AppSync Events, S3, CDK), phases, cut-over, rollback. |
+| Records | JPMorgan "Lead Software Engineer - Python/Django" (the hand-filled record) set to dismissed at the owner's request. |
+
+## Decisions waiting on the owner
+
+These change answers or behavior; do not guess them.
+
+1. **Sponsorship "now / within 12 months"** (Citi, Fanatics). Today it answers Yes; under the owner's OPT rule the
+   near-term answer would be No. Legal-status answer: owner decides.
+2. **Forms that say "no sponsorship" in a question** (1Password, Rainforest; about 20 past applications such as
+   KAYAK, Peloton, Chainguard) are still applied to, answering that sponsorship is needed. Stop applying to them?
+3. **"At least 5 years in this field"** (Pronto went out No; General Motors' similar question went out Yes). Should
+   "in this field" count the whole career?
+4. **Red Hat: "work authorization outside your current location?"** went out Yes (true for India). Confirm.
+5. **30-day rule** (`STALE_MS` in `functions/lib/apply/autoApply.cjs`): keep it, or allow a newly added company's
+   older but still-open postings (Glean's Founding Forward Deployed Engineer, first published January)?
+6. **Apply-signal reads in Edge**: keep reading every second (about 75,000 reads a day, about $1-2 a month), read
+   every 3 seconds, or run the extension in Chrome so push takes over.
+7. **AWS move** (`docs/aws-migration-plan.md` section 13): which AWS account, keep SMS sign-in, extension sign-in
+   style, stay on Vercel, one-night switch. Or Supabase plus Lambda instead (about $85-150 a month, less work).
+8. **Oracle**: cap applications per company (for example 3 an hour, 10 a day) so JPMorgan's bot check is not
+   tripped, and turn off the Oracle test runner (it starts forms at random Oracle employers and fills the inbox
+   with "Continue to apply" emails).
+9. **Older open items**: queue order (best match or newest first), reading Oracle's PIN emails on the server, adding
+   spoken languages to the Profile.
+
+## Things the owner should do
+
+- **Reconnect Gmail** in the JobWatch extension popup (three JPMorgan applications stopped on Oracle's PIN email).
+- **Fix the Dell careers profile**: it says "I identify as a veteran, just not a protected veteran", which Dell
+  fills in itself.
+- **Interviews**: brightwheel Mon Dec 14, 9:00-9:30 AM (Google Meet, voice only); Vercel recruiter screen Tue
+  Dec 15, 4:30-5:00 PM (Zoom). Clara's two video interviews (Tech Lead MarTech, Senior Backend ClarOps) are open
+  until Dec 30 (both roles are Remote, LATAM).
+- **Tenon**: the Dec 11 email to Joel went to `joel.moser@tenon.hq`, which does not exist; Maggie writes from
+  `@tenonhq.com`.
+
+## Open engineering work (no decision needed)
+
+- **The 3 AM read spike** (110,000-126,000 reads in that hour): the nightly rebuild and the audit's own reads. The
+  read meter will attribute tonight's; then make the rebuild cheaper.
+- **Watch the reads settle** after the sync change: `node scripts/read-report.mjs 60`; expected about
+  10,000-14,000 an hour overnight (target under 25,000).
+- **Values a site fills in itself are never checked against the Profile** (Dell's veteran answer, Ford's old salary
+  120000). Needs testing on live Oracle pages.
+- **AI prose contradicting itself** (Block: "work on Bank Rails" beside "have not worked on banking rails").
+- **Oracle reliability**: about 2.7 tries per submission; 13 of 27 dismissals were JPMorgan's bot check.
+- **Outcome tracking** (proposed, not started): match replies in Gmail (rejections, interviews) to applications and
+  show reply rates on the Dashboard.
+- **Nightly audit in the cloud** (proposed): it only runs when the Mac is awake at 3 AM.
+
+## Standing rules (from the owner)
+
+- Deploy tested fixes without asking; never deploy production Firestore rules without an explicit OK.
+- Never work around a CAPTCHA or a site's rate limits.
+- Legal-status answers come only from the Profile, never guessed. Universal answers go in `FIXED_ANSWERS`.
+- Commit messages and anything pushed never name Claude (no Co-Authored-By or session trailers).
+- Never fabricate experience. Monochrome look. Speed before cost.
+
+## Useful commands
+
+```
+cd functions && npm test                                   # server tests (837, 3 skipped)
+cd functions && npx firebase deploy --only functions --non-interactive --force
+npm run build                                              # website
+node scripts/read-report.mjs 60                            # reads by function and line, last hour
+node scripts/usage-report.mjs                              # yesterday's usage against the limits
+```
+
+Extension reload from the server side: write `{ cmd: "reload", token: "<new>" }` to
+`users/{ADMIN_UID}/settings/orcControl`; the extension reloads after its current application.
