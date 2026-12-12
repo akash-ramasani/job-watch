@@ -1167,9 +1167,20 @@ async function extPushRegister(force = false) {
     if (!force && saved.endpoint === sub.endpoint && saved.uid === jwUid && Date.now() - (saved.sentAt || 0) < 24 * 3600e3) return;
     await callFunction("registerExtensionPush", { subscription: sub.toJSON() });
     await chrome.storage.local.set({ [EXT_PUSH_KEY]: { ...saved, endpoint: sub.endpoint, uid: jwUid, sentAt: Date.now() } });
+    await extPushReport({ ok: true, endpointHost: new URL(sub.endpoint).host });
   } catch (e) {
     console.warn("[JobWatch] push subscription failed (the apply signal is read every second instead):", e?.message);
+    await extPushReport({ ok: false, error: `${e?.name || "Error"}: ${e?.message || e}`.slice(0, 300) });
   }
+}
+/** What happened, where the owner can read it (settings/orcControl.push): the browser, and the subscription's outcome. */
+async function extPushReport(info) {
+  try {
+    const { idToken, uid } = await getFreshToken();
+    const ua = navigator.userAgent || "";
+    const browser = /Edg\//.test(ua) ? `Edge ${(ua.match(/Edg\/([\d.]+)/) || [])[1] || ""}` : /Chrome\//.test(ua) ? `Chrome ${(ua.match(/Chrome\/([\d.]+)/) || [])[1] || ""}` : ua.slice(0, 60);
+    await fsPatch(`users/${uid}/settings/orcControl`, { push: JSON.stringify({ ...info, browser, version: chrome.runtime.getManifest().version, at: new Date().toISOString() }) }, idToken);
+  } catch (_) { /* a report only */ }
 }
 // At the top level, so a push wakes the worker straight into it.
 self.addEventListener("push", (event) => {
