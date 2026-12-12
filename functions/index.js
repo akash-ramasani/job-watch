@@ -470,6 +470,28 @@ exports.checkPhoneRegistered = onCall({ region: REGION, maxInstances: 10, enforc
   }
 });
 
+/**
+ * Delete my account (Profile → Delete account): everything the account holds, at once (lib/accountDeletion.cjs).
+ * The person types their email (or phone number) to confirm; the server checks it again. The owner's account runs
+ * the shared job feeds and cannot be deleted here.
+ */
+exports.deleteMyAccount = onCall({ region: REGION, maxInstances: 5, timeoutSeconds: 300, memory: "512MiB", enforceAppCheck: false }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in to delete your account.");
+  if (uid === ADMIN_UID) throw new HttpsError("failed-precondition", "This account runs JobWatch's shared job feeds and can't be deleted from the Profile page.");
+  const accountDeletion = require("./lib/accountDeletion.cjs");
+  const user = await admin.auth().getUser(uid);
+  if (!accountDeletion.confirmed(user, request.data?.confirm)) throw new HttpsError("invalid-argument", `Type ${accountDeletion.confirmTextOf(user)} to confirm.`);
+  try {
+    const done = await accountDeletion.deleteAccount({ db, auth: admin.auth(), bucket: storageBucket, uid, log: (...a) => logger.warn("deleteMyAccount:", ...a) });
+    logger.info("deleteMyAccount: deleted", { uid, ...done });
+    return { ok: true };
+  } catch (err) {
+    logger.error("deleteMyAccount failed", { uid, error: err?.message });
+    throw new HttpsError("internal", "Your account could not be deleted. Nothing more was removed; try again.");
+  }
+});
+
 exports.registerSession = onRequest(
   { region: REGION, maxInstances: 10, cors: CORS_ORIGINS },
   async (req, res) => {

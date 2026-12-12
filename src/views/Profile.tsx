@@ -39,6 +39,7 @@ import { track } from "../lib/analytics";
 import ResumeProfileSection from "../components/Resume/ResumeProfileSection";
 import JobTypesCard from "../components/JobTypesCard";
 import { PasswordCard, TwoFactorCard } from "../components/Security/SecurityCards";
+import DeleteAccountCard from "../components/Security/DeleteAccountCard";
 import SkipCompaniesCard from "../components/SkipCompaniesCard";
 import SavedAnswersCard from "../components/SavedAnswersCard";
 import { contactFromUser, downloadResumePdf, downloadResumeTex, profileToResume } from "../lib/resumeDownloads";
@@ -1098,6 +1099,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               </ul>
             )}
           </SectionCard>
+        </Reveal>
+
+        {/* ═══ DELETE ACCOUNT ═══ */}
+        <Reveal index={card++}>
+          <DeleteAccountCard />
         </Reveal>
       </div>
 
