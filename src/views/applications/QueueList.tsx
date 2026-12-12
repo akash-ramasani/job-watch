@@ -10,6 +10,7 @@
  * per application, so it is the real order and the times are estimates.
  */
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../../firestore";
 import type { ApplicationRow } from "../../types/jobs";
@@ -20,7 +21,8 @@ export interface QueueItem {
   jobId: string; source: string; title: string; companyName: string; locationName?: string; applyUrl?: string;
   score: number; postedAt?: number; fresh?: boolean; priority?: boolean; retry?: boolean; backlog?: boolean;
 }
-interface QueueDoc { at?: string; count?: number; items?: QueueItem[] }
+/** onlyCompanies: the queue was kept to the Profile page's "Companies to auto-apply to". */
+interface QueueDoc { at?: string; count?: number; items?: QueueItem[]; onlyCompanies?: boolean }
 export interface QueueRow extends QueueItem { now?: boolean; startsInMin: number; since?: number }
 
 // extension/background.js: AUTO_PARALLEL, SLOW_LANES and ORACLE_SITE_GAP_MS.
@@ -110,7 +112,7 @@ const startsLabel = (r: QueueRow): string => {
   return `In about ${h} h${mm ? ` ${mm} min` : ""}`;
 };
 
-export function QueueList({ rows, savedAt, needle }: { rows: QueueRow[]; savedAt?: string; needle: string }) {
+export function QueueList({ rows, savedAt, needle, onlyCompanies = false }: { rows: QueueRow[]; savedAt?: string; needle: string; onlyCompanies?: boolean }) {
   const shown = useMemo(() => (needle ? rows.filter((r) => `${r.companyName} ${r.title}`.toLowerCase().includes(needle)) : rows), [rows, needle]);
   const at = savedAt ? new Date(savedAt) : null;
   let n = 0;
@@ -119,11 +121,12 @@ export function QueueList({ rows, savedAt, needle }: { rows: QueueRow[]; savedAt
       <div className="px-6 pt-1 text-sm text-gray-500">
         In the order auto-apply will start them: up to three quick ones at once (Greenhouse, Ashby, Lever), and beside them one at a time on Workday, Oracle and Rippling. Times are estimates.
         {at && !Number.isNaN(at.getTime()) && <> Queue as the extension last fetched it, {at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
+        {onlyCompanies && <> Only the companies on your <Link href="/profile" className="underline underline-offset-2 hover:text-gray-900">auto-apply list</Link>.</>}
       </div>
       {shown.length === 0 ? (
         <div className="px-6 py-24 text-center">
           <p className="text-sm font-medium text-gray-900">Nothing in the queue</p>
-          <p className="mt-1 text-sm text-gray-500">{needle ? "No queued job matches your search." : "A new matching job joins the queue within a minute of being scored."}</p>
+          <p className="mt-1 text-sm text-gray-500">{needle ? "No queued job matches your search." : onlyCompanies ? "A new matching job at a company on your auto-apply list joins the queue within a minute of being scored." : "A new matching job joins the queue within a minute of being scored."}</p>
         </div>
       ) : (
         <ol className="mt-2 border-t border-gray-900/10">

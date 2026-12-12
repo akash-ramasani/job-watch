@@ -952,7 +952,7 @@ async function scoreAndSignal(uid, jobs, opts = {}) {
 async function writeApplySignal(uid, results) {
   if (!pipeline.signalFor(results, 1)) return null;
   const prefs = (await db.collection("users").doc(uid).collection("settings").doc("preferences").get()).data() || {};
-  const hits = pipeline.signalHits(results, pipeline.minScoreOf(prefs));
+  const hits = await signalCompanies(prefs, pipeline.signalHits(results, pipeline.minScoreOf(prefs)));
   const hit = hits[0] || null;
   if (!hit) return null;
   // Their tailored resumes start now (exports.warmTailoredResume), before the extension has heard of them.
@@ -964,6 +964,27 @@ async function writeApplySignal(uid, results) {
   await warm;
   logger.info(`apply signal for ${uid}: ${hit.jobId} scored ${hit.score}; resume head start for ${Math.min(5, hits.length)} job(s)`);
   return hit;
+}
+
+/**
+ * The signal's jobs without the companies the queue would leave out: the ones the person skips
+ * (settings/preferences.excludedCompanies) and, with names on their auto-apply list (autoApplyOnlyCompanies), every
+ * company off it. Such a job moved the signal and had its tailored resume made, for an application auto-apply never
+ * sends. The scores carry no company, so the jobs are read (only when a list holds a name; at most 100). A job that
+ * cannot be read stays in: the queue decides.
+ */
+async function signalCompanies(prefs, hits) {
+  const { companyExcluder, companyOnly } = require("./lib/companyExclude.cjs");
+  const onList = companyOnly(prefs?.autoApplyOnlyCompanies);
+  const skipped = Array.isArray(prefs?.excludedCompanies) && prefs.excludedCompanies.length > 0;
+  if (!hits.length || (!onList.limited && !skipped)) return hits;
+  const isHidden = companyExcluder(prefs.excludedCompanies);
+  const top = hits.slice(0, 100);
+  const jobsCol = db.collection("users").doc(ADMIN_UID).collection("jobs");
+  const snaps = await db.getAll(...top.map((h) => jobsCol.doc(String(h.jobId)))).catch(() => null);
+  if (!snaps) return hits;
+  const nameOf = new Map(snaps.map((s) => [s.id, s.exists ? String(s.data()?.companyName || "") : ""]));
+  return top.filter((h) => { const n = nameOf.get(String(h.jobId)); return !n || (!isHidden(n) && onList(n)); });
 }
 
 // AI-enabled users, remembered for 5 minutes per instance (the scorer asks per batch).
@@ -5995,7 +6016,8 @@ exports.prepareGreenhouseApplication = onCall(
     try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareGreenhouseApplication: no OpenAI client, free text will park:", e.message); }
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
     const t0 = Date.now();
-    const out = await prepareGreenhouseApplication(uid, String(token), String(id), { db, openai, model: OPENAI_FAST_MODEL, auto: !!auto, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") });
+    // review: the extension's "Review first" window is about to show these answers (each comes with its options).
+    const out = await prepareGreenhouseApplication(uid, String(token), String(id), { db, openai, model: OPENAI_FAST_MODEL, auto: !!auto, review: request.data?.review === true && !auto, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") });
     if (out.notEligible && auto) { logger.info(`prepareGreenhouseApplication: uid=${uid} ${formKey} not eligible: ${out.notEligible}`); return { ...out, formKey }; }
     logger.info(`prepareGreenhouseApplication: uid=${uid} token=${token} fields=${out.total} answered=${out.answered} ready=${out.ready} review=${out.review.length} ms=${Date.now() - t0}`);
     if (out.parked?.length) logger.info(`prepareGreenhouseApplication parked: ${out.parked.slice(0, 20).join(" | ")}`);
@@ -6021,7 +6043,7 @@ exports.prepareAshbyApplication = onCall(
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
     const t0 = Date.now();
     const out = await prepareAshbyApplication(uid, String(org), String(id), { db, openai, model: OPENAI_FAST_MODEL, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") }, {
-      domFields: Array.isArray(domFields) ? domFields.slice(0, 80) : [], jobTitle, companyName, jobLocationName, auto: !!auto,
+      domFields: Array.isArray(domFields) ? domFields.slice(0, 80) : [], jobTitle, companyName, jobLocationName, auto: !!auto, review: request.data?.review === true && !auto,
     });
     if (out.notEligible && auto) { logger.info(`prepareAshbyApplication: uid=${uid} ${formKey} not eligible: ${out.notEligible}`); return { ...out, formKey }; }
     logger.info(`prepareAshbyApplication: uid=${uid} org=${org} fields=${out.total} answered=${out.answered} ready=${out.ready} review=${out.review.length} schema=${out.schemaSource} ms=${Date.now() - t0}`);
@@ -6049,7 +6071,7 @@ exports.prepareLeverApplication = onCall(
     if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
     const t0 = Date.now();
     const out = await prepareLeverApplication(uid, String(site), String(id), { db, openai, model: OPENAI_FAST_MODEL }, {
-      domFields: domFields.slice(0, 120), jobTitle, companyName, jobLocationName, eu: eu === true,
+      domFields: domFields.slice(0, 120), jobTitle, companyName, jobLocationName, eu: eu === true, review: request.data?.review === true,
     });
     logger.info(`prepareLeverApplication: uid=${uid} site=${site} fields=${out.total} filled=${out.answered} ready=${out.ready} review=${out.review.length} ms=${Date.now() - t0}`);
     if (out.parked?.length) logger.info(`prepareLeverApplication parked: ${out.parked.slice(0, 20).join(" | ")}`);
@@ -6145,6 +6167,8 @@ exports.getAutoApplyQueue = onCall(
     // on each fetch: the page reads it instead of building the queue again).
     await db.collection("users").doc(uid).collection("syncState").doc("autoQueue").set({
       at: new Date().toISOString(), count: queue.length,
+      // Kept to the person's auto-apply list (settings/preferences.autoApplyOnlyCompanies): the Queue tab says so.
+      ...(st.onlyCompanies ? { onlyCompanies: true } : {}),
       items: queue.slice(0, 200).map((j) => ({
         jobId: String(j.jobId || ""), source: String(j.source || ""), title: String(j.title || "").slice(0, 200), companyName: String(j.companyName || "").slice(0, 120),
         locationName: String(j.locationName || "").slice(0, 160), applyUrl: String(j.applyUrl || "").slice(0, 500), score: typeof j.score === "number" ? j.score : -1, postedAt: Number(j.postedAt) || 0,
@@ -6175,7 +6199,7 @@ exports.tailoredResumeFile = onCall(
     // a new "posting|" id and a new resume was written from today's Profile, with the default city (Tenon, 2026-12-11).
     if ((request.data?.asSent === true || request.data?.asSent === "true") && jobId) {
       const saved = await db.collection("users").doc(uid).collection("tailoredResumes").doc(String(jobId)).get();
-      if (saved.exists && saved.data()?.resume) return tailoredResumePdf(uid, { jobId: String(jobId), saved: saved.data(), title: String(title || "") });
+      if (saved.exists && saved.data()?.resume) return resumeFileReply(uid, request.data, await tailoredResumePdf(uid, { jobId: String(jobId), saved: saved.data(), title: String(title || "") }));
     }
     if (!jobId && externalId) {
       const want = source === "ashby" ? ["ashby", "ashbyhq"] : source ? [String(source).toLowerCase()] : null;
@@ -6196,9 +6220,20 @@ exports.tailoredResumeFile = onCall(
       if (posting) jobId = `posting|${(ledger.formKeyFromUrl(String(applyUrl))?.formKey || String(applyUrl)).replace(/\//g, "_").slice(0, 300)}`;
     }
     if (!jobId || (!held && !posting)) throw new HttpsError("not-found", "This job is not in JobWatch, so it has no tailored resume.");
-    return tailoredResumePdf(uid, { jobId: String(jobId), posting });
+    return resumeFileReply(uid, request.data, await tailoredResumePdf(uid, { jobId: String(jobId), posting }));
   }
 );
+
+/**
+ * tailoredResumeFile's answer: the file. For the extension's "Review first" window (withResume: true) also what the
+ * file says (the resume itself, drawn in the window) and whether the person has changed it there (reviseTailoredResume).
+ */
+async function resumeFileReply(uid, data, out) {
+  const { resume, contact, ...file } = out;
+  if (data?.withResume !== true) return file;
+  const saved = (await db.collection("users").doc(uid).collection("tailoredResumes").doc(String(out.jobId)).get().catch(() => null))?.data() || {};
+  return { ...file, resume, contact, revised: !!saved.revisedAt, jobTitle: String(saved.jobTitle || ""), companyName: String(saved.companyName || "") };
+}
 
 /**
  * The tailored resume of a job as the PDF auto-apply uploads: the resume (made or cached, makeTailoredResume), typeset.
@@ -6232,8 +6267,106 @@ async function tailoredResumePdf(uid, { jobId, posting = null, saved = null, tit
   }
   const fileName = autoResumeFileName(contact.name || resume.header?.name, job.title || saved?.jobTitle || title || "");
   logger.info(`tailoredResumePdf: uid=${uid} job=${jobId} ${fileName} ${pdf.length} bytes resumeCached=${!!made.cached} pdfCached=${pdfCached} ${Date.now() - t0} ms`);
-  return { jobId: String(jobId), fileName, pdfBase64: pdf.toString("base64"), bytes: pdf.length };
+  // resume and contact: what the file says, for the callers that show it (resumeFileReply, reviseTailoredResume).
+  return { jobId: String(jobId), fileName, pdfBase64: pdf.toString("base64"), bytes: pdf.length, resume, contact };
 }
+
+// ── "Review first": the person's instruction applied to the resume or to one answer (lib/apply/revise.cjs) ─────────
+// The extension's review window (extension/content/review.js) shows the tailored resume and every answer before
+// anything is filled. Beside each is a box for an instruction ("drop the Kafka bullet", "shorter, and mention the
+// payments work"); these two functions apply it and hand the changed text back for the person to approve.
+const { reviseResume: reviseResumeText, reviseAnswer: reviseAnswerText, ReviseError } = require("./lib/apply/revise.cjs");
+const REVISIONS_KEPT = 20;
+
+/**
+ * { jobId, instruction } -> { jobId, resume, note, revised: true, fileName, pdfBase64, bytes }
+ * { jobId, reset: true }  -> the resume as it was before the person's changes.
+ * jobId: as tailoredResumeFile answered it (a held job's id, or "posting|<form>" for one read from the board).
+ * The changed resume is typeset first and saved only when that worked, in the job's own record
+ * (users/{uid}/tailoredResumes/{jobId}): the application then uploads it, and the Applications page's "Download
+ * resume" shows what was sent. The first version is kept beside it (resumeBeforeRevisions) for "Start over".
+ */
+exports.reviseTailoredResume = onCall(
+  { region: REGION, maxInstances: 5, memory: "1GiB", timeoutSeconds: 180, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    await requireAiAccess(uid);
+    const { jobId = "", instruction = "", reset = false } = request.data || {};
+    // One record of this person's own: an id is never a path.
+    if (!jobId || typeof jobId !== "string" || jobId.includes("/") || jobId.length > 600) throw new HttpsError("invalid-argument", "jobId is required.");
+    const ref = db.collection("users").doc(uid).collection("tailoredResumes").doc(jobId);
+    const saved = (await ref.get()).data();
+    if (!saved?.resume) throw new HttpsError("not-found", "There is no tailored resume for this job yet.");
+    const t0 = Date.now();
+    let resume, note, patch;
+    if (reset === true) {
+      if (!saved.resumeBeforeRevisions) throw new HttpsError("failed-precondition", "This resume has not been changed.");
+      resume = saved.resumeBeforeRevisions;
+      note = "Back to the first version.";
+      patch = { resume, revisedAt: admin.firestore.FieldValue.delete(), revisions: admin.firestore.FieldValue.delete(), resumeBeforeRevisions: admin.firestore.FieldValue.delete() };
+    } else {
+      const profileSnap = await db.collection("users").doc(uid).collection("resume").doc("profile").get();
+      let out;
+      try {
+        out = await reviseResumeText({ resume: saved.resume, profile: profileSnap.exists ? profileSnap.data() : {}, instruction, jobTitle: saved.jobTitle, companyName: saved.companyName }, { client: requireOpenAI(), model: RESUME_MODEL });
+      } catch (err) {
+        if (err instanceof ReviseError) throw new HttpsError("failed-precondition", err.message);
+        if (isOutOfCredits(err)) throw new HttpsError("resource-exhausted", "The AI service is out of credits right now. Try again later.");
+        logger.error(`reviseTailoredResume: uid=${uid} job=${jobId} failed:`, err);
+        throw new HttpsError("internal", "The resume could not be changed. Try again.");
+      }
+      ({ resume, note } = out);
+      const at = new Date().toISOString();
+      const revisions = [...(Array.isArray(saved.revisions) ? saved.revisions : []), { at, instruction: String(instruction).replace(/\s+/g, " ").trim().slice(0, 600), changed: out.changed }].slice(-REVISIONS_KEPT);
+      patch = { resume, revisedAt: at, revisions, ...(saved.resumeBeforeRevisions ? {} : { resumeBeforeRevisions: saved.resume }) };
+    }
+    // Typeset before it is saved: a resume that does not compile is never the job's resume.
+    const { resume: _typeset, contact, ...file } = await tailoredResumePdf(uid, { jobId: String(jobId), saved: { ...saved, resume }, title: String(saved.jobTitle || "") });
+    await ref.set(patch, { merge: true });
+    logger.info(`reviseTailoredResume: uid=${uid} job=${jobId} ${reset === true ? "reset" : "revised"} ms=${Date.now() - t0}`);
+    return { ...file, resume, contact, note, revised: reset !== true };
+  }
+);
+
+/**
+ * One answer of an application, changed as the person asks.
+ * { label, help?, kind, options?, current, instruction, eeo?, source?, externalId?, jobTitle?, companyName? }
+ *   -> { value } | { values }   (a choice stays one of `options`)
+ * Citizenship, visa, work authorization, clearance and voluntary self-identification answers are refused: those are
+ * the person's alone, as everywhere else. source + externalId find the job JobWatch holds, for its description.
+ */
+exports.reviseApplicationAnswer = onCall(
+  { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 90, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    await requireAiAccess(uid);
+    const d = request.data || {};
+    const [userSnap, resumeSnap] = await Promise.all([
+      db.collection("users").doc(uid).get(),
+      db.collection("users").doc(uid).collection("resume").doc("profile").get(),
+    ]);
+    const user = withDerivedStatus(userSnap.exists ? userSnap.data() : {});
+    const resume = applicationResume(user, resumeSnap.exists ? resumeSnap.data() : {});
+    const { buildProfileForJob } = require("./lib/apply/ashby.cjs");
+    const { aiContext, storedJobText } = require("./lib/apply/ai-text.cjs");
+    const source = String(d.source || "").toLowerCase();
+    const job = { title: String(d.jobTitle || "").slice(0, 300), companyName: String(d.companyName || "").slice(0, 200), locationName: String(d.locationName || "").slice(0, 300), descriptionHtml: "" };
+    if (/^(greenhouse|ashby|lever)$/.test(source) && d.externalId) job.jdText = await storedJobText(db.collection("users").doc(ADMIN_UID).collection("jobs"), String(d.externalId), new RegExp(source, "i"));
+    const ctx = aiContext(buildProfileForJob(user, resume, job, {}), resume, job);
+    try {
+      const out = await reviseAnswerText({ label: d.label, help: d.help, kind: d.kind, options: d.options, current: d.current, instruction: d.instruction, eeo: d.eeo }, ctx, { openai: requireOpenAI(), model: OPENAI_FAST_MODEL });
+      logger.info(`reviseApplicationAnswer: uid=${uid} kind=${String(d.kind || "text")} ${source || "?"}`);
+      return out;
+    } catch (err) {
+      if (err instanceof ReviseError) throw new HttpsError("failed-precondition", err.message);
+      if (isOutOfCredits(err)) throw new HttpsError("resource-exhausted", "The AI service is out of credits right now. Try again later.");
+      logger.error(`reviseApplicationAnswer: uid=${uid} failed:`, err);
+      throw new HttpsError("internal", "The answer could not be changed. Try again.");
+    }
+  }
+);
 
 /**
  * The head start. A job that scores at or above the person's auto-apply minimum gets its tailored resume and PDF made

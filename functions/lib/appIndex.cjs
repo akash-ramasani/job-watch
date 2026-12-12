@@ -20,9 +20,10 @@ const admin = require("firebase-admin");
 // The fields a list, the queue or a count needs. Not the answer log, the open questions' text, the gate reasons or
 // errors (the opened application reads its record). dismissReason is here for the queue: a job dismissed only for
 // its score comes back when its score meets the minimum (autoApply.cjs SCORE_DISMISS).
+// retryBy is here for the queue too: with an auto-apply list, a company off it is retried only when the person asked.
 const FIELDS = ["status", "dismissReason", "jobId", "formKey", "roleKey", "companyName", "org", "jobTitle", "source", "postingId",
   "startedAt", "lastStartedAt", "filledAt", "submittedAt", "firstSubmittedAt", "appliedAt", "dismissedAt", "updatedAt",
-  "postedAt", "postedDayOnly", "postedUnknown", "attempts", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore"];
+  "postedAt", "postedDayOnly", "postedUnknown", "attempts", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore", "retryBy"];
 const DATES = new Set(["startedAt", "lastStartedAt", "filledAt", "submittedAt", "firstSubmittedAt", "appliedAt", "dismissedAt", "updatedAt", "postedAt", "retryRequested"]);
 
 /** A stored date as an ISO string (a Timestamp, a number of milliseconds or a string), or "". */

@@ -238,18 +238,27 @@
   const fmtDay = (iso) => { const d = iso ? new Date(iso) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "an earlier date"; };
 
   // ── Main ──────────────────────────────────────────────────────────────────
-  async function run() {
+  // mode "review": the card's "Review first" (2026-12-12). The application is computed as always, then shown to the
+  // person in a window (content/review.js) before anything is filled; what they approve is what goes in, and from
+  // there the AI changes nothing (APPROVED below).
+  async function run(mode = "auto") {
     const ids = jobIds();
     if (!ids) { warn("could not read token/id from URL"); banner("JobWatch could not read this job's id from the page address."); return; }
     log("job", ids.token, ids.id, "— requesting computed application...");
+    const REVIEW = mode === "review" && !AUTO && !!window.__jwApprove;
 
     // Every form visit is an attempt; a form already submitted is left alone.
-    const started = await ledger("start");
-    if (started?.duplicate) { if (AUTO) autoReport("skipped", "already applied"); banner(`JobWatch: you already applied to ${started.reason === "same role" ? "this role at this company" : "this job"} on ${fmtDay(started.submittedAt)}. Not filling it again. Add #jwforce to the URL and reload to fill anyway.`); return; }
-    if (!started?.ok) warn("ledger(start) failed:", started?.error);
+    const begin = async () => {
+      const started = await ledger("start");
+      if (started?.duplicate) { if (AUTO) autoReport("skipped", "already applied"); banner(`JobWatch: you already applied to ${started.reason === "same role" ? "this role at this company" : "this job"} on ${fmtDay(started.submittedAt)}. Not filling it again. Add #jwforce to the URL and reload to fill anyway.`); return false; }
+      if (!started?.ok) warn("ledger(start) failed:", started?.error);
+      return true;
+    };
+    // A review starts its attempt when the person approves: a window they close leaves no record behind.
+    if (!REVIEW && !(await begin())) return;
 
     banner("JobWatch is working out your answers…");
-    const pkg = await sendMsg({ type: "GET_GH_FILL_DATA", token: ids.token, id: ids.id, auto: !!AUTO });
+    const pkg = await sendMsg({ type: "GET_GH_FILL_DATA", token: ids.token, id: ids.id, auto: !!AUTO, ...(REVIEW ? { review: true } : {}) });
     if (!pkg || !pkg.ok) { warn("compute failed:", pkg && pkg.error); if (AUTO) autoReport("error", `could not compute: ${pkg?.error || "no answer"}`); banner(`JobWatch could not compute this application: ${pkg?.error || "no answer from the extension"}`, { action: { label: "Try again", onClick: () => run().catch(() => {}) } }); ledger("error", { error: String(pkg?.error || "compute failed") }); return; }
     const data = pkg.data;
     if (data.alreadyApplied && (AUTO || !/jwforce/.test(location.hash))) { if (AUTO) autoReport("skipped", "already applied"); banner(`JobWatch: you already applied to this job on ${fmtDay(data.submittedAt)}. Not filling it again. Add #jwforce to the URL and reload to fill anyway.`); return; }
@@ -264,6 +273,15 @@
     }
     if (data.notEligible) warn("not eligible:", data.notEligible);
     log(`computed: ready=${data.ready}, ${data.fills.length} fields, resume=${data.resumeB64 ? "yes" : "no"}`);
+    if (REVIEW) {
+      banner("JobWatch: read your resume and your answers in the window, then approve.");
+      const approved = await window.__jwApprove.open({ pkg: data, job: { title: data.jobTitle || pageJob().jobTitle, company: data.companyName || pageJob().companyName }, key: "name", board: "Greenhouse", also: alsoOnForm(data) });
+      // Closed: nothing was filled and nothing recorded. The two buttons again.
+      if (!approved) { offer(); return; }
+      log("approved in review:", approved);
+      if (!(await begin())) return;
+      APPROVED = true;
+    }
     banner(`JobWatch is filling ${data.fills.length} fields, top to bottom…`);
     if (!data.ready) warn("gate parked this job:", data.reasons);
     const answersLog = {};
@@ -749,6 +767,8 @@
     const meta = { jobTitle: data.jobTitle || "", companyName: data.companyName || "" };
     const rescueOne = async (stuckLabel, error = "") => {
       const label = pageLabelFor(stuckLabel);
+      // Approved by the person in the review window: the AI changes nothing; what will not fill is listed for them.
+      if (APPROVED) return { ok: false };
       if (!window.__jwRescue) return { ok: false, why: "no AI rescue" };
       const r = await window.__jwRescue(label, error ? { ...meta, error } : meta);
       log("rescue:", label, r);
@@ -761,10 +781,10 @@
     // A stuck fill or parked question no field on the page carries (rare): the AI first.
     const covered = (l) => items.some((i) => squash(i.label) === squash(l) || (i.f && squash(i.f.label) === squash(l)));
     const leftovers = [...new Set([...pending.filter((f) => f.required !== false && !f.absent && !f.userOwned).map((f) => f.label), ...(data.review || []).map((r) => r.label)])].filter((l) => l && !isOptional(l) && !covered(l));
-    for (const l of leftovers.slice(0, 4)) { banner(`JobWatch is asking AI how to finish: ${pageLabelFor(l)}`); await rescueOne(l); }
+    if (!APPROVED) for (const l of leftovers.slice(0, 4)) { banner(`JobWatch is asking AI how to finish: ${pageLabelFor(l)}`); await rescueOne(l); }
     log(`check before Submit: ${items.length} field(s), top to bottom`);
     const checked = window.__jwVerify
-      ? await window.__jwVerify.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ghSubmitButton, maxRescues: Math.max(0, 8 - Math.min(4, leftovers.length)) })
+      ? await window.__jwVerify.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ghSubmitButton, maxRescues: APPROVED ? 0 : Math.max(0, 8 - Math.min(4, leftovers.length)) })
       : [];
     log("check before Submit:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
     log(`DONE — filled ${ok}/${data.fills.length}${pending.length ? `, unfilled: ${pending.length}` : ""}. Review the form, solve any CAPTCHA, then click Submit.`);
@@ -809,7 +829,7 @@
       ...(Array.isArray(data.review) ? data.review.filter((r) => !rescued.has(r.label)).map((r) => ({ path: r.path || "", label: r.label || "", note: rescueNotes.has(r.label) ? `${r.note || "needs you"}. AI: ${rescueNotes.get(r.label)}` : r.note || "needs you" })) : []),
       ...[...boardNotes.entries()].filter(([label]) => !pending.some((f) => f.label === label) && !(data.review || []).some((r) => r.label === label)).map(([label, text]) => ({ path: "", label, note: `The form says: ${text}` })),
     ];
-    ledger("filled", { answersLog, needsAttention, filledCount: ok, totalFields: data.totalFields || data.fills.length + needsAttention.length, requiredTotal: data.requiredTotal || 0, flow: "engine", schemaSource: "greenhouse-api", reasons: data.reasons || [], jobTitle: data.jobTitle || "", companyName: data.companyName || "" })
+    ledger("filled", { answersLog, needsAttention, filledCount: ok, totalFields: data.totalFields || data.fills.length + needsAttention.length, requiredTotal: data.requiredTotal || 0, flow: "engine", schemaSource: "greenhouse-api", reasons: data.reasons || [], jobTitle: data.jobTitle || "", companyName: data.companyName || "", ...(APPROVED ? { reviewed: true } : {}) })
       .then((r) => { if (!r?.ok) warn("ledger(filled) failed:", r?.error); });
     // Submit, auto-apply or not (the person's call, 2026-11-02): a form
     // JobWatch filled goes in on its own, with the same repair rounds.
@@ -818,6 +838,8 @@
 
   // ── Unattended auto-apply (background.js runs the queue) ─────────────────
   let AUTO = null;
+  // The person approved this page's answers in the review window (run "review"): from then on the AI changes none.
+  let APPROVED = false;
   const autoReport = (status, note) => sendMsg({ type: "AUTO_RESULT", status, note }).catch(() => {});
   const visible = (el) => !!el && el.offsetParent !== null;
   function codeInputs() {
@@ -880,6 +902,7 @@
   async function submitAndRepair({ answersLog = {}, auto = false, needs = [] } = {}) {
     return window.__jwSubmit({
       name: "Greenhouse",
+      approved: APPROVED,
       prefix: auto ? "Auto-apply" : "JobWatch",
       say: (t, items) => banner(t, items ? { items, action: submitAction("", items) } : {}),
       button: ghSubmitButton,
@@ -904,8 +927,9 @@
   /** Tick every mandatory consent or acknowledgement box ("I acknowledge receipt
    *  of the Privacy Notice", "By checking this box, I consent ..."). Marketing,
    *  SMS and talent-community opt-ins are never ticked. */
-  async function tickRequiredConsents() {
-    const ticked = [];
+  /** The boxes tickRequiredConsents will tick: [{ box, label }]. */
+  function requiredConsents() {
+    const out = [];
     for (const box of document.querySelectorAll("input[type=checkbox]")) {
       if (box.checked || box.offsetParent === null && !box.closest("label")) continue;
       const lab = (box.id && document.querySelector(`label[for="${CSS.escape(box.id)}"]`)) || box.closest("label");
@@ -915,11 +939,31 @@
       if (!required) continue;
       if (!/\b(consent|acknowledge|agree|certify|confirm|i have read|i understand|attest)\b/i.test(text)) continue;
       if (/marketing|newsletter|promotional|text messages?|\bsms\b|whatsapp|future (job )?opportunit|talent (community|network|pool)|job alerts?/i.test(text)) continue;
+      out.push({ box, label: (lab?.textContent || text).trim().slice(0, 80) });
+    }
+    return out;
+  }
+  async function tickRequiredConsents() {
+    const ticked = [];
+    for (const { box, label } of requiredConsents()) {
       if (box.id) await sendMsg({ type: "EXEC_MAIN_WORLD", action: "ghCheck", id: box.id }); else box.click();
       await sleep(150);
-      if (box.checked) ticked.push((lab?.textContent || text).trim().slice(0, 80));
+      if (box.checked) ticked.push(label);
     }
     return ticked;
+  }
+  /** For the review window: what this script does on the page beside the computed answers (shown, not changed there). */
+  function alsoOnForm(data) {
+    const out = [];
+    const consents = requiredConsents().map((c) => c.label).filter(Boolean);
+    if (consents.length) out.push({ label: "Required acknowledgements JobWatch will tick", value: consents.join("\n"), hint: "Only boxes the form requires. Marketing, SMS and talent-community opt-ins are never ticked." });
+    const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const when = (d) => (d?.year ? `${d.month ? `${MON[d.month - 1]} ` : ""}${d.year}` : "");
+    const jobs = Array.isArray(data.employment) ? data.employment : [];
+    if (jobs.length && document.querySelector(".employment-form")) {
+      out.push({ label: "Work history", value: jobs.map((e) => [e.company, e.title, [when(e.start), e.current ? "Present" : when(e.end)].filter(Boolean).join(" \u2013 ")].filter(Boolean).join(" \u00b7 ")).join("\n"), hint: "From your resume, into the form's empty Employment boxes." });
+    }
+    return out;
   }
 
   // Required fields that are still empty, plus every error message the board
@@ -1083,12 +1127,22 @@
       run().catch((e) => { warn("run failed:", e.message); banner(`JobWatch failed: ${e.message}`); ledger("error", { error: e.message }); autoReport("error", e.message); });
       return;
     }
-    window.__jwNotify.launcher({
-      onClick: async () => {
-        banner("JobWatch is reading the form…");
-        await sleep(800); // let the rest of the comboboxes mount
-        run().catch((e) => { warn("run failed:", e.message); banner(`JobWatch failed: ${e.message}`); ledger("error", { error: e.message }); });
-      },
-    });
+    offer();
   })();
+
+  // The card's two buttons (2026-12-12). Auto apply: fill this form and submit it, as the one "Autofill" button did.
+  // Review first: the same application, shown to the person before anything is filled (run "review").
+  function offer() {
+    const start = (mode) => async () => {
+      banner("JobWatch is reading the form…");
+      await sleep(800); // let the rest of the comboboxes mount
+      run(mode).catch((e) => { warn("run failed:", e.message); banner(`JobWatch failed: ${e.message}`); ledger("error", { error: e.message }); });
+    };
+    window.__jwNotify.launcher({
+      text: window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it.",
+      label: "Auto apply",
+      onClick: start("auto"),
+      second: window.__jwApprove ? { label: "Review first", onClick: start("review") } : null,
+    });
+  }
 })();

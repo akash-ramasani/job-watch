@@ -323,6 +323,8 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
                               )}
                               {x.detail && <p className="text-gray-500">{x.detail}</p>}
                               {x.prefilled && <p className="text-xs/5 text-gray-400">Filled in by the site (your résumé or an earlier application there)</p>}
+                              {x.by === "you" && <p className="text-xs/5 text-gray-400">Changed by you in the review before it was filled</p>}
+                              {x.by === "ai" && <p className="text-xs/5 text-gray-400">Rewritten by the AI at your word in the review, and approved by you</p>}
                               {x.more && <p className="mt-1 line-clamp-2 text-gray-500">{x.more}</p>}
                             </>
                           )}
@@ -625,7 +627,7 @@ export default function Applications({ user }: { user: AuthUser }) {
           {tab === "queue" ? (
             autoQueue === null ? (
               <div className="divide-y divide-gray-900/10">{Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}</div>
-            ) : <QueueList rows={queueRows} savedAt={autoQueue.at} needle={needle} />
+            ) : <QueueList rows={queueRows} savedAt={autoQueue.at} needle={needle} onlyCompanies={autoQueue.onlyCompanies === true} />
           ) : rows === null || (!complete && list.length === 0) ? (
             <div className="divide-y divide-gray-900/10">
               {Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}
@@ -677,7 +679,8 @@ export default function Applications({ user }: { user: AuthUser }) {
 
 // ── The form, in order ───────────────────────────────────────────────────────
 
-interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string; links?: string[]; cont?: boolean; prefilled?: boolean }
+/** by: an answer the person changed in the extension's review window ("you"), or had the AI rewrite there ("ai"). */
+interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string; links?: string[]; cont?: boolean; prefilled?: boolean; by?: "you" | "ai" }
 
 // Records from before the form's order was saved: the person's details, then
 // the board's questions by id (Greenhouse numbers them down the form), then
@@ -700,7 +703,7 @@ function formItems(a: ApplicationRow): FormItem[] {
   // Every field is saved, the ones left blank too ("empty"); the blank ones are not listed here.
   const filled = entries
     .filter(([, v]) => !(v?.source === "empty" && !String(v?.answer ?? "").trim()))
-    .map(([key, v]) => ({ key, label: String(v?.label || key), answer: String(v?.answer ?? ""), type: String(v?.type || ""), needs: false, note: "", order: v?.order, prefilled: v?.source === "prefilled" }));
+    .map(([key, v]) => ({ key, label: String(v?.label || key), answer: String(v?.answer ?? ""), type: String(v?.type || ""), needs: false, note: "", order: v?.order, prefilled: v?.source === "prefilled", by: v?.source === "you" ? "you" as const : v?.source === "ai-revised" ? "ai" as const : undefined }));
   const needs = (a.status !== "submitted" && Array.isArray(a.needsAttention) ? a.needsAttention : [])
     .map((n) => ({ key: String(n.path || n.label || ""), label: String(n.label || n.path || ""), answer: "", type: "", needs: true, note: String(n.note || ""), order: n.order }));
   // An item still open is shown once, as open.
