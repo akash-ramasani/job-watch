@@ -7,6 +7,9 @@
 //   - every box JobWatch will fill, with its answer. A written answer or a choice can be changed by hand (a choice
 //     from the form's own options), or by a few words to the AI ("shorter", "say it was LinkedIn"). Questions left
 //     for the person come first, to answer here. Boxes that cannot be changed here are shown as they will go in.
+//     Every answer that can be changed by hand can be changed by a word to the AI too, the Profile's own (name,
+//     links, work authorization, the voluntary questions) included: the person says what it should be and reads
+//     it before approving (2026-12-12).
 // Nothing is filled until the person presses Approve; then the form is filled with exactly what the window showed.
 //
 //   const r = await __jwApprove.open({ pkg, job: { title, company }, key: "name" | "path", board: "Greenhouse", also? })
@@ -156,14 +159,13 @@
   }
   /** Append, leaving out what is not there (a bare append would write the word "null"). */
   const put = (el, ...kids) => { for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid); return el; };
+  // "reviseApplicationAnswer 404": the backend the extension talks to does not have the review's functions yet.
+  const plain = (err, what) => (/\b404\b|not[ -]?found.*function|function.*not[ -]?found/i.test(String(err || "")) ? `The AI cannot change ${what} yet: the JobWatch backend this extension talks to has not been updated with that part. You can still change it by hand.` : String(err || ""));
   const say = (el, text, tone = "") => { el.textContent = text || ""; el.className = `say${tone ? ` ${tone}` : ""}`; el.hidden = !text; };
 
   // ── The answers ────────────────────────────────────────────────────────────
   const TEXT_KINDS = new Set(["text", "longtext", "number", "cover-text"]);
   const SOURCE = { profile: "Profile", resume: "Resume", rule: "Rule", ai: "AI", you: "You", "ai-revised": "AI, at your word" };
-  // A choice or short box about the person's status (sponsorship, visa, work authorization, citizenship, clearance):
-  // the AI is not offered, as the server would refuse (functions revise.cjs personOnly). A long answer is the server's call.
-  const STATUS_Q = /\b(sponsor\w*|visa|work authori[sz]ation|authori[sz]ed to work|legally (authori[sz]ed|eligible|able)|citizen\w*|security clearance|export control)\b/i;
   const isEmpty = (v) => (Array.isArray(v) ? v.length === 0 : !String(v ?? "").trim());
   const sameAnswer = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -183,9 +185,8 @@
       if (!r || !r.label) continue;
       const mode = modeOf(r.kind || "", r.options, "");
       const open = mode === "file" ? "fixed" : mode;
-      // "Only you can answer…": the AI is never asked (functions ai-text.cjs COMPLIANCE_REASON).
       rows.push({ type: "open", r, label: r.label, help: r.help || "", note: r.note || "", required: r.required !== false, kind: r.kind || "text", options: r.options || null, mode: open,
-        cur: open === "multi" ? [] : "", ai: open !== "fixed" && !/^only you can answer|ai-use disclosure/i.test(r.note || "") && !(open !== "long" && STATUS_Q.test(r.label)) });
+        cur: open === "multi" ? [] : "", ai: open !== "fixed" });
     }
     for (const f of Array.isArray(pkg.fills) ? pkg.fills : []) {
       if (!f) continue;
@@ -193,9 +194,8 @@
       const off = typeof later === "function" && !!later(f);
       const mode = off ? "fixed" : modeOf(kind, f.options, f.value);
       const cur = mode === "multi" ? [...(Array.isArray(f.values) && f.values.length ? f.values : f.value != null && f.value !== "" ? [f.value] : [])] : String(f.value ?? "");
-      // The AI rewrites what was written for this form: long answers, choices, and a short box the AI answered. Not
-      // the Profile's own facts (name, email, links), and never the voluntary self-identification questions.
-      const ai = !f.eeo && !f.survey && (mode === "long" || ((mode === "select" || mode === "multi") && !STATUS_Q.test(f.label || "")) || ((mode === "text" || mode === "number") && f.source === "ai"));
+      // Whatever can be changed here by hand can be changed by a word to the AI, whoever answered it first.
+      const ai = mode !== "fixed" && mode !== "file";
       rows.push({ type: off ? "later" : "fill", f, label: f.label || f.path || f.name || "Field", help: f.help || "", note: "", required: f.required === true, kind, options: f.options || null, mode, cur: off ? "" : cur, ai: ai && !off });
     }
     for (const a of Array.isArray(also) ? also : []) {
@@ -347,7 +347,7 @@
         paper.classList.remove("busy");
         askBtn.replaceChildren("Change");
         setBusy(-1);
-        if (!res?.ok || !res.data?.resume) { say(askSay, res?.error || "The resume could not be changed. Try again.", "err"); return; }
+        if (!res?.ok || !res.data?.resume) { say(askSay, plain(res?.error, "the resume").replace(" You can still change it by hand.", "") || "The resume could not be changed. Try again.", "err"); return; }
         const d = res.data;
         state.resume = d.resume;
         state.contact = d.contact || state.contact;
@@ -445,7 +445,7 @@
             setBusy(-1);
             const d = res?.ok ? res.data : null;
             const v = d ? (row.mode === "multi" ? (Array.isArray(d.values) ? d.values : d.value != null ? [d.value] : null) : (d.value ?? (Array.isArray(d.values) ? d.values[0] : null))) : null;
-            if (v == null || isEmpty(v)) { say(rowSay, res?.error || "The AI could not change it. Change it by hand.", "err"); return; }
+            if (v == null || isEmpty(v)) { say(rowSay, plain(res?.error, "this answer") || "The AI could not change it. Change it by hand.", "err"); return; }
             set(row.mode === "multi" ? v : String(v), "ai-revised");
             paintControl();
             aiIn.value = "";

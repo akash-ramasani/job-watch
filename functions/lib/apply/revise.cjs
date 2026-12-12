@@ -9,8 +9,10 @@
 //   reviseResume(input, deps)   -> { resume, note, changed }
 //
 // The rules the answers and the resume were written under still hold:
-//   - citizenship, visa, work authorization, export, clearance and the voluntary EEO questions are never the AI's:
-//     the person changes those by hand (ai-text.cjs complianceQuestion, eeo.cjs);
+//   - citizenship, visa, work authorization, export, clearance and the voluntary EEO questions are never answered by
+//     the AI on its own (ai-text.cjs complianceQuestion, eeo.cjs). Here the person dictates the change and reads it
+//     before approving, so it is made (2026-12-12: "the Profile's answers should be changeable by the AI too"), but
+//     only from the instruction's own words: nothing about their status or identity is inferred;
 //   - a choice stays one of the form's own options;
 //   - no invented facts. The person is the authority on their own experience, so a fact they state in the
 //     instruction may be used; nothing else is added beyond what the profile and the resume hold;
@@ -48,13 +50,19 @@ function instructionOf(text) {
   return t;
 }
 
-/** A question the AI never answers, so never rewrites either: the reason, or "". */
-function personOnly(q, companyName) {
+/**
+ * A question about the person's own legal status or identity (work authorization, sponsorship, citizenship, clearance,
+ * the voluntary self-identification questions): "status" | "identity" | "". The AI answers these nowhere on its own;
+ * here it changes one only to what the person's instruction says.
+ */
+function ownQuestion(q, companyName) {
   const label = String(q?.label || "");
-  if (q?.eeo || eeoLib.eeoKind(label)) return "Voluntary self-identification answers are yours alone: change it by hand.";
-  if (complianceQuestion({ label, description: q?.help || "" }, { prose: q?.kind === "longtext", companyName })) return "Citizenship, visa, work authorization and clearance answers are yours alone: change it by hand.";
+  if (q?.eeo || eeoLib.eeoKind(label)) return "identity";
+  if (complianceQuestion({ label, description: q?.help || "" }, { prose: q?.kind === "longtext", companyName })) return "status";
   return "";
 }
+/** The instruction itself speaks of the person's status: what it says there is theirs to say. */
+const STATUS_WORDS = /\b(sponsor\w*|visa|authori[sz]\w*|citizen\w*|clearance|green card|permanent resident|h-?1b|opt|ead|work permit)\b/i;
 
 /** The candidate as the answer-writing prompts show them (ai-text.cjs answerFreeText). */
 function candidateLines(ctx) {
@@ -82,8 +90,7 @@ async function reviseAnswer(q, ctx, { openai, model }) {
   const instruction = instructionOf(q?.instruction);
   const label = oneLine(q?.label, 600);
   if (!label) throw new ReviseError("This box has no question to answer.");
-  const mine = personOnly(q, ctx?.companyName);
-  if (mine) throw new ReviseError(mine);
+  const own = ownQuestion(q, ctx?.companyName);
   if (!openai) throw new ReviseError("The AI is not available for this account. Change the answer by hand.");
   const kind = String(q.kind || "text");
   const help = oneLine(q.help, 800);
@@ -93,7 +100,7 @@ async function reviseAnswer(q, ctx, { openai, model }) {
     if (!options.length) throw new ReviseError("This form's choices are not known here. Change it on the form after it is filled.");
     const multi = kind === "multiselect";
     const current = (Array.isArray(q.current) ? q.current : [q.current]).map((v) => oneLine(v, 300)).filter(Boolean);
-    const sys = `You are the candidate filling out your own job application. One question offers a fixed list of options. You chose an answer; now you want it changed, as your instruction says. Pick ${multi ? "every option that is true" : "the one option"} that follows the instruction, copied exactly from the list. Never pick something that is not on the list. A fact stated in the instruction is true. If no option on the list fits the instruction, pick nothing and say why. Reply with JSON only: {"values": ["option text"], "why": "a few words"}.`;
+    const sys = `You are the candidate filling out your own job application. One question offers a fixed list of options. You chose an answer; now you want it changed, as your instruction says. Pick ${multi ? "every option that is true" : "the one option"} that follows the instruction, copied exactly from the list. Never pick something that is not on the list. A fact stated in the instruction is true. If no option on the list fits the instruction, pick nothing and say why.${own ? " This question is about your own legal status or identity: pick only what the instruction itself says. If the instruction does not say which answer is true, pick nothing." : ""} Reply with JSON only: {"values": ["option text"], "why": "a few words"}.`;
     const user = [...candidateLines(ctx), "", `Question: ${label}`, help ? `Details: ${help}` : "", `Options:\n${options.map((o) => `- ${o}`).join("\n")}`, `Current answer: ${current.join("; ") || "(none)"}`, `Instruction: ${instruction}`].filter((x) => x !== "").join("\n");
     const res = await chatWithRetry(openai, { model, temperature: 0, max_tokens: 400, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content: user }] });
     let out = null;
@@ -109,7 +116,7 @@ async function reviseAnswer(q, ctx, { openai, model }) {
   const long = kind === "longtext" || kind === "cover-text";
   const num = kind === "number";
   const current = String(Array.isArray(q.current) ? q.current.join(", ") : q.current ?? "").slice(0, 6000);
-  const sys = `You are the candidate filling out your own job application. You are a human, never say you are an AI. ${STYLE_PROMPT} Below is one question and the answer you wrote. You now want it changed: follow your instruction exactly, and keep everything the instruction does not touch. A fact stated in the instruction is true and may be used. Beyond that, use only the experience shown: never invent an employer, a tool, a number, a date or an event. Answer in first person. ${num ? "Reply with a single number only, no words." : "Reply with the new answer only: no preamble, no quotation marks, no note about what you changed."} If the instruction cannot be followed without inventing something, reply NEEDS_REVIEW.`;
+  const sys = `You are the candidate filling out your own job application. You are a human, never say you are an AI. ${STYLE_PROMPT} Below is one question and the answer you wrote. You now want it changed: follow your instruction exactly, and keep everything the instruction does not touch. A fact stated in the instruction is true and may be used. Beyond that, use only the experience shown: never invent an employer, a tool, a number, a date or an event. Answer in first person. ${num ? "Reply with a single number only, no words." : "Reply with the new answer only: no preamble, no quotation marks, no note about what you changed."} ${own ? " This question is about your own legal status or identity: say only what the instruction says about it, and nothing it does not say." : ""} If the instruction cannot be followed without inventing something, reply NEEDS_REVIEW.`;
   const user = [...candidateLines(ctx), "", `Question: ${label}`, help ? `Details: ${help}` : "", `Your current answer:\n${current || "(empty)"}`, "", `Instruction: ${instruction}`].filter((x) => x !== "").join("\n");
   const ask = async (extra, temperature) => {
     const res = await chatWithRetry(openai, { model, temperature, max_tokens: kind === "cover-text" ? 900 : long ? 600 : 200, messages: [{ role: "system", content: sys + (extra ? ` ${extra}` : "") }, { role: "user", content: user }] });
@@ -118,8 +125,10 @@ async function reviseAnswer(q, ctx, { openai, model }) {
   let raw = await ask("", 0.4);
   if (raw && (META_REPLY.test(raw) || LEAK.test(raw)) && !/NEEDS_REVIEW/i.test(raw)) raw = await ask("Your previous draft talked about the instruction or asked a question back. Never do that. Reply with the changed answer itself.", 0.3);
   if (!raw || /NEEDS_REVIEW/i.test(raw) || META_REPLY.test(raw) || LEAK.test(raw)) throw new ReviseError("The AI could not make that change without inventing something. Change the answer by hand, or say it another way.");
-  const wrong = ctx?.profile ? statusTextConflict(ctx.profile, raw) : "";
-  if (wrong) throw new ReviseError(`That would misstate your work authorization (${wrong}). Change the answer by hand.`);
+  // A rewrite that drifts into misstating the person's status is not passed on. What they said about their status
+  // themselves, in the instruction or on a question that asks for it, is theirs to say.
+  const wrong = ctx?.profile && !own && !STATUS_WORDS.test(instruction) ? statusTextConflict(ctx.profile, raw) : "";
+  if (wrong) throw new ReviseError(`That rewrite would misstate your work authorization (${wrong}). Say it another way, or change the answer by hand.`);
   if (num) {
     const n = raw.match(/-?\d+(\.\d+)?/)?.[0];
     if (!n) throw new ReviseError("The AI did not give a number. Type it by hand.");
@@ -247,4 +256,4 @@ async function reviseResume({ resume, profile, instruction: asked, jobTitle = ""
   return { resume: next, note: oneLine(draft.note, 240) || `Changed: ${changed.join(", ")}.`, changed };
 }
 
-module.exports = { ReviseError, reviseAnswer, reviseResume, personOnly, editableResume, INSTRUCTION_MAX };
+module.exports = { ReviseError, reviseAnswer, reviseResume, ownQuestion, editableResume, INSTRUCTION_MAX };

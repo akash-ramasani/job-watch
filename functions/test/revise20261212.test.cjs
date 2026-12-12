@@ -1,10 +1,11 @@
 // "Review first", 2026-12-12: the person's own instruction applied to one answer, or to the job's tailored resume,
 // before anything is filled (lib/apply/revise.cjs). The rules the answers were written under still hold: a choice
-// stays one of the form's options, status and self-identification answers are never the AI's, and on the resume only
-// what the instruction touches changes; employers, titles and dates are not the AI's to write.
+// stays one of the form's options, a status or self-identification answer is changed only to what the person's own
+// instruction says, and on the resume only what the instruction touches changes; employers, titles and dates are
+// not the AI's to write.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { reviseAnswer, reviseResume, ReviseError, personOnly } = require("../lib/apply/revise.cjs");
+const { reviseAnswer, reviseResume, ReviseError, ownQuestion } = require("../lib/apply/revise.cjs");
 
 /** A chat client that answers from a script and keeps what it was asked. */
 function fakeAi(reply) {
@@ -31,14 +32,33 @@ test("a written answer: the question, the answer as it stands and the instructio
   assert.match(openai.seen[0].messages[0].content, /never invent an employer/);
 });
 
-test("status and self-identification answers are the person's: refused before any AI call", async () => {
-  const openai = fakeAi("Yes");
-  const deps = { openai, model: "m" };
-  await refused(() => reviseAnswer({ label: "Will you now or in the future require sponsorship for employment visa status?", kind: "select", options: ["Yes", "No"], current: "No", instruction: "say yes" }, CTX, deps), /yours alone/);
-  await refused(() => reviseAnswer({ label: "Gender", kind: "select", options: ["Male", "Female"], current: "Female", instruction: "decline" }, CTX, deps), /self-identification/);
-  await refused(() => reviseAnswer({ label: "Please identify your race", eeo: "race", kind: "select", options: ["Asian", "White"], current: "Asian", instruction: "other" }, CTX, deps), /self-identification/);
-  assert.equal(openai.seen.length, 0);
-  assert.equal(personOnly({ label: "Why do you want this job?", kind: "longtext" }, "Acme"), "");
+test("status and self-identification answers: changed at the person's word, and only from it", async () => {
+  // The Profile's own answers can be changed by the AI too (2026-12-12): the person says what it should be.
+  const sponsor = { label: "Will you now or in the future require sponsorship for employment visa status?", kind: "select", options: ["Yes", "No"], current: "No", instruction: "say yes" };
+  const openai = fakeAi('{"values": ["Yes"], "why": "the instruction says yes"}');
+  assert.deepEqual(await reviseAnswer(sponsor, CTX, { openai, model: "m" }), { value: "Yes" });
+  assert.match(openai.seen[0].messages[0].content, /your own legal status or identity: pick only what the instruction itself says/);
+  // An instruction that does not say which answer is true: nothing is picked, nothing is guessed from the profile.
+  await refused(() => reviseAnswer({ ...sponsor, instruction: "fix this" }, CTX, { openai: fakeAi('{"values": [], "why": "the instruction does not say which"}'), model: "m" }), /No option fits that: the instruction does not say which/);
+  const gender = fakeAi('{"values": ["Decline To Self Identify"]}');
+  assert.deepEqual(await reviseAnswer({ label: "Gender", eeo: "gender", kind: "select", options: ["Male", "Female", "Decline To Self Identify"], current: "Female", instruction: "decline" }, CTX, { openai: gender, model: "m" }), { value: "Decline To Self Identify" });
+  assert.match(gender.seen[0].messages[0].content, /your own legal status or identity/);
+  assert.equal(ownQuestion({ label: "Please identify your race" }, "Acme"), "identity");
+  assert.equal(ownQuestion(sponsor, "Acme"), "status");
+  assert.equal(ownQuestion({ label: "Why do you want this job?", kind: "longtext" }, "Acme"), "");
+  // An ordinary question carries no such line.
+  const plain = fakeAi('{"values": ["Glassdoor"]}');
+  await reviseAnswer({ label: "How did you hear about us?", kind: "select", options: ["Glassdoor", "Other"], current: "Other", instruction: "glassdoor" }, CTX, { openai: plain, model: "m" });
+  assert.doesNotMatch(plain.seen[0].messages[0].content, /legal status or identity/);
+});
+
+test("a rewrite that drifts into misstating the person's status is not passed on; what they say of it themselves is", async () => {
+  const ctx = { ...CTX, profile: { workAuthorized: "Yes", requiresSponsorship: "Yes", usPersonExportControl: "No" } };
+  const drift = "I am a US citizen and I can start in January.";
+  assert.ok(require("../lib/apply/statusGuard.cjs").statusTextConflict(ctx.profile, drift), "the guard reads this as a misstatement for this profile");
+  await refused(() => reviseAnswer({ label: "Anything else you want us to know?", kind: "longtext", current: "I can start in January.", instruction: "make it warmer" }, ctx, { openai: fakeAi(drift), model: "m" }), /would misstate your work authorization/);
+  const said = await reviseAnswer({ label: "Anything else you want us to know?", kind: "longtext", current: "I can start in January.", instruction: "say I am a US citizen now" }, ctx, { openai: fakeAi(drift), model: "m" });
+  assert.match(said.value, /US citizen/);
 });
 
 test("a choice stays one of the form's own options, in the form's own words", async () => {

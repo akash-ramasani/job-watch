@@ -6333,8 +6333,9 @@ exports.reviseTailoredResume = onCall(
  * One answer of an application, changed as the person asks.
  * { label, help?, kind, options?, current, instruction, eeo?, source?, externalId?, jobTitle?, companyName? }
  *   -> { value } | { values }   (a choice stays one of `options`)
- * Citizenship, visa, work authorization, clearance and voluntary self-identification answers are refused: those are
- * the person's alone, as everywhere else. source + externalId find the job JobWatch holds, for its description.
+ * Citizenship, visa, work authorization, clearance and voluntary self-identification answers are changed only to
+ * what the instruction itself says (lib/apply/revise.cjs). source + externalId find the job JobWatch holds, for its
+ * description.
  */
 exports.reviseApplicationAnswer = onCall(
   { region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 90, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
