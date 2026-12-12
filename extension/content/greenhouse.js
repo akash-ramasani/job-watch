@@ -1138,11 +1138,13 @@
       await sleep(800); // let the rest of the comboboxes mount
       run(mode).catch((e) => { warn("run failed:", e.message); banner(`JobWatch failed: ${e.message}`); ledger("error", { error: e.message }); });
     };
-    window.__jwNotify.launcher({
-      text: window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it.",
+    // These buttons are the person's own, one job at a time: there when auto-apply is paused or off, and the card says so.
+    const show = (note) => window.__jwNotify.launcher({
+      text: `${note}${window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it."}`,
       label: "Auto apply",
       onClick: start("auto"),
       second: window.__jwApprove ? { label: "Review first", onClick: start("review") } : null,
     });
+    Promise.resolve(window.__jwNotify.pausedNote?.()).then((note) => show(note || ""), () => show(""));
   }
 })();

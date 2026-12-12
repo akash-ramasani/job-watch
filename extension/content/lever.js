@@ -349,6 +349,9 @@
       run().catch((e) => { warn("run failed:", e.message); banner(`JobWatch failed: ${e.message}`); ledger("error", { error: e.message }); autoReport("error", e.message); });
       return;
     }
+    // Pressed on the posting's own card a moment ago (content/posting.js): that choice starts here.
+    const want = window.__jwNotify.startIntent?.(pageIds()?.id) || "";
+    if (want) { banner("JobWatch is reading the form."); run(want).catch((e) => { warn("run failed:", e.message); banner(`JobWatch failed: ${e.message}`); ledger("error", { error: e.message }); }); return; }
     // Nothing fills until the person presses a button.
     offer();
   })();
@@ -360,11 +363,13 @@
       await sleep(300);
       run(mode).catch((e) => { warn("run failed:", e.message); banner(`JobWatch failed: ${e.message}`); ledger("error", { error: e.message }); });
     };
-    window.__jwNotify.launcher({
-      text: window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it.",
+    // These buttons are the person's own, one job at a time: there when auto-apply is paused or off, and the card says so.
+    const show = (note) => window.__jwNotify.launcher({
+      text: `${note}${window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it."}`,
       label: "Auto apply",
       onClick: start("auto"),
       second: window.__jwApprove ? { label: "Review first", onClick: start("review") } : null,
     });
+    Promise.resolve(window.__jwNotify.pausedNote?.()).then((note) => show(note || ""), () => show(""));
   }
 })();

@@ -7,6 +7,10 @@
 // older label-regex mapper below (legacyMain) runs only if that fails.
 
 (async function () {
+  // Once a page: the manifest puts this on a page loaded at …/application, and the background on one that reached
+  // its Application tab without loading again (content/posting.js, INJECT_BOARD).
+  if (window.__jwAshbyLoaded) return;
+  window.__jwAshbyLoaded = true;
 
   // ─── Extract Ashby form schema ────────────────────────────────────────────
   // Returns a Map<fieldPath, { type, title, required, options }>
@@ -1841,22 +1845,31 @@
   // Nothing fills on page load: the card offers Autofill and the person presses
   // it. A tab opened by the unattended auto-apply starts on its own.
   try { await waitForForm(15000); } catch { if (AUTO) autoReport("error", "the Ashby form never appeared"); return; }
+  // Back on the Application tab after a look at the posting: the two buttons again (content/posting.js).
+  window.__jwAshbyOffer = () => { if (!AUTO) offer(); };
+  // Pressed on the posting's own card a moment ago: that choice starts here.
+  const want = AUTO ? "" : window.__jwNotify.startIntent?.(pageIds()?.id) || "";
   if (AUTO) { showOverlay("🤖 Auto-apply: filling this application…"); autofill(); }
+  else if (want) autofill(want);
   else offer();
 
   // The card's two buttons (2026-12-12). Auto apply: fill this form and submit it, as the one "Autofill" button did.
   // Review first: the same application, shown to the person before anything is filled (autofill "review").
   function offer() {
-    window.__jwNotify.launcher({
-      text: window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it.",
+    // These buttons are the person's own, one job at a time: there when auto-apply is paused or off, and the card says so.
+    const show = (note) => window.__jwNotify.launcher({
+      text: `${note}${window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it."}`,
       label: "Auto apply",
       onClick: () => { autofill("auto"); },
       second: window.__jwApprove ? { label: "Review first", onClick: () => { autofill("review"); } } : null,
     });
+    Promise.resolve(window.__jwNotify.pausedNote?.()).then((note) => show(note || ""), () => show(""));
   }
 
   async function autofill(mode = "auto") {
   try {
+    // From here the card is this application's: the posting's card stays away (content/posting.js).
+    window.__jwFlowStarted = true;
     const form = await waitForForm();
     window.__jwNotify.show("JobWatch is reading the form…", "working");
     await sleep(600); // let the yes/no, autocomplete and date widgets mount

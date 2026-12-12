@@ -19,6 +19,8 @@
 //        a timer), "typing" (each character drops into its box, in step with
 //        the page), "done" (green), "failed" (a shake)
 //   __jwNotify.hide()
+//   await __jwNotify.pausedNote()   "Auto-apply is paused until 5:30 PM, but you can still send this one. " | ""
+//   __jwNotify.startIntent(id)      "auto" | "review" | "": the choice pressed on the posting's card (content/posting.js)
 (function () {
   "use strict";
   if (window.__jwNotify) return;
@@ -348,5 +350,33 @@
     meter = null;
   }
 
-  window.__jwNotify = { show, launcher, hide, otp, progress };
+  // The card's own buttons are the person's, one job at a time: they work whatever the unattended runner is doing.
+  // When the runner is paused (the popup's Pause) or off, the launcher says so, and that this job can still be sent.
+  async function pausedNote() {
+    try {
+      const r = await Promise.race([
+        new Promise((res) => chrome.runtime.sendMessage({ type: "AUTO_STATUS" }, (x) => res(chrome.runtime.lastError ? null : x))),
+        new Promise((res) => setTimeout(() => res(null), 1500)),
+      ]);
+      const st = r?.status;
+      if (!st) return "";
+      if (Number(st.pausedUntil) > Date.now()) return `Auto-apply is paused until ${new Date(st.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, but you can still send this one. `;
+      if (st.on === false) return "Auto-apply is off, but you can still send this one. ";
+      return "";
+    } catch (_) { return ""; }
+  }
+  // What was pressed on the posting's card a moment ago, for this job: the form starts it without a second press.
+  function startIntent(id) {
+    try {
+      const raw = sessionStorage.getItem("jwStart");
+      if (!raw) return "";
+      sessionStorage.removeItem("jwStart");
+      const w = JSON.parse(raw);
+      const fresh = Date.now() - Number(w?.at || 0) < 90 * 1000;
+      const same = !w?.id || !id || String(w.id).toLowerCase() === String(id).toLowerCase();
+      return fresh && same && (w.mode === "auto" || w.mode === "review") ? w.mode : "";
+    } catch (_) { return ""; }
+  }
+
+  window.__jwNotify = { show, launcher, hide, otp, progress, pausedNote, startIntent };
 })();

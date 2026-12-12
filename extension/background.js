@@ -1059,7 +1059,11 @@ function reviewTailored(sender, ref) {
 async function withReviewResume(data, tailoredP, ref) {
   if (!data || data.alreadyApplied) return data;
   const t = await tailoredP.catch((err) => ({ error: err.message }));
-  return { ...data, reviewResume: t?.resume ? { jobId: t.jobId, resume: t.resume, contact: t.contact || null, revised: !!t.revised, fileName: t.fileName, ...ref } : { error: String(t?.error || "no tailored resume").slice(0, 300), ...ref } };
+  if (t?.resume) return { ...data, reviewResume: { jobId: t.jobId, resume: t.resume, contact: t.contact || null, revised: !!t.revised, fileName: t.fileName, ...ref } };
+  // The job's own resume as the PDF alone (functions that do not send what it says yet): still the job's resume, and
+  // the window can still ask for it to be changed (pdfOnly).
+  if (t?.pdfBase64 && t.jobId) return { ...data, reviewResume: { jobId: t.jobId, pdfOnly: true, revised: false, fileName: t.fileName, ...ref } };
+  return { ...data, reviewResume: { error: String(t?.error || "no tailored resume").slice(0, 300), ...ref } };
 }
 /** The session's copies of a job's tailored PDF, dropped when the person changes the resume in the review window. */
 async function forgetTailored(jobId, source, externalId) {
@@ -2838,6 +2842,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             jobTitle: message.jobTitle || job?.title || "", companyName: message.companyName || job?.companyName || "",
           });
           sendResponse({ ok: true, plan });
+        } catch (err) { sendResponse({ ok: false, error: err.message }); }
+        return;
+      }
+
+      // ── An Ashby posting whose Application tab was opened in place (content/posting.js): the manifest only puts the
+      //    form's scripts on a page loaded at …/application, so they are put in here, in the manifest's order. ──
+      if (message.type === "INJECT_BOARD") {
+        try {
+          const url = String(sender?.tab?.url || sender?.url || "");
+          if (message.board !== "ashby" || !/^https:\/\/jobs\.ashbyhq\.com\//i.test(url) || sender?.tab?.id == null) { sendResponse({ ok: false, error: "not an Ashby page" }); return; }
+          await chrome.scripting.executeScript({
+            target: { tabId: sender.tab.id, frameIds: [sender.frameId ?? 0] },
+            files: ["content/wake.js", "content/highlight.js", "content/notify.js", "content/review.js", "lib/rescue-dom.js", "content/rescue.js", "content/submit-flow.js", "content/ashby.js"],
+          });
+          sendResponse({ ok: true });
         } catch (err) { sendResponse({ ok: false, error: err.message }); }
         return;
       }

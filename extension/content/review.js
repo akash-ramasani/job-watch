@@ -89,6 +89,7 @@
     .paper ul { margin: 2px 0 8px; padding-left: 18px; }
     .paper li { margin: 0; }
     .ask { padding: 12px 20px 14px; border-top: 1px solid rgba(8,5,3,.1); }
+    .asklabel { margin: 0 0 6px; font-size: 12.5px; font-weight: 500; color: #080503; }
     .askrow { display: flex; gap: 8px; align-items: flex-end; }
     .askrow .in { flex: 1; }
     .in { width: 100%; margin: 0; padding: 8px 10px; border: 1px solid rgba(8,5,3,.2); border-radius: 0; background: #fff; color: #080503;
@@ -305,11 +306,12 @@
       const pdfBtn = h("button", { class: "link", type: "button", text: "Open the PDF", onclick: () => { if (pkg.resumeB64) openPdf(pkg.resumeB64, pkg.resumeName); } });
       const paper = h("div", { class: "paper" });
       const resumeScroll = h("div", { class: "scroll" }, paper);
-      const askIn = h("textarea", { class: "in", rows: "2", maxlength: "600", "aria-label": "What to change on the resume", placeholder: "Tell the AI what to change: “drop the Kafka bullet”, “lead with the payments work”" });
+      const askIn = h("textarea", { class: "in", rows: "2", maxlength: "600", "aria-label": "What to change on the resume", placeholder: "A section, a line, a word: “drop the Kafka bullet”, “rewrite the summary to lead with payments”, “say 3M invoices, not 2M”" });
       const askBtn = h("button", { class: "btn ghost", type: "button", text: "Change" });
       const askSay = h("p", { class: "say", hidden: true, role: "status" });
       const resetBtn = h("button", { class: "link", type: "button", text: "Start over from the first version", hidden: true });
-      const ask = h("div", { class: "ask" }, h("div", { class: "askrow" }, askIn, askBtn), askSay, h("div", { class: "under" }, resetBtn));
+      // Named, so it is found: what is typed here changes the resume, and the PDF that is uploaded is made again from it.
+      const ask = h("div", { class: "ask" }, h("p", { class: "asklabel", text: "Ask AI to change the resume PDF" }), h("div", { class: "askrow" }, askIn, askBtn), askSay, h("div", { class: "under" }, resetBtn));
       const resumeCol = h("div", { class: "col" }, h("div", { class: "colhead" }, h("span", { class: "eyebrow", text: "Resume" }), resumeTag, pdfBtn), resumeScroll, ask);
 
       function paintResume() {
@@ -324,16 +326,16 @@
         }
         // No tailored resume (AI off for the account, the job not held, a failure): the saved one goes up, as it does without the review.
         // Or the job's own resume came as the PDF alone (functions not yet updated to send what it says): it still
-        // goes up; it is read in the PDF, and cannot be changed from here.
-        ask.hidden = true;
+        // goes up, it is read in the PDF, and the AI can still be asked to change it (it is then drawn here).
         const made = !!pkg.resumeB64 && pkg.resumeTailored === true;
+        ask.hidden = !(made && rr.jobId);
         resumeTag.textContent = made ? "Made for this job" : pkg.resumeB64 ? "Your saved resume" : "No resume";
         resumeTag.className = `tag ${made ? "ok" : "warn"}`;
         paper.replaceChildren();
         put(paper,
           h("p", { text: made ? `The resume made for this job will be uploaded: ${pkg.resumeName || "resume.pdf"}. Open the PDF to read it.`
             : pkg.resumeB64 ? `Your saved resume will be uploaded: ${pkg.resumeName || "resume.pdf"}.` : "There is no resume to upload. Add one on your JobWatch Profile page." }),
-          made ? h("p", { class: "contact", style: "margin-top:8px", text: "It cannot be shown or changed here yet." })
+          made ? h("p", { class: "contact", style: "margin-top:8px", text: "It is not drawn here yet. To change a section or a line of it, say so in the box below." })
             : rr.error ? h("p", { class: "contact", style: "margin-top:8px", text: `A resume made for this job was not available (${rr.error}).` }) : null,
         );
       }
