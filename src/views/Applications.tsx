@@ -88,7 +88,10 @@ const when = (a: ApplicationRow): Date => toDate(a.updatedAt) || toDate(a.submit
 function fmt(v: FirestoreDate | null | undefined): string {
   const d = toDate(v);
   if (!d || Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  // The year when it is not this year: a posting from Dec 11, 2025 read as "Dec 11" beside a Nov 18, 2026 submission
+  // (Vercel, 2026-12-11).
+  const otherYear = d.getFullYear() !== new Date().getFullYear();
+  return d.toLocaleString("en-US", { month: "short", day: "numeric", ...(otherYear ? { year: "numeric" } : {}), hour: "numeric", minute: "2-digit" });
 }
 function fmtAgo(v: FirestoreDate | null | undefined): string {
   const d = toDate(v);
