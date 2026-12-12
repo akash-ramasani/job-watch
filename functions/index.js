@@ -152,6 +152,8 @@ const { createAssistantContext, runTool, toolsForOpenAI, buildSystemPrompt } = r
 
 
 if (!admin.apps.length) admin.initializeApp();
+// Counts the documents each line of this code reads, logged about once a minute (lib/readMeter.cjs).
+require("./lib/readMeter.cjs").install();
 const db = admin.firestore();
 const storageBucket = admin.storage().bucket("greenhouse-jobs-scrapper.firebasestorage.app");
 
