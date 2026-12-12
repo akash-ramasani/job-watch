@@ -253,3 +253,14 @@ test("updateStageClock reads only what is new and keeps times that later vanish"
   assert.deepEqual(d2.ashby.total, { p50: 6, p90: 6, n: 1 });
   assert.equal(d2.all.n, 2);
 });
+
+test("posted is the first publication, not the list date an edit moved (Glean, 2026-12-12)", () => {
+  const first = Date.parse("2026-01-21T19:55:53Z"), edited = Date.parse("2026-12-12T05:00:26Z");
+  assert.equal(sc.publishedOf({ firstSourceUpdatedTs: { _seconds: first / 1000, _nanoseconds: 0 }, sourceUpdatedTs: { _seconds: edited / 1000, _nanoseconds: 0 } }), first);
+  assert.equal(sc.publishedOf({ sourceUpdatedTs: { _seconds: edited / 1000, _nanoseconds: 0 } }), edited);
+  assert.equal(sc.publishedOf(null), 0);
+  // Found, scored, opened by hand 3.5 hours later: a backlog apply, not a speed measure.
+  const seenMs = edited + 1.6 * MIN, scoredMs = seenMs + 0.2 * MIN, startedMs = scoredMs + 208.7 * MIN;
+  const r = sc.stageMinutes({ source: "greenhouse", publishedMs: first, seenMs, scoredMs, startedMs, submittedMs: startedMs + 0.9 * MIN });
+  assert.equal(r.late, true);
+});

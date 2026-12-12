@@ -137,6 +137,16 @@ function computeStageClock(rows, opts = {}) {
 }
 
 /**
+ * When a job was posted: its first publication (the queue's rule, lib/apply/autoApply.cjs), else the date on the
+ * board's list. The list date moves on every edit: Glean's "Founding Forward Deployed Engineer", first published
+ * 2026-01-21 and edited 2026-12-11, counted as posted that evening, and Saturday's one application read "3.5 hr"
+ * (2026-12-12). With its first publication it is a backlog apply (over a day), left out of the timings.
+ */
+function publishedOf(job) {
+  return toMs(job?.firstSourceUpdatedTs) || toMs(job?.sourceUpdatedTs) || toMs(job?.sourceUpdatedIso);
+}
+
+/**
  * The stage times of every application submitted since sinceMs.
  * Reads: one query on applications (submittedAt >= since, an ISO string, on
  * the automatic single-field index: one read per application submitted in the
@@ -161,7 +171,7 @@ async function collectStageRows(db, uid, sinceMs) {
   for (let i = 0; i < apps.length; i += 100) {
     const part = apps.slice(i, i + 100);
     const [jobs, scores] = await Promise.all([
-      db.getAll(...part.map((a) => u.collection("jobs").doc(String(a.jobId))), { fieldMask: ["firstSeenAt", "fetchedAt", "createdAt", "sourceUpdatedTs", "sourceUpdatedIso", "source", "scoredAt"] }),
+      db.getAll(...part.map((a) => u.collection("jobs").doc(String(a.jobId))), { fieldMask: ["firstSeenAt", "fetchedAt", "createdAt", "firstSourceUpdatedTs", "sourceUpdatedTs", "sourceUpdatedIso", "source", "scoredAt"] }),
       db.getAll(...part.map((a) => u.collection("jobScores").doc(String(a.jobId))), { fieldMask: ["fit.scoredAt", "scoredAt"] }),
     ]);
     reads += part.length * 2;
@@ -171,7 +181,7 @@ async function collectStageRows(db, uid, sinceMs) {
       rows.push({
         id: a.id,
         source: String(a.source || j?.source || "").toLowerCase(),
-        publishedMs: toMs(j?.sourceUpdatedTs) || toMs(j?.sourceUpdatedIso),
+        publishedMs: publishedOf(j),
         seenMs: toMs(j?.firstSeenAt) || toMs(j?.fetchedAt) || toMs(j?.createdAt),
         scoredMs: toMs(s?.fit?.scoredAt) || toMs(s?.scoredAt) || toMs(j?.scoredAt),
         startedMs: toMs(a.startedAt),
@@ -281,6 +291,7 @@ async function updateStageClock(db, uid, { days = 14, nowMs = Date.now(), ...opt
 }
 
 module.exports = {
+  publishedOf,
   STAGES, NO_PUBLISH_TIME, ASSUMED_FIND_MIN, TOLERANCE_MIN, LATE_MIN,
   toMs, quantile, dayKey, stageMinutes, summarize, lastDayKeys,
   computeStageClock, buildStageClockDoc, mergeStageRows, packRows, unpackRows,
