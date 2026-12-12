@@ -296,4 +296,13 @@ test("rippling queue: offered like Lever (board filter, applied forms, stats), w
   assert.equal(retry?.source, "rippling");
   assert.equal(retry.applyUrl, retryUrl);
   assert.equal(q[0], retry);
+
+  // A retry of a job still in the queue as a new job: that entry carries the mark and goes first (it was skipped,
+  // and the runner, its tries used up, never started it: Akamai, 2026-12-11).
+  coll["users/U/applications"] = [[`rippling|ats.rippling.com|${U2}`, { status: "needs_attention", source: "rippling", jobId: "r2", formKey: `rippling|ats.rippling.com|${U2}`, companyName: "Bedrock Data", jobTitle: "Second Role", lastStartedAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(), retryRequested: "2026-12-11T23:40:00.000Z", retryPriority: true, retryApplyUrl: "https://ats.rippling.com/x", retryScore: 99 }]];
+  q = await build();
+  assert.equal(q[0].jobId, "r2");
+  assert.equal(q[0].retryToken, "2026-12-11T23:40:00.000Z");
+  assert.equal(q[0].priority, true);
+  assert.equal(q.filter((j) => j.jobId === "r2").length, 1);
 });

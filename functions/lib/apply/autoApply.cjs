@@ -468,7 +468,14 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
       // The US filter on a retry too ("Senior QA Engineer - Europe", 2026-11-23).
       if (typeof locationOk === "function" && !locationOk((lj && lj.locationName) || "Remote", a.jobTitle || (lj && lj.title) || "")) continue;
       if (lj && !isRelatedJob({ ...lj, fam: Array.isArray(lj.fam) ? lj.fam : classifyTitle(lj.title) }, scores[lj.id], jobTypes, { needsSponsorship: sponsorship, standing })) continue;
-      if (queued.has(jobId) || applied.ids.has(jobId)) continue;
+      if (applied.ids.has(jobId)) continue;
+      // Already in the queue as a new job: that entry carries the mark (it was skipped, and the runner, its tries
+      // used up, never started the job again: Akamai and Texas Instruments retries, 2026-12-11).
+      if (queued.has(jobId)) {
+        const k = out.findIndex((j) => j.jobId === jobId);
+        if (k >= 0) { const [j] = out.splice(k, 1); (a.retryPriority ? first : out).push({ ...j, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}) }); }
+        continue;
+      }
       const rk = ledger.roleKeyFor(a);
       if (rk && applied.roles.has(rk)) continue;
       // A retry is never held back by the company's cap; it takes one of the

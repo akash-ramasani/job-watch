@@ -861,6 +861,8 @@
       if (/description|responsibilit|duties/.test(l)) return String(e.description || "").slice(0, 1500) || null;
       return null;
     }
+    // "Terminal Degree for Discipline" (Dell): the field's final degree, a doctorate; a master's or bachelor's is not.
+    if (/terminal/.test(l)) return /ph\.?d|doctor/i.test(e.degree || "") ? "Yes" : "No";
     // "Highest Education Level" (Texas Instruments): the person's highest degree, whichever entry it sits in.
     if (/highest/.test(l)) {
       const rank = (x) => (/ph\.?d|doctor/i.test(x) ? 4 : /master|mba|m\.?s\b/i.test(x) ? 3 : /bachelor|b\.?tech|b\.?s\b|b\.?e\b/i.test(x) ? 2 : /associate/i.test(x) ? 1 : 0);
