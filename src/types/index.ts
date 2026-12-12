@@ -144,6 +144,8 @@ export interface Preferences {
   jobTypes?: string[];
   /** Company names the user never wants to apply to (see lib/companyExclude). */
   excludedCompanies?: string[];
+  /** Company names unattended auto-apply is kept to; empty or missing means every company (see AutoApplyCompaniesCard). */
+  autoApplyOnlyCompanies?: string[];
   [field: string]: unknown;
 }
 
@@ -261,6 +263,8 @@ export interface Application {
   startedAt?: FirestoreDate;
   lastStartedAt?: FirestoreDate;
   filledAt?: FirestoreDate;
+  /** The person read and approved the resume and every answer before this fill (the extension's "Review first"). */
+  reviewedAt?: FirestoreDate;
   submittedAt?: FirestoreDate;
   appliedAt?: FirestoreDate;
   updatedAt?: FirestoreDate;

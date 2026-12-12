@@ -221,6 +221,10 @@ function applyEvent(existing, ev, nowISO) {
         schemaSource: str(ev.schemaSource, 30),
         gateReasons: Array.isArray(ev.reasons) ? ev.reasons.slice(0, 20).map((r) => str(r, 300)) : [],
         filledAt: nowISO,
+        // "Review first" (extension/content/review.js): the person read and approved every answer and the resume
+        // before this fill. An answer they changed by hand is logged with source "you", one the AI rewrote at their
+        // word with "ai-revised".
+        ...(ev.reviewed === true ? { reviewedAt: nowISO } : {}),
         attempts: int(cur.attempts) || 1,
       },
     };

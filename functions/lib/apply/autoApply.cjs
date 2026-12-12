@@ -10,6 +10,7 @@
 // slept was never applied to; see scoredBacklog). At most
 // settings/preferences.autoApplyPerCompany applications to one company in 30
 // days (default 3, 0 = no cap; autoApplyNoCapCompanies are never capped).
+// With names in settings/preferences.autoApplyOnlyCompanies, only those companies' jobs (2026-12-12).
 // Only matching jobs: a fit score of at least
 // MIN_SCORE (Partial Match on the Jobs page; settings/preferences.autoApplyMinScore
 // changes it, 0 takes every job), each sent with its tailored resume
@@ -135,7 +136,7 @@ const IN_FLIGHT_MS = 2 * 60 * 60 * 1000;
 // The ledger fields the queue reads (not answersLog, the bulk of each record).
 // dismissReason: the rule that brings back a job dismissed only for its score (SCORE_DISMISS) reads it. It was not in
 // this list until 2026-12-10, so the reason was never read and the rule never fired outside the tests.
-const APP_FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "jobTitle", "source", "postingId", "lastStartedAt", "startedAt", "submittedAt", "appliedAt", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore", "dismissReason"];
+const APP_FIELDS = ["status", "jobId", "formKey", "roleKey", "companyName", "jobTitle", "source", "postingId", "lastStartedAt", "startedAt", "submittedAt", "appliedAt", "retryRequested", "retryPriority", "retryApplyUrl", "retryScore", "retryBy", "dismissReason"];
 
 // ── Matching jobs that left the Jobs page lists ─────────────────────────────
 // allJobs holds the newest 1,500 jobs of every kind (about 8 hours at 10,000
@@ -321,6 +322,11 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   const submitJobs = new Set((Array.isArray(prefs?.autoApplySubmitJobs) ? prefs.autoApplySubmitJobs : []).map(String));
   // By name as typed: "CVS" covers "CVS Health" (lib/companyExclude.cjs).
   const isHidden = require("../companyExclude.cjs").companyExcluder(prefs?.excludedCompanies);
+  // The companies unattended auto-apply is kept to (settings/preferences.autoApplyOnlyCompanies, the Profile page's
+  // "Companies to auto-apply to"): with a name on the list only those companies' jobs are queued; an empty list
+  // leaves every company in. Matched like the skip list, which wins when a company is on both. The other checks
+  // (job types, eligibility, the minimum score) still apply. Not in a test run.
+  const onList = require("../companyExclude.cjs").companyOnly(prefs?.autoApplyOnlyCompanies);
   const feedSlugs = new Map();
   const archivedFeeds = new Set(); // archived on the Feeds page: no applications to its jobs
   for (const [id, f] of feedRows) { const s = feedSlug(f?.url); if (s) feedSlugs.set(id, s); if (f?.archivedAt) archivedFeeds.add(id); }
@@ -386,6 +392,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     if (test && board !== testBoard) return;
     const no = (why) => { if (typeof onSkip === "function") onSkip(j.id, why); };
     if (isHidden(j.companyName)) return no("hidden company");
+    if (!test && !onList(j.companyName)) return no("not on the auto-apply list");
     if (j.companyKey && archivedFeeds.has(j.companyKey)) return no("archived feed");
     // The US filter again, as it reads today: jobs saved under an older one
     // ("-REMOTE, BULGARIA-" passed on its bare "REMOTE") are left out.
@@ -460,6 +467,8 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
       // Engineer and Target's Executive Team Leader, 2026-11-13.
       if (!a.retryRequested || !a.retryPriority || a.status === "submitted" || a.status === "dismissed" || !a.retryApplyUrl) continue;
       if (isHidden(a.companyName)) continue;
+      // Off the auto-apply list: only a retry the person asked for themselves (Applications page, retryBy "person").
+      if (a.retryBy !== "person" && !onList(a.companyName)) continue;
       const board = boardOf(a.source || d.id.split("|")[0]);
       if (!board || (boardsOn.size && !boardsOn.has(board))) continue;
       const jobId = a.jobId || `retry|${d.id}`;
@@ -500,6 +509,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   // The company cap: a company with `cap` applications in the window gets no
   // new one; with room for n, its n best matches stay (queue order breaks a
   // tie). Retries stay whatever the count.
+  stats.onlyCompanies = onList.limited;
   stats.capped = { limit: cap, removed: 0, companies: {} };
   if (cap > 0 && !test) {
     const groups = new Map();

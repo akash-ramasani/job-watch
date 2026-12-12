@@ -8,15 +8,19 @@
 //
 // Shared by content/ashby.js, greenhouse.js, lever.js and universal.js (listed
 // before them in the manifest, same isolated world):
-//   __jwNotify.launcher({ text, label, onClick })   the Autofill button
+//   __jwNotify.launcher({ text, label, onClick, second? })   the Autofill button; second: { label, onClick }
+//        a second, outlined button beside it ("Auto apply" | "Review first", 2026-12-12)
 //   __jwNotify.show(text, type?, { action?, items?, sticky? })
 //        type: working | info | success | warning | error (guessed from the text)
 //        action: { label, onClick(button) }   items: ["Field label", ...]
+//        actions: [action, { label, onClick, ghost: true }]   two buttons side by side, the outlined one second
 //   __jwNotify.otp({ state, code?, length?, stepMs?, text? })
 //        the emailed security code, animated: "waiting" (shimmering boxes and
 //        a timer), "typing" (each character drops into its box, in step with
 //        the page), "done" (green), "failed" (a shake)
 //   __jwNotify.hide()
+//   await __jwNotify.pausedNote()   "Auto-apply is paused until 5:30 PM, but you can still send this one. " | ""
+//   __jwNotify.startIntent(id)      "auto" | "review" | "": the choice pressed on the posting's card (content/posting.js)
 (function () {
   "use strict";
   if (window.__jwNotify) return;
@@ -76,6 +80,12 @@
     /* Submit: the same black pill (the site has one primary button). */
     .btn.green { background: #080503; color: #fafaf9; } .btn.green:hover:not(:disabled) { background: rgba(8,5,3,.9); }
     .btn svg { width: 16px; height: 16px; }
+    /* Two choices side by side ("Auto apply" | "Review first"): the black pill, and the site's outlined button beside it. */
+    .btns { display: flex; gap: 8px; }
+    .btns .btn { flex: 1 1 0; min-width: 0; padding: 9px 12px; white-space: nowrap; }
+    .btn.ghost { background: transparent; color: #080503; box-shadow: inset 0 0 0 1px rgba(8,5,3,.25); }
+    .btn.ghost:hover:not(:disabled) { background: rgba(8,5,3,.05); }
+    .btn.ghost:focus-visible { box-shadow: inset 0 0 0 1px rgba(8,5,3,.25), 0 0 0 3px rgba(8,5,3,.5); }
     .progress { height: 2px; margin: 14px -16px -16px; overflow: hidden; background: rgba(8,5,3,.05); display: none; }
     /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
     .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #080503; animation: prog 1.1s ease-in-out infinite; }
@@ -133,6 +143,7 @@
   };
   const X_ICON = '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>';
   const SEND_ICON = '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M3.105 2.288a.75.75 0 0 0-.826.95l1.414 4.926A1.5 1.5 0 0 0 5.135 9.25h6.115a.75.75 0 0 1 0 1.5H5.135a1.5 1.5 0 0 0-1.442 1.086l-1.414 4.926a.75.75 0 0 0 .826.95 28.897 28.897 0 0 0 15.293-7.155.75.75 0 0 0 0-1.114A28.897 28.897 0 0 0 3.105 2.288Z"/></svg>';
+  const EYE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path fill-rule="evenodd" d="M.664 10.59a1.651 1.651 0 0 1 0-1.186A10.004 10.004 0 0 1 10 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0 1 10 17c-4.257 0-7.893-2.66-9.336-6.41ZM14 10a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" clip-rule="evenodd"/></svg>';
   const PILL = { working: "Working", info: "JobWatch", success: "Done", warning: "Needs you", error: "Error", idle: "Ready" };
 
   let host = null, root = null, card = null, hideTimer = null, keeper = null;
@@ -193,7 +204,7 @@
   // Rippling keeps its Apply button fixed in the bottom right corner, where
   // the card sits: the card moves up so the button can be pressed (2026-12-05).
   const LIFT = /(^|\.)ats\.rippling\.com$/.test(location.hostname) ? " lift" : "";
-  function render(text, type, { action = null, items = null, label = null } = {}) {
+  function render(text, type, { action = null, actions = null, items = null, label = null } = {}) {
     ensure();
     if (typeof otpTimer !== "undefined") clearInterval(otpTimer);
     clearTimeout(hideTimer);
@@ -206,7 +217,8 @@
     // screen readers. A message that needs the person, an error, or a result
     // is shown in full as before.
     // The same for the plain "submitted and recorded" result: the pill says Done.
-    const bare = !items?.length && !action && (type === "working" || (type === "success" && /submitted( and recorded)?\.?$|accepted the application\.?$/i.test(String(text || "").trim())));
+    const buttons = (Array.isArray(actions) && actions.length ? actions : action ? [action] : []).filter((a) => a && a.label);
+    const bare = !items?.length && !buttons.length && (type === "working" || (type === "success" && /submitted( and recorded)?\.?$|accepted the application\.?$/i.test(String(text || "").trim())));
     body.innerHTML = `<div class="row"><span class="ico">${ICON[type] || ICON.info}</span><p class="msg"></p></div>`;
     body.querySelector(".msg").textContent = tidy(text);
     body.classList.toggle("bare", bare);
@@ -217,14 +229,21 @@
       if (items.length > 12) { const li = document.createElement("li"); li.textContent = `+${items.length - 12} more`; ul.appendChild(li); }
       body.appendChild(ul);
     }
-    if (action) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = `btn${/submit/i.test(action.label) ? " green" : ""}`;
-      b.innerHTML = /submit/i.test(action.label) ? SEND_ICON : /autofill/i.test(action.label) ? ICON.idle : "";
-      b.append(action.label);
-      b.addEventListener("click", () => { b.disabled = true; action.onClick(b); });
-      body.appendChild(b);
+    if (buttons.length) {
+      // One button fills the card's width; two share a row, and pressing either turns both off.
+      const row = buttons.length > 1 ? document.createElement("div") : null;
+      if (row) { row.className = "btns"; body.appendChild(row); }
+      const made = [];
+      for (const a of buttons) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `btn${/submit/i.test(a.label) ? " green" : ""}${a.ghost ? " ghost" : ""}`;
+        b.innerHTML = /submit/i.test(a.label) ? SEND_ICON : /autofill|auto apply/i.test(a.label) ? ICON.idle : /review/i.test(a.label) ? EYE_ICON : "";
+        b.append(a.label);
+        b.addEventListener("click", () => { for (const x of made) x.disabled = true; a.onClick(b); });
+        made.push(b);
+        (row || body).appendChild(b);
+      }
     }
     const bar = document.createElement("div");
     bar.className = "progress";
@@ -261,10 +280,10 @@
     render(text, t, opts);
     if (opts.autoHideMs) hideTimer = setTimeout(hide, opts.autoHideMs);
   }
-  function launcher({ text = "Fill this application from your JobWatch profile. You review and submit.", label = "Autofill", onClick }) {
+  function launcher({ text = "Fill this application from your JobWatch profile. You review and submit.", label = "Autofill", onClick, second = null }) {
     // Already showing this launcher: leave it (no flicker on repeated calls).
     if (card?.isConnected && card.classList.contains("idle") && root.querySelector(".btn")?.textContent === label && root.querySelector(".msg")?.textContent === tidy(text)) return;
-    render(text, "idle", { action: { label, onClick } });
+    render(text, "idle", second?.label ? { actions: [{ label, onClick }, { ...second, ghost: true }] } : { action: { label, onClick } });
   }
   // The emailed security code: one panel, updated in place so it never flickers.
   let otpTimer = null, otpRun = 0;
@@ -331,5 +350,33 @@
     meter = null;
   }
 
-  window.__jwNotify = { show, launcher, hide, otp, progress };
+  // The card's own buttons are the person's, one job at a time: they work whatever the unattended runner is doing.
+  // When the runner is paused (the popup's Pause) or off, the launcher says so, and that this job can still be sent.
+  async function pausedNote() {
+    try {
+      const r = await Promise.race([
+        new Promise((res) => chrome.runtime.sendMessage({ type: "AUTO_STATUS" }, (x) => res(chrome.runtime.lastError ? null : x))),
+        new Promise((res) => setTimeout(() => res(null), 1500)),
+      ]);
+      const st = r?.status;
+      if (!st) return "";
+      if (Number(st.pausedUntil) > Date.now()) return `Auto-apply is paused until ${new Date(st.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, but you can still send this one. `;
+      if (st.on === false) return "Auto-apply is off, but you can still send this one. ";
+      return "";
+    } catch (_) { return ""; }
+  }
+  // What was pressed on the posting's card a moment ago, for this job: the form starts it without a second press.
+  function startIntent(id) {
+    try {
+      const raw = sessionStorage.getItem("jwStart");
+      if (!raw) return "";
+      sessionStorage.removeItem("jwStart");
+      const w = JSON.parse(raw);
+      const fresh = Date.now() - Number(w?.at || 0) < 90 * 1000;
+      const same = !w?.id || !id || String(w.id).toLowerCase() === String(id).toLowerCase();
+      return fresh && same && (w.mode === "auto" || w.mode === "review") ? w.mode : "";
+    } catch (_) { return ""; }
+  }
+
+  window.__jwNotify = { show, launcher, hide, otp, progress, pausedNote, startIntent };
 })();

@@ -1,8 +1,9 @@
-// companyExclude.cjs — companies a person never wants to apply to
+// companyExclude.ts — companies a person never wants to apply to
 // (settings/preferences.excludedCompanies), matched by name the way people
 // type them: "CVS" covers "CVS Health" and "CVS Pharmacy", "Costco" covers
 // "Costco Wholesale", "U.S. Bank" covers "US Bank" (Riti, 2026-11-13).
-// The same logic lives in functions/lib/companyExclude.cjs for auto-apply.
+// The same logic lives in functions/lib/companyExclude.cjs for auto-apply, which also matches the companies
+// auto-apply is kept to (settings/preferences.autoApplyOnlyCompanies) with it.
 
 const SUFFIX = new Set(["inc", "incorporated", "corp", "corporation", "co", "company", "llc", "ltd", "limited", "plc", "lp", "llp", "group", "the"]);
 

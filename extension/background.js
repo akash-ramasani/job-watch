@@ -286,7 +286,7 @@ async function recordApplicationEvent(message, sender) {
     companyName: message.companyName || job?.companyName || "",
     extensionVersion: chrome.runtime.getManifest().version,
   };
-  for (const k of ["answersLog", "needsAttention", "filledCount", "totalFields", "requiredTotal", "flow", "schemaSource", "reasons", "error", "force", "reason"]) {
+  for (const k of ["answersLog", "needsAttention", "filledCount", "totalFields", "requiredTotal", "flow", "schemaSource", "reasons", "error", "force", "reason", "reviewed"]) {
     if (message[k] !== undefined) payload[k] = message[k];
   }
   // The Applications page lists what was filled and what is left in the form's own order.
@@ -317,11 +317,11 @@ async function callMapFormFields(fields, jobTitle, companyName, jobLocationName,
 }
 
 // Compute a full Greenhouse application (answers + resume + cover letter).
-async function callPrepareGreenhouse(token, id, idToken, auto = false, force = false) {
+async function callPrepareGreenhouse(token, id, idToken, auto = false, force = false, review = false) {
   const res = await fetch(`${FUNCTIONS_BASE}/prepareGreenhouseApplication`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-    body: JSON.stringify({ data: { token, id, auto, ...(force ? { force: true } : {}) } }),
+    body: JSON.stringify({ data: { token, id, auto, ...(force ? { force: true } : {}), ...(review ? { review: true } : {}) } }),
   });
   const json = await res.json();
   if (!res.ok || json.error) throw new Error(json.error?.message || "prepareGreenhouseApplication failed");
@@ -1043,6 +1043,32 @@ function startTailored(sender, ref) {
   const p = jobP.then((job) => tailoredResumeFor(job ? trRef(job) : byHand));
   p.jwAutoP = jobP.then(Boolean);
   return p;
+}
+/**
+ * "Review first" (content/review.js): the job's tailored resume with what it says, for the window to draw, asked for
+ * afresh each time (the person may have changed it there since; the session's copy is the PDF only). Never an
+ * auto-apply tab. A failure leaves the saved resume in the application, as startTailored's does.
+ */
+function reviewTailored(sender, ref) {
+  const byHand = { ...ref, ...(/^https?:/.test(pageUrl(sender)) ? { applyUrl: pageUrl(sender) } : {}), withResume: true };
+  const p = callFunction("tailoredResumeFile", byHand).catch((err) => ({ error: err.message }));
+  p.jwAutoP = Promise.resolve(false);
+  return p;
+}
+/** The computed application with the review window's resume: { jobId, resume, contact, revised, fileName } or { error }. */
+async function withReviewResume(data, tailoredP, ref) {
+  if (!data || data.alreadyApplied) return data;
+  const t = await tailoredP.catch((err) => ({ error: err.message }));
+  if (t?.resume) return { ...data, reviewResume: { jobId: t.jobId, resume: t.resume, contact: t.contact || null, revised: !!t.revised, fileName: t.fileName, ...ref } };
+  // The job's own resume as the PDF alone (functions that do not send what it says yet): still the job's resume, and
+  // the window can still ask for it to be changed (pdfOnly).
+  if (t?.pdfBase64 && t.jobId) return { ...data, reviewResume: { jobId: t.jobId, pdfOnly: true, revised: false, fileName: t.fileName, ...ref } };
+  return { ...data, reviewResume: { error: String(t?.error || "no tailored resume").slice(0, 300), ...ref } };
+}
+/** The session's copies of a job's tailored PDF, dropped when the person changes the resume in the review window. */
+async function forgetTailored(jobId, source, externalId) {
+  const keys = [jobId ? `tr:${jobId}` : "", source && externalId ? `tr:${source}|${externalId}` : ""].filter(Boolean);
+  if (keys.length) await chrome.storage.session.remove(keys).catch(() => {});
 }
 /** Swap the saved resume for the job's tailored one in a computed application. */
 async function withTailoredResume(data, tailoredP) {
@@ -2700,7 +2726,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // Replaces GET_FILL_DATA for Ashby; that path stays as the fallback.
       if (message.type === "GET_ASHBY_FILL_DATA") {
         try {
-          const tailoredP = startTailored(sender, { source: "ashby", externalId: message.id });
+          const review = !!message.review && !message.auto; // "Review first" (content/review.js), as on Greenhouse
+          const ref = { source: "ashby", externalId: message.id };
+          const tailoredP = review ? reviewTailored(sender, ref) : startTailored(sender, ref);
           const { idToken } = await getFreshToken();
           const { pendingJob } = await new Promise((r) => chrome.storage.session.get("pendingJob", r));
           const job = pendingJob && jobMatchesExternalId(pendingJob, message.id) ? pendingJob : null;
@@ -2708,14 +2736,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ data: {
-              org: message.org, id: message.id, domFields: message.domFields || [], auto: !!message.auto, ...(pageForced(sender, message) ? { force: true } : {}),
+              org: message.org, id: message.id, domFields: message.domFields || [], auto: !!message.auto, ...(pageForced(sender, message) ? { force: true } : {}), ...(review ? { review: true } : {}),
               jobTitle: job?.title || "", companyName: job?.companyName || "", jobLocationName: job?.locationName || "",
             } }),
           });
           const json = await res.json();
           if (!res.ok || json.error) throw new Error(json.error?.message || `prepareAshbyApplication ${res.status}`);
           // Auto-apply on a job the person is not eligible for: nothing to fill.
-          sendResponse({ ok: true, data: json.result?.notEligible && message.auto ? json.result : await withTailoredResume(json.result, tailoredP), pendingJob: job });
+          const out = json.result?.notEligible && message.auto ? json.result : await withTailoredResume(json.result, tailoredP);
+          sendResponse({ ok: true, data: review ? await withReviewResume(out, tailoredP, ref) : out, pendingJob: job });
         } catch (err) {
           sendResponse({ ok: false, error: err.message });
         }
@@ -2728,18 +2757,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const { idToken } = await getFreshToken();
           const { pendingJob } = await new Promise((r) => chrome.storage.session.get("pendingJob", r));
           const job = pendingJob && jobMatchesExternalId(pendingJob, message.id) ? pendingJob : null;
-          const tailoredP = startTailored(sender, { source: "lever", externalId: message.id });
+          const review = !!message.review; // "Review first" (content/review.js), as on Greenhouse
+          const ref = { source: "lever", externalId: message.id };
+          const tailoredP = review && !(await autoJobForTab(sender?.tab?.id)) ? reviewTailored(sender, ref) : startTailored(sender, ref);
           const res = await fetch(`${FUNCTIONS_BASE}/prepareLeverApplication`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ data: {
-              site: message.site, id: message.id, eu: !!message.eu, domFields: message.domFields || [], ...(pageForced(sender, message) ? { force: true } : {}),
+              site: message.site, id: message.id, eu: !!message.eu, domFields: message.domFields || [], ...(pageForced(sender, message) ? { force: true } : {}), ...(review ? { review: true } : {}),
               jobTitle: message.jobTitle || job?.title || "", companyName: message.companyName || job?.companyName || "", jobLocationName: message.locationName || job?.locationName || "",
             } }),
           });
           const json = await res.json();
           if (!res.ok || json.error) throw new Error(json.error?.message || `prepareLeverApplication ${res.status}`);
-          sendResponse({ ok: true, data: await withTailoredResume(json.result, tailoredP), pendingJob: job });
+          const out = await withTailoredResume(json.result, tailoredP);
+          sendResponse({ ok: true, data: review ? await withReviewResume(out, tailoredP, ref) : out, pendingJob: job });
         } catch (err) {
           sendResponse({ ok: false, error: err.message });
         }
@@ -2810,6 +2842,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             jobTitle: message.jobTitle || job?.title || "", companyName: message.companyName || job?.companyName || "",
           });
           sendResponse({ ok: true, plan });
+        } catch (err) { sendResponse({ ok: false, error: err.message }); }
+        return;
+      }
+
+      // ── An Ashby posting whose Application tab was opened in place (content/posting.js): the manifest only puts the
+      //    form's scripts on a page loaded at …/application, so they are put in here, in the manifest's order. ──
+      if (message.type === "INJECT_BOARD") {
+        try {
+          const url = String(sender?.tab?.url || sender?.url || "");
+          if (message.board !== "ashby" || !/^https:\/\/jobs\.ashbyhq\.com\//i.test(url) || sender?.tab?.id == null) { sendResponse({ ok: false, error: "not an Ashby page" }); return; }
+          await chrome.scripting.executeScript({
+            target: { tabId: sender.tab.id, frameIds: [sender.frameId ?? 0] },
+            files: ["content/wake.js", "content/highlight.js", "content/notify.js", "content/review.js", "lib/rescue-dom.js", "content/rescue.js", "content/submit-flow.js", "content/ashby.js"],
+          });
+          sendResponse({ ok: true });
+        } catch (err) { sendResponse({ ok: false, error: err.message }); }
+        return;
+      }
+
+      // ── "Review first" (content/review.js): the person's instruction applied to the resume or to one answer ──
+      if (message.type === "REVISE_RESUME") {
+        try {
+          const data = await callFunction("reviseTailoredResume", { jobId: message.jobId, ...(message.reset ? { reset: true } : { instruction: message.instruction || "" }) });
+          // The session's PDF of this job is the old one now.
+          await forgetTailored(message.jobId, message.source, message.externalId);
+          sendResponse({ ok: true, data });
+        } catch (err) { sendResponse({ ok: false, error: err.message }); }
+        return;
+      }
+      if (message.type === "REVISE_ANSWER") {
+        try {
+          const data = await callFunction("reviseApplicationAnswer", {
+            label: message.label || "", help: message.help || "", kind: message.kind || "text", options: Array.isArray(message.options) ? message.options : [],
+            current: message.current ?? "", instruction: message.instruction || "", ...(message.eeo ? { eeo: message.eeo } : {}),
+            source: message.source || "", externalId: message.externalId || "", jobTitle: message.jobTitle || "", companyName: message.companyName || "",
+          });
+          sendResponse({ ok: true, data });
         } catch (err) { sendResponse({ ok: false, error: err.message }); }
         return;
       }
@@ -2908,11 +2977,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // ── Greenhouse: compute the full application for the content script ──
       if (message.type === "GET_GH_FILL_DATA") {
         try {
-          const tailoredP = startTailored(sender, { source: "greenhouse", externalId: message.id });
+          // review: the person pressed "Review first" (content/review.js): each answer comes with its options, and
+          // the tailored resume with what it says.
+          const review = !!message.review && !message.auto;
+          const ref = { source: "greenhouse", externalId: message.id };
+          const tailoredP = review ? reviewTailored(sender, ref) : startTailored(sender, ref);
           const { idToken } = await getFreshToken();
-          const data = await callPrepareGreenhouse(message.token, message.id, idToken, !!message.auto, pageForced(sender, message));
+          const data = await callPrepareGreenhouse(message.token, message.id, idToken, !!message.auto, pageForced(sender, message), review);
           // Auto-apply on a job the person is not eligible for: nothing to fill.
-          sendResponse({ ok: true, data: data?.notEligible && message.auto ? data : await withTailoredResume(data, tailoredP) });
+          const out = data?.notEligible && message.auto ? data : await withTailoredResume(data, tailoredP);
+          sendResponse({ ok: true, data: review ? await withReviewResume(out, tailoredP, ref) : out });
         } catch (err) {
           sendResponse({ ok: false, error: err.message });
         }

@@ -771,7 +771,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   const review = mapped.review.filter((r) => !aiPicked.has(r.label) && !filledPaths.has(questions[mapped.answers.indexOf(r)]?.path)).map((r) => ({ label: r.label, note: aiNotes.get(r.label) || r.note, path: questions[mapped.answers.indexOf(r)]?.path }));
   if (coverFileQ?.required && !coverB64) review.push({ label: coverFileQ.label, note: "cover letter not generated", path: coverFileQ.path });
 
-  return {
+  const out = {
     jobTitle: job.title,
     companyName: job.companyName,
     locationName: job.locationName,
@@ -794,6 +794,9 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
     // For the function log: what parked and why (labels only, no answers).
     parked: review.map((r) => `${r.label.slice(0, 60)} -> ${r.note}`),
   };
+  // "Review first" (opts.review): each answer with its question's own options and help text (lib/apply/reviewInfo.cjs).
+  if (opts.review) require("./reviewInfo.cjs").withReviewInfo(out, [...all, ...surveyQs], fieldKind);
+  return out;
 }
 
 module.exports = {

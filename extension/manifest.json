@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobWatch Auto Apply",
-  "version": "1.12.138",
+  "version": "1.13.1",
   "description": "Apply to jobs from JobWatch: auto-apply on Ashby, Greenhouse, Lever and Workday with a tailored resume, and Autofill on every other job board.",
   "permissions": [
     "storage",
@@ -72,12 +72,25 @@
     },
     {
       "matches": [
+        "https://jobs.ashbyhq.com/*",
+        "https://jobs.lever.co/*/*",
+        "https://jobs.eu.lever.co/*/*"
+      ],
+      "js": [
+        "content/notify.js",
+        "content/posting.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "https://jobs.ashbyhq.com/*/application*"
       ],
       "js": [
         "content/wake.js",
         "content/highlight.js",
         "content/notify.js",
+        "content/review.js",
         "lib/rescue-dom.js",
         "content/rescue.js",
         "content/submit-flow.js",
@@ -97,6 +110,7 @@
         "content/wake.js",
         "content/highlight.js",
         "content/notify.js",
+        "content/review.js",
         "lib/rescue-dom.js",
         "content/rescue.js",
         "content/submit-flow.js",
@@ -113,6 +127,7 @@
         "content/wake.js",
         "content/highlight.js",
         "content/notify.js",
+        "content/review.js",
         "lib/rescue-dom.js",
         "content/rescue.js",
         "content/submit-flow.js",

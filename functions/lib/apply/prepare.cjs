@@ -11,6 +11,7 @@ const { applicationResume } = require("./applicationResume.cjs");
 const { storedJobText, aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
 
 const eeoLib = require("./eeo.cjs");
+const { withReviewInfo, greenhouseExtraQuestions } = require("./reviewInfo.cjs");
 const GH_BASE = "https://boards-api.greenhouse.io/v1/boards";
 const DEFAULT_FETCH = (...a) => fetch(...a);
 
@@ -201,7 +202,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
     } catch (_) { /* leave null; content script keeps the manual resume step */ }
   }
 
-  return {
+  const out = {
     notEligible: notEligible || null,
     jobTitle: form.title,
     companyName: job.companyName,
@@ -229,6 +230,9 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
     optionalLabels: questions.filter((q) => !q.required && q.label).map((q) => q.label),
     parked: review.map((r) => `${r.label.slice(0, 60)} -> ${r.note}`),
   };
+  // "Review first" (deps.review): each answer with its question's own options and help text (lib/apply/reviewInfo.cjs).
+  if (deps.review) withReviewInfo(out, [...questions, ...greenhouseExtraQuestions(form)], fieldKind);
+  return out;
 }
 
 // ── Education section (Greenhouse serves the option lists per board) ────────

@@ -198,7 +198,7 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
   const review = mapped.review.filter((r) => !aiPicked.has(r.label) && !filledPaths.has(questions[mapped.answers.indexOf(r)]?.path))
     .map((r) => ({ label: r.label, note: aiNotes.get(r.label) || r.note, path: questions[mapped.answers.indexOf(r)]?.path || "" }));
   const required = domFields.filter((f) => f.required);
-  return {
+  const out = {
     jobTitle: job.title,
     companyName: job.companyName,
     locationName: job.locationName,
@@ -219,6 +219,9 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
     requiredTotal: required.length,
     parked: review.map((r) => `${r.label.slice(0, 60)} -> ${r.note}`),
   };
+  // "Review first" (opts.review): each answer with its question's own options and help text (lib/apply/reviewInfo.cjs).
+  if (opts.review) require("./reviewInfo.cjs").withReviewInfo(out, all, fieldKind);
+  return out;
 }
 
 module.exports = { prepareLeverApplication, fetchLeverPosting };

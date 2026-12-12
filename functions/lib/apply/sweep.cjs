@@ -233,6 +233,8 @@ async function sweepApplications(deps) {
   const mine = profileSkills(profile);
   const jobTypes = Array.isArray(prefs.jobTypes) && prefs.jobTypes.length ? prefs.jobTypes : null;
   const isHidden = require("../companyExclude.cjs").companyExcluder(prefs.excludedCompanies);
+  // The companies unattended auto-apply is kept to (autoApplyOnlyCompanies; every company when the list is empty).
+  const onList = require("../companyExclude.cjs").companyOnly(prefs.autoApplyOnlyCompanies);
 
   const submitted = apps.filter((a) => a.status === "submitted");
   const subForms = new Set(submitted.map((a) => a.formKey).filter(Boolean));
@@ -254,7 +256,7 @@ async function sweepApplications(deps) {
   }
 
   const iso = new Date(now).toISOString();
-  const outcomes = { submittedElsewhere: 0, closed: 0, expired: 0, notEligible: 0, notAMatch: 0, needsYou: 0, triedEnough: 0, retry: 0, unknown: 0 };
+  const outcomes = { submittedElsewhere: 0, closed: 0, expired: 0, notEligible: 0, notAMatch: 0, needsYou: 0, triedEnough: 0, retry: 0, offList: 0, unknown: 0 };
   const writes = [];
   const dismiss = (a, reason, k) => { outcomes[k]++; writes.push([a.ref, { status: "dismissed", dismissedAt: iso, dismissReason: reason, updatedAt: iso }]); };
   const cache = new Map();
@@ -285,6 +287,9 @@ async function sweepApplications(deps) {
       if (a.needsYouFor !== who[1]) writes.push([a.ref, { needsYouFor: who[1], updatedAt: iso }]);
       continue;
     }
+    // A company off the person's auto-apply list: left as it stands, for the person. Not dismissed (they may have
+    // started it by hand from the form's own card) and not tried again by itself; their own Retry still works.
+    if (!onList(a.companyName)) { outcomes.offList++; continue; }
     if ((a.retrySweeps || 0) >= MAX_SWEEPS) { outcomes.triedEnough++; continue; }
     outcomes.retry++;
     writes.push([a.ref, { retryRequested: iso, retryApplyUrl: url, retryPriority: true, retryScore: score, retrySweeps: (a.retrySweeps || 0) + 1, updatedAt: iso }]);

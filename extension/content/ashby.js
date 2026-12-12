@@ -7,6 +7,10 @@
 // older label-regex mapper below (legacyMain) runs only if that fails.
 
 (async function () {
+  // Once a page: the manifest puts this on a page loaded at …/application, and the background on one that reached
+  // its Application tab without loading again (content/posting.js, INJECT_BOARD).
+  if (window.__jwAshbyLoaded) return;
+  window.__jwAshbyLoaded = true;
 
   // ─── Extract Ashby form schema ────────────────────────────────────────────
   // Returns a Map<fieldPath, { type, title, required, options }>
@@ -1308,6 +1312,9 @@
   // ─── Unattended auto-apply (background.js runs the queue) ──────────────────
   let AUTO = null;
   try { AUTO = (await sendMsg({ type: "AUTO_JOB" })).job || null; } catch { AUTO = null; }
+  // The person approved this page's answers in the review window (the card's "Review first", content/review.js,
+  // 2026-12-12): what goes in is what they approved, and from then on the AI changes none.
+  let APPROVED = false;
   async function autoReport(status, note) { try { await sendMsg({ type: "AUTO_RESULT", status, note }); } catch { /* the runner times out instead */ } }
   /** Submit through the shared flow (content/submit-flow.js): Submit even
    *  with a field still open (the form says what it really wants), put back
@@ -1318,6 +1325,7 @@
     const r = await window.__jwSubmit({
       name: "Ashby",
       prefix: "Auto-apply",
+      approved: APPROVED,
       say: (t, items) => (items ? window.__jwNotify.show(t, "warning", { items }) : showOverlay(t)),
       button: ashbySubmitButton,
       submitted: async () => { try { return (await execAshby("submitted")) === true; } catch { return false; } }, // a failed check is not a submission
@@ -1498,7 +1506,9 @@
 
   // ─── New flow: computed application from prepareAshbyApplication ──────────
   // Returns false when the package could not be fetched (caller falls back).
-  async function engineMain() {
+  // review: { begin } from the card's "Review first": the computed application is shown to the person (resume, every
+  // answer) before anything is filled, and the attempt is recorded (begin) only once they approve.
+  async function engineMain(review = null) {
     const ids = pageIds();
     if (!ids) return false;
     showOverlay("⏳ JobWatch: Reading the form…");
@@ -1508,7 +1518,7 @@
     const domByPath = new Map(domFields.map((d) => [d.id, d]));
 
     showOverlay("🤖 JobWatch: Computing your answers…");
-    const res = await sendMsg({ type: "GET_ASHBY_FILL_DATA", org: ids.org, id: ids.id, domFields: domFields.filter((d) => !d.survey), auto: !!AUTO }).catch((e) => ({ ok: false, error: e.message }));
+    const res = await sendMsg({ type: "GET_ASHBY_FILL_DATA", org: ids.org, id: ids.id, domFields: domFields.filter((d) => !d.survey), auto: !!AUTO, ...(review ? { review: true } : {}) }).catch((e) => ({ ok: false, error: e.message }));
     if (!res?.ok || !res.data) { console.warn("[JobWatch] computed application unavailable:", res?.error); return false; }
     const pkg = res.data;
     if (pkg.alreadyApplied && (AUTO || !/jwforce/.test(location.hash))) {
@@ -1526,6 +1536,16 @@
     }
     const pendingJob = res.pendingJob || { title: pkg.jobTitle, companyName: pkg.companyName, locationName: pkg.locationName, externalId: ids.id };
     console.log(`[JobWatch] computed: ${pkg.answered}/${pkg.total} answered, ready=${pkg.ready}, schema=${pkg.schemaSource}, review=${pkg.review.length}`, pkg.review);
+    if (review) {
+      window.__jwNotify.show("JobWatch: read your resume and your answers in the window, then approve.", "info");
+      // An answer for a box the form does not show now (a follow-up question) is listed apart: it goes in only if the box appears.
+      const approved = await window.__jwApprove.open({ pkg, job: { title: pkg.jobTitle || pendingJob.title, company: pkg.companyName || pendingJob.companyName }, key: "path", board: "Ashby", later: (f) => !domByPath.has(f.path) });
+      // Closed: nothing was filled and nothing recorded. The two buttons again.
+      if (!approved) { offer(); return true; }
+      console.log("[JobWatch] approved in review:", approved);
+      if (!(await review.begin())) return true;
+      APPROVED = true;
+    }
 
     // Fill in page order; anything that fails is retried twice (slow widgets).
     const order = new Map(domFields.map((d, i) => [d.id, i]));
@@ -1593,6 +1613,8 @@
     const rescueNotes = new Map();
     const errOf = (path) => boardErrors.find((e) => e.path === path)?.text || "";
     const rescueOne = async (label, error = "", required = false) => {
+      // Approved by the person in the review window: the AI changes nothing; what will not fill is listed for them.
+      if (APPROVED) return { ok: false };
       if (!window.__jwRescue) return { ok: false, why: "no AI rescue" };
       // A field the board flags is fixed even when optional: it blocks Submit all the same.
       // One Ashby's own form data calls required is never skipped as "optional":
@@ -1640,8 +1662,8 @@
     }).filter(Boolean) : [];
     // A parked question with no field on the page to walk to (rare): the AI first.
     const leftovers = pkg.review.filter((r) => !r.path && r.label && !items.some((i) => i.label === r.label)).map((r) => r.label);
-    for (const l of leftovers.slice(0, 3)) { showOverlay(`🤖 JobWatch is asking AI how to finish: ${l}`); await rescueOne(l); }
-    const checked = V ? await V.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ashbySubmitButton, maxRescues: 10 - Math.min(3, leftovers.length) }) : [];
+    if (!APPROVED) for (const l of leftovers.slice(0, 3)) { showOverlay(`🤖 JobWatch is asking AI how to finish: ${l}`); await rescueOne(l); }
+    const checked = V ? await V.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ashbySubmitButton, maxRescues: APPROVED ? 0 : 10 - Math.min(3, leftovers.length) }) : [];
     console.log("[JobWatch] check before Submit:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
     after = await scanNow().then((x) => (x.length ? x : after));
     boardErrors = await errorsNow();
@@ -1679,7 +1701,7 @@
     ledger("filled", {
       ...jobMeta(pendingJob), answersLog, needsAttention,
       filledCount: Object.keys(answersLog).length, totalFields: mainFields.length, requiredTotal: mainFields.filter((d) => d.required).length,
-      flow: "engine", schemaSource: pkg.schemaSource || "", reasons: [...(pkg.reasons || []), ...traceNow()],
+      flow: "engine", schemaSource: pkg.schemaSource || "", reasons: [...(pkg.reasons || []), ...traceNow()], ...(APPROVED ? { reviewed: true } : {}),
     }).then((r) => { if (!r?.ok) console.warn("[JobWatch] ledger(filled) failed:", r?.error); });
 
     // Submit, auto-apply or not (the person's call, 2026-11-02): a form
@@ -1823,27 +1845,55 @@
   // Nothing fills on page load: the card offers Autofill and the person presses
   // it. A tab opened by the unattended auto-apply starts on its own.
   try { await waitForForm(15000); } catch { if (AUTO) autoReport("error", "the Ashby form never appeared"); return; }
+  // Back on the Application tab after a look at the posting: the two buttons again (content/posting.js).
+  window.__jwAshbyOffer = () => { if (!AUTO) offer(); };
+  // Pressed on the posting's own card a moment ago: that choice starts here.
+  const want = AUTO ? "" : window.__jwNotify.startIntent?.(pageIds()?.id) || "";
   if (AUTO) { showOverlay("🤖 Auto-apply: filling this application…"); autofill(); }
-  else window.__jwNotify.launcher({ onClick: () => { autofill(); } });
+  else if (want) autofill(want);
+  else offer();
 
-  async function autofill() {
+  // The card's two buttons (2026-12-12). Auto apply: fill this form and submit it, as the one "Autofill" button did.
+  // Review first: the same application, shown to the person before anything is filled (autofill "review").
+  function offer() {
+    // These buttons are the person's own, one job at a time: there when auto-apply is paused or off, and the card says so.
+    const show = (note) => window.__jwNotify.launcher({
+      text: `${note}${window.__jwApprove ? "Auto apply fills this form from your JobWatch profile and submits it. Review first shows you the resume and every answer before anything is filled." : "Fill this application from your JobWatch profile and submit it."}`,
+      label: "Auto apply",
+      onClick: () => { autofill("auto"); },
+      second: window.__jwApprove ? { label: "Review first", onClick: () => { autofill("review"); } } : null,
+    });
+    Promise.resolve(window.__jwNotify.pausedNote?.()).then((note) => show(note || ""), () => show(""));
+  }
+
+  async function autofill(mode = "auto") {
   try {
+    // From here the card is this application's: the posting's card stays away (content/posting.js).
+    window.__jwFlowStarted = true;
     const form = await waitForForm();
     window.__jwNotify.show("JobWatch is reading the form…", "working");
     await sleep(600); // let the yes/no, autocomplete and date widgets mount
+    const REVIEW = mode === "review" && !AUTO && !!window.__jwApprove;
     // Every form visit is an attempt in the ledger; a form already submitted
     // is never filled again.
-    const started = await ledger("start");
-    if (started?.duplicate) {
-      showOverlay(`🛑 JobWatch: you already applied to ${started.reason === "same role" ? "this role at this company" : "this job"} on ${fmtDay(started.submittedAt)}. Not filling it again. Add #jwforce to the URL and reload to fill anyway.`, "warning");
-      if (AUTO) autoReport("skipped", "already applied");
-      return;
-    }
-    if (!started?.ok) console.warn("[JobWatch] ledger(start) failed:", started?.error);
+    const begin = async () => {
+      const started = await ledger("start");
+      if (started?.duplicate) {
+        showOverlay(`🛑 JobWatch: you already applied to ${started.reason === "same role" ? "this role at this company" : "this job"} on ${fmtDay(started.submittedAt)}. Not filling it again. Add #jwforce to the URL and reload to fill anyway.`, "warning");
+        if (AUTO) autoReport("skipped", "already applied");
+        return false;
+      }
+      if (!started?.ok) console.warn("[JobWatch] ledger(start) failed:", started?.error);
+      return true;
+    };
+    // A review starts its attempt when the person approves: a window they close leaves no record behind.
+    if (!REVIEW && !(await begin())) return;
     let done = false;
-    try { done = await engineMain(); } catch (e) { console.warn("[JobWatch] engine flow failed, using legacy fill:", e.message); }
+    try { done = await engineMain(REVIEW ? { begin } : null); } catch (e) { console.warn("[JobWatch] engine flow failed, using legacy fill:", e.message); if (APPROVED) throw e; }
     // Auto-apply never submits from the older label mapper: it reports instead.
     if (!done && AUTO) { showOverlay("❌ Auto-apply: could not compute this application.", "error"); autoReport("error", "the answer engine could not compute this form"); return; }
+    // Nothing to show the person: the older label mapper computes field by field as it fills.
+    if (!done && REVIEW) { showOverlay("❌ JobWatch could not prepare this application for review. Reload the page and try again, or use Auto apply.", "error"); return; }
     if (!done) await legacyMain(form);
   } catch (err) {
     console.error("[JobWatch Extension]", err);

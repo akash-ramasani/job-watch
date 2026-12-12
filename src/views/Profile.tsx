@@ -41,6 +41,7 @@ import JobTypesCard from "../components/JobTypesCard";
 import { PasswordCard, TwoFactorCard } from "../components/Security/SecurityCards";
 import DeleteAccountCard from "../components/Security/DeleteAccountCard";
 import SkipCompaniesCard from "../components/SkipCompaniesCard";
+import AutoApplyCompaniesCard from "../components/AutoApplyCompaniesCard";
 import SavedAnswersCard from "../components/SavedAnswersCard";
 import { contactFromUser, downloadResumePdf, downloadResumeTex, profileToResume } from "../lib/resumeDownloads";
 import type { AuthUser, UserMeta } from "../types";
@@ -938,6 +939,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         {/* ═══ COMPANIES TO SKIP ═══ */}
         <Reveal index={card++}>
           <SkipCompaniesCard user={user} />
+        </Reveal>
+
+        {/* ═══ COMPANIES TO AUTO-APPLY TO ═══ */}
+        <Reveal index={card++}>
+          <AutoApplyCompaniesCard user={user} />
         </Reveal>
 
         {/* ═══ USER ID ═══ */}

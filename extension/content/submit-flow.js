@@ -33,6 +33,10 @@
 //   code                 { needed(), fetch(since), enter(code) } emailed security code
 //   quietMs              no answer for this long (and not sending): look again (default 30 s)
 //   noReview             skip the AI check of the whole form before the first press
+//   approved             the person read and approved every answer first ("Review first", content/review.js,
+//                        2026-12-12): what goes in is what they approved. The AI changes nothing: no check of
+//                        the whole form, no AI on an empty or flagged field. The board's refill (the approved
+//                        answers again) still runs; what the form then refuses is listed for the person.
 //   captcha()            -> truthy: the board's own challenge needs a person (a
 //                        widget the frame check below cannot see, e.g. Rippling's
 //                        Cloudflare Turnstile in a closed shadow root)
@@ -84,6 +88,9 @@
     const answersLog = b.answersLog || {};
     const meta = b.meta || {};
     const isFile = (l) => (b.isFile && b.isFile(l)) || FILE.test(String(l || ""));
+    // Approved by the person beforehand: the AI rewrites nothing (see `approved` above), and the record says so.
+    const approved = !!b.approved;
+    const seen = approved ? { reviewed: true } : {};
     // Handed to the person: keep watching, and when the board confirms (they
     // pressed Submit), record it, so the card and the "needs you" count do not
     // stay wrong next to a "Success" page. 30 minutes at most.
@@ -136,7 +143,7 @@
     // wrong next to the rest (a code in a question box, an empty signing date,
     // "details" after a No) are fixed by the AI first. One still wrong stops
     // here for the person rather than going in wrong.
-    if (window.__jwReview && !b.noReview) {
+    if (window.__jwReview && !b.noReview && !approved) {
       say("checking every answer before Submit…");
       const rv = await safe(() => window.__jwReview(meta, (t) => say(t)), null);
       log("review:", rv);
@@ -149,7 +156,7 @@
       const wrong = (rv?.left || []).filter((i) => i.severity === "wrong" && i.required);
       if (wrong.length) {
         const needsAttention = wrong.map((i) => ({ label: i.question.slice(0, 200), path: "", note: `review before Submit: ${i.problem}${i.fix ? ` (should be: ${i.fix})` : ""}` }));
-        b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []) }).catch?.(() => {});
+        b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []), ...seen }).catch?.(() => {});
         if (window.__jwLearnManual) window.__jwLearnManual(wrong.map((i) => i.question), meta);
         say("these answers look wrong and could not be fixed. Check them, then press Submit:", wrong.map((i) => `${i.question.slice(0, 80)}: ${i.problem}`));
         watchForHand();
@@ -169,7 +176,7 @@
       const emptyNow = (await safe(() => b.empty(), [])).filter((l) => l && !isFile(l));
       const stuck = [];
       for (const label of emptyNow.slice(0, 10)) {
-        if (!window.__jwRescue) { stuck.push(label); continue; }
+        if (!window.__jwRescue || approved) { stuck.push(label); continue; }
         say(`filling before Submit: ${String(label).slice(0, 90)}`);
         const r = await safe(() => window.__jwRescue(label, { ...meta, error: "This field is required.", force: true }), null);
         log("before the first press:", label, r);
@@ -180,7 +187,7 @@
       const still = stuck.length ? (await safe(() => b.empty(), [])).filter((l) => stuck.includes(l)) : [];
       if (still.length) {
         const needsAttention = still.map((l) => ({ label: l, path: "", note: `required and empty before Submit${rescueWhy.has(l) ? `. AI: ${rescueWhy.get(l)}` : ""}` }));
-        b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []) }).catch?.(() => {});
+        b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []), ...seen }).catch?.(() => {});
         if (window.__jwLearnManual) window.__jwLearnManual(still, meta);
         say("these required fields are still empty. Fill them in, then press Submit:", still);
         watchForHand();
@@ -294,7 +301,7 @@
         if (l && l.length > 3 && l.length < 300 && !targets.has(l) && !/^(field|question)s?$/i.test(l)) targets.set(l, `The form says: Missing entry for required field: ${l}`);
       }
       for (const l of [...targets.keys()]) if (isFile(l)) targets.delete(l);
-      if (window.__jwRescue) {
+      if (window.__jwRescue && !approved) {
         for (const [label, text] of [...targets].slice(0, 10)) {
           say(`asking AI to fix: ${label}`);
           const r = await safe(() => window.__jwRescue(label, { ...meta, error: text || "This field is required.", force: true }), null);
@@ -324,7 +331,7 @@
         ...list.map((l) => ({ label: l, path: fields.find((e) => (e.label || e.path) === l)?.path || "", note: `after Submit: ${said(l)}` })),
         ...(last.formSaid ? [{ label: "form", path: "", note: `after Submit: ${last.formSaid}` }] : []),
       ];
-      b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []) }).catch?.(() => {});
+      b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []), ...seen }).catch?.(() => {});
       if (list.length && window.__jwLearnManual) window.__jwLearnManual(list, meta);
       watchForHand();
       if (text) say(text);
