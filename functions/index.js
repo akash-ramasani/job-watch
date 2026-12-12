@@ -2461,6 +2461,13 @@ async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label,
   // harvest = { maxAgeDays, wantRow(row) }: a one-off catch-up (scripts/harvest-week.mjs).
   // It ignores what was already seen, reaches back maxAgeDays, fetches details
   // only for rows wantRow() accepts, has no per-feed cap, and never seeds state.
+  // The first page comes before the list of seen ids: when it is the page a pass of this instance already found
+  // nothing new behind, the walk ends here and the list is not read (lib/syncPipeline.cjs isSettled; this read was
+  // 430,000 documents a day). A catch-up always walks.
+  const settleKey = `${userId}|${feedId}`;
+  const firstPage = harvest ? null : await fetchPage(0);
+  const firstFp = firstPage ? pipeline.pageFingerprint(firstPage) : "";
+  if (firstFp && pipeline.isSettled(settleKey, firstFp)) return [];
   const stateRef = db.collection("users").doc(userId).collection("feedState").doc(feedId);
   const stateSnap = await stateRef.get();
   const state = stateSnap.exists ? stateSnap.data() : null;
@@ -2477,7 +2484,7 @@ async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label,
   let total = null;
 
   while (pages < (harvest ? ID_SOURCE_MAX_PAGES * 4 : ID_SOURCE_MAX_PAGES)) {
-    const page = await fetchPage(offset);
+    const page = pages === 0 && firstPage ? firstPage : await fetchPage(offset);
     pages++;
     const rows = Array.isArray(page?.rows) ? page.rows : [];
     if (total == null) total = Number(page?.total) || 0;
@@ -2550,6 +2557,9 @@ async function fetchNewJobsById({ userId, feedId, now, runBudget, source, label,
     if (deferSeen) deferSeen.push(mark);
     else await commitSeen(mark);
   }
+
+  // Nothing on the first page was new and nothing was put off: the same page next time needs no look at the list.
+  if (!harvest) pipeline.settle(settleKey, firstFp, !!state && candidates.length === 0 && Object.keys(newlySeen).length === 0);
 
   logger.info(
     `${label} feedId=${feedId}: pages=${pages} listed=${total} ` +

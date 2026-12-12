@@ -197,7 +197,41 @@ function orderFeeds(feeds, lastOk, first = new Set(["greenhouse", "ashby", "ashb
   return [...feeds].sort((a, b) => rank(a) - rank(b) || (Number(lastOk(a.id)) || 0) - (Number(lastOk(b.id)) || 0));
 }
 
+// ── A board whose first page has not changed ────────────────────────────────
+// An ID-tracked board (Workday, Oracle, Taleo, iCIMS…) is asked for its newest postings every pass, and its list of
+// seen ids (users/{uid}/feedState/{feedId}) was read before each ask: about 300 documents a minute, 430,000 a day,
+// the largest single cause of the project's reads (read meter, 2026-12-12). On almost every pass the first page is
+// the one of the pass before and every posting on it is already known. So a pass that found nothing new remembers
+// its first page (settle), and a later pass that gets the same page back stops there (isSettled), with no read.
+//
+// Why this is safe: a board lists newest first, so anything new changes the first page (the walk already relies on
+// this to stop). The list of seen ids only grows between prunings, so "everything on this page is known" stays
+// true wherever it was learned; it is kept in this function instance only, and for SETTLED_PAGE_MS at most, well
+// inside the days an id is kept.
+const SETTLED_PAGE_MS = 6 * 60 * 60 * 1000;
+const settledPages = new Map(); // "uid|feedId" -> { fp, at }
+
+/** A first page as a short text: how many the board lists, and the ids on the page in order. "" when it has none to tell by. */
+function pageFingerprint(page) {
+  const rows = Array.isArray(page?.rows) ? page.rows : null;
+  if (!rows) return "";
+  if (rows.some((r) => !r || r.id == null || r.id === "")) return ""; // a row with no id cannot be compared
+  return require("node:crypto").createHash("sha1").update(`${Number(page.total) || 0}|${rows.map((r) => String(r.id)).join("\u0001")}`).digest("base64");
+}
+/** Did a pass of this instance find nothing new behind this very page, recently? */
+function isSettled(key, fp, nowMs = Date.now()) {
+  const known = settledPages.get(key);
+  if (!known || !fp) return false;
+  if (nowMs - known.at >= SETTLED_PAGE_MS) { settledPages.delete(key); return false; }
+  return known.fp === fp;
+}
+/** After a pass: remember the page when nothing on it was new (quiet), forget it otherwise. */
+function settle(key, fp, quiet, nowMs = Date.now()) {
+  if (quiet && fp) settledPages.set(key, { fp, at: nowMs }); else settledPages.delete(key);
+}
+
 module.exports = {
+  pageFingerprint, isSettled, settle, SETTLED_PAGE_MS,
   firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, signalBoard, minScoreOf, signalFor, signalHits, seenAfterRun,
   parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
   QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,
