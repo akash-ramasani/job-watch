@@ -157,6 +157,11 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
     const hits = single.filter((o) => k(o) === want || k(o).startsWith(`${want}/`) || want.startsWith(`${k(o)}/`));
     if (hits.length === 1) return { ...base, kind: "select", value: hits[0] };
   }
+  // Oracle's "Preferred Locations" ("Select up to 3 work locations"): a search over the employer's own offices
+  // ("60631-Legacy West F", "02969-NOC 5"), with the job's office already picked by the site. Not the person's city:
+  // typing "San Francisco, California, United States" there found nothing (JPMorgan, 2026-12-11). Left as the site
+  // set it; a list of known options is still answered by the engine (its one option, the job's office).
+  if (source === "oracle" && /^preferred (work )?locations?$/.test(l) && !hasOpts) return { ...base, kind: "skip" };
   // Workday: "Phone Device Type" (Mobile / Home / Work).
   if (/phone (device )?type|type of phone/.test(l) && hasOpts) {
     const v = pickOption(q, [/^mobile$/i, /^cell/i, /mobile/i, /cell/i, /personal/i]);
