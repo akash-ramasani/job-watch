@@ -120,7 +120,11 @@ export function sanitizeText(input) {
     // An opening phrase is not a clause: "At Compass Group, I used…" and "Before that at Compass Group, I led…" read
     // "At Compass Group. I used…" in 6 letters and answers (nightly audit 2026-12-11).
     const LEAD = /^(at|in|on|before|after|during|since|for|from|with|by|over|across|within|throughout|outside|unlike|like|as|when|while|until|once|today|now|recently|currently|previously|earlier|later|then|also|still|beyond|besides|through|right|most|more|in)$/i;
-    const opener = LEAD.test(before[0] || "") && !before.some((w) => /^(i|we|you|they|he|she)$/i.test(w));
+    // A clause that hangs on the next one ("If that changes, I will tell you early") is not a sentence either, with
+    // its own subject or not: 1Password's answer read "If that changes. I will tell you early." (nightly audit
+    // 2026-12-12).
+    const HANGS = /^(if|unless|although|though|whenever|whether|because|when|while|once|after|before|since|until|as)$/i;
+    const opener = HANGS.test(before[0] || "") || (LEAD.test(before[0] || "") && !before.some((w) => /^(i|we|you|they|he|she)$/i.test(w)));
     const clause = !opener && before.length >= 3 && after.length >= 3 && (SUBJ.test(after[0] || "") || (/^(so|but|and|then)$/i.test(after[0] || "") && SUBJ.test(after[1] || "")));
     return clause ? ". " : " ";
   });
@@ -148,6 +152,9 @@ export function sanitizeText(input) {
   // An abbreviation's period is not a sentence end: "in the U.S. Through August" went out in 59 answers
   // (2026-12-09 audit). Only before a word that continues the sentence.
   s = s.replace(/\b(U\.S\.A?\.?|e\.g\.|i\.e\.|Inc\.|Corp\.|Ltd\.|vs\.|etc\.) (Through|Until|Till|And|Or|But|On|In|For|With|To|From|Since|By|As|At|Based|Without|Because|Under|After|Before|During|Citizen|Market|Work|Government|Team|Customers?|Office|Operations)\b/g, (m, abbr, w) => `${abbr} ${w.toLowerCase()}`);
+  // A lone word after an abbreviation ends the same sentence: "I am authorized to work in the U.S. Now." went out
+  // twice (1Password, Yobi, nightly audit 2026-12-12).
+  s = s.replace(/\b(U\.S\.A?\.?|e\.g\.|i\.e\.|Inc\.|Corp\.|Ltd\.|etc\.) ([A-Z][a-z]+)(?=\.(\s|$))/g, (m, abbr, w) => `${abbr} ${w.toLowerCase()}`);
   return s;
 }
 

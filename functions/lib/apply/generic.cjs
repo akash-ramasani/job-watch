@@ -333,6 +333,12 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   if (/^(phone )?extension$/.test(l)) return { ...base, kind: "skip" };
   // A third address line: the Profile's address has two. It was given the street again (JPMorgan Chase on Oracle).
   if (/^address (line )?(3|three)$|^(third|3rd) address line$/.test(l)) return { ...base, kind: "skip" };
+  // Dell on Oracle (nightly audit 2026-12-12): "Address line 4" got the street again, "Postal Code Extension" (the
+  // four digits after a ZIP, which the Profile does not hold) got the ZIP itself, and "Preferred Middle Name" got the
+  // first name. All three stay empty; a middle name the Profile has still goes in.
+  if (/^address (line )?([4-9]|four|five)$|^(fourth|4th|fifth|5th) address line$/.test(l)) return { ...base, kind: "skip" };
+  if (/^(postal|zip) ?code (extension|ext\.?|suffix)$|^zip ?\+ ?4$|^(zip|postal) ?(code )?plus ?(4|four)$/.test(l)) return { ...base, kind: "skip" };
+  if (/^preferred middle name$/.test(l) && !String(profile.middleName || "").trim()) return { ...base, kind: "skip" };
   // "I have a preferred name": unchecked unless the person has one.
   if (/^i have a preferred name/.test(l)) return { ...base, kind: "boolean", value: profile.preferredName ? "Yes" : "No" };
   // Self-identification forms: "Date" / "Today's Date" next to the signature name.

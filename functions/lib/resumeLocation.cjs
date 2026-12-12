@@ -201,6 +201,8 @@ const SITE_ALIASES = [
   [/^\s*(southern\s+(ca|california)|so\s?cal)\s*$/i, "Los Angeles", "CA"] /* alone; beside Northern California it stays the state's city */, [/\but\s+main\s+campus\b/i, "Austin", "TX"],
   [/\bsouthaven\b/i, "Southaven", "MS"], [/\bmccarran\b.*\b(nv|nevada)\b/i, "Sparks", "NV"] /* the town by Reno (Redwood Materials), not Las Vegas's old airport name */, [/\balys\s+beach\b/i, "Panama City Beach", "FL"],
   [/\b(jb|joint\s+base)\s+lewis[- ]mcchord\b/i, "Lakewood", "WA"], [/\barizona\s+state\s+university\b/i, "Tempe", "AZ"],
+  // Nightly location audit 2026-12-12: each read as its state's main city (Manchester by chance, Austin).
+  [/\buniversity\s+of\s+new\s+hampshire\b.*\bmain\s+campus\b/i, "Durham", "NH"] /* x10 */, [/\brio\s+grande\s+valley\b/i, "Edinburg", "TX"] /* UTRGV's campus */,
 ];
 // Hyphenated city names that must survive dash splitting.
 const HYPHENATED = ["winston-salem", "wilkes-barre", "fuquay-varina", "sedro-woolley", "wright-patterson"];
@@ -279,6 +281,13 @@ function parseSegment(seg) {
   s = s.replace(/\b([A-Za-z][A-Za-z ]*?)\s+county\b/gi, (m0, x) => (stateName(x) ? `${x} State` : m0));
   // Known military / federal sites anywhere in the segment
   for (const [re, city, st] of SITE_ALIASES) if (re.test(s)) return [{ city, state: st }];
+  // "DE-Berlin-Das Center" (Snowflake's code for Germany; nightly location audit 2026-12-12): a country code that is
+  // also a state's, before a city that state does not have and another country does. It read as Delaware, and the job
+  // stayed in the feed with Wilmington on the resume. "MD-Berlin", "OH-Dublin" and "IN-Warsaw" are real towns and stay.
+  {
+    const cf = s.match(/^([A-Z]{2})\s*-\s*([A-Za-z][A-Za-z .']*?)(?:\s*-.*)?$/);
+    if (cf && stateCode(cf[1]) && NON_US_WEAK_RE.test(cf[2]) && !isRealCity(cf[2].trim(), stateCode(cf[1])) && !resolveCity(cf[2].trim(), stateCode(cf[1]))) return [];
+  }
   // Foreign places with US-looking codes ("IL - Tel Aviv", "Bangalore, IN"): drop
   // them; keep the segment only if a US metro remains. Ambiguous names (London,
   // Melbourne, Warsaw, Dublin…) are foreign only when no US state is present.
@@ -452,7 +461,9 @@ function parseSegment(seg) {
 function resolveCity(raw, state) {
   const rawTrim = String(raw).trim();
   // An all-caps short token ("PLS", "AOB", "UGA") is a code, not a city.
-  if (/^[A-Z]{2,4}$/.test(rawTrim)) return null;
+  // Not a town of this state written in capitals: "YUMA, AZ" (Wells Fargo) read as Arizona alone, so Phoenix, 185
+  // miles away (nightly location audit 2026-12-12). "MESA, AZ", "ERIE, PA", "RENO, NV" and "WACO, TX" the same.
+  if (/^[A-Z]{2,4}$/.test(rawTrim) && !(rawTrim.length >= 3 && state && isRealCity(rawTrim, state))) return null;
   // A real town of this state as written, even one named like a state or a noise word ("Nebraska, IL", "Central, AR").
   if (/^[A-Za-z][A-Za-z .'\u2011-]*$/.test(rawTrim) && isRealCity(rawTrim, state)) return { city: titleCase(rawTrim).replace(/\u2011/g, "-"), verified: true, exact: true };
   const words = titleCase(rawTrim.replace(NOISE_RE, " ").replace(/\s+/g, " ").trim()).split(/\s+/).filter(Boolean);

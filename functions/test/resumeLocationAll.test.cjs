@@ -214,6 +214,13 @@ table("neighbourhoods, regions, bases and campuses (2026-12-11)", [
   ["Southern CA ", "Los Angeles, CA"], ["UT MAIN CAMPUS", "Austin, TX"], ["OMI Southaven MS DC", "Memphis, TN"], ["McCarran, NV", "Sparks, NV"],
   ["Alys Beach, Florida, United States", "Panama City Beach, FL"], ["Arizona State University", "Phoenix, AZ"], ["Erie, Pa", "Erie, PA"],
 ]);
+// Nightly location audit 2026-12-12: Snowflake's "DE-Berlin-Das Center" (Germany) read as Delaware and stayed in the
+// feed; "YUMA, AZ" in capitals read as Arizona alone (Phoenix); a region and a campus read as their state's main city.
+table("a country code that is also a state's, capitals, a region and a campus (2026-12-12)", [
+  ["DE-Berlin-Das Center", "San Francisco, CA"], ["DE-Wilmington", "Wilmington, DE"], ["MD-Berlin", "Berlin, MD"], ["IN-Warsaw", "Warsaw, IN"],
+  ["YUMA, AZ", "Yuma, AZ"], ["ERIE, PA", "Erie, PA"], ["RENO, NV", "Reno, NV"], ["PLS, TX", "Austin, TX"],
+  ["Rio Grande Valley, Texas", "Edinburg, TX"], ["University of New Hampshire – Main Campus", "Manchester, NH"],
+]);
 table("state slips", [["Denver, California", "Denver, CO"], ["Towson, MA", "Baltimore, MD"], ["01350 Fort Worth DC", "Dallas, TX"], ["06 Sioux Falls DC", "Sioux Falls, SD"]]);
 
 // ── An office with no city: the city the job description names ───────────────────────────────────────────────────

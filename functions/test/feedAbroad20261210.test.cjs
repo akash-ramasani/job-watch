@@ -40,3 +40,10 @@ test("a country, or its code, beside a US namesake is abroad", () => {
     "GBR - Remote", "AUS - Remote", "Remote - IND", "CAN - Remote", " -REMOTE, AU-", "Northeast Asia (Remote)", "Remote, Asia Pacific Region"];
   assert.deepEqual(abroad.filter((l) => inFeed(l)), []);
 });
+
+// Nightly location audit 2026-12-12: Snowflake writes "DE-Berlin-Das Center" for its Berlin office. "DE" read as
+// Delaware, and the EMEA job stayed in the feed. A town the state really has ("MD-Berlin", "DE-Wilmington") stays.
+test("a country code that is also a state's, before a city only the country has, is abroad", () => {
+  assert.deepEqual(["DE-Berlin-Das Center", "DE-Berlin-Das Center; DE-Munich-MSO", "IN-Delhi"].filter((l) => inFeed(l)), []);
+  assert.deepEqual(["MD-Berlin", "DE-Wilmington", "IN-Warsaw", "OH-Dublin", "YUMA, AZ"].filter((l) => !inFeed(l)), []);
+});

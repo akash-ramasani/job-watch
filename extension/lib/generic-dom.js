@@ -39,8 +39,16 @@
   // Workday's own posting (nightly audit 2026-12-11).
   const ABROAD_BOARD = /\b(instahyre|naukri|foundit|monster ?india|timesjobs|shine(\.com)?|hirist|iimjobs|cutshort|apna|104|seek|jobstreet|jobsdb|stepstone|xing|totaljobs|reed|cv-?library|infojobs|computrabajo|occ|bumeran|catho|gupy|pracuj|hh\.ru|bayt|naukrigulf|zhaopin|51job|liepin|boss|rozee|mynavi|rikunabi|jobkorea|saramin|jobindex|kariera|eluta|jobbank|workopolis)\b|\b(india|asia|apac|emea|europe|latam|china|japan|canada|uk|mexico|brazil)\b/i;
   const US_BOARD = [/^linkedin\b/i, /^indeed\b/i, /^glassdoor\b/i, /^ziprecruiter\b/i, /^dice\b/i, /^built ?in\b/i, /^monster\b(?!.*india)/i, /^careerbuilder\b/i];
+  // Nor a board for one group or one trade: "Job Board" > "WiCyS Job Board" (Women in CyberSecurity) went out for
+  // Carnegie Mellon, picked because it repeats the category's own words (nightly audit 2026-12-12).
+  const GROUP_BOARD = /\b(wicys|women|womens|veterans?|military|diversity|hbcu|hispanic|latin[oax]s?|lgbtq?\+?|disabilit\w*|society|association|chronicle|higher ?ed\w*|faculty|academic\w*)\b/i;
+  /** The names to look for inside a "How did you hear" category: the person's boards, never the category's own name. */
+  function heardNames(names, category) {
+    const k = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return (names || []).filter((n) => n && k(n) !== k(category) && !/^(online )?job (board|site)s?$|^other( job board)?$|^social media$|^internet$|^online( source)?$/i.test(String(n).trim()));
+  }
   function heardLeaf(labels) {
-    const ok = (labels || []).filter((t) => !ABROAD_BOARD.test(t) && !SCHOOLISH.test(t));
+    const ok = (labels || []).filter((t) => !ABROAD_BOARD.test(t) && !SCHOOLISH.test(t) && !GROUP_BOARD.test(t));
     for (const re of US_BOARD) { const hit = ok.find((t) => re.test(String(t).trim())); if (hit) return hit; }
     return ok.find((t) => /^other\b/i.test(String(t).trim())) || null;
   }
@@ -637,10 +645,13 @@
       if (sub.length && picked) {
         let leaf = null;
         for (const w of [match, value, ...alternates].filter(Boolean)) if ((leaf = exact(sub, w) || null)) break;
-        for (const w of [match, value, ...alternates].filter(Boolean)) if (!leaf && (leaf = bestMatch(sub, w, optText))) break;
+        // In a "How did you hear" list only a board's own name is searched for inside the category: "Job Board" found
+        // "WiCyS Job Board" (Carnegie Mellon, 2026-12-12).
+        const inside = heardList ? heardNames([match, value, ...alternates], picked) : [match, value, ...alternates].filter(Boolean);
+        for (const w of inside) if (!leaf && (leaf = bestMatch(sub, w, optText))) break;
         // No named board inside: "Other" before the first entry ("104", a
         // Taiwanese job site, under Kyndryl's "Job Board", 2026-11-10).
-        if (leaf && heardList && ABROAD_BOARD.test(optText(leaf))) leaf = null;
+        if (leaf && heardList && (ABROAD_BOARD.test(optText(leaf)) || GROUP_BOARD.test(optText(leaf)) || SCHOOLISH.test(optText(leaf)))) leaf = null;
         if (!leaf && heardList) {
           const name = heardLeaf(sub.map(optText));
           leaf = name ? sub.find((o) => optText(o) === name) : null;
@@ -1439,5 +1450,5 @@
     }
     return { filled: !!clean(el.value), text: String(el.value ?? "") };
   }
-  window.__jwGeneric = { schoolishMismatch, heardLeaf, fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
+  window.__jwGeneric = { schoolishMismatch, heardLeaf, heardNames, fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
 })();
