@@ -4,14 +4,15 @@ import { UsersSkeleton } from "../components/skeletons/PageSkeletons";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { CheckIcon, ClipboardDocumentIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { collection, getDocs, doc, onSnapshot, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "../firebase";
 import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "../components/UserAvatar";
-import { ActionButton, Badge, RadioCardGroup, SectionCard, Switch, TextInput, cardDividerCls, cn, eyebrowCls, hintCls, labelCls } from "../components/kit";
+import Presence from "../components/Presence";
+import { ActionButton, Badge, RadioCardGroup, SectionCard, Switch, TextInput, cardDividerCls, cn, hintCls, labelCls } from "../components/kit";
 import { Clock, CreditCard } from "lucide-react";
 import type { AuthUser } from "../types";
 import {
@@ -23,7 +24,18 @@ import {
   type AdminUsersListResponse,
   type Invite,
   type InviteAccountType,
+  type UserPresence,
 } from "../types/admin";
+
+/** Who is around, from a user document: the latest of the page's heartbeat and the sign-ins, whether a sign-in is
+ *  still open, and where the last one was from. */
+function presenceOf(x: AdminUserDoc): UserPresence {
+  const ms = timestampMillis;
+  const sessions = [x.activeSession, ...Object.values(x.activeSessions || {})].filter((s): s is NonNullable<typeof s> => !!s?.token);
+  const newest = [...sessions].sort((a, b) => (ms(b.registeredAt) || 0) - (ms(a.registeredAt) || 0))[0];
+  const seen = Math.max(ms(x.lastSeenAt) || 0, ms(x.lastLogin?.at) || 0, ...sessions.map((s) => ms(s.registeredAt) || 0));
+  return { lastSeenAt: seen || null, hasLiveSession: sessions.length > 0, location: x.lastLogin?.location || newest?.location || null };
+}
 
 function inviteSignupLink(code: string): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "https://jobwatch.akashramasani.com";
@@ -385,6 +397,20 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function AdminUsers({ user }: { user: AuthUser }) {
   const [usersList, setUsersList] = useState<AdminUserListRow[]>([]);
+  // Who is online, live: the user documents carry each person's heartbeat and sign-ins. The clock moves every half
+  // minute so "Active 3m ago" and the end of the online window show without a change in the data.
+  const [presence, setPresence] = useState<Record<string, UserPresence>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNowMs(Date.now()), 30_000);
+    const stop = onSnapshot(collection(db, "users"), (snap) => {
+      const next: Record<string, UserPresence> = {};
+      snap.forEach((d) => { next[d.id] = presenceOf(d.data() as AdminUserDoc); });
+      setPresence(next);
+      setNowMs(Date.now());
+    }, (err) => console.warn("AdminUsers: presence subscription failed", err));
+    return () => { clearInterval(tick); stop(); };
+  }, []);
   const [invitesList, setInvitesList] = useState<Invite[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -627,8 +653,9 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
 
           {/* ── Registered Users ── */}
           {/* In the site's card (the owner, 2026-12-11: Last active and Deactivate moved from row to row). Every row has
-              the same four columns: the person, Last active, the account action, AI access. A row with no action keeps
-              its column empty, so nothing shifts. */}
+              the same four columns: the person, who is around (Online with its green dot, or "Active 3h ago", and
+              where they last signed in: the owner, 2026-12-12), the account action, AI access. A row with no action
+              keeps its column empty, so nothing shifts. */}
           <SectionCard
             title="Registered users"
             description="Every account with access to JobWatch."
@@ -643,8 +670,11 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                   const isOwner = u.id === ADMIN_UID;
                   const hasAccess = isOwner || u.aiAccess === true;
                   const status = u.accountStatus || "active";
+                  // Until the live documents arrive (or for an account with no record of its own): Auth's last sign-in.
+                  const live = presence[u.id];
+                  const seen: UserPresence = { lastSeenAt: live?.lastSeenAt ?? u.lastSignInTime ?? null, hasLiveSession: live?.hasLiveSession ?? false, location: live?.location ?? null };
                   return (
-                    <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 py-5 sm:grid-cols-[minmax(0,1fr)_9.5rem_8rem_5.5rem]">
+                    <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 py-5 sm:grid-cols-[minmax(0,1fr)_12rem_8rem_5.5rem]">
                       <div className="flex min-w-0 items-center gap-4">
                         <UserAvatar uid={u.id} avatarUrl={u.avatarUrl} name={u.fullName} email={u.email} size="md" className="rounded-xl ring-1 ring-gray-900/10" />
                         <div className="min-w-0">
@@ -654,15 +684,11 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                             {isOwner && <Badge>Owner</Badge>}
                           </div>
                           <p className="truncate text-sm/6 text-gray-500">{u.email || "No email"}</p>
+                          <Presence presence={seen} nowMs={nowMs} className="mt-1 sm:hidden" />
                         </div>
                       </div>
 
-                      <div className="hidden sm:block">
-                        <p className={eyebrowCls}>Last active</p>
-                        <p className="mt-1 text-sm tabular-nums text-gray-900">
-                          {u.lastSignInTime ? new Date(u.lastSignInTime).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Never"}
-                        </p>
-                      </div>
+                      <Presence presence={seen} nowMs={nowMs} className="hidden sm:block" />
 
                       <div className="col-start-2 row-start-1 flex justify-end sm:col-start-auto sm:row-start-auto">
                         {(status === "pending" || status === "deactivated") ? (

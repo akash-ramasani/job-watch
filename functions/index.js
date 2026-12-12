@@ -582,7 +582,10 @@ exports.registerSession = onRequest(
         else sessions[k] = x;
       }
       sessions[kind] = sessionData;
-      await userRef.set({ activeSession: sessionData, activeSessions: sessions }, { mergeFields: ["activeSession", "activeSessions"] });
+      // lastLogin: where and on what the person last signed in, kept after they sign out (the Users page shows it;
+      // the owner, 2026-12-12). lastSeenAt: the page's own heartbeat keeps it current (src/hooks/usePresence.ts).
+      const lastLogin = { at: admin.firestore.FieldValue.serverTimestamp(), location: locationStr, network: network || null, label, deviceType };
+      await userRef.set({ activeSession: sessionData, activeSessions: sessions, lastLogin, lastSeenAt: admin.firestore.FieldValue.serverTimestamp() }, { mergeFields: ["activeSession", "activeSessions", "lastLogin", "lastSeenAt"] });
 
       // ── LAYER 5: Audit log ──
       const deviceInfo = { browser, os, deviceType, location: locationStr };

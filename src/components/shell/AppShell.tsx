@@ -8,6 +8,7 @@ import { trackPageView } from "../../lib/analytics";
 import { useAuth } from "../../contexts/AuthContext";
 import { liftRestoringCover } from "../../contexts/signedInHint";
 import { signOutThisDevice, useSessionGuard } from "../../hooks/useSessionGuard";
+import { usePresence } from "../../hooks/usePresence";
 import TopBar from "../TopBar";
 import Footer from "../Footer";
 import { PageFallback } from "../auth/guards";
@@ -78,6 +79,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   // ── Single-session enforcement ──
   const { ejected, ejectedDeviceInfo, handleEjectedSignOut } = useSessionGuard(user);
+  // "Online" on the Users page: a beat while a page is open and in view (not once this device was signed out).
+  usePresence(user?.uid, !!userMeta && !ejected);
   // The modal's code is fetched the first time it is needed, and it then stays mounted, so it can fade out.
   const [modalNeeded, setModalNeeded] = useState(false);
   if (ejected && !modalNeeded) setModalNeeded(true);

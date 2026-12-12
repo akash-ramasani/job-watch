@@ -450,3 +450,8 @@ input[type="password"]:not(:placeholder-shown) { font-family: Verdana, "Segoe UI
 /* The signed-in page's frame, drawn from the server's HTML before any script runs (see RESTORING_SKELETON in
    src/app/layout.tsx): shown only while the restoring cover is up. */
 #jw-restoring-skeleton { display: none; }
+
+/* "Online" on the Users page (components/Presence.tsx): a ring that grows out of the dot and fades. */
+@keyframes presence-pulse { 0% { transform: scale(1); opacity: 0.55; } 100% { transform: scale(1.9); opacity: 0; } }
+.presence-pulse { animation: presence-pulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .presence-pulse { animation: none; } }

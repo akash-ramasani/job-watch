@@ -16,6 +16,7 @@ export interface LazyFirestore {
   getDoc: Sdk["getDoc"];
   onSnapshot: Sdk["onSnapshot"];
   updateDoc: Sdk["updateDoc"];
+  serverTimestamp: Sdk["serverTimestamp"];
 }
 
 let loading: Promise<LazyFirestore> | null = null;
@@ -23,7 +24,7 @@ let loading: Promise<LazyFirestore> | null = null;
 export function loadFirestore(): Promise<LazyFirestore> {
   if (!loading) {
     loading = Promise.all([import("firebase/firestore"), import("../firestore")])
-      .then(([sdk, { db }]) => ({ db, doc: sdk.doc, getDoc: sdk.getDoc, onSnapshot: sdk.onSnapshot, updateDoc: sdk.updateDoc }))
+      .then(([sdk, { db }]) => ({ db, doc: sdk.doc, getDoc: sdk.getDoc, onSnapshot: sdk.onSnapshot, updateDoc: sdk.updateDoc, serverTimestamp: sdk.serverTimestamp }))
       .catch((err) => {
         // A failed download (offline, a deploy in between): the next call tries again.
         loading = null;

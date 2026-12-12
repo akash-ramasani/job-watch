@@ -142,7 +142,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (stopped) return;
         const unsubMeta = onSnapshot(doc(db, "users", uid), (snap) => {
           const data = snap.exists() ? (snap.data() as UserMeta) : null;
-          setUserMeta(data);
+          // The heartbeat (hooks/usePresence) rewrites lastSeenAt every few minutes: when nothing else changed, the
+          // pages keep the object they have (the Profile form reloads from it, the Jobs list filters by it).
+          const rest = (m: UserMeta | null) => { if (!m) return ""; const { lastSeenAt: _seen, ...other } = m as UserMeta & { lastSeenAt?: unknown }; return JSON.stringify(other); };
+          setUserMeta((prev) => (prev && data && rest(prev) === rest(data) ? prev : data));
           // Backfill avatar for legacy users that signed up before avatars existed.
           // (The avatar code brings Firebase Storage with it, so it is loaded only for them.)
           if (data && !data.avatarUrl) {

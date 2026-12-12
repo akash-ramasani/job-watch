@@ -126,8 +126,24 @@ export interface Invite {
 /** `users/{uid}` as the Users page reads it: UserMeta plus the fields it lacks. */
 export type AdminUserDoc = UserMeta & {
   lastFetchAt?: FirestoreDate | null;
-  activeSession?: ActiveSession & { registeredAt?: FirestoreDate | null };
+  activeSession?: (ActiveSession & { registeredAt?: FirestoreDate | null; location?: string | null }) | null;
+  /** One signed-in computer and one phone or tablet at most, by kind. Empty when signed out everywhere. */
+  activeSessions?: Record<string, { token?: string; location?: string | null; registeredAt?: FirestoreDate | null } | null> | null;
+  /** When a page of JobWatch was last open and in view (hooks/usePresence). */
+  lastSeenAt?: FirestoreDate | null;
+  /** The last sign-in, kept after signing out (registerSession). */
+  lastLogin?: { at?: FirestoreDate | null; location?: string | null; label?: string | null; deviceType?: string | null } | null;
 };
+
+/** Who is around, for the Users page: read live from the user documents. */
+export interface UserPresence {
+  /** Last seen or last signed in, epoch millis; null when never. */
+  lastSeenAt: number | null;
+  /** Still signed in somewhere. */
+  hasLiveSession: boolean;
+  /** Where they last signed in ("San Francisco, California"). */
+  location: string | null;
+}
 
 /**
  * A row of the Users list. Not AdminUserRow itself: the page reduces the user
