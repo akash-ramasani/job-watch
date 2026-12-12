@@ -65,6 +65,9 @@ const { claudeChatClient } = require("./lib/claudeClient.cjs");
 let Anthropic = null;
 const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
+// The private half of the extension's push key (lib/extPush.cjs), set once with
+// firebase functions:secrets:set EXT_PUSH_VAPID_PRIVATE
+const EXT_PUSH_VAPID_PRIVATE = defineSecret("EXT_PUSH_VAPID_PRIVATE");
 
 // Models for every text feature, all on Claude (lib/claudeClient.cjs). The
 // names stay from the OpenAI days so the call sites are unchanged. Fast tier:
@@ -961,6 +964,23 @@ async function enqueueForScoring(ownerUid, jobs) {
   return n;
 }
 
+/**
+ * Moves the apply signal (users/{uid}/syncState/applySignal) and tells the extension at once with a silent push
+ * (lib/extPush.cjs), so it fetches its queue without reading the signal every second. `fields` are added to the
+ * signal (the job that set it off). Never throws.
+ */
+async function moveApplySignal(uid, fields = {}, why = "apply") {
+  await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set(
+    { ...fields, at: admin.firestore.FieldValue.serverTimestamp(), n: admin.firestore.FieldValue.increment(1) },
+    { merge: true }
+  ).catch((err) => logger.warn(`apply signal write failed for ${uid}: ${err?.message || err}`));
+  let privateKey = "";
+  try { privateKey = EXT_PUSH_VAPID_PRIVATE.value(); } catch { /* not bound to this function: the extension's slow check finds it */ }
+  const r = await require("./lib/extPush.cjs").pushToExtension(uid, { type: why }, { db, privateKey, log: (...a) => logger.warn("extension push:", ...a) })
+    .catch(() => ({ sent: 0, dropped: 0 }));
+  if (r.sent || r.dropped) logger.info(`extension push for ${uid} (${why}): sent ${r.sent}${r.dropped ? `, dropped ${r.dropped} gone` : ""}`);
+}
+
 /** Scores jobs for one user, then moves their apply signal if one qualifies. */
 async function scoreAndSignal(uid, jobs, opts = {}) {
   const collect = [];
@@ -984,10 +1004,7 @@ async function writeApplySignal(uid, results) {
   if (!hit) return null;
   // Their tailored resumes start now (exports.warmTailoredResume), before the extension has heard of them.
   const warm = queueResumeWarm(uid, hits.map((h) => h.jobId)).catch(() => {});
-  await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set(
-    { at: admin.firestore.FieldValue.serverTimestamp(), jobId: hit.jobId, score: hit.score, n: admin.firestore.FieldValue.increment(1) },
-    { merge: true }
-  );
+  await moveApplySignal(uid, { jobId: hit.jobId, score: hit.score }, "apply");
   await warm;
   logger.info(`apply signal for ${uid}: ${hit.jobId} scored ${hit.score}; resume head start for ${Math.min(5, hits.length)} job(s)`);
   return hit;
@@ -1014,7 +1031,7 @@ exports.scoreQueuedJobs = onDocumentCreated(
     concurrency: 1,
     maxInstances: 4,
     retry: false,
-    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY],
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY, EXT_PUSH_VAPID_PRIVATE],
   },
   async (event) => {
     const ref = scoreQueueCol().doc(event.params.id);
@@ -1069,7 +1086,7 @@ exports.syncHousekeeping = onSchedule(
     memory: "1GiB",
     cpu: 1,
     maxInstances: 1,
-    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY],
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY, EXT_PUSH_VAPID_PRIVATE],
   },
   async () => {
     const until = Date.now() + BACKLOG_MS;
@@ -6685,7 +6702,30 @@ const { rebuildAggregations } = require("./lib/aggregations.cjs");
  * an application the automatic tries could not finish (it is tried by itself 10 to 15 minutes after it stops, up to
  * three times; after that it waits here).
  */
-exports.retryApplication = onCall({ region: REGION, maxInstances: 5 }, async (request) => {
+/**
+ * The extension's push subscription (lib/extPush.cjs): kept for the person, and answered with a "hello" push, so
+ * the extension knows its pushes arrive before it stops reading the apply signal every second.
+ */
+exports.registerExtensionPush = onCall({ region: REGION, maxInstances: 5, secrets: [EXT_PUSH_VAPID_PRIVATE] }, async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+  const extPush = require("./lib/extPush.cjs");
+  const sub = extPush.cleanSubscription(request.data?.subscription);
+  if (!sub) throw new HttpsError("invalid-argument", "Not a push subscription.");
+  const ref = db.collection("users").doc(uid).collection("syncState").doc("extPush");
+  const now = Date.now();
+  await db.runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data()?.subs || [];
+    tx.set(ref, { subs: extPush.withSubscription(cur, sub, now), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  });
+  let privateKey = "";
+  try { privateKey = EXT_PUSH_VAPID_PRIVATE.value(); } catch { /* not set yet */ }
+  const r = await extPush.pushToExtension(uid, { type: "hello" }, { db, privateKey, log: (...a) => logger.warn("extension push:", ...a) });
+  logger.info(`registerExtensionPush: uid=${uid} hello sent=${r.sent}`);
+  return { ok: true, publicKey: extPush.PUBLIC_KEY, hello: r.sent > 0 };
+});
+
+exports.retryApplication = onCall({ region: REGION, maxInstances: 5, secrets: [EXT_PUSH_VAPID_PRIVATE] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
   if (!(await isMember(uid))) throw new HttpsError("permission-denied", "This account is not active.");
@@ -6694,7 +6734,7 @@ exports.retryApplication = onCall({ region: REGION, maxInstances: 5 }, async (re
   const r = await retryApplicationNow({ db, uid, id });
   if (!r.ok) throw new HttpsError(r.why === "not found" ? "not-found" : "failed-precondition", `This application cannot be retried: ${r.why}.`);
   // The extension watches this document: it fetches its queue within a second and finds the retry first.
-  await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set({ at: admin.firestore.FieldValue.serverTimestamp(), n: admin.firestore.FieldValue.increment(1) }, { merge: true }).catch(() => {});
+  await moveApplySignal(uid, {}, "retry");
   logger.info(`retryApplication: uid=${uid} ${id}`);
   return { ok: true };
 });
@@ -6702,7 +6742,7 @@ exports.retryApplication = onCall({ region: REGION, maxInstances: 5 }, async (re
 exports.sweepApplications = onSchedule(
   // 2026-12-11: every 5 minutes (it was every 30): a stopped application is tried again 10 to 15 minutes after it
   // stopped (lib/apply/sweep.cjs SETTLE_MS). It reads the application summaries, not every record.
-  { region: REGION, schedule: "every 5 minutes", timeZone: "America/Los_Angeles", timeoutSeconds: 540, memory: "512MiB", maxInstances: 1 },
+  { region: REGION, schedule: "every 5 minutes", timeZone: "America/Los_Angeles", timeoutSeconds: 540, memory: "512MiB", maxInstances: 1, secrets: [EXT_PUSH_VAPID_PRIVATE] },
   async () => {
     // The posting dates below are asked of the boards twice an hour, as before, not on every run.
     const datesNow = new Date().getMinutes() % 30 < 5;
@@ -6716,7 +6756,7 @@ exports.sweepApplications = onSchedule(
         const r = await sweepStopped({ db, uid, adminUid: ADMIN_UID });
         if (r.checked || r.writes) logger.info(`sweepApplications: uid=${uid} checked=${r.checked} writes=${r.writes} min=${r.minScore} ${JSON.stringify(r.outcomes)} ms=${Date.now() - t0}`);
         // A retry just marked: the extension hears of it at once (it watches the apply signal), not at its next look.
-        if (r.outcomes?.retry > 0) await db.collection("users").doc(uid).collection("syncState").doc("applySignal").set({ at: admin.firestore.FieldValue.serverTimestamp(), n: admin.firestore.FieldValue.increment(1) }, { merge: true }).catch(() => {});
+        if (r.outcomes?.retry > 0) await moveApplySignal(uid, {}, "retry");
         if (!datesNow) continue;
         // "Job posted" for submissions of the last 3 days still without it (the board did not answer at the submit).
         const since = new Date(Date.now() - 3 * 86400000).toISOString();

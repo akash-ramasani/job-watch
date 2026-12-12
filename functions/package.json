@@ -26,6 +26,7 @@
     "p-limit": "^4.0.0",
     "pdf-parse": "^1.1.4",
     "pdfkit": "^0.15.2",
+    "web-push": "^4.0.0",
     "zipcodes": "^8.0.0"
   },
   "devDependencies": {

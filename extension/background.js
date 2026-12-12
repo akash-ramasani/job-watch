@@ -1134,13 +1134,66 @@ async function refreshQueue() {
 // at once a minute (chrome.alarms cannot fire more often than every 30 seconds). Each round's storage and network
 // calls also keep the worker from being put to sleep; the one-minute alarm stays as the fallback.
 const SIGNAL_WATCH_MS = 1000; // 2026-12-11: 3 s → 1 s (one small read a second; a scored job starts up to 2 s sooner)
+// With pushes arriving (extPush below), the read is only a net for a push that went missing: every 30 seconds.
+const SIGNAL_WATCH_PUSHED_MS = 30 * 1000;
 let signalWatching = false;
+
+// ── Told by the server, not asking it (the owner, 2026-12-12) ───────────────────────────────────────────────────────
+// The server sends a silent web push the moment it moves the apply signal (a job scored high enough, a retry marked:
+// functions/lib/extPush.cjs). The worker wakes, takes it as the signal moving, and fetches its queue at once. That
+// replaces reading the signal every second (about 75,000 reads a day) with a read every 30 seconds as a net.
+// Pushes count as working once one has arrived (the server answers a new subscription with "hello"); a signal that
+// moved with no push in front of it (the net caught it) puts the one-second read back until the next push.
+// Chrome 121+ lets an extension take a push without showing a notification (userVisibleOnly: false).
+const EXT_PUSH_PUBLIC_KEY = "BIEVlqt-kaup8gy5RrXHvd5imjO5URCGXnlt585gg0nnxl9XENr6zSznxANVAC1hkmIRIH33cGVqvLSPvRvZJD4";
+const EXT_PUSH_KEY = "jwExtPush"; // { endpoint, sentAt, lastPushAt, ok }
+let pushOk = false;
+chrome.storage.local.get(EXT_PUSH_KEY).then((v) => { pushOk = !!v?.[EXT_PUSH_KEY]?.ok; }).catch(() => {});
+function b64urlToBytes(s) {
+  const pad = "=".repeat((4 - (s.length % 4)) % 4);
+  const raw = atob((s + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+/** Subscribes this Chrome profile and hands the subscription to the server (once a day, or when it changed). */
+async function extPushRegister(force = false) {
+  try {
+    if (!self.registration?.pushManager) return;
+    const { jwUid } = await chrome.storage.local.get("jwUid");
+    if (!jwUid) return;
+    let sub = await self.registration.pushManager.getSubscription();
+    if (!sub) sub = await self.registration.pushManager.subscribe({ userVisibleOnly: false, applicationServerKey: b64urlToBytes(EXT_PUSH_PUBLIC_KEY) });
+    const saved = (await chrome.storage.local.get(EXT_PUSH_KEY))[EXT_PUSH_KEY] || {};
+    if (!force && saved.endpoint === sub.endpoint && saved.uid === jwUid && Date.now() - (saved.sentAt || 0) < 24 * 3600e3) return;
+    await callFunction("registerExtensionPush", { subscription: sub.toJSON() });
+    await chrome.storage.local.set({ [EXT_PUSH_KEY]: { ...saved, endpoint: sub.endpoint, uid: jwUid, sentAt: Date.now() } });
+  } catch (e) {
+    console.warn("[JobWatch] push subscription failed (the apply signal is read every second instead):", e?.message);
+  }
+}
+// At the top level, so a push wakes the worker straight into it.
+self.addEventListener("push", (event) => {
+  let msg = {};
+  try { msg = event.data ? event.data.json() : {}; } catch (_) { /* an empty push still means "look" */ }
+  event.waitUntil((async () => {
+    pushOk = true;
+    const saved = (await chrome.storage.local.get(EXT_PUSH_KEY))[EXT_PUSH_KEY] || {};
+    await chrome.storage.local.set({ [EXT_PUSH_KEY]: { ...saved, ok: true, lastPushAt: Date.now() } });
+    if (msg.type === "hello") return;
+    const st = await autoState();
+    if (!st.on) return;
+    signalRead.at = 0; // read the signal fresh: the queue is fetched because it moved
+    await withAutoLock(async () => { const cur = await autoState(); if (cur.on && cur.nextAt) { cur.nextAt = 0; await saveAuto(cur); } });
+    autoTick();
+    signalWatch();
+  })());
+});
+self.addEventListener("pushsubscriptionchange", (event) => { event.waitUntil(extPushRegister(true)); });
 async function signalWatch() {
   if (signalWatching) return;
   signalWatching = true;
   try {
     for (;;) {
-      await new Promise((r) => setTimeout(r, SIGNAL_WATCH_MS));
+      await new Promise((r) => setTimeout(r, pushOk ? SIGNAL_WATCH_PUSHED_MS : SIGNAL_WATCH_MS));
       const st = await autoState();
       if (!st.on) break;
       if ((st.pausedUntil && Date.now() < st.pausedUntil) || st.running.length >= AUTO_MAX_RUNNING || autoBusy) continue;
@@ -1149,6 +1202,9 @@ async function signalWatch() {
       signalRead.at = 0; // a fresh read, not the tick's 15-second copy
       const v = await applySignal();
       if (v === null || v === autoQueue.signal) continue;
+      // The net caught a move: had a push come, the queue would hold this signal already. Pushes are not to be
+      // trusted until the next one arrives, so the read goes back to every second.
+      if (pushOk) { pushOk = false; console.log("[JobWatch] the apply signal moved with no push: reading it every second again"); }
       await withAutoLock(async () => { const cur = await autoState(); if (cur.on && cur.nextAt) { cur.nextAt = 0; await saveAuto(cur); } });
       autoTick();
     }
@@ -1426,7 +1482,7 @@ async function autoTick() {
     }
     const paused = !!(st0.pausedUntil && Date.now() < st0.pausedUntil);
     keepAwake(!paused || st0.running.length > 0);
-    if (st0.on) signalWatch(); // starts once; ends by itself when auto-apply is turned off
+    if (st0.on) { signalWatch(); extPushRegister(); } // the watch starts once and ends when auto-apply is turned off
     for (const j of st0.running) {
       const alive = j.tabId ? await chrome.tabs.get(j.tabId).then(() => true).catch(() => false) : true;
       // An Oracle tab is kept awake as the test runs' were (a hidden tab froze 4-5 minutes in).
