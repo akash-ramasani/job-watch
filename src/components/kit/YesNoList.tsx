@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { cn } from "./tokens";
 import cards from "./YesNoCards.module.css";
@@ -37,11 +37,12 @@ export function YesNoList({
   );
 }
 
-const OPTIONS = ["Yes", "No"] as const;
+// Yes with a tick, No with a cross, as on the pill switch they replaced (the owner, 2026-12-11).
+const OPTIONS = [{ answer: "Yes", Icon: Check }, { answer: "No", Icon: X }] as const;
 
 /**
  * Yes and No as two small cards, the size of the switch (YesNoCards.module.css). The one not chosen is a plain card;
- * the chosen one grows a notch at its top-left corner with the check in it. Real radio buttons under the cards: the
+ * the chosen one grows a notch at its top-left corner with its mark in it: a tick for Yes, a cross for No. Real radio buttons under the cards: the
  * arrow keys move between the two, and a screen reader says "1 of 2". Neither is checked until the question has an
  * answer.
  */
@@ -50,11 +51,11 @@ function YesNoCards({ name, value, onChange, labelledBy }: { name: string; value
   const [live, setLive] = useState(false);
   return (
     <div role="radiogroup" aria-labelledby={labelledBy} className={cards.group}>
-      {OPTIONS.map((answer) => (
+      {OPTIONS.map(({ answer, Icon }) => (
         <label key={answer} className={cards.card} data-live={live ? "" : undefined}>
           <span aria-hidden className={cards.outline}><span className={cards.shape} /></span>
           <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => { setLive(true); onChange(answer); }} className={cards.input} />
-          <span aria-hidden className={cards.badge}><Check strokeWidth={3} /></span>
+          <span aria-hidden className={cards.badge}><Icon strokeWidth={3} /></span>
           <span className={cards.text}>{answer}</span>
         </label>
       ))}
