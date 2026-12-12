@@ -8,7 +8,7 @@
  * Web Push with VAPID (Chrome 121+ lets an extension take pushes with no notification shown:
  * developer.chrome.com/docs/extensions/how-to/integrate/web-push). The extension subscribes with PUBLIC_KEY and
  * hands its subscription to registerExtensionPush, which keeps it in users/{uid}/syncState/extPush. The private
- * key is the EXT_PUSH_VAPID_PRIVATE secret. A subscription the push service says is gone (404/410) is dropped.
+ * key is the JW_PUSH_VAPID_PRIVATE secret. A subscription the push service says is gone (404/410) is dropped.
  */
 const PUBLIC_KEY = "BIEVlqt-kaup8gy5RrXHvd5imjO5URCGXnlt585gg0nnxl9XENr6zSznxANVAC1hkmIRIH33cGVqvLSPvRvZJD4";
 const SUBJECT = "mailto:noreply@jobwatch.akashramasani.com";

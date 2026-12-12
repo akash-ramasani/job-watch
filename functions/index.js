@@ -66,8 +66,8 @@ let Anthropic = null;
 const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 // The private half of the extension's push key (lib/extPush.cjs), set once with
-// firebase functions:secrets:set EXT_PUSH_VAPID_PRIVATE
-const EXT_PUSH_VAPID_PRIVATE = defineSecret("EXT_PUSH_VAPID_PRIVATE");
+// firebase functions:secrets:set JW_PUSH_VAPID_PRIVATE
+const JW_PUSH_VAPID_PRIVATE = defineSecret("JW_PUSH_VAPID_PRIVATE");
 
 // Models for every text feature, all on Claude (lib/claudeClient.cjs). The
 // names stay from the OpenAI days so the call sites are unchanged. Fast tier:
@@ -975,7 +975,7 @@ async function moveApplySignal(uid, fields = {}, why = "apply") {
     { merge: true }
   ).catch((err) => logger.warn(`apply signal write failed for ${uid}: ${err?.message || err}`));
   let privateKey = "";
-  try { privateKey = EXT_PUSH_VAPID_PRIVATE.value(); } catch { /* not bound to this function: the extension's slow check finds it */ }
+  try { privateKey = JW_PUSH_VAPID_PRIVATE.value(); } catch { /* not bound to this function: the extension's slow check finds it */ }
   const r = await require("./lib/extPush.cjs").pushToExtension(uid, { type: why }, { db, privateKey, log: (...a) => logger.warn("extension push:", ...a) })
     .catch(() => ({ sent: 0, dropped: 0 }));
   if (r.sent || r.dropped) logger.info(`extension push for ${uid} (${why}): sent ${r.sent}${r.dropped ? `, dropped ${r.dropped} gone` : ""}`);
@@ -1031,7 +1031,7 @@ exports.scoreQueuedJobs = onDocumentCreated(
     concurrency: 1,
     maxInstances: 4,
     retry: false,
-    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY, EXT_PUSH_VAPID_PRIVATE],
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY, JW_PUSH_VAPID_PRIVATE],
   },
   async (event) => {
     const ref = scoreQueueCol().doc(event.params.id);
@@ -1086,7 +1086,7 @@ exports.syncHousekeeping = onSchedule(
     memory: "1GiB",
     cpu: 1,
     maxInstances: 1,
-    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY, EXT_PUSH_VAPID_PRIVATE],
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY, JW_PUSH_VAPID_PRIVATE],
   },
   async () => {
     const until = Date.now() + BACKLOG_MS;
@@ -6706,7 +6706,7 @@ const { rebuildAggregations } = require("./lib/aggregations.cjs");
  * The extension's push subscription (lib/extPush.cjs): kept for the person, and answered with a "hello" push, so
  * the extension knows its pushes arrive before it stops reading the apply signal every second.
  */
-exports.registerExtensionPush = onCall({ region: REGION, maxInstances: 5, secrets: [EXT_PUSH_VAPID_PRIVATE] }, async (request) => {
+exports.registerExtensionPush = onCall({ region: REGION, maxInstances: 5, secrets: [JW_PUSH_VAPID_PRIVATE] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
   const extPush = require("./lib/extPush.cjs");
@@ -6719,13 +6719,13 @@ exports.registerExtensionPush = onCall({ region: REGION, maxInstances: 5, secret
     tx.set(ref, { subs: extPush.withSubscription(cur, sub, now), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
   });
   let privateKey = "";
-  try { privateKey = EXT_PUSH_VAPID_PRIVATE.value(); } catch { /* not set yet */ }
+  try { privateKey = JW_PUSH_VAPID_PRIVATE.value(); } catch { /* not set yet */ }
   const r = await extPush.pushToExtension(uid, { type: "hello" }, { db, privateKey, log: (...a) => logger.warn("extension push:", ...a) });
   logger.info(`registerExtensionPush: uid=${uid} hello sent=${r.sent}`);
   return { ok: true, publicKey: extPush.PUBLIC_KEY, hello: r.sent > 0 };
 });
 
-exports.retryApplication = onCall({ region: REGION, maxInstances: 5, secrets: [EXT_PUSH_VAPID_PRIVATE] }, async (request) => {
+exports.retryApplication = onCall({ region: REGION, maxInstances: 5, secrets: [JW_PUSH_VAPID_PRIVATE] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
   if (!(await isMember(uid))) throw new HttpsError("permission-denied", "This account is not active.");
@@ -6742,7 +6742,7 @@ exports.retryApplication = onCall({ region: REGION, maxInstances: 5, secrets: [E
 exports.sweepApplications = onSchedule(
   // 2026-12-11: every 5 minutes (it was every 30): a stopped application is tried again 10 to 15 minutes after it
   // stopped (lib/apply/sweep.cjs SETTLE_MS). It reads the application summaries, not every record.
-  { region: REGION, schedule: "every 5 minutes", timeZone: "America/Los_Angeles", timeoutSeconds: 540, memory: "512MiB", maxInstances: 1, secrets: [EXT_PUSH_VAPID_PRIVATE] },
+  { region: REGION, schedule: "every 5 minutes", timeZone: "America/Los_Angeles", timeoutSeconds: 540, memory: "512MiB", maxInstances: 1, secrets: [JW_PUSH_VAPID_PRIVATE] },
   async () => {
     // The posting dates below are asked of the boards twice an hour, as before, not on every run.
     const datesNow = new Date().getMinutes() % 30 < 5;
