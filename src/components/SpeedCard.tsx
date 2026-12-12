@@ -298,46 +298,86 @@ const panel = "rounded-3xl bg-white p-7 ring-1 ring-[rgba(26,25,25,0.1)] sm:p-9"
 const muted = "text-[rgba(26,25,25,0.5)]";
 
 const INK = "#1a1919";
-const SOFT = "rgba(26,25,25,0.16)"; // what is left out of the times: drawn, but quiet
+const OVER = "#e3e1df"; // over a day: left out of the times, so drawn quiet
+// The spans of time, fastest to slowest, as one blue from dark to light (the site's navy and blue), and the text that
+// reads on each. One order everywhere: the split bar, its list, and the thin bar on each board's tile.
+const BAND_COLORS = ["#112d5b", "#2c57a3", "#5683d2", "#94b0e4", "#cfdcf3"];
+const BAND_INK = ["#ffffff", "#ffffff", "#ffffff", "#1a1919", "#1a1919"];
+// A job board's own colour on a white card (as on the other pages; Oracle's is new here).
+const BOARD_COLOR: Record<string, string> = { greenhouse: "#1a1919", ashby: "#5683d2", workday: "#112d5b", oracle: "#c2410c", lever: "#a8b300", rippling: "#6e6a68" };
+
+interface Part { label: string; n: number; color: string; ink: string }
+/** The spans of time with their counts, and "Over a day" last. */
+function partsOf(s: BoardStats): Part[] {
+  const bands = s.bands && s.bands.length === BAND_LABELS.length ? s.bands : BAND_LABELS.map(() => 0);
+  return [...bands.map((n, i) => ({ label: BAND_LABELS[i], n, color: BAND_COLORS[i], ink: BAND_INK[i] })), { label: "Over a day", n: s.late || 0, color: OVER, ink: "rgba(26,25,25,0.6)" }];
+}
+
+/** A smooth line through points given in a 0..100 box (Catmull-Rom as cubic Béziers), kept above the floor. */
+function curve(pts: { x: number; y: number }[], floor = 100): string {
+  if (pts.length === 0) return "";
+  const cl = (y: number) => Math.min(floor, Math.max(0, y));
+  let d = `M${pts[0].x},${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    d += `C${(p1.x + (p2.x - p0.x) / 6).toFixed(2)},${cl(p1.y + (p2.y - p0.y) / 6).toFixed(2)} ${(p2.x - (p3.x - p1.x) / 6).toFixed(2)},${cl(p2.y - (p3.y - p1.y) / 6).toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
+  }
+  return d;
+}
 
 /**
- * How quickly applications go in: one bar per span of time, in order, with its share and its count. In place of
- * "9 in 10 within": the whole spread is on the page, and the slow ones are a bar, not a statistic.
+ * How quickly applications go in: the share in within 15 minutes as the figure, the week's applications as one bar
+ * split by span of time (dark is fast), and the list of spans with their shares. In place of "9 in 10 within".
  */
 function Bands({ all }: { all: BoardStats }) {
   const m = measured(all);
-  if (!m || !all.bands) return null;
-  const rows = [...all.bands.map((n, i) => ({ label: BAND_LABELS[i], n, out: false })), { label: "Over a day", n: all.late || 0, out: true }];
-  const max = Math.max(1, ...rows.map((r) => r.n));
+  if (!m) return null;
+  const parts = partsOf(all);
+  const slow = m.total - m.quick;
   return (
     <div className={panel}>
       <p className={`${eyebrow} ${muted}`}>How quickly they go in</p>
-      <p className="mt-3 text-[22px] font-medium leading-snug tracking-[-0.01em] text-[#1a1919]">
-        {pct(m.quick, m.total)}% of your applications are in within 15 minutes of the job being posted.
-      </p>
-      <ul className="mt-7 space-y-3.5">
-        {rows.map((r) => (
-          <li key={r.label} className="grid grid-cols-[6.75rem_minmax(0,1fr)] items-center gap-3" title={`${r.label}: ${r.n.toLocaleString()} of ${m.total.toLocaleString()} applications`}>
-            <span className={`text-sm ${r.out ? muted : "text-[#1a1919]"}`}>{r.label}</span>
-            <span className="flex items-center gap-2.5">
-              {r.n > 0 && <span aria-hidden className="h-5 min-w-[2px] rounded-r" style={{ width: `calc((100% - 6rem) * ${r.n / max})`, backgroundColor: r.out ? SOFT : INK }} />}
-              <span className="whitespace-nowrap text-sm tabular-nums"><span className="font-medium text-[#1a1919]">{pct(r.n, m.total)}%</span> <span className={muted}>{r.n.toLocaleString()}</span></span>
-            </span>
+      <div className="mt-4 flex flex-wrap items-end gap-x-5 gap-y-2">
+        <p className="text-6xl font-medium leading-none tracking-[-0.04em] text-[#1a1919]">{pct(m.quick, m.total)}<span className="text-3xl tracking-normal text-[rgba(26,25,25,0.45)]">%</span></p>
+        <p className={`max-w-[15rem] pb-1 text-sm leading-snug ${muted}`}>of your applications are in within 15 minutes of the job being posted.</p>
+      </div>
+
+      {/* The whole week as one bar: a block per span of time, as wide as its share. */}
+      <div className="mt-8 flex h-7 gap-0.5" role="img" aria-label={parts.map((x) => `${x.label}: ${pct(x.n, m.total)}%`).join(", ")}>
+        {parts.filter((x) => x.n > 0).map((x, i) => (
+          <div key={x.label} title={`${x.label}: ${x.n.toLocaleString()} of ${m.total.toLocaleString()} (${pct(x.n, m.total)}%)`} className="grow-x flex min-w-[3px] items-center rounded px-2 text-xs font-medium tabular-nums" style={{ flexGrow: x.n, flexBasis: 0, backgroundColor: x.color, color: x.ink, animationDelay: `${i * 70}ms` }}>
+            {x.n / m.total >= 0.06 && `${pct(x.n, m.total)}%`}
+          </div>
+        ))}
+      </div>
+      {/* Under it, which part of the bar the figure is. */}
+      <div className="mt-1.5 flex gap-0.5 text-[11px]">
+        {m.quick > 0 && <div className="min-w-0 rounded-b border-x border-b border-[rgba(26,25,25,0.25)] pb-0 pt-1.5" style={{ flexGrow: m.quick, flexBasis: 0 }} />}
+        {slow > 0 && <div style={{ flexGrow: slow, flexBasis: 0 }} />}
+      </div>
+      <p className="mt-1.5 text-[11px] font-medium text-[#1a1919]">Within 15 minutes</p>
+
+      <ul className="mt-6 grid grid-cols-1 gap-x-10 border-t border-[rgba(26,25,25,0.08)] pt-2 sm:grid-cols-2">
+        {parts.map((x) => (
+          <li key={x.label} className="flex items-center gap-2.5 border-b border-[rgba(26,25,25,0.06)] py-2.5 text-sm">
+            <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ backgroundColor: x.color }} />
+            <span className="text-[#1a1919]">{x.label}</span>
+            <span className="ml-auto tabular-nums"><span className="font-medium text-[#1a1919]">{pct(x.n, m.total)}%</span><span className={`ml-2 inline-block w-8 text-right ${muted}`}>{x.n.toLocaleString()}</span></span>
           </li>
         ))}
       </ul>
-      <p className={`mt-7 border-t border-[rgba(26,25,25,0.08)] pt-5 text-xs leading-relaxed ${muted}`}>
+      <p className={`mt-5 text-xs leading-relaxed ${muted}`}>
         {m.total.toLocaleString()} applications, last 7 days. &ldquo;Over a day&rdquo; are jobs posted more than a day before you applied
-        (older postings, or ones that waited). They are left out of the typical time.
+        (older postings, or ones that waited); they are left out of the typical time.
       </p>
     </div>
   );
 }
 
 /**
- * How many applications each day's time is drawn from: a column per day, those timed (in within a day) and, above
- * them and quiet, those over a day. A day with one application read "3.5 hr" (2026-12-12): this is the card that
- * shows why.
+ * How many applications each day's time is drawn from: two smooth lines over the week, all of the day's
+ * applications and, under it, those timed (in within a day). A day with one application read "3.5 hr"
+ * (2026-12-12): this is the card that shows why.
  */
 function Volume({ days, dayKeys }: { days: StageClockData["days"]; dayKeys: string[] }) {
   const cols = dayKeys.map((k) => {
@@ -346,73 +386,119 @@ function Volume({ days, dayKeys }: { days: StageClockData["days"]; dayKeys: stri
     const on = a?.bands ? a.bands.reduce((x, y) => x + y, 0) : a?.n || 0;
     return { k, on, late, total: on + late };
   });
+  const n = cols.length;
   const max = Math.max(1, ...cols.map((c) => c.total));
-  const PLOT = 150; // px
-  const h = (n: number) => (n > 0 ? Math.max(2, Math.round((n / max) * PLOT)) : 0);
+  const FLOOR = 94, TOP = 16; // the plot's floor and the highest point, in the 0..100 box (room above for the numbers)
+  const X = (i: number) => ((i + 0.5) / n) * 100;
+  const Y = (v: number) => FLOOR - (v / max) * (FLOOR - TOP);
+  const allPts = cols.map((c, i) => ({ x: X(i), y: Y(c.total) }));
+  const onPts = cols.map((c, i) => ({ x: X(i), y: Y(c.on) }));
+  const area = (pts: { x: number; y: number }[]) => `${curve(pts, FLOOR)}L${pts[n - 1].x},${FLOOR}L${pts[0].x},${FLOOR}Z`;
+  const sum = cols.reduce((a, c) => a + c.total, 0), timed = cols.reduce((a, c) => a + c.on, 0);
   return (
     <div className={panel}>
       <p className={`${eyebrow} ${muted}`}>Applications behind each day</p>
-      <p className={`mt-2 text-sm ${muted}`}>How many each day&rsquo;s time comes from. A day with only a few can swing a lot.</p>
-      <ol className="mt-8 grid grid-cols-7 items-end border-b border-[rgba(26,25,25,0.12)]" style={{ height: PLOT + 28 }}>
-        {cols.map((c) => (
-          <li key={c.k} tabIndex={0} aria-label={`${weekday(c.k)} ${shortDay(c.k)}: ${c.on} timed, ${c.late} over a day`} className="group relative flex h-full flex-col items-center justify-end outline-none">
-            <span className={`mb-1.5 text-xs font-medium tabular-nums ${c.total ? "text-[#1a1919]" : muted}`}>{c.total ? c.total.toLocaleString() : "0"}</span>
-            <span className="flex w-6 flex-col gap-0.5 group-hover:opacity-80 group-focus-visible:opacity-80" aria-hidden>
-              {c.late > 0 && <span className="rounded-t" style={{ height: h(c.late), backgroundColor: SOFT }} />}
-              {c.on > 0 && <span className={c.late > 0 ? "" : "rounded-t"} style={{ height: h(c.on), backgroundColor: INK }} />}
-            </span>
-            <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#1a1919] px-3 py-2 text-left text-xs text-white shadow-lg group-hover:block group-focus-visible:block">
-              <span className="block text-[11px] text-white/60">{weekday(c.k)}, {shortDay(c.k)}</span>
-              <span className="mt-0.5 block tabular-nums"><span className="font-medium">{c.on.toLocaleString()}</span> timed</span>
-              <span className="block tabular-nums"><span className="font-medium">{c.late.toLocaleString()}</span> over a day</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <p className="text-4xl font-medium leading-none tracking-[-0.03em] text-[#1a1919]">{sum.toLocaleString()}<span className={`ml-2 text-base font-normal tracking-normal ${muted}`}>this week</span></p>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[rgba(26,25,25,0.7)]">
+          <li className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-4 rounded-full" style={{ backgroundColor: INK }} /><span className="font-medium tabular-nums text-[#1a1919]">{timed.toLocaleString()}</span> timed</li>
+          <li className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-4 rounded-full bg-[repeating-linear-gradient(90deg,rgba(26,25,25,0.45)_0_3px,transparent_3px_6px)]" /><span className="font-medium tabular-nums text-[#1a1919]">{(sum - timed).toLocaleString()}</span> over a day</li>
+        </ul>
+      </div>
+
+      <div className="relative mt-6 h-44">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+          <defs>
+            <linearGradient id="vol-on" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={INK} stopOpacity="0.26" /><stop offset="1" stopColor={INK} stopOpacity="0" /></linearGradient>
+            <linearGradient id="vol-all" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#5683d2" stopOpacity="0.16" /><stop offset="1" stopColor="#5683d2" stopOpacity="0" /></linearGradient>
+          </defs>
+          <line x1="0" x2="100" y1={FLOOR} y2={FLOOR} stroke="rgba(26,25,25,0.12)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <path d={area(allPts)} fill="url(#vol-all)" />
+          <path d={curve(allPts, FLOOR)} fill="none" stroke="rgba(26,25,25,0.4)" strokeWidth="1.5" strokeDasharray="3 4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          <path d={area(onPts)} fill="url(#vol-on)" />
+          <path d={curve(onPts, FLOOR)} fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {/* A column per day over the plot: its number above its point, and on hover a hairline and the two counts. */}
+        <ol className="absolute inset-0 grid grid-cols-7">
+          {cols.map((c, i) => (
+            <li key={c.k} tabIndex={0} aria-label={`${weekday(c.k)} ${shortDay(c.k)}: ${c.on} timed, ${c.late} over a day`} className="group relative outline-none">
+              <span aria-hidden className="absolute inset-y-0 left-1/2 hidden w-px -translate-x-1/2 bg-[rgba(26,25,25,0.14)] group-hover:block group-focus-visible:block" />
+              <span className={`absolute left-1/2 -translate-x-1/2 -translate-y-full pb-2 text-xs font-medium tabular-nums ${c.total ? "text-[#1a1919]" : muted}`} style={{ top: `${allPts[i].y}%` }}>{c.total.toLocaleString()}</span>
+              <span aria-hidden className={`absolute left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white ${i === n - 1 ? "size-3" : ""}`} style={{ top: `${onPts[i].y}%`, backgroundColor: INK }} />
+              <span role="tooltip" className="pointer-events-none absolute left-1/2 top-0 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-xl bg-[#1a1919] px-3.5 py-2.5 text-left text-xs text-white shadow-xl group-hover:block group-focus-visible:block">
+                <span className="block text-[11px] text-white/55">{weekday(c.k)}, {shortDay(c.k)}</span>
+                <span className="mt-1 block tabular-nums"><span className="font-medium">{c.on.toLocaleString()}</span> <span className="text-white/70">timed</span></span>
+                <span className="block tabular-nums"><span className="font-medium">{c.late.toLocaleString()}</span> <span className="text-white/70">over a day</span></span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
       <ol className="mt-2 grid grid-cols-7 text-center">
         {cols.map((c, i) => (
-          <li key={c.k} className={`text-[11px] ${i === cols.length - 1 ? "font-medium text-[#1a1919]" : muted}`}>{weekday(c.k)}</li>
+          <li key={c.k} className={`text-[11px] ${i === n - 1 ? "font-medium text-[#1a1919]" : muted}`}>{weekday(c.k)}</li>
         ))}
       </ol>
-      <p className={`mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[rgba(26,25,25,0.08)] pt-5 text-xs ${muted}`}>
-        <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ backgroundColor: INK }} aria-hidden /> Timed (in within a day)</span>
-        <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ backgroundColor: SOFT }} aria-hidden /> Over a day (left out of the times)</span>
+      <p className={`mt-5 border-t border-[rgba(26,25,25,0.08)] pt-5 text-xs leading-relaxed ${muted}`}>
+        How many applications each day&rsquo;s time comes from. A day with only a few can swing a lot.
       </p>
     </div>
   );
 }
 
 /**
- * Job board by job board: one bar per board, as long as its typical time, fastest first. In place of the lanes (a
- * dot with a tail, on a square-root scale), which took explaining.
+ * Job board by job board: a tile per board, fastest first. Its typical time, the week as a line in the board's own
+ * colour, and how its applications split by span of time. In place of the lanes (a dot with a tail on a
+ * square-root scale), which took explaining.
  */
-function Boards({ last7 }: { last7: BoardTimings }) {
+function Boards({ last7, days, dayKeys }: { last7: BoardTimings; days: StageClockData["days"]; dayKeys: string[] }) {
   const rows = BOARDS.filter(([id]) => id !== "all")
     .map(([id, label]) => { const s = last7[id]; const t = s && known(s.total) && (s.total.n ?? 0) >= MIN_FOR_TYPICAL ? s.total : null; return { id, label, s, t }; })
-    .filter((r) => r.s)
+    .filter((r): r is typeof r & { s: BoardStats } => !!r.s)
     .sort((a, b) => (a.t ? a.t.p50 : Infinity) - (b.t ? b.t.p50 : Infinity));
   if (rows.length === 0) return null;
-  const max = Math.max(1, ...rows.map((r) => (r.t ? r.t.p50 : 0)));
+  const legend = partsOf({ bands: BAND_LABELS.map(() => 1), late: 1 });
   return (
     <div className={panel}>
-      <p className={`${eyebrow} ${muted}`}>Job board by job board</p>
-      <p className={`mt-2 text-sm ${muted}`}>Typical time from posted to submitted, fastest first. A shorter bar is faster.</p>
-      {/* One list on one baseline, so the bars compare by eye. */}
-      <ul className="mt-8 space-y-7">
-        {rows.map(({ id, label, s, t }) => {
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+        <div>
+          <p className={`${eyebrow} ${muted}`}>Job board by job board</p>
+          <p className={`mt-2 text-sm ${muted}`}>Typical time from posted to submitted, fastest first. The line is the week.</p>
+        </div>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[rgba(26,25,25,0.6)]">
+          {legend.map((x) => <li key={x.label} className="flex items-center gap-1.5"><span aria-hidden className="size-2 rounded-sm" style={{ backgroundColor: x.color }} />{x.label}</li>)}
+        </ul>
+      </div>
+      <ul className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[repeat(var(--cols),minmax(0,1fr))]" style={{ ["--cols" as string]: Math.min(rows.length, 5) }}>
+        {rows.map(({ id, label, s, t }, i) => {
           const m = measured(s);
-          const count = m ? m.total : (s?.n ?? 0) + (s?.late ?? 0);
+          const count = m ? m.total : (s.n ?? 0) + (s.late ?? 0);
+          const color = BOARD_COLOR[id] || "#9ca3af";
+          const series = dayKeys.map((k) => { const v = days?.[k]?.[id]?.total; return known(v) ? v.p50 : null; });
+          const parts = partsOf(s).filter((x) => x.n > 0);
           return (
-            <li key={id} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
-              <span className="text-base font-medium text-[#1a1919]">{label}</span>
-              <span className="flex items-center gap-2.5">
-                {t && <span aria-hidden className="h-5 min-w-[2px] rounded-r" style={{ width: `calc((100% - 5rem) * ${t.p50 / max})`, backgroundColor: INK }} />}
-                <span className={`whitespace-nowrap tabular-nums ${t ? "text-base font-medium text-[#1a1919]" : `text-sm ${muted}`}`}>{t ? mins(t.p50) : "Too few to say"}</span>
-              </span>
-              <p className={`col-start-2 text-xs tabular-nums ${muted}`}>
-                {count.toLocaleString()} {count === 1 ? "application" : "applications"}
-                {m && t && <> · {pct(m.quick, m.total)}% in within 15 min</>}
-                {(s?.late ?? 0) > 0 && <> · {(s?.late ?? 0).toLocaleString()} over a day</>}
+            <li key={id} className="flex flex-col rounded-2xl bg-[rgba(26,25,25,0.025)] p-5 ring-1 ring-[rgba(26,25,25,0.07)]">
+              <div className="flex items-center justify-between gap-3">
+                <p className="flex items-center gap-2.5 text-base font-medium text-[#1a1919]"><span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />{label}</p>
+                {i === 0 && t && <span className="rounded-md bg-[#1a1919] px-2 py-0.5 text-[11px] font-medium text-white">Fastest</span>}
+              </div>
+              {t ? (
+                <>
+                  <p className="mt-4 text-4xl font-medium leading-none tracking-[-0.03em] text-[#1a1919]">{mins(t.p50).replace(/ (min|hr)$/, "")}<span className={`ml-1.5 text-base font-normal tracking-normal ${muted}`}>{t.p50 >= 90 ? "hr" : "min"}</span></p>
+                  <Spark values={series} color={color} id={`spark-board-${id}`} className="mt-5 h-12" />
+                </>
+              ) : (
+                <p className={`mt-4 flex-1 text-sm leading-snug ${muted}`}>Too few timed applications to give a typical time.</p>
+              )}
+              {parts.length > 0 && m && (
+                <div className="mt-5 flex h-2 gap-0.5" role="img" aria-label={parts.map((x) => `${x.label}: ${pct(x.n, m.total)}%`).join(", ")}>
+                  {parts.map((x) => <span key={x.label} title={`${x.label}: ${x.n.toLocaleString()} (${pct(x.n, m.total)}%)`} className="min-w-[2px] rounded-full" style={{ flexGrow: x.n, flexBasis: 0, backgroundColor: x.color }} />)}
+                </div>
+              )}
+              <p className={`mt-3 text-xs leading-relaxed tabular-nums ${muted}`}>
+                <span className="font-medium text-[#1a1919]">{count.toLocaleString()}</span> {count === 1 ? "application" : "applications"}
+                {m && t && <> · <span className="font-medium text-[#1a1919]">{pct(m.quick, m.total)}%</span> within 15 min</>}
+                {(s.late ?? 0) > 0 && <> · {(s.late ?? 0).toLocaleString()} over a day</>}
                 {t && NO_POSTED_TIME.has(id) && <> · posted time estimated</>}
               </p>
             </li>
@@ -479,7 +565,7 @@ export function SpeedSection({ data, nowMs }: SpeedProps) {
             </div>
             <StepTrends all={all} days={data.days} dayKeys={dayKeys} />
           </div>
-          <Boards last7={data.last7} />
+          <Boards last7={data.last7} days={data.days} dayKeys={dayKeys} />
           <p className="text-xs text-[rgba(26,25,25,0.45)]">
             &ldquo;Typical&rdquo; is the middle application: half were faster, half slower.
             {late > 0 && ` ${late.toLocaleString()} that took over 24 hours are left out.`}
