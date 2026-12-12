@@ -5,19 +5,21 @@ import { useEffect, useRef, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firestore";
 import type { FirestoreDate } from "../types";
-import { CHART, LiveDot } from "./charts/ChartKit";
+import { LiveDot } from "./charts/ChartKit";
 
 // The stage clock (functions/lib/stageClock.cjs): minutes from a job being
 // published to the application being submitted, by stage, per board.
 // Reads users/{uid}/syncState/stageClock.
 
-type BoardId = "all" | "greenhouse" | "ashby" | "workday" | "lever" | "rippling";
+type BoardId = "all" | "greenhouse" | "ashby" | "workday" | "oracle" | "lever" | "rippling";
 type StageId = "seen" | "scored" | "started" | "submitted";
 
 /** Minutes spent in one stage: median and 90th percentile. */
 interface StageStat {
   p50: number;
   p90: number;
+  /** How many applications the stage's times come from. */
+  n?: number;
 }
 
 /** One board's timings: a stat per stage, the total, and counts. */
@@ -26,6 +28,8 @@ interface BoardStats extends Partial<Record<StageId | "total", StageStat>> {
   n?: number;
   /** Applications over 24 hours, left out of the timings. */
   late?: number;
+  /** How many went in within each span of time, posted to submitted (BAND_LABELS; stageClock.cjs BANDS_MIN). */
+  bands?: number[];
 }
 
 type BoardTimings = Partial<Record<BoardId, BoardStats>>;
@@ -43,6 +47,7 @@ const BOARDS: [BoardId, string][] = [
   ["greenhouse", "Greenhouse"],
   ["ashby", "Ashby"],
   ["workday", "Workday"],
+  ["oracle", "Oracle"],
   ["lever", "Lever"],
   ["rippling", "Rippling"],
 ];
@@ -60,6 +65,19 @@ function lastSevenDays(nowMs: number): string[] {
 }
 
 const known = (s: StageStat | null | undefined): s is StageStat => !!s && Number.isFinite(s.p50);
+
+// The spans of time an application is counted in, posted to submitted (the server's BANDS_MIN, stageClock.cjs).
+const BAND_LABELS = ["Under 5 min", "5 to 15 min", "15 min to 1 hr", "1 to 4 hr", "4 hr to a day"];
+/** Applications with a known posted time: those in the bands and those over a day. Null before the server sends bands. */
+function measured(s: BoardStats | null | undefined): { quick: number; total: number } | null {
+  const b = s?.bands;
+  if (!b || b.length !== BAND_LABELS.length) return null;
+  const total = b.reduce((a, x) => a + x, 0) + (s?.late || 0);
+  return total > 0 ? { quick: b[0] + b[1], total } : null;
+}
+const pct = (n: number, of: number): number => (of > 0 ? Math.round((n / of) * 100) : 0);
+// A typical time from fewer applications than this says little (one Oracle application read "10.9 hr").
+const MIN_FOR_TYPICAL = 3;
 const shortDay = (key: string): string => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const weekday = (key: string): string => new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
 
@@ -139,6 +157,8 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
   const steps = STEPS.map((st) => ({ ...st, stat: all[st.id] })).filter((st): st is typeof st & { stat: StageStat } => known(st.stat));
   const slowest = steps.length ? steps.reduce((a, b) => (b.stat.p50 > a.stat.p50 ? b : a)).id : null;
   const best = week.reduce<number | null>((m, v) => (v !== null && (m === null || v < m) ? v : m), null);
+  const bestDay = best === null ? "" : weekday(dayKeys[week.indexOf(best)]);
+  const m = measured(all);
   const trackRef = useRef<HTMLOListElement>(null);
   const runnerRef = useRef<HTMLSpanElement>(null);
   // The light spends on each stretch its share of the whole time (Posted to Found is most of it), not its share of
@@ -195,11 +215,10 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
             {known(all.total) && <span className="ml-2 text-2xl font-normal tracking-normal text-white/50">{all.total.p50 >= 90 ? "hours" : "minutes"}</span>}
           </p>
           <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
-            {known(all.total) && (
-              <div><dt className="text-white/45">9 in 10 within</dt><dd className="mt-0.5 font-medium tabular-nums">{mins(all.total.p90)}</dd></div>
-            )}
-            <div><dt className="text-white/45">Applications</dt><dd className="mt-0.5 font-medium tabular-nums">{(all.n ?? 0).toLocaleString()}</dd></div>
-            {best !== null && <div><dt className="text-white/45">Best day</dt><dd className="mt-0.5 font-medium tabular-nums">{mins(best)}</dd></div>}
+            {/* "9 in 10 within 4.4 hr" was not understood (the owner, 2026-12-12): the share that is in quickly says it. */}
+            {m && <div><dt className="text-white/45">In within 15 minutes</dt><dd className="mt-0.5 font-medium tabular-nums">{pct(m.quick, m.total)}%</dd></div>}
+            <div><dt className="text-white/45">Applications</dt><dd className="mt-0.5 font-medium tabular-nums">{(m ? m.total : all.n ?? 0).toLocaleString()}</dd></div>
+            {best !== null && <div><dt className="text-white/45">Fastest day</dt><dd className="mt-0.5 font-medium tabular-nums">{bestDay}, {mins(best)}</dd></div>}
           </dl>
         </div>
 
@@ -278,47 +297,128 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
 const panel = "rounded-3xl bg-white p-7 ring-1 ring-[rgba(26,25,25,0.1)] sm:p-9";
 const muted = "text-[rgba(26,25,25,0.5)]";
 
-/** A lane per job board: a dot where the typical application lands, a tail out to where 9 in 10 do. */
-function Lanes({ last7 }: { last7: BoardTimings }) {
-  const rows = BOARDS.filter(([id]) => id !== "all").map(([id, label]) => ({ id, label, s: last7[id] })).filter((r) => r.s);
-  const far = Math.max(1, ...rows.map((r) => (known(r.s?.total) ? r.s.total.p90 : 0)));
-  const at = (v: number) => `${Math.min(100, Math.sqrt(v / far) * 100)}%`; // square-root scale: the fast end keeps its room
-  if (rows.length === 0) return null;
+const INK = "#1a1919";
+const SOFT = "rgba(26,25,25,0.16)"; // what is left out of the times: drawn, but quiet
+
+/**
+ * How quickly applications go in: one bar per span of time, in order, with its share and its count. In place of
+ * "9 in 10 within": the whole spread is on the page, and the slow ones are a bar, not a statistic.
+ */
+function Bands({ all }: { all: BoardStats }) {
+  const m = measured(all);
+  if (!m || !all.bands) return null;
+  const rows = [...all.bands.map((n, i) => ({ label: BAND_LABELS[i], n, out: false })), { label: "Over a day", n: all.late || 0, out: true }];
+  const max = Math.max(1, ...rows.map((r) => r.n));
   return (
     <div className={panel}>
-      <p className={`${eyebrow} ${muted}`}>Board by board</p>
-      <p className={`mt-2 text-sm ${muted}`}>Further left is faster.</p>
-      <ul className="mt-9 space-y-10">
-        {rows.map(({ id, label, s }) => {
-          const t = known(s?.total) ? s.total : null;
-          const color = CHART.boards[id] || CHART.other;
+      <p className={`${eyebrow} ${muted}`}>How quickly they go in</p>
+      <p className="mt-3 text-[22px] font-medium leading-snug tracking-[-0.01em] text-[#1a1919]">
+        {pct(m.quick, m.total)}% of your applications are in within 15 minutes of the job being posted.
+      </p>
+      <ul className="mt-7 space-y-3.5">
+        {rows.map((r) => (
+          <li key={r.label} className="grid grid-cols-[6.75rem_minmax(0,1fr)] items-center gap-3" title={`${r.label}: ${r.n.toLocaleString()} of ${m.total.toLocaleString()} applications`}>
+            <span className={`text-sm ${r.out ? muted : "text-[#1a1919]"}`}>{r.label}</span>
+            <span className="flex items-center gap-2.5">
+              {r.n > 0 && <span aria-hidden className="h-5 min-w-[2px] rounded-r" style={{ width: `calc((100% - 6rem) * ${r.n / max})`, backgroundColor: r.out ? SOFT : INK }} />}
+              <span className="whitespace-nowrap text-sm tabular-nums"><span className="font-medium text-[#1a1919]">{pct(r.n, m.total)}%</span> <span className={muted}>{r.n.toLocaleString()}</span></span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className={`mt-7 border-t border-[rgba(26,25,25,0.08)] pt-5 text-xs leading-relaxed ${muted}`}>
+        {m.total.toLocaleString()} applications, last 7 days. &ldquo;Over a day&rdquo; are jobs posted more than a day before you applied
+        (older postings, or ones that waited). They are left out of the typical time.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * How many applications each day's time is drawn from: a column per day, those timed (in within a day) and, above
+ * them and quiet, those over a day. A day with one application read "3.5 hr" (2026-12-12): this is the card that
+ * shows why.
+ */
+function Volume({ days, dayKeys }: { days: StageClockData["days"]; dayKeys: string[] }) {
+  const cols = dayKeys.map((k) => {
+    const a = days?.[k]?.all;
+    const late = a?.late || 0;
+    const on = a?.bands ? a.bands.reduce((x, y) => x + y, 0) : a?.n || 0;
+    return { k, on, late, total: on + late };
+  });
+  const max = Math.max(1, ...cols.map((c) => c.total));
+  const PLOT = 150; // px
+  const h = (n: number) => (n > 0 ? Math.max(2, Math.round((n / max) * PLOT)) : 0);
+  return (
+    <div className={panel}>
+      <p className={`${eyebrow} ${muted}`}>Applications behind each day</p>
+      <p className={`mt-2 text-sm ${muted}`}>How many each day&rsquo;s time comes from. A day with only a few can swing a lot.</p>
+      <ol className="mt-8 grid grid-cols-7 items-end border-b border-[rgba(26,25,25,0.12)]" style={{ height: PLOT + 28 }}>
+        {cols.map((c) => (
+          <li key={c.k} tabIndex={0} aria-label={`${weekday(c.k)} ${shortDay(c.k)}: ${c.on} timed, ${c.late} over a day`} className="group relative flex h-full flex-col items-center justify-end outline-none">
+            <span className={`mb-1.5 text-xs font-medium tabular-nums ${c.total ? "text-[#1a1919]" : muted}`}>{c.total ? c.total.toLocaleString() : "0"}</span>
+            <span className="flex w-6 flex-col gap-0.5 group-hover:opacity-80 group-focus-visible:opacity-80" aria-hidden>
+              {c.late > 0 && <span className="rounded-t" style={{ height: h(c.late), backgroundColor: SOFT }} />}
+              {c.on > 0 && <span className={c.late > 0 ? "" : "rounded-t"} style={{ height: h(c.on), backgroundColor: INK }} />}
+            </span>
+            <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#1a1919] px-3 py-2 text-left text-xs text-white shadow-lg group-hover:block group-focus-visible:block">
+              <span className="block text-[11px] text-white/60">{weekday(c.k)}, {shortDay(c.k)}</span>
+              <span className="mt-0.5 block tabular-nums"><span className="font-medium">{c.on.toLocaleString()}</span> timed</span>
+              <span className="block tabular-nums"><span className="font-medium">{c.late.toLocaleString()}</span> over a day</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <ol className="mt-2 grid grid-cols-7 text-center">
+        {cols.map((c, i) => (
+          <li key={c.k} className={`text-[11px] ${i === cols.length - 1 ? "font-medium text-[#1a1919]" : muted}`}>{weekday(c.k)}</li>
+        ))}
+      </ol>
+      <p className={`mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[rgba(26,25,25,0.08)] pt-5 text-xs ${muted}`}>
+        <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ backgroundColor: INK }} aria-hidden /> Timed (in within a day)</span>
+        <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm" style={{ backgroundColor: SOFT }} aria-hidden /> Over a day (left out of the times)</span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Job board by job board: one bar per board, as long as its typical time, fastest first. In place of the lanes (a
+ * dot with a tail, on a square-root scale), which took explaining.
+ */
+function Boards({ last7 }: { last7: BoardTimings }) {
+  const rows = BOARDS.filter(([id]) => id !== "all")
+    .map(([id, label]) => { const s = last7[id]; const t = s && known(s.total) && (s.total.n ?? 0) >= MIN_FOR_TYPICAL ? s.total : null; return { id, label, s, t }; })
+    .filter((r) => r.s)
+    .sort((a, b) => (a.t ? a.t.p50 : Infinity) - (b.t ? b.t.p50 : Infinity));
+  if (rows.length === 0) return null;
+  const max = Math.max(1, ...rows.map((r) => (r.t ? r.t.p50 : 0)));
+  return (
+    <div className={panel}>
+      <p className={`${eyebrow} ${muted}`}>Job board by job board</p>
+      <p className={`mt-2 text-sm ${muted}`}>Typical time from posted to submitted, fastest first. A shorter bar is faster.</p>
+      {/* One list on one baseline, so the bars compare by eye. */}
+      <ul className="mt-8 space-y-7">
+        {rows.map(({ id, label, s, t }) => {
+          const m = measured(s);
+          const count = m ? m.total : (s?.n ?? 0) + (s?.late ?? 0);
           return (
-            <li key={id}>
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-base font-medium text-[#1a1919]">{label}</span>
-                <span className="text-xl font-medium tabular-nums tracking-[-0.01em] text-[#1a1919]">{t ? mins(t.p50) : <span className={`text-sm font-normal ${muted}`}>Not enough data</span>}</span>
-              </div>
-              <div className="relative mt-4 h-1.5 rounded-full bg-[rgba(26,25,25,0.06)]">
-                {t && (
-                  <>
-                    <div className="absolute inset-y-0 rounded-full opacity-30" style={{ left: at(t.p50), width: `calc(${at(t.p90)} - ${at(t.p50)})`, backgroundColor: color }} />
-                    <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-4 ring-white" style={{ left: at(t.p50), backgroundColor: color }} />
-                  </>
-                )}
-              </div>
-              <p className={`mt-3.5 text-xs tabular-nums ${muted}`}>
-                {t && <>9 in 10 within {mins(t.p90)} · </>}
-                {(s?.n ?? 0).toLocaleString()} {(s?.n ?? 0) === 1 ? "application" : "applications"}
+            <li key={id} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
+              <span className="text-base font-medium text-[#1a1919]">{label}</span>
+              <span className="flex items-center gap-2.5">
+                {t && <span aria-hidden className="h-5 min-w-[2px] rounded-r" style={{ width: `calc((100% - 5rem) * ${t.p50 / max})`, backgroundColor: INK }} />}
+                <span className={`whitespace-nowrap tabular-nums ${t ? "text-base font-medium text-[#1a1919]" : `text-sm ${muted}`}`}>{t ? mins(t.p50) : "Too few to say"}</span>
+              </span>
+              <p className={`col-start-2 text-xs tabular-nums ${muted}`}>
+                {count.toLocaleString()} {count === 1 ? "application" : "applications"}
+                {m && t && <> · {pct(m.quick, m.total)}% in within 15 min</>}
+                {(s?.late ?? 0) > 0 && <> · {(s?.late ?? 0).toLocaleString()} over a day</>}
                 {t && NO_POSTED_TIME.has(id) && <> · posted time estimated</>}
               </p>
             </li>
           );
         })}
       </ul>
-      <p className={`mt-9 flex items-center gap-2 border-t border-[rgba(26,25,25,0.08)] pt-5 text-xs ${muted}`}>
-        <span className="size-2 rounded-full bg-[#1a1919]" aria-hidden /> typical
-        <span className="ml-3 h-1 w-6 rounded-full bg-[rgba(26,25,25,0.25)]" aria-hidden /> up to 9 in 10
-      </p>
     </div>
   );
 }
@@ -326,10 +426,10 @@ function Lanes({ last7 }: { last7: BoardTimings }) {
 /** Four small lines, one per step, each on its own scale: which steps are getting faster. */
 function StepTrends({ all, days, dayKeys }: { all: BoardStats; days: StageClockData["days"]; dayKeys: string[] }) {
   return (
-    <div className={panel}>
+    <div className={`${panel} flex flex-col`}>
       <p className={`${eyebrow} ${muted}`}>Each step, this week</p>
       <p className={`mt-2 text-sm ${muted}`}>{shortDay(dayKeys[0])} to {shortDay(dayKeys[dayKeys.length - 1])}. A falling line is a step getting faster.</p>
-      <ul className="mt-5 divide-y divide-[rgba(26,25,25,0.08)]">
+      <ul className="mt-5 flex flex-1 flex-col justify-between divide-y divide-[rgba(26,25,25,0.08)]">
         {STEPS.map((st) => {
           const series = dayKeys.map((k) => { const v = days?.[k]?.all?.[st.id]; return known(v) ? v.p50 : null; });
           const pts = series.filter((v): v is number => v !== null);
@@ -370,10 +470,16 @@ export function SpeedSection({ data, nowMs }: SpeedProps) {
       ) : (
         <div className="space-y-6">
           <Journey all={all} week={week} dayKeys={dayKeys} />
+          {/* Left: how quickly they go in, and how many each day's time comes from. Right: each step over the week.
+              Then the boards, across the page. (The owner, 2026-12-12: the lanes and "9 in 10" were confusing.) */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Lanes last7={data.last7} />
+            <div className="flex flex-col gap-6">
+              <Bands all={all} />
+              <Volume days={data.days} dayKeys={dayKeys} />
+            </div>
             <StepTrends all={all} days={data.days} dayKeys={dayKeys} />
           </div>
+          <Boards last7={data.last7} />
           <p className="text-xs text-[rgba(26,25,25,0.45)]">
             &ldquo;Typical&rdquo; is the middle application: half were faster, half slower.
             {late > 0 && ` ${late.toLocaleString()} that took over 24 hours are left out.`}
@@ -403,13 +509,14 @@ export default function SpeedCard({ uid, showEmpty = false }: { uid: string | nu
     );
   }, [uid]);
   if (!uid) return null;
-  // Loading: the section's shape (its heading, the journey panel, the two panels under it).
+  // Loading: the section's shape (its heading, the journey panel, the two columns under it, the boards).
   if (!state.loaded) return (
     <div className="font-ramp" role="status" aria-label="Loading how fast you apply">
       <div className="mb-6"><Skeleton className="h-8 w-64" /><Skeleton className="mt-2 h-4 w-[28rem] max-w-full" /></div>
       <div className="space-y-6">
         <Skeleton className="h-[380px] w-full rounded-3xl" />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2"><Skeleton className="h-[320px] rounded-3xl" /><Skeleton className="h-[320px] rounded-3xl" /></div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2"><Skeleton className="h-[640px] rounded-3xl" /><Skeleton className="h-[640px] rounded-3xl" /></div>
+        <Skeleton className="h-[260px] w-full rounded-3xl" />
       </div>
     </div>
   );

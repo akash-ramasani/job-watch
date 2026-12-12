@@ -95,6 +95,9 @@ function stageMinutes(row) {
 }
 
 const round1 = (v) => (v === null ? null : Math.round(v * 10) / 10);
+// Upper ends, in minutes, of the bands the total time is counted in: under 5 min, 5 to 15, 15 to 60, 1 to 4 hours,
+// 4 hours to a day (longer is "late", counted apart). The page's labels follow this list (SpeedCard.tsx).
+const BANDS_MIN = [5, 15, 60, 240, Infinity];
 
 /** Rows already turned into stage minutes -> { n, late, dropped, seen: {p50,p90,n}|null, ... }.
  *  A stage's own n is how many rows had both of its ends (it can be below the group's n). */
@@ -104,6 +107,13 @@ function summarize(items) {
   for (const k of STAGES) {
     const v = good.map((x) => x.m[k]).filter((x) => x !== null);
     out[k] = v.length ? { p50: round1(quantile(v, 0.5)), p90: round1(quantile(v, 0.9)), n: v.length } : null;
+  }
+  // How many went in within each span of time, posted to submitted (the Dashboard's "How quickly they go in"):
+  // one count per band of BANDS_MIN, the last band everything up to a day.
+  const totals = good.map((x) => x.m.total).filter((x) => x !== null);
+  if (totals.length) {
+    out.bands = BANDS_MIN.map(() => 0);
+    for (const t of totals) out.bands[Math.max(0, BANDS_MIN.findIndex((max) => t < max))]++;
   }
   return out;
 }
@@ -292,7 +302,7 @@ async function updateStageClock(db, uid, { days = 14, nowMs = Date.now(), ...opt
 
 module.exports = {
   publishedOf,
-  STAGES, NO_PUBLISH_TIME, ASSUMED_FIND_MIN, TOLERANCE_MIN, LATE_MIN,
+  STAGES, NO_PUBLISH_TIME, ASSUMED_FIND_MIN, TOLERANCE_MIN, LATE_MIN, BANDS_MIN,
   toMs, quantile, dayKey, stageMinutes, summarize, lastDayKeys,
   computeStageClock, buildStageClockDoc, mergeStageRows, packRows, unpackRows,
   collectStageRows, readStoredStageRows, updateStageClock,

@@ -264,3 +264,20 @@ test("posted is the first publication, not the list date an edit moved (Glean, 2
   const r = sc.stageMinutes({ source: "greenhouse", publishedMs: first, seenMs, scoredMs, startedMs, submittedMs: startedMs + 0.9 * MIN });
   assert.equal(r.late, true);
 });
+
+test("bands: how many went in within each span of time, late ones apart", () => {
+  const rows = [
+    row("greenhouse", [1, 0.2, 0.3, 1]),          // 2.5 min
+    row("greenhouse", [1, 0.2, 2, 1.8], T0 + 1),   // 5 min exactly: the second band
+    row("ashby", [3, 1, 5, 3], T0 + 2),            // 12 min
+    row("ashby", [10, 1, 30, 4], T0 + 3),          // 45 min
+    row("greenhouse", [5, 1, 170, 4], T0 + 4),     // 3 hr
+    row("greenhouse", [5, 1, 600, 4], T0 + 5),     // about 10 hr
+    row("greenhouse", [5, 1, 1500, 4], T0 + 6),    // over a day: late
+  ];
+  const all = sc.computeStageClock(rows).range.all;
+  assert.deepEqual(all.bands, [1, 2, 1, 1, 1]);
+  assert.equal(all.late, 1);
+  assert.equal(all.bands.reduce((a, b) => a + b, 0), all.total.n);
+  assert.deepEqual(sc.computeStageClock(rows).range.ashby.bands, [0, 1, 1, 0, 0]);
+});
