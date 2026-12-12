@@ -15,7 +15,7 @@ import { onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion } from "framer-motion";
 import { httpsCallable } from "firebase/functions";
-import { ArrowUpRight, ChevronDown, Copy, Download, RotateCw } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Copy, FileText, RotateCw } from "lucide-react";
 import { ADMIN_UID } from "../lib/constants";
 import { db } from "../firestore";
 import { functions } from "../firebase";
@@ -32,7 +32,7 @@ import { QueueList, orderQueue, useAutoQueue } from "./applications/QueueList";
 // so the list below does not move when it arrives.
 const SubmittedPerDay = dynamic(() => import("./applications/SubmittedPerDay"), {
   ssr: false,
-  loading: () => <div className="h-[392px] rounded-2xl bg-white shadow-sm ring-1 ring-gray-200" aria-hidden />,
+  loading: () => <div className="h-[560px] rounded-3xl bg-[#1a1919]" aria-hidden />,
 });
 interface StatusStyle {
   label: string;
@@ -263,8 +263,8 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
                     Open application <ArrowUpRight className="size-4" aria-hidden />
                   </a>
                 )}
-                <ActionButton variant="secondary" icon={<Download className="size-4" aria-hidden />} loading={downloading} loadingLabel="Preparing resume…" onClick={() => onDownload(rec)}>
-                  Download resume
+                <ActionButton variant="secondary" icon={<FileText className="size-4" aria-hidden />} loading={downloading} loadingLabel="Opening resume…" onClick={() => onDownload(rec)}>
+                  Open resume
                 </ActionButton>
                 <ActionButton variant="secondary" icon={<Copy className="size-4" aria-hidden />} loading={copying} loadingLabel="Copying…" onClick={() => onCopy(rec)}>
                   Copy job description
@@ -305,7 +305,7 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
                             </p>
                           ) : x.type === "file" && /resume|cv/i.test(x.label) ? (
                             <button type="button" onClick={() => onDownload(rec)} disabled={downloading} className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
-                              {x.answer || "Resume"} <Download className="size-3.5 shrink-0" aria-hidden />
+                              {x.answer || "Resume"} <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
                             </button>
                           ) : (
                             <>
@@ -322,7 +322,6 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
                                 <p className="whitespace-pre-wrap break-words text-gray-900">{linkify(x.answer)}</p>
                               )}
                               {x.detail && <p className="text-gray-500">{x.detail}</p>}
-                              {x.prefilled && <p className="text-xs/5 text-gray-400">Filled in by the site (your résumé or an earlier application there)</p>}
                               {x.more && <p className="mt-1 line-clamp-2 text-gray-500">{x.more}</p>}
                             </>
                           )}
@@ -474,8 +473,12 @@ export default function Applications({ user }: { user: AuthUser }) {
 
   const [downloading, setDownloading] = useState<string | null>(null);
   // The resume JobWatch uploads for this job: its tailored resume, typeset and named as on the form.
+  // Opened in a new tab (the owner, 2026-12-11). The tab is opened on the click itself, so the browser does not block
+  // it while the file is being made, and shows the PDF when it arrives; with no tab (pop-ups blocked) it downloads.
   const downloadResume = useCallback(async (a: ApplicationRow) => {
     setDownloading(a.id);
+    const tab = window.open("", "_blank");
+    if (tab) tab.document.title = "Opening resume…";
     try {
       const fn = httpsCallable<Record<string, string | boolean>, { fileName?: string; pdfBase64?: string } | null>(functions, "tailoredResumeFile", { timeout: 300_000 });
       // asSent: the resume this application uploaded, as saved then (not one made again from today's Profile).
@@ -488,16 +491,21 @@ export default function Applications({ user }: { user: AuthUser }) {
       if (!b64) throw new Error("No resume returned");
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = res.data?.fileName || "Resume.pdf";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      if (tab && !tab.closed) {
+        tab.location.href = url;
+      } else {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = res.data?.fileName || "Resume.pdf";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000);
     } catch (e) {
       console.error(e);
-      showToast(e instanceof Error && /not in JobWatch/i.test(e.message) ? "This job is no longer in JobWatch, so its resume can't be rebuilt." : "Could not download the resume", "error");
+      if (tab && !tab.closed) tab.close();
+      showToast(e instanceof Error && /not in JobWatch/i.test(e.message) ? "This job is no longer in JobWatch, so its resume can't be rebuilt." : "Could not open the resume", "error");
     } finally {
       setDownloading(null);
     }
@@ -559,7 +567,6 @@ export default function Applications({ user }: { user: AuthUser }) {
     return () => { alive = false; clearTimeout(t); };
   }, [user?.uid, topIds]);
 
-  const tabLabel = tab === "queue" ? "Queue" : (TABS.find((t) => t.key === tab) || TABS[0]).label;
   const showBadge = tab === "attention";
 
   // Only the rows in and near the window are on the page (the Submitted tab put 169,000 elements on it: 150 MB,
@@ -598,7 +605,7 @@ export default function Applications({ user }: { user: AuthUser }) {
       />
 
       <div className="space-y-6">
-        {complete ? <SubmittedPerDay daily={daily} /> : <div className="h-[392px] rounded-2xl bg-white shadow-sm ring-1 ring-gray-200" aria-hidden />}
+        {complete ? <SubmittedPerDay daily={daily} /> : <div className="h-[560px] rounded-3xl bg-[#1a1919]" aria-hidden />}
 
         <section className={cn("overflow-hidden", cardSurfaceCls)}>
           <div className="flex flex-col gap-4 border-b border-gray-900/10 px-6 py-5">
@@ -618,10 +625,6 @@ export default function Applications({ user }: { user: AuthUser }) {
             <SearchInput id="applications-search" aria-label="Search applications" placeholder="Search by company or role" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
 
-          <div className="flex items-center justify-between px-6 pt-4 text-gray-500">
-            <p className={eyebrowCls}>{tabLabel}{complete && <span className="text-gray-400"> ({tab === "queue" ? queueRows.length : list.length})</span>}</p>
-          </div>
-
           {tab === "queue" ? (
             autoQueue === null ? (
               <div className="divide-y divide-gray-900/10">{Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}</div>
@@ -636,7 +639,7 @@ export default function Applications({ user }: { user: AuthUser }) {
               <p className="mt-1 text-sm text-gray-500">{q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}</p>
             </div>
           ) : (
-            <ul ref={listRef} className="relative mt-2 border-t border-gray-900/10" style={{ height: virtual.getTotalSize() }}>
+            <ul ref={listRef} className="relative" style={{ height: virtual.getTotalSize() }}>
               {virtual.getVirtualItems().map((v) => {
                 const a = list[v.index];
                 if (!a) return null;
@@ -677,7 +680,7 @@ export default function Applications({ user }: { user: AuthUser }) {
 
 // ── The form, in order ───────────────────────────────────────────────────────
 
-interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string; links?: string[]; cont?: boolean; prefilled?: boolean }
+interface FormItem { key: string; label: string; answer: string; type: string; needs: boolean; note: string; detail?: string; more?: string; links?: string[]; cont?: boolean }
 
 // Records from before the form's order was saved: the person's details, then
 // the board's questions by id (Greenhouse numbers them down the form), then
@@ -700,7 +703,7 @@ function formItems(a: ApplicationRow): FormItem[] {
   // Every field is saved, the ones left blank too ("empty"); the blank ones are not listed here.
   const filled = entries
     .filter(([, v]) => !(v?.source === "empty" && !String(v?.answer ?? "").trim()))
-    .map(([key, v]) => ({ key, label: String(v?.label || key), answer: String(v?.answer ?? ""), type: String(v?.type || ""), needs: false, note: "", order: v?.order, prefilled: v?.source === "prefilled" }));
+    .map(([key, v]) => ({ key, label: String(v?.label || key), answer: String(v?.answer ?? ""), type: String(v?.type || ""), needs: false, note: "", order: v?.order }));
   const needs = (a.status !== "submitted" && Array.isArray(a.needsAttention) ? a.needsAttention : [])
     .map((n) => ({ key: String(n.path || n.label || ""), label: String(n.label || n.path || ""), answer: "", type: "", needs: true, note: String(n.note || ""), order: n.order }));
   // An item still open is shown once, as open.

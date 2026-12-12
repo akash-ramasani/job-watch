@@ -3,7 +3,7 @@
 import { ProfileSkeleton } from "../components/skeletons/PageSkeletons";
 import AddressMap from "../components/AddressMap";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { doc, getDoc, serverTimestamp, setDoc, collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, getDocs, serverTimestamp, setDoc, collection, query, orderBy, limit, onSnapshot, where } from "firebase/firestore";
 import { getIdToken, linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
 import { auth } from "../firebase";
 import { db } from "../firestore";
@@ -159,6 +159,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   // This browser's session token (set by useSessionGuard at sign-in), to mark its row "This device".
   const [localSessionToken] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem("jw_session_token") || ""));
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  const [liveSessions, setLiveSessions] = useState<SessionRecord[]>([]);
   
   // Phone Auth Linking
   const [linkPhoneTo, setLinkPhoneTo] = useState("");
@@ -181,8 +182,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       }
     });
 
+    // The newest sign-ins; the signed-in devices are read on their own below, however long ago they signed in
+    // (the owner, 2026-12-11: a phone signed in on Dec 9 was the 11th newest row and never showed).
     const sessionsRef = collection(db, "users", user.uid, "sessionHistory");
-    const qSessions = query(sessionsRef, orderBy("loginAt", "desc"), limit(8));
+    const qSessions = query(sessionsRef, orderBy("loginAt", "desc"), limit(LOGIN_ROWS));
     const unsubSessions = onSnapshot(qSessions, (snap) => {
       setSessions(snap.docs.map((d): SessionRecord => ({ id: d.id, ...d.data() })));
       setSessionsLoaded(true);
@@ -192,6 +195,27 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       unsubSessions();
     };
   }, [user?.uid]);
+
+  // The rows of the devices signed in now: by their history id, else by the start of their token (older sign-ins).
+  const liveKey = [userMeta?.activeSession, ...Object.values(userMeta?.activeSessions || {})]
+    .filter((x) => x?.token).map((x) => `${x!.historyId || ""}:${x!.token!.slice(0, 8)}`).sort().join(",");
+  useEffect(() => {
+    if (!user?.uid) return;
+    let gone = false;
+    const live = [userMeta?.activeSession, ...Object.values(userMeta?.activeSessions || {})].filter((x) => x?.token);
+    const ref = collection(db, "users", user.uid, "sessionHistory");
+    Promise.all(live.map(async (x): Promise<SessionRecord | null> => {
+      if (x!.historyId) {
+        const d = await getDoc(doc(ref, x!.historyId)).catch(() => null);
+        return d?.exists() ? { id: d.id, ...d.data() } : null;
+      }
+      const s = await getDocs(query(ref, where("sessionToken", "==", `${x!.token!.slice(0, 8)}…`), limit(1))).catch(() => null);
+      const d = s?.docs[0];
+      return d ? { id: d.id, ...d.data() } : null;
+    })).then((rows) => { if (!gone) setLiveSessions(rows.filter((r): r is SessionRecord => !!r)); });
+    return () => { gone = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid, liveKey]);
 
   async function handleToggleAiScoring() {
     if (isAdmin) return;
@@ -578,7 +602,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               </div>
             </FormField>
             <FormField id="phone" label="Phone number" span="sm:col-span-3">
-              <TextInput id="phone" name="phone" type="tel" disabled={!!user?.phoneNumber} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })} autoComplete="tel" placeholder="+1 (555) 000-0000" />
+              <TextInput id="phone" name="phone" type="tel" readOnly={!!user?.phoneNumber} title={user?.phoneNumber ? "Your sign-in phone number (change it under Sign-in methods)" : undefined} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })} autoComplete="tel" placeholder="+1 (555) 000-0000" />
             </FormField>
 
             <FormField id="addressLine1" label="Address line 1" span="sm:col-span-3 sm:col-start-1">
@@ -1046,11 +1070,12 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <p className="text-sm/6 text-gray-500">No session history available.</p>
             ) : (
               <ul className={cn("-my-4 divide-y", cardDividerCls)}>
-                {/* Signed-in devices first (this one, then the other), then the rest newest first. */}
-                {[...sessions].sort((x, y) => {
+                {/* Signed-in devices first (this one, then the other), then the rest newest first: five rows in all. */}
+                {[...new Map([...liveSessions, ...sessions].map((r) => [r.id, r])).values()].sort((x, y) => {
                   const rank = (r: SessionRecord) => { const st = sessionState(r, userMeta, localSessionToken); return st === "this" ? 0 : st === "active" ? 1 : 2; };
-                  return rank(x) - rank(y);
-                }).map((session) => {
+                  const at = (r: SessionRecord) => (hasToDate(r.loginAt) ? r.loginAt.toDate().getTime() : 0);
+                  return rank(x) - rank(y) || at(y) - at(x);
+                }).slice(0, LOGIN_ROWS).map((session) => {
                   // Read from nested deviceInfo (new) with fallback to top-level (old records)
                   const browser    = session.deviceInfo?.browser    || session.browser    || "Unknown Browser";
                   const os         = session.deviceInfo?.os         || session.os         || "Unknown OS";
@@ -1113,6 +1138,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 }
 
 // ─── Small pieces ──────────────────────────────────────────────────────────────
+
+/** Login history shows five rows: the devices signed in now, then the newest other sign-ins. */
+const LOGIN_ROWS = 5;
 
 /**
  * Where a Login history row stands: signed in on this browser, signed in on another device (its token is one of

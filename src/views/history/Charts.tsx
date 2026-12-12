@@ -1,8 +1,9 @@
 "use client";
 
 // The History page's two charts, in their own file so the chart library loads after the page's numbers and list.
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ChartTooltipProps, SyncChartPoint } from "../../types/admin";
+import { DarkArea, DarkPanel } from "../../components/charts/DarkPanel";
 
 function CustomTooltip({ active, payload, label }: ChartTooltipProps) {
   if (!active || !payload?.length) return null;
@@ -20,24 +21,23 @@ function CustomTooltip({ active, payload, label }: ChartTooltipProps) {
 
 const AXIS = { fontSize: 10, fill: "#9ca3af" };
 
-/** Jobs written by each sync run. */
+/**
+ * Jobs written by each sync run, in the Dashboard's dark panel (the owner, 2026-12-11): the total, the runs, the
+ * typical and the largest run, and a point per run.
+ */
 export function JobsPerSyncChart({ data }: { data: SyncChartPoint[] }) {
+  const total = data.reduce((n, d) => n + d.written, 0);
+  const sorted = data.map((d) => d.written).sort((a, b) => a - b);
+  const median = sorted.length ? sorted[sorted.length >> 1] : 0;
   return (
-    <ResponsiveContainer width="100%" height={220}>
-      <AreaChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
-        <defs>
-          <linearGradient id="colorJobs" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#1a1919" stopOpacity={0.2} />
-            <stop offset="95%" stopColor="#1a1919" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="3 3" stroke="#f4f2f0" />
-        <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} />
-        <YAxis tick={AXIS} axisLine={false} tickLine={false} allowDecimals={false} />
-        <Tooltip content={<CustomTooltip />} />
-        <Area type="monotone" dataKey="written" stroke="#1a1919" strokeWidth={2} fill="url(#colorJobs)" name="Jobs Written" />
-      </AreaChart>
-    </ResponsiveContainer>
+    <DarkPanel
+      label="Jobs added per sync"
+      value={total.toLocaleString()}
+      unit="jobs added"
+      stats={[["Syncs", data.length.toLocaleString()], ["Typical sync", median.toLocaleString()], ["Largest sync", (sorted[sorted.length - 1] ?? 0).toLocaleString()]]}
+    >
+      <DarkArea data={data.map((d) => ({ label: d.label, value: d.written }))} unit="jobs added" id="jobs-per-sync" />
+    </DarkPanel>
   );
 }
 

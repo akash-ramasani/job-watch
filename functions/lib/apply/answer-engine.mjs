@@ -692,6 +692,12 @@ function classify(label, kind = "") {
   // "Do you currently have, or will you in the future require, an H-1B?",
   // "Will you need an H-1B visa?": the future need, not the current status.
   if (/\bh-?1b?\b|\bvisa\b/.test(l) && /\b(will|would) you\b.{0,40}\b(require|need)\b|\bin the future\b.{0,20}\b(require|need)\b|\b(require|need)\b.{0,30}\bh-?1b\b/.test(l) && !/veteran|transfer (an? |your )?(active |existing |current )?h-?1b/.test(l)) return "requiresSponsorship";
+  // "Are you eligible to work in the US (or know exactly how to get an O1)?" (Sauna, 2026-12-11, went out as No): the
+  // visa named only as an "or" alternative in brackets is not the question; it asks whether the person can work in
+  // the US, which the Profile's work authorization answers.
+  if (!/sponsor|veteran/.test(l) && /\b(eligible|authori[sz]ed|legally able|permitted) to work in (the )?(us|u\.?s\.?a?|united states|america)\b/.test(l)
+    && /\((or|and\/or)\b[^)]*\b(o-?1|h-?1b|f-?1|j-?1|opt|cpt|visa)\b[^)]*\)/.test(l)
+    && !/\b(o-?1|h-?1b|f-?1|j-?1|opt|cpt|visa)\b/.test(l.replace(/\([^)]*\)/g, ""))) return "workAuthorized";
   if (/currently.{0,20}(status|visa)/.test(l) || /\bcurrent (u\.?s\.? )?(visa|immigration|work authori[sz]ation|employment authori[sz]ation) (status|type)\b|^(what is your )?(visa|immigration) (status|type)\b/.test(l) || /\bo-?1\b|\bh-?1b\b|\bf-?1\b|\bopt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bj-?1\b/.test(l) || (l.includes("student") && l.includes("status"))) return "currentVisaStatus";
   // "Are you legally authorized for employment in the United States?" (Centene).
   // Not a veteran statement that mentions "authorized" (Cadence's VEVRAA text).

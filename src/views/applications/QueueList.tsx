@@ -116,7 +116,7 @@ export function QueueList({ rows, savedAt, needle }: { rows: QueueRow[]; savedAt
   let n = 0;
   return (
     <>
-      <div className="px-6 pt-1 text-sm text-gray-500">
+      <div className="px-6 pt-4 text-sm text-gray-500">
         In the order auto-apply will start them: up to three quick ones at once (Greenhouse, Ashby, Lever), and beside them one at a time on Workday, Oracle and Rippling. Times are estimates.
         {at && !Number.isNaN(at.getTime()) && <> Queue as the extension last fetched it, {at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
       </div>
@@ -126,7 +126,7 @@ export function QueueList({ rows, savedAt, needle }: { rows: QueueRow[]; savedAt
           <p className="mt-1 text-sm text-gray-500">{needle ? "No queued job matches your search." : "A new matching job joins the queue within a minute of being scored."}</p>
         </div>
       ) : (
-        <ol className="mt-2 border-t border-gray-900/10">
+        <ol className="mt-4 border-t border-gray-900/10">
           {shown.map((r) => {
             const pos = r.now ? null : ++n;
             return (

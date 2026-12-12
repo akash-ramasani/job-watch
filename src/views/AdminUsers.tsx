@@ -11,7 +11,7 @@ import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "../components/UserAvatar";
-import { RadioCardGroup, Switch, TextInput, hintCls, labelCls } from "../components/kit";
+import { ActionButton, Badge, RadioCardGroup, SectionCard, Switch, TextInput, cardDividerCls, cn, eyebrowCls, hintCls, labelCls } from "../components/kit";
 import { Clock, CreditCard } from "lucide-react";
 import type { AuthUser } from "../types";
 import {
@@ -86,24 +86,9 @@ The JobWatch Team`.trim();
 
 // ── Account status badge helper ────────────────────────────────────────────────
 function AccountStatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    active: "bg-emerald-50 text-emerald-600 ring-emerald-700/10",
-    trial: "bg-neutral-100 text-neutral-900 ring-neutral-900/10",
-    pending: "bg-amber-50 text-amber-600 ring-amber-700/10",
-    deactivated: "bg-red-50 text-red-600 ring-red-700/10",
-  };
-  const labels: Record<string, string> = {
-    active: "Active",
-    trial: "Trial",
-    pending: "Pending",
-    deactivated: "Deactivated",
-  };
-  const s = styles[status] || styles.active;
-  return (
-    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${s}`}>
-      {labels[status] || "Active"}
-    </span>
-  );
+  const tone = ({ active: "positive", trial: "neutral", pending: "neutral", deactivated: "negative" } as const)[status as "active"] || "positive";
+  const label = ({ active: "Active", trial: "Trial", pending: "Pending", deactivated: "Deactivated" } as Record<string, string>)[status] || "Active";
+  return <Badge tone={tone}>{label}</Badge>;
 }
 
 // ── Create Invite Modal ────────────────────────────────────────────────────────
@@ -579,34 +564,25 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
         <div className="space-y-8">
 
           {/* ── Invite Codes ── */}
-          <section className="bg-white shadow-2xl shadow-neutral-900/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900">Invite Codes</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Active codes for onboarding new users</p>
-              </div>
-              <span className="inline-flex items-center rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
-                {invitesList.length} total
-              </span>
-            </div>
-            <ul className="divide-y divide-gray-100">
+          <SectionCard
+            title="Invite codes"
+            description="Codes for new people to sign up with."
+            action={<Badge>{invitesList.length} total</Badge>}
+            bodyClassName="mt-6"
+          >
+            <ul className={cn("-mb-4 divide-y border-t", cardDividerCls)}>
               {invitesList.length === 0 ? (
-                <li className="p-10 text-center text-sm text-gray-400">No invites yet.</li>
+                <li className="py-10 text-center text-sm text-gray-500">No invites yet.</li>
               ) : invitesList.map((invite) => {
                 const expiresAt = hasToDate(invite.expiresAt) ? invite.expiresAt.toDate() : null;
                 const isExpired = expiresAt && new Date() > expiresAt && !invite.used;
                 const invStatus = invite.used ? "used" : isExpired ? "expired" : "active";
                 const isPaid = invite.accountType === "paid";
-                const statusBadge = {
-                  used: "bg-gray-50 text-gray-500 ring-gray-500/10",
-                  expired: "bg-amber-50 text-amber-600 ring-amber-700/10",
-                  active: "bg-emerald-50 text-emerald-600 ring-emerald-700/10",
-                };
 
                 return (
-                  <li key={invite.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/60 transition-colors">
+                  <li key={invite.id} className="flex items-center justify-between gap-4 py-5">
                     <div className="flex items-center gap-4 min-w-0">
-                      <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ${invStatus === "active" ? "bg-neutral-100 text-neutral-900 ring-1 ring-neutral-200" : "bg-gray-50 text-gray-400 ring-1 ring-gray-100"}`}>
+                      <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ring-1 ring-gray-900/10 ${invStatus === "active" ? "text-gray-900" : "text-gray-400"}`}>
                         {isPaid ? (
                           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
@@ -620,50 +596,25 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="text-sm font-bold font-mono tracking-wider text-gray-900">{invite.id}</p>
-                          <span className={`text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md ${isPaid ? "bg-neutral-100 text-neutral-900" : "bg-gray-100 text-gray-500"}`}>
-                            {isPaid ? "Paid" : `Trial · ${invite.trialDays}d`}
-                          </span>
+                          <Badge tone={isPaid ? "dark" : "neutral"}>{isPaid ? "Paid" : `Trial · ${invite.trialDays}d`}</Badge>
                         </div>
-                        <p className="text-xs text-gray-400 mt-0.5 truncate">
+                        <p className="mt-0.5 truncate text-sm/6 text-gray-500">
                           {expiresAt ? `Expires ${expiresAt.toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : "N/A"}
                         </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
-                      <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ring-1 ring-inset ${statusBadge[invStatus]}`}>
-                        {invStatus}
-                      </span>
+                      <Badge tone={invStatus === "active" ? "positive" : "neutral"}>{invStatus === "active" ? "Active" : invStatus === "used" ? "Used" : "Expired"}</Badge>
                       {invStatus === "active" && (
-                        <button
-                          onClick={() => copyInvite(invite)}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                            copiedId === invite.id
-                              ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                              : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
-                          }`}
-                        >
-                          {copiedId === invite.id ? (
-                            <>
-                              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                              </svg>
-                              Copied!
-                            </>
-                          ) : (
-                            <>
-                              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
-                              </svg>
-                              Copy Invite
-                            </>
-                          )}
-                        </button>
+                        <ActionButton size="sm" variant="secondary" onClick={() => copyInvite(invite)}>
+                          {copiedId === invite.id ? "Copied" : "Copy invite"}
+                        </ActionButton>
                       )}
                       <button
                         onClick={() => setInviteToDelete(invite)}
                         title="Delete invite"
                         aria-label={`Delete invite ${invite.id}`}
-                        className="flex items-center justify-center h-8 w-8 rounded-sm text-gray-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 transition-all"
+                        className="flex size-8 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-red-600/5 hover:text-red-700"
                       >
                         <TrashIcon className="h-4 w-4" />
                       </button>
@@ -672,93 +623,73 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
                 );
               })}
             </ul>
-          </section>
+          </SectionCard>
 
           {/* ── Registered Users ── */}
-          <section className="bg-white shadow-2xl shadow-neutral-900/10 ring-1 ring-gray-200 sm:rounded-2xl overflow-hidden">
-            <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900">Registered Users</h2>
-                <p className="text-xs text-gray-500 mt-0.5">All accounts with access to the platform</p>
-              </div>
-              <span className="inline-flex items-center rounded-md bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-900 ring-1 ring-inset ring-neutral-900/20">
-                {usersList.length} users
-              </span>
-            </div>
-            <ul className="divide-y divide-gray-100">
-              {usersList.length === 0 ? (
-                <li className="p-10 text-center text-sm text-gray-400">No users found</li>
-              ) : usersList.map((u) => {
-                const hasAccess = u.id === ADMIN_UID || u.aiAccess === true;
-                const status = u.accountStatus || "active";
-
-                return (
-                  <li key={u.id} className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/60 transition-colors">
-                    <div className="flex items-center gap-4 min-w-0">
-                      <UserAvatar
-                        uid={u.id}
-                        avatarUrl={u.avatarUrl}
-                        name={u.fullName}
-                        email={u.email}
-                        size="md"
-                        className="rounded-xl ring-1 ring-gray-100"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-gray-900 truncate">{u.fullName || "Unnamed User"}</p>
-                          <AccountStatusBadge status={status} />
+          {/* In the site's card (the owner, 2026-12-11: Last active and Deactivate moved from row to row). Every row has
+              the same four columns: the person, Last active, the account action, AI access. A row with no action keeps
+              its column empty, so nothing shifts. */}
+          <SectionCard
+            title="Registered users"
+            description="Every account with access to JobWatch."
+            action={<Badge>{usersList.length} {usersList.length === 1 ? "user" : "users"}</Badge>}
+            bodyClassName="mt-6"
+          >
+            {usersList.length === 0 ? (
+              <p className="py-10 text-center text-sm text-gray-500">No users yet.</p>
+            ) : (
+              <ul className={cn("-mb-4 divide-y border-t", cardDividerCls)}>
+                {usersList.map((u) => {
+                  const isOwner = u.id === ADMIN_UID;
+                  const hasAccess = isOwner || u.aiAccess === true;
+                  const status = u.accountStatus || "active";
+                  return (
+                    <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 py-5 sm:grid-cols-[minmax(0,1fr)_9.5rem_8rem_5.5rem]">
+                      <div className="flex min-w-0 items-center gap-4">
+                        <UserAvatar uid={u.id} avatarUrl={u.avatarUrl} name={u.fullName} email={u.email} size="md" className="rounded-xl ring-1 ring-gray-900/10" />
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <p className="truncate text-sm/6 font-medium text-gray-900">{u.fullName || "Unnamed user"}</p>
+                            <AccountStatusBadge status={status} />
+                            {isOwner && <Badge>Owner</Badge>}
+                          </div>
+                          <p className="truncate text-sm/6 text-gray-500">{u.email || "No email"}</p>
                         </div>
-                        <p className="text-xs text-gray-500 mt-0.5 truncate">{u.email || "No email"}</p>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-5 flex-shrink-0">
-                      <div className="hidden sm:block text-right">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Last Active</p>
-                        <p className="text-xs text-gray-900 font-medium mt-0.5">
-                          {u.lastSignInTime
-                            ? new Date(u.lastSignInTime).toLocaleString([], { dateStyle: "short", timeStyle: "short" })
-                            : "Never"}
+                      <div className="hidden sm:block">
+                        <p className={eyebrowCls}>Last active</p>
+                        <p className="mt-1 text-sm tabular-nums text-gray-900">
+                          {u.lastSignInTime ? new Date(u.lastSignInTime).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Never"}
                         </p>
                       </div>
 
-                      {/* Activate / Deactivate */}
-                      {(status === "pending" || status === "deactivated") && (
-                        <button
-                          onClick={() => activateUser(u.id)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-colors"
-                        >
-                          Activate
-                        </button>
-                      )}
-                      {status === "active" && u.id !== ADMIN_UID && (
-                        <button
-                          onClick={() => deactivateUser(u.id)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 border border-red-200 text-red-600 hover:bg-red-100 transition-colors"
-                        >
-                          Deactivate
-                        </button>
-                      )}
+                      <div className="col-start-2 row-start-1 flex justify-end sm:col-start-auto sm:row-start-auto">
+                        {(status === "pending" || status === "deactivated") ? (
+                          <ActionButton size="sm" variant="secondary" onClick={() => activateUser(u.id)}>Activate</ActionButton>
+                        ) : status === "active" && !isOwner ? (
+                          <ActionButton size="sm" variant="dangerOutline" onClick={() => deactivateUser(u.id)}>Deactivate</ActionButton>
+                        ) : null}
+                      </div>
 
-                      {/* AI Toggle */}
-                      <div className="flex flex-col items-end gap-1.5 w-24">
+                      <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:flex-col sm:items-end sm:justify-center sm:gap-1.5">
+                        <span className={cn("font-mono text-[11px] uppercase tracking-widest sm:order-2", hasAccess ? "text-gray-900" : "text-gray-400")}>
+                          {isOwner ? "Always on" : hasAccess ? "AI on" : "AI off"}
+                        </span>
                         <Switch
                           checked={hasAccess}
                           onChange={() => toggleAiAccess(u.id, u.aiAccess)}
-                          disabled={u.id === ADMIN_UID}
+                          disabled={isOwner}
                           label={`AI access for ${u.email || u.id}`}
-                          title={u.id === ADMIN_UID ? "AI is always enabled for the admin account" : undefined}
+                          title={isOwner ? "AI is always on for the owner's account" : undefined}
                         />
-                        <span className={`text-[9px] font-black uppercase tracking-widest ${hasAccess ? "text-neutral-900" : "text-gray-400"}`}>
-                          {u.id === ADMIN_UID ? "Always On" : hasAccess ? "AI On" : "AI Off"}
-                        </span>
                       </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </SectionCard>
 
         </div>
       )}
