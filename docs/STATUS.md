@@ -140,7 +140,7 @@ These change answers or behavior; do not guess them.
 ## Useful commands
 
 ```
-cd functions && npm test                                   # server tests (853, 3 skipped)
+cd functions && npm test                                   # server tests (857, 3 skipped)
 npm test                                                   # website tests (56)
 cd functions && npx firebase deploy --only functions --non-interactive --force
 npm run build                                              # website
