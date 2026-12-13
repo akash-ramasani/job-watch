@@ -48,12 +48,14 @@ function statusOf(u) {
  * are welcome, the applications are the person's own work (they are not disclosed as AI-written), companies may use
  * AI to review them, and may consider the person for other roles. Also No for everyone, by the owner's decision
  * (2026-12-07): bound by a non-compete or similar agreement, worked for a government in the last 5 years, a board
- * seat / own business / second job, ever fired or asked to resign, a criminal conviction or indictment. Whatever an
- * older Profile saved is overridden.
+ * seat / own business / second job, ever fired or asked to resign, a criminal conviction or indictment. And since
+ * 2026-12-12 (the owner): no other names used (maiden or former names), and no name pronunciation given (left
+ * empty, "N/A" where a form requires one: answer-engine.mjs). Whatever an older Profile saved is overridden.
  */
 const FIXED_ANSWERS = Object.freeze({
   smsConsent: "Yes", aiUsageDisclosure: "No", aiConsent: "Yes", futureRolesConsent: "Yes",
   employmentAgreements: "No", priorGovernmentEmployment: "No", outsideActivities: "No", everTerminated: "No", criminalHistory: "No",
+  otherNames: "No", namePronunciation: "",
 });
 
 function withDerivedStatus(user) {

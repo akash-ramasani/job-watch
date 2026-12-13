@@ -94,7 +94,9 @@ test("Profile > Application questions answer their many wordings", () => {
   assert.equal(val(sel("Have you ever been terminated or asked to resign from a position?", ["Yes", "No"]), p), "No");
   assert.equal(val(sel("Are you currently serving on the board of directors of any for-profit company?", ["Yes", "No"]), p), "No");
   assert.equal(val(txt("Please list if you have ever worked under or earned degrees under another name (i.e., maiden name)"), p), "No");
-  assert.equal(val(txt("Please list if you have ever worked under or earned degrees under another name (i.e., maiden name)"), { ...p, otherNames: "Akash R" }), "Akash R");
+  // No other names, for everyone (the owner, 2026-12-12): the Profile no longer asks, and a name saved before is not used.
+  assert.equal(val(txt("Please list if you have ever worked under or earned degrees under another name (i.e., maiden name)"), { ...p, otherNames: "Akash R" }), "No");
+  assert.equal(val(sel("Have you ever used any other names (maiden name, former names)?", ["Yes", "No"]), { ...p, otherNames: "Akash R" }), "No");
   // AI review is welcome for everyone (derivedStatus FIXED_ANSWERS), even with nothing in the Profile.
   assert.equal(val(sel("Visa may use automated tools such as AI to support review of your application for this role", ["Opt-In", "Opt-Out"]), P), "Opt-In");
 });

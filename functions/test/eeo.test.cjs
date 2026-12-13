@@ -36,23 +36,34 @@ test("a veteran who is not a protected veteran served; someone who never served 
   assert.equal(ans("I am a protected veteran"), "Yes");
 });
 
-test("a name-pronunciation question is answered from the Profile, never with pronouns", async () => {
+// The Profile no longer asks how the name is pronounced (the owner, 2026-12-12: not needed).
+test("a name-pronunciation question is left empty, never answered with pronouns or an older saved pronunciation", async () => {
   const eng = await import("../lib/apply/answer-engine.mjs");
   const p = { pronouns: "He/Him", namePronunciation: "AH-kaash ruh-MAA-suh-nee" };
   for (const label of ["How do you pronounce your name?  (e.g., 'An-na' or 'Ah-na')", "What is the phonetic spelling of your name?", "Name Pronunciation"]) {
     const q = { label, required: false, fields: [{ name: "q", type: "input_text" }] };
     assert.equal(eng.classifyQuestion(q), "namePronunciation", label);
-    assert.equal(eng.answerQuestion(q, p, null).answers[0]?.value, p.namePronunciation, label);
+    const r = eng.answerQuestion(q, p, null);
+    assert.deepEqual(r.answers, [], label);
   }
   assert.equal(eng.classifyQuestion({ label: "What are your pronouns?", fields: [{ name: "q", type: "input_text" }] }), "pronouns");
 });
 
-test("pronunciation asked with the preferred name, or of the first name only", async () => {
+test("a required name pronunciation gets N/A; asked with the preferred name, the name the person goes by", async () => {
   const eng = await import("../lib/apply/answer-engine.mjs");
   const p = { firstName: "Akash", namePronunciation: "Ah-kash Rah-mah-sah-nee" };
-  const a = (label) => eng.answerQuestion({ label, fields: [{ name: "q", type: "input_text" }] }, p, null).answers[0]?.value;
-  assert.equal(a("Name Pronunciation / Preferred Name"), "Akash (Ah-kash Rah-mah-sah-nee)");
-  assert.equal(a("Please share a phonetic spelling or pronunciation of your first name"), "Ah-kash");
+  const a = (label, required = true) => eng.answerQuestion({ label, required, fields: [{ name: "q", type: "input_text" }] }, p, null).answers[0]?.value;
+  assert.equal(a("How do you pronounce your name?"), "N/A");
+  assert.equal(a("Please share a phonetic spelling or pronunciation of your first name"), "N/A");
+  assert.equal(a("Name Pronunciation / Preferred Name"), "Akash");
+  assert.equal(a("Name Pronunciation / Preferred Name", false), undefined);
+});
+
+test("the Profile sent to the engine carries no pronunciation and no other names, whatever was saved", () => {
+  const { withDerivedStatus } = require("../lib/apply/derivedStatus.cjs");
+  const p = withDerivedStatus({ namePronunciation: "Ah-kash", otherNames: "Akash R" });
+  assert.equal(p.namePronunciation, "");
+  assert.equal(p.otherNames, "No");
 });
 
 test("a non-veteran is never 'a veteran, but I am not a protected veteran' (Travelers on Workday, 2026-12-08)", () => {

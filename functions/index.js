@@ -23,7 +23,7 @@
  *   row (lib/appIndex.cjs); retryApplication and applicationCounts serve the pages.
  *
  * The person
- * - parseResume, generateTailoredResume, compileResumePdf, generateNamePronunciation, askAssistant.
+ * - parseResume, generateTailoredResume, compileResumePdf, askAssistant.
  * - Sign-in and accounts: registerSession, endSession, checkPhoneRegistered, createExtensionCode,
  *   exchangeExtensionCode, registerExtensionPush, getAdminUsersList, deleteMyAccount.
  *
@@ -61,7 +61,7 @@ const pLimit = pLimitPkg.default ?? pLimitPkg;
 const ADMIN_UID = "7Tojjo8l5PZIYctPmdwncf7PC133";
 
 // Claude (Anthropic) runs every AI feature: scoring, the assistant, written answers, tailored resumes, resume
-// parsing, name pronunciation. OpenAI is only what is used when no real Anthropic key is set (requireAiClient).
+// parsing. OpenAI is only what is used when no real Anthropic key is set (requireAiClient).
 //
 // The API keys are stored in Google Secret Manager and injected at runtime. Every function that calls a text
 // model must include `secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY]` in its options.
@@ -76,7 +76,7 @@ const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 const JW_PUSH_VAPID_PRIVATE = defineSecret("JW_PUSH_VAPID_PRIVATE");
 
 // Models for every text feature, all on Claude (lib/claudeClient.cjs). Fast: written answers, form mapping,
-// resume parsing, name pronunciation. Chat: the assistant (multi-step tool use). Override via env (the
+// resume parsing. Chat: the assistant (multi-step tool use). Override via env (the
 // OPENAI_* names are the older ones, still read).
 const FAST_MODEL = process.env.FAST_MODEL || process.env.OPENAI_FAST_MODEL || "claude-haiku-5-5";
 const CHAT_MODEL = process.env.CHAT_MODEL || process.env.OPENAI_CHAT_MODEL || "claude-haiku-5-5";
@@ -5679,7 +5679,6 @@ exports.mapFormFields = onCall(
       willingToRelocate: user.willingToRelocate || "No",
       willingToWorkHybrid: user.willingToWorkHybrid || "Yes",
       clearanceStatus: user.clearanceStatus || "None",
-      namePronunciation: user.namePronunciation || "",
       eeoGender: user.eeoGender || "Decline to self-identify",
       eeoEthnicity: user.eeoEthnicity || "Decline to self-identify",
       eeoVeteran: user.eeoVeteran || "I am not a protected veteran",
@@ -5749,9 +5748,9 @@ exports.mapFormFields = onCall(
         result[id] = userContext.currentTitle; continue;
       }
 
-      // Name pronunciation
+      // Name pronunciation: no one's is given (the owner, 2026-12-12); "N/A" only where the form requires it.
       if (lbl.includes("name pronunciation") || lbl.includes("pronounce your name")) {
-        result[id] = userContext.namePronunciation; continue;
+        result[id] = field.required ? "N/A" : ""; continue;
       }
 
       // Programming language — always Python
@@ -5929,7 +5928,6 @@ Job location: ${jobLocationName || "Not specified"} (workplace type: ${jobWorkpl
 
 Candidate profile:
 - Name: ${userContext.name}
-- Name Pronunciation: ${userContext.namePronunciation}
 - Current Title: ${userContext.currentTitle}
 - Email: ${userContext.email}
 - Phone: ${userContext.phone}
@@ -5985,45 +5983,6 @@ ${fieldList}`;
 
     logger.info(`mapFormFields: uid=${uid}, fields=${fields.length}, unknown=${unknownFields.length}`);
     return { ok: true, mappings: result };
-  }
-);
-
-// ── Generate name pronunciation ─────────────────────────────────────────────
-exports.generateNamePronunciation = onRequest(
-  { region: REGION, timeoutSeconds: 15, memory: "512MiB", maxInstances: 10, cors: CORS_ORIGINS, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
-  async (req, res) => {
-    if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
-
-    // Verify Firebase ID token before spending any AI credits.
-    try {
-      const tok = await verifyToken(req);
-      if (!(await isMember(tok.uid))) return res.status(403).json({ error: "This account is not active." });
-    } catch (err) {
-      return res.status(err.statusCode || 401).json({ error: err.message });
-    }
-
-    const { name } = req.body || {};
-    if (typeof name !== "string" || !name.trim()) {
-      return res.status(400).json({ error: "name required" });
-    }
-    if (name.length > 100) {
-      return res.status(400).json({ error: "name too long" });
-    }
-    try {
-      const client = requireAiClient();
-      const completion = await client.chat.completions.create({
-        model: FAST_MODEL,
-        max_tokens: 60,
-        messages: [{
-          role: "user",
-          content: `Generate a simple phonetic pronunciation guide for the name "${name}". Return ONLY the pronunciation string, e.g. "Ah-kash Rah-mah-sah-nee". No explanation.`,
-        }],
-      });
-      const pronunciation = completion.choices?.[0]?.message?.content?.trim() || name;
-      res.json({ pronunciation });
-    } catch (e) {
-      res.status(500).json({ error: e.message });
-    }
   }
 );
 
