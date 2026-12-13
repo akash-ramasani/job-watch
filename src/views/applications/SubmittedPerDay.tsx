@@ -7,7 +7,7 @@ import { BOARD_NAME, DAILY_FROM, type DayCount } from "./shared";
 // ── Submitted per day ────────────────────────────────────────────────────────
 // In the Dashboard's dark panel (the owner, 2026-12-11): the total, today, the last 7 days and the best day; a point
 // per day from the first day counted to today (days with nothing are zero, so the line is true), each day's boards in
-// its tooltip; a faint light shade behind each Monday to Friday; and each board's total under the chart.
+// its tooltip; a soft light shade on the line from each Monday to Friday; and each board's total under the chart.
 const BOARD_ORDER = ["greenhouse", "ashby", "workday", "oracle", "lever", "rippling"];
 
 export default function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
@@ -29,7 +29,7 @@ export default function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
   const color = (b: string) => DARK_BOARD[b] || "#a1a1aa";
 
   // A point per day, and each working week as one stretch of them: Monday to Friday (the owner, 2026-12-12), shown
-  // as one faint light shade behind the line. A week the chart starts or ends inside is shaded as far as it goes.
+  // as one soft light shade on the line itself. A week the chart starts or ends inside is shaded as far as it goes.
   const { points, weeks } = useMemo<{ points: DarkPoint[]; weeks: DarkBand[] }>(() => {
     if (daily.length === 0) return { points: [], weeks: [] };
     const byKey = new Map(daily.map((d) => [d.key, d]));

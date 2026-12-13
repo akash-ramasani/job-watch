@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { LiveDot } from "./ChartKit";
 
 // The Dashboard's dark panel ("How fast you apply", SpeedCard), for the charts of other pages (the owner,
@@ -80,17 +80,25 @@ export function DarkFigures({ items }: { items: { name: string; value: number; c
 
 export type DarkPoint = { label: string; value: number; rows?: { name: string; value: number; color: string }[] };
 
-/** A stretch of the line with a light shade behind it: the first and last point it covers (their places in the data). */
+/** A stretch of the line that is shaded: the first and last point it covers (their places in the data). */
 export type DarkBand = { from: number; to: number };
-// The shade: white, faint. A light wash on the ink panel, never a darker patch.
-const BAND_FILL = "#ffffff";
-const BAND_OPACITY = 0.08;
+// The shade is on the line itself (the owner, 2026-12-12: not a bar down the chart): a wide, soft white stroke
+// under the line, following its curve, like a highlighter. Light on the ink panel, never a darker patch.
+const SHADE = "#ffffff";
+const SHADE_OPACITY = 0.22;
+const SHADE_WIDTH = 14;
+// The shade tails off just past each end (this much of the gap between two points), so it ends softly and not in a
+// straight cut across a steep part of the line.
+const SHADE_TAIL = 0.4;
 
-/** What the shade behind the line stands for, in a row above the chart ("Monday to Friday"). */
+/** What the shade on the line stands for, in a row above the chart ("Monday to Friday"): a piece of shaded line. */
 export function DarkBandKey({ label }: { label: string }) {
   return (
-    <p className="mb-4 flex items-center gap-2 text-xs text-white/60">
-      <span aria-hidden className="h-3 w-5 rounded-[3px] ring-1 ring-inset ring-white/15" style={{ backgroundColor: BAND_FILL, opacity: BAND_OPACITY * 2.5 }} />
+    <p className="mb-4 flex items-center gap-2.5 text-xs text-white/60">
+      <span aria-hidden className="relative block h-3 w-7">
+        <span className="absolute inset-0 rounded-[3px]" style={{ backgroundColor: SHADE, opacity: SHADE_OPACITY }} />
+        <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-white" />
+      </span>
       {label}
     </p>
   );
@@ -121,13 +129,14 @@ function Tip({ active, payload, unit }: TipProps) {
   );
 }
 
-/** The smooth white line with a soft fill, its last point marked as on the Dashboard. `bands` puts a faint light
- *  shade behind stretches of it, from one point to another (each Monday to Friday on Applications submitted). */
+/** The smooth white line with a soft fill, its last point marked as on the Dashboard. `bands` shades stretches of
+ *  the line itself, from one point to another (each Monday to Friday on Applications submitted). */
 export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: DarkPoint[]; unit: string; id: string; height?: number; bands?: DarkBand[] }) {
   const last = data.length - 1;
   // The points by their place in the data: a label ("Dec 7") comes round again after a year, and a shade is drawn
   // from one place to another.
   const rows = data.map((d, i) => ({ ...d, i }));
+  const shaded = last > 0 ? bands.filter((b) => b.to > b.from && b.from >= 0 && b.to <= last) : [];
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={rows} margin={{ top: 10, right: 10, left: -12, bottom: 0 }}>
@@ -136,15 +145,43 @@ export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: D
             <stop offset="0" stopColor="#ffffff" stopOpacity={0.28} />
             <stop offset="1" stopColor="#ffffff" stopOpacity={0} />
           </linearGradient>
+          {/* The shade's colour along the line, left to right: there on each stretch, fading to nothing just past its
+              ends. The points are evenly spaced, so a point's place in the data is its place along the line. */}
+          {shaded.length > 0 && (
+            <linearGradient id={`${id}-shade`} x1="0" y1="0" x2="1" y2="0">
+              {shaded.flatMap((b) => {
+                const at = (i: number) => Math.min(1, Math.max(0, i / last));
+                return [
+                  <stop key={`${b.from}a`} offset={at(b.from - SHADE_TAIL)} stopColor={SHADE} stopOpacity={0} />,
+                  <stop key={`${b.from}b`} offset={at(b.from)} stopColor={SHADE} stopOpacity={SHADE_OPACITY} />,
+                  <stop key={`${b.from}c`} offset={at(b.to)} stopColor={SHADE} stopOpacity={SHADE_OPACITY} />,
+                  <stop key={`${b.from}d`} offset={at(b.to + SHADE_TAIL)} stopColor={SHADE} stopOpacity={0} />,
+                ];
+              })}
+            </linearGradient>
+          )}
         </defs>
         <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
         <XAxis dataKey="i" tickFormatter={(i: number) => rows[i]?.label ?? ""} tick={TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
         <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} width={44} />
         <Tooltip cursor={{ stroke: "rgba(255,255,255,0.3)", strokeWidth: 1 }} content={<Tip unit={unit} />} />
-        {/* Before the line, so the line is drawn over the shade. */}
-        {bands.filter((b) => b.to > b.from).map((b) => (
-          <ReferenceArea key={`${b.from}-${b.to}`} x1={b.from} x2={b.to} fill={BAND_FILL} fillOpacity={BAND_OPACITY} stroke="none" radius={6} ifOverflow="hidden" />
-        ))}
+        {/* The same line again, wide and soft, drawn first so the line itself runs over it: it shows only where
+            its colour is (the gradient above), so it is exactly the line's own curve on those stretches. */}
+        {shaded.length > 0 && (
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke={`url(#${id}-shade)`}
+            strokeWidth={SHADE_WIDTH}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+            dot={false}
+            activeDot={false}
+            tooltipType="none"
+            legendType="none"
+          />
+        )}
         <Area
           type="monotone"
           dataKey="value"
