@@ -4972,7 +4972,9 @@ exports.parseResume = onRequest(
         return res.status(422).json({ error: "Could not extract readable text from the file. Please try a different format." });
       }
 
-      const truncatedText = rawText.slice(0, 12000); // keep prompt manageable
+      // A long resume is read whole: at 12,000 characters the last job of a three-job resume was cut off before the
+      // model saw it (a 12,698-character resume, 2026-12-13).
+      const truncatedText = rawText.slice(0, 40000);
 
       // ─── 4. Call AI to extract structured JSON ──────────────────────
       const systemPrompt = `You are a professional resume parser. The user will provide the raw text of a resume.
@@ -4988,6 +4990,7 @@ The JSON must follow this exact schema:
       "company": "Company Name",
       "startDate": "Month Year or Year",
       "endDate": "Month Year, Year, or Present",
+      "location": "City, State as written beside the job, or empty",
       "description": "Bullet-point style description of responsibilities and achievements"
     }
   ],
@@ -5025,7 +5028,9 @@ Rules:
       }
       const aiRes = await aiClient.chat.completions.create({
         model: FAST_MODEL,
-        max_tokens: 2048,
+        // Room for the whole resume: at 2,048 the answer of a long resume stopped part-way, and the repair below
+        // closed it there, so the resume was saved without its last job and its education (2026-12-13).
+        max_tokens: 8000,
         temperature: 0,
         response_format: { type: "json_object" },
         messages: [
@@ -5034,6 +5039,12 @@ Rules:
         ],
       });
       const rawOutput = aiRes.choices?.[0]?.message?.content?.trim() || "";
+      // An answer that ran out of room is not saved as if it were whole: the person is told, and their saved resume
+      // stays as it was.
+      if (aiRes.choices?.[0]?.finish_reason === "length") {
+        logger.error(`parseResume: the model's answer was cut short (resume of ${rawText.length} characters)`);
+        return res.status(500).json({ error: "This resume is too long to read in one go. Please try again, or paste it as LaTeX." });
+      }
 
       // Strip markdown fences and extract the JSON object robustly
       let jsonStr = rawOutput.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "").trim();

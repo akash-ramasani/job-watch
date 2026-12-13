@@ -1,6 +1,6 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-13, 01:46 Pacific. Read this first in a new session.
+Last updated 2026-12-13, 02:04 Pacific. Read this first in a new session.
 
 ## Where things stand
 
@@ -26,6 +26,7 @@ Last updated 2026-12-13, 01:46 Pacific. Read this first in a new session.
 | iPhone status bar | The first-load cover of a signed-in browser (`#jw-restoring-skeleton` in `src/app/layout.tsx`) is no longer a fixed full-window layer: iPhone Safari took its colour for the strip under the status bar and kept the strip solid until the phone menu was opened and closed. **Not tested on an iPhone here (no simulator on this Mac): the owner checks it.** |
 | Feeds | 54 companies from a16z's portfolio board (jobs.a16z.com, 716 companies) added on Dec 13: 30 Ashby, 12 Greenhouse, 12 Lever. Of the 716, 268 boards were already feeds; the rest had no board on those three, no US posting, or no posting of the Profile's job types. `scripts/discover-ats-feeds.mjs` reads Lever boards now (`--sources ashby,greenhouse,lever`). The checked list is `private/discovered-feeds-a16z-2026-12-13.csv`. |
 | Profile | On an F-1 status the date box reads "Work authorization ends (EAD)" (it was "Current visa expiration"): it is the EAD's end date, which is what forms are answered with, not the visa stamp's. Other statuses keep the old label. |
+| Resume upload | `parseResume` reads a long resume whole (40,000 characters, 8,000 tokens of answer; it was 12,000 and 2,048) and refuses an answer that was cut short, where it used to save it: a 12,698-character resume was saved without its third job and its education (another account, Dec 13; that saved resume was rebuilt from its PDF: header, education, 15 named skill groups, each job's place, the third job). It also asks for each job's place. |
 | Extension | 1.12.150: after the extension is updated or reloaded, the JobWatch tabs already open are linked to it again (`rebridgeOpenTabs` in `background.js`). Before, such a tab's sign-in or sign-out never reached the extension until the page was refreshed: on Dec 12 a Log out in Edge left the popup showing the account. |
 | Header | Many links (the admin's six) switch to the menu icon below 1024px, where they ran into the wordmark at 768px. On phones under 360px the three account pills show their icons. |
 | Answers | Yes for everyone, and gone from the Profile: willing to relocate, open to hybrid or in-office work, willing to travel, a valid U.S. driver's license (`FIXED_ANSWERS`). Authorized to work in the US is Yes for anyone with a visa status chosen other than J-1 (`withDerivedStatus`); the Profile asks it only while no status is chosen, or on J-1 (an exchange visitor works only as their program's sponsor authorizes). Sponsorship stays the person's own answer. |
