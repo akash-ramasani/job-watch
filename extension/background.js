@@ -1690,6 +1690,31 @@ chrome.runtime.onStartup.addListener(() => { closeOldBlankJobWindows(); requeueR
 // Reloaded with new code (selfUpdate, or the Reload button): carry on too.
 chrome.runtime.onInstalled.addListener((d) => { closeOldBlankJobWindows(); if (d.reason === "update") requeueRefused().then(autoTick); });
 
+// ─── The JobWatch site's link to the extension, after a reload ───────────────
+// A page already open keeps the content script of the copy of the extension that was running when it loaded, and
+// that script goes dead when the extension is updated or reloaded: content/jobwatch-bridge.js then drops every
+// message. So a sign-out on the site, in a tab opened before a reload, never reached the extension, and the popup
+// went on showing the account (the owner, 2026-12-12, after five reloads in one evening). The bridge is put back
+// in every open JobWatch tab when this copy starts; the dead one stays silent beside it.
+async function rebridgeOpenTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: ["https://jobwatch.akashramasani.com/*", "https://greenhouse-jobs-scrapper.web.app/*", "http://localhost/*", "http://127.0.0.1/*"] });
+    for (const t of tabs) {
+      if (t.id == null) continue;
+      chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content/jobwatch-bridge.js"] }).catch(() => {});
+      chrome.scripting.executeScript({ target: { tabId: t.id }, world: "MAIN", files: ["content/jobwatch-main.js"] }).catch(() => {});
+    }
+  } catch (e) { console.warn("[JobWatch] could not relink the open JobWatch tabs:", e?.message || e); }
+}
+chrome.runtime.onInstalled.addListener(() => { rebridgeOpenTabs(); });
+// And once for each time this copy is loaded, however it was (the session's storage is empty after a reload): the
+// bridge itself does nothing when it is already in the page.
+chrome.storage.session.get("jwRebridged").then(({ jwRebridged }) => {
+  if (jwRebridged) return;
+  chrome.storage.session.set({ jwRebridged: Date.now() }).catch(() => {});
+  rebridgeOpenTabs();
+}).catch(() => {});
+
 /** After an update: every job that stopped (needs you, or an error) goes back
  *  in the queue so the new code gets its chance, with its stale tab closed
  *  so it reopens as an auto-apply job. A closed posting stays out. */

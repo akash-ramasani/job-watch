@@ -7,6 +7,10 @@
 // Note: window.__JW_EXTENSION_INSTALLED__ is set by jobwatch-main.js
 // which runs in the page's MAIN world via manifest "world": "MAIN".
 
+// Once per page for this copy of the extension: the background puts this file in again after a reload
+// (rebridgeOpenTabs in background.js), and may do so more than once.
+if (!window.__jwBridgeOn) {
+window.__jwBridgeOn = true;
 window.addEventListener("message", (event) => {
   if (event.source !== window) return;
   if (!chrome.runtime?.id) return;
@@ -59,3 +63,4 @@ window.addEventListener("message", (event) => {
     return;
   }
 });
+}
