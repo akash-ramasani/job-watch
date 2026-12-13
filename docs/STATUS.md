@@ -1,10 +1,10 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-12, 21:50 Pacific. Read this first in a new session.
+Last updated 2026-12-12, 22:33 Pacific. Read this first in a new session.
 
 ## Where things stand
 
-- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 21:42 PT, and
+- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 22:33 PT, and
   the extension is **1.12.150**.
 - **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
   (95% without Oracle). The queue was empty at 04:12 PT.
@@ -20,6 +20,7 @@ Last updated 2026-12-12, 21:50 Pacific. Read this first in a new session.
 | Header | The black pill at the right is the account menu (`src/components/header/AccountMenu.tsx`): Profile, Settings, Log out (on phones, three pills under the page links). |
 | Settings | New page `/settings` (`src/views/Settings.tsx`): notifications, AI features, job types, companies to skip, user ID, sign-in methods, password, two-factor, login history, delete account. They were the lower half of Profile, which keeps what applications are filled with. |
 | Extension | 1.12.148: a form embedded on a company's own careers page gets the Autofill card (Ashby on orionsleep.com, Greenhouse on careers.airbnb.com). The Ashby script is on every Ashby page and frame and offers the card whenever a form is on it (also after a posting's "Application" tab); the card of a form in a frame is drawn by the tab's top page (`content/notify.js`, `content/notify-host.js`, `cardToTop` in `background.js`), so it stays in view. Tried in a test browser without a JobWatch sign-in: the card appears and its button reaches the frame; a real fill of an embedded form has not been watched yet. |
+| Profile | Phone number and Country are shown, not typed, as the email is (the phone is the one linked under Settings, Sign-in methods). Availability / start date is a list of standard answers (`src/lib/availability.ts`; the server reads an older typed answer as the nearest one, `functions/lib/apply/availability.cjs`). A school's Start and End boxes are as wide as "Sep 2024", and the line with the school's name is gone. "Connections and past history" is not asked: the same words for everyone (`FIXED_NOTES` in `applicantNotes.cjs`). |
 | Extension | 1.12.150: after the extension is updated or reloaded, the JobWatch tabs already open are linked to it again (`rebridgeOpenTabs` in `background.js`). Before, such a tab's sign-in or sign-out never reached the extension until the page was refreshed: on Dec 12 a Log out in Edge left the popup showing the account. |
 | Header | Many links (the admin's six) switch to the menu icon below 1024px, where they ran into the wordmark at 768px. On phones under 360px the three account pills show their icons. |
 | Answers | Yes for everyone, and gone from the Profile: willing to relocate, open to hybrid or in-office work, willing to travel, a valid U.S. driver's license (`FIXED_ANSWERS`). Authorized to work in the US is Yes for anyone with a visa status chosen other than J-1 (`withDerivedStatus`); the Profile asks it only while no status is chosen, or on J-1 (an exchange visitor works only as their program's sponsor authorizes). Sponsorship stays the person's own answer. |
@@ -30,7 +31,7 @@ Last updated 2026-12-12, 21:50 Pacific. Read this first in a new session.
 | Names | `syncRecentJobsHourly` is `syncJobs` (it runs every minute). `requireOpenAI` is `requireAiClient`, `OPENAI_FAST_MODEL` / `OPENAI_CHAT_MODEL` are `FAST_MODEL` / `CHAT_MODEL` (the old env names are still read). On the site: `SiteHeader`, `SyncHistory`, `Users`, `landing/sections`. |
 | Removed | The answer bank (`learnAnswers`, `lib/apply/savedAnswers.cjs`, the extension's learning hook: nothing was learned since 2026-11-09), ten one-off server scripts from May, unused components, exports and dependencies. |
 | Docs | README, the headers of `functions/index.js` and of the extension's scripts, `worker/` and `mcp-server/` now describe what the code does (Claude for every AI feature, the sync every minute, Oracle and Rippling auto-apply). |
-| Tests | `npm test` at the root runs the website's tests (38); `cd functions && npm test` the server's (843, 3 skipped). |
+| Tests | `npm test` at the root runs the website's tests (40); `cd functions && npm test` the server's (847, 3 skipped). |
 | Repository | `extension/rules/block-mygreenhouse.json` is tracked (the manifest loads it; it was ignored by `*.json`). |
 
 ## Done in the session of 2026-12-11 / 12 (all live)
@@ -112,8 +113,8 @@ These change answers or behavior; do not guess them.
 ## Useful commands
 
 ```
-cd functions && npm test                                   # server tests (843, 3 skipped)
-npm test                                                   # website tests (38)
+cd functions && npm test                                   # server tests (847, 3 skipped)
+npm test                                                   # website tests (40)
 cd functions && npx firebase deploy --only functions --non-interactive --force
 npm run build                                              # website
 node scripts/read-report.mjs 60                            # reads by function and line, last hour
