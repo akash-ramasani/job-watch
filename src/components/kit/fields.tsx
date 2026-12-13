@@ -1,7 +1,6 @@
 "use client";
 
-import { forwardRef, useLayoutEffect, useRef, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { ChevronDown } from "lucide-react";
+import { forwardRef, useLayoutEffect, useRef, type InputHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn, inputCls, readOnlyInputCls, textareaCls } from "./tokens";
 
 export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { readOnlyStyle?: boolean }>(
@@ -35,25 +34,6 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
         {...props}
         className={cn(textareaCls, autoGrow ? "resize-none overflow-hidden" : "resize-y", minHeight, className)}
       />
-    );
-  },
-);
-
-/** A native select in the input box. Pass <option>s as children, or `options` for plain strings. */
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { options?: string[]; placeholder?: string }>(
-  function Select({ className, children, options, placeholder = "Select…", ...props }, ref) {
-    return (
-      <div className="relative">
-        <select ref={ref} {...props} className={cn(inputCls, "h-[38px] appearance-none pr-10", className)}>
-          {options ? (
-            <>
-              <option value="">{placeholder}</option>
-              {options.map((o) => <option key={o} value={o}>{o}</option>)}
-            </>
-          ) : children}
-        </select>
-        <ChevronDown aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-      </div>
     );
   },
 );

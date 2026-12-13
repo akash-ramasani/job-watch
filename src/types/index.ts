@@ -5,6 +5,7 @@
 
 import type { User } from "firebase/auth";
 import type { Timestamp } from "firebase/firestore";
+import type { SchoolSource } from "../lib/education";
 
 /** The signed-in Firebase user. */
 export type AuthUser = User;
@@ -86,7 +87,7 @@ export interface UserMeta {
   clearanceStatus?: string;
   clearanceLevel?: string;
 
-  // Application defaults (the Profile page's form; all saved as text)
+  // The Profile page's cards (application defaults, education, self-identification; all saved as text)
   availability?: string;
   hourlyRate?: string;
   salaryExpectation?: string;
@@ -115,25 +116,13 @@ export interface UserMeta {
   eeoVeteran?: string;
   eeoDisability?: string;
   /** Schools for application forms (older rows say school / major). */
-  applicationEducation?: EducationSource[];
+  applicationEducation?: SchoolSource[];
   certifications?: string[];
   /** The first school's name, for forms that ask "University" on its own. */
   university?: string;
 
   // Anything else on the document (saved answers, resume mirror …).
   [field: string]: unknown;
-}
-
-/** A school row as stored: a saved one (older ones say school / major) or one from the resume. */
-export interface EducationSource {
-  institution?: string;
-  school?: string;
-  degree?: string;
-  field?: string;
-  major?: string;
-  startDate?: string;
-  endDate?: string;
-  gpa?: string;
 }
 
 /** `users/{uid}/settings/preferences`. */
@@ -297,7 +286,7 @@ export interface Application {
 }
 
 /** One run of the job fetcher (History page). */
-export interface FetchRun {
+export interface SyncRun {
   id: string;
   ok?: boolean;
   source?: string;

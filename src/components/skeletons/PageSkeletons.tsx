@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 // (From the kit's own files, not "../kit": this file is part of every page, and the kit as a whole brings the dropdown
 // and the entrance animation with it, and with them Headless UI and Framer Motion, about 80 KB compressed.)
-import { CardSkeleton, FieldSkeleton, GroupSkeleton, ListCardSkeleton, PageHeaderSkeleton, RowSkeleton, Skeleton, YesNoSkeleton } from "../kit/Skeleton";
+import { CardSkeleton, FieldSkeleton, GroupSkeleton, PageHeaderSkeleton, RowSkeleton, Skeleton, YesNoSkeleton } from "../kit/Skeleton";
 import { cardSurfaceCls, cn } from "../kit/tokens";
 
 // Each page's loading skeleton, laid out as the page is (its cards, fields and rows, in its order and widths), so
@@ -56,12 +56,29 @@ export function ProfileSkeleton() {
           <YesNoSkeleton rows={4} />
         </CardSkeleton>
         {/* Education */}
+        {/* Schools (one school: its rail, heading lines and six boxes, then Add school), test scores, certifications,
+            high school results: the groups of components/EducationCard.tsx. */}
         <CardSkeleton title="w-28">
-          <GroupSkeleton first action="h-5 w-24" />
-          <div className="col-span-full flex h-[58px] items-center"><Skeleton className="h-3.5 w-28" /></div>
+          <GroupSkeleton first action="h-5 w-20" />
+          <div className="col-span-full border-l-2 border-gray-900/15 pl-4 sm:pl-6">
+            <div className="flex h-6 items-center"><Skeleton className="h-3 w-40" /></div>
+            <div className="mt-2 flex h-6 items-center"><Skeleton className="h-3.5 w-52" /></div>
+            <div className="flex h-5 items-center"><Skeleton className="h-3 w-80 max-w-full" /></div>
+            <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-6">
+              <FieldSkeleton label="w-14" />
+              <FieldSkeleton label="w-16" />
+              <FieldSkeleton label="w-24" />
+              <FieldSkeleton span="sm:col-span-1" label="w-10" />
+              <FieldSkeleton span="sm:col-span-1" label="w-8" />
+              <FieldSkeleton span="sm:col-span-1" label="w-10" />
+            </div>
+          </div>
+          <div className="col-span-full -mt-2"><Skeleton className="h-8 w-44 rounded-full" /></div>
+          <GroupSkeleton />
           <FieldSkeleton label="w-20" />
           <FieldSkeleton label="w-20" />
-          <FieldSkeleton span="sm:col-span-6" label="w-28" box="h-[95px]" hint="w-16" />
+          <GroupSkeleton />
+          <div className="col-span-full -mt-2"><Skeleton className="h-[95px] w-full" /></div>
           <GroupSkeleton />
           <FieldSkeleton label="w-24" />
           <FieldSkeleton label="w-28" />
@@ -122,7 +139,7 @@ export function ProfileSkeleton() {
   );
 }
 
-/** Users: the invite codes card and the registered users card, as AdminUsers draws them (a 20px-padded header strip
+/** Users: the invite codes card and the registered users card, as Users draws them (a 20px-padded header strip
  *  with its count, then 16px-padded rows: a 44px tile or 48px avatar, two lines, and what sits on the right). */
 function UsersCardSkeleton({ rows, tile, right }: { rows: number; tile: string; right: ReactNode }) {
   return (
@@ -178,21 +195,6 @@ export function FeedsSkeleton({ cards = 8 }: { cards?: number }) {
           <div className="mt-auto flex items-center gap-1.5 pt-4"><Skeleton className="h-5 w-20" /><Skeleton className="h-5 w-16" /></div>
         </div>
       ))}
-    </div>
-  );
-}
-
-/** History: the chart panel, then the list of runs. */
-export function HistorySkeleton() {
-  return (
-    <div role="status" aria-label="Loading history" className="space-y-6">
-      <div className={cn("p-6", cardSurfaceCls)}>
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="mt-6 h-56 w-full" />
-      </div>
-      <div className={cn("overflow-hidden", cardSurfaceCls)}>
-        {Array.from({ length: 6 }, (_, i) => <div key={i} className="border-b border-gray-900/10 last:border-b-0"><RowSkeleton tile="size-10" right={1} /></div>)}
-      </div>
     </div>
   );
 }

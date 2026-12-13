@@ -1,9 +1,9 @@
 // Types for the Profile page and the resume components (ResumeProfileSection,
 // TailoredResumeModal). Shared domain types live in ./index.
 
-import type { FirestoreDate, Job, Resume, ResumeContact, SessionDeviceInfo, SkillGroup, UserMeta } from "./index";
+import type { FirestoreDate, Job, Resume, ResumeContact, SessionDeviceInfo, SkillGroup } from "./index";
 
-export type { EducationSource } from "./index";
+import type { School } from "../lib/education";
 import type { ToastType } from "../components/Toast/toastUtils";
 
 /** Shows a toast: the signature of `showToast`. */
@@ -87,17 +87,7 @@ export type { ResumeContact };
 
 // ── Profile page ─────────────────────────────────────────────────────────────
 
-/** One school in "Application Defaults" (`users/{uid}.applicationEducation`). */
-export interface ApplicationEducation {
-  institution: string;
-  degree: string;
-  field: string;
-  startDate: string;
-  endDate: string;
-  gpa: string;
-}
-
-/** The Profile page's form state (Personal Information + Application Defaults). */
+/** The Profile page's form state: every card that saves to `users/{uid}`. */
 export interface ProfileForm {
   firstName: string;
   lastName: string;
@@ -118,36 +108,22 @@ export interface ProfileForm {
   visaType: string;
   citizenshipCountry: string;
   startupCompanies: string;
-  gpa: string;
   satScore: string;
   actScore: string;
   workAuthorized: string;
   requiresSponsorship: string;
-  smsConsent: string;
-  usPersonExportControl: string;
   willingToRelocate: string;
   willingToWorkHybrid: string;
   driversLicense: string;
   pronouns: string;
   namePronunciation: string;
-  employmentAgreements: string;
-  priorGovernmentEmployment: string;
-  everTerminated: string;
-  criminalHistory: string;
-  aiUsageDisclosure: string;
-  currentlyH1B: string;
-  onStudentVisa: string;
-  optStage: string;
   currentVisaStatus: string;
   visaExpiration: string;
   stemEligible: string;
   hsMath: string;
   hsLanguage: string;
   hsEvidence: string;
-  outsideActivities: string;
   willingToTravel: string;
-  aiConsent: string;
-  futureRolesConsent: string;
   otherNames: string;
   clearanceStatus: string;
   clearanceLevel: string;
@@ -155,16 +131,14 @@ export interface ProfileForm {
   eeoEthnicity: string;
   eeoVeteran: string;
   eeoDisability: string;
-  applicationEducation: ApplicationEducation[];
+  /** The schools of the Education card (lib/education.ts). */
+  applicationEducation: School[];
   /** One per line. */
   certifications: string;
 }
 
 /** A form field that holds text (everything but the schools list). */
 export type ProfileTextField = Exclude<keyof ProfileForm, "applicationEducation">;
-
-/** `users/{uid}` as the Profile page reads it (the shared UserMeta names the form's fields). */
-export type ProfileUserMeta = UserMeta;
 
 /** `users/{uid}/sessionHistory/{id}`: device details nested (new) or top-level (old records). */
 export interface SessionRecord extends SessionDeviceInfo {

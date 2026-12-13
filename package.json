@@ -11,12 +11,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@headlessui/react": "^2.2.10",
     "@heroicons/react": "^2.2.0",
-    "@number-flow/react": "^0.6.2",
     "@sentry/react": "^10.53.1",
     "@tanstack/react-virtual": "^3.14.34",
     "@vercel/analytics": "^2.0.1",

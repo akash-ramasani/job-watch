@@ -1,0 +1,12 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||my.greenhouse.io/users/self",
+      "initiatorDomains": ["job-boards.greenhouse.io", "boards.greenhouse.io", "job-boards.eu.greenhouse.io", "boards.eu.greenhouse.io"],
+      "resourceTypes": ["xmlhttprequest", "other"]
+    }
+  }
+]

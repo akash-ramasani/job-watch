@@ -111,24 +111,6 @@ export function RowSkeleton({ tile = "size-11", right = 2, className = "px-6 py-
   );
 }
 
-/** A list card (the Users page's invites and users): a header strip with a count, then rows. */
-export function ListCardSkeleton({ rows = 3, tile, right }: { rows?: number; tile?: string; right?: number }) {
-  return (
-    <section aria-hidden className={cn("overflow-hidden", cardSurfaceCls)}>
-      <div className="flex items-center justify-between border-b border-gray-900/10 px-6 py-5">
-        <div>
-          <Skeleton className="h-5 w-36" />
-          <Skeleton className="mt-2 h-3 w-60" />
-        </div>
-        <Skeleton className="h-6 w-16" />
-      </div>
-      <div className="divide-y divide-gray-900/10">
-        {Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} tile={tile} right={right} />)}
-      </div>
-    </section>
-  );
-}
-
 /** A Jobs or Applications list row: px-6 py-5 with the 4px left accent, the company line (16px), the title (24px),
  *  the tags line (20px), and the buttons on the right (`right`: how many). */
 export function JobRowSkeleton({ right = 1 }: { right?: number }) {

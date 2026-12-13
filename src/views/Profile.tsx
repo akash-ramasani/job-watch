@@ -8,17 +8,17 @@ import { getIdToken, linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationRe
 import { auth } from "../firebase";
 import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
-import { CheckCircle2, Copy, Globe, Monitor, Plus, Puzzle, Smartphone, Sparkles, Tablet, X } from "lucide-react";
+import { CheckCircle2, Copy, Globe, Monitor, Puzzle, Smartphone, Sparkles, Tablet } from "lucide-react";
 import {
   ActionButton,
   FormCard,
   FormField,
+  GroupHeader,
   PageHeader,
   PhoneInput,
   SectionCard,
   SubmitButton,
   TextInput,
-  Textarea,
   VerificationCodeInput,
   cardDividerCls,
   cn,
@@ -37,6 +37,7 @@ import { Reveal } from "../components/kit/Reveal";
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
 import ResumeProfileSection from "../components/Resume/ResumeProfileSection";
+import EducationCard from "../components/EducationCard";
 import JobTypesCard from "../components/JobTypesCard";
 import { PasswordCard, TwoFactorCard } from "../components/Security/SecurityCards";
 import DeleteAccountCard from "../components/Security/DeleteAccountCard";
@@ -44,10 +45,10 @@ import SkipCompaniesCard from "../components/SkipCompaniesCard";
 import SavedAnswersCard from "../components/SavedAnswersCard";
 import { contactFromUser, downloadResumePdf, downloadResumeTex, profileToResume } from "../lib/resumeDownloads";
 import type { AuthUser, UserMeta } from "../types";
+import { schoolsFromSaved } from "../lib/education";
+import { PERMANENT, SECTIONS, isUsCitizenship, mergeLoaded, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "../lib/profileSections";
 import {
   hasToDate,
-  type ApplicationEducation,
-  type EducationSource,
   type ParseResumeResponse,
   type ProfileForm,
   type ProfileTextField,
@@ -73,26 +74,6 @@ const GEN_PRONUNCIATION_URL =
   `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/generateNamePronunciation`;
 
 
-// ─── URL Slug Helpers ──────────────────────────────────────────────────────────
-function toLinkedInSlug(url = "") {
-  const m = url.match(/linkedin\.com(\/in\/[^/?#\s]+)/i);
-  return m ? m[1] : url;
-}
-function fromLinkedInSlug(slug = "") {
-  if (!slug) return "";
-  if (slug.startsWith("http")) return slug;
-  return "https://linkedin.com" + (slug.startsWith("/") ? slug : "/in/" + slug);
-}
-function toGithubSlug(url = "") {
-  const m = url.match(/github\.com(\/[^/?#\s]+)/i);
-  return m ? m[1] : url;
-}
-function fromGithubSlug(slug = "") {
-  if (!slug) return "";
-  if (slug.startsWith("http")) return slug;
-  return "https://github.com" + (slug.startsWith("/") ? slug : "/" + slug);
-}
-
 // ─── Phone Formatter ───────────────────────────────────────────────────────────
 function formatPhone(raw: string): string {
   const digits = raw.replace(/\D/g, "");
@@ -105,7 +86,6 @@ function formatPhone(raw: string): string {
   return `+1 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
 
-// ─── Main Profile Page ─────────────────────────────────────────────────────────
 // The resume's content, keys sorted, without its save stamps: equal keys mean nothing changed.
 function resumeContentKey(r: Record<string, unknown> | null | undefined): string {
   const norm = (v: unknown): unknown => {
@@ -120,6 +100,7 @@ function resumeContentKey(r: Record<string, unknown> | null | undefined): string
   return JSON.stringify(norm(rest));
 }
 
+// ─── Main Profile Page ─────────────────────────────────────────────────────────
 export default function Profile({ user, userMeta }: ProfileProps) {
   const { showToast } = useToast();
 
@@ -129,10 +110,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     city: "", region: "", postalCode: "",
     phone: "", linkedin: "",
     github: "", portfolio: "",
-    availability: "", hourlyRate: "", salaryExpectation: "", visaType: "", citizenshipCountry: "", startupCompanies: "", gpa: "", satScore: "", actScore: "",
-    workAuthorized: "", requiresSponsorship: "", smsConsent: "", usPersonExportControl: "",
+    availability: "", hourlyRate: "", salaryExpectation: "", visaType: "", citizenshipCountry: "", startupCompanies: "", satScore: "", actScore: "",
+    workAuthorized: "", requiresSponsorship: "",
     willingToRelocate: "", willingToWorkHybrid: "", driversLicense: "", pronouns: "", namePronunciation: "",
-    employmentAgreements: "", priorGovernmentEmployment: "", everTerminated: "", criminalHistory: "", aiUsageDisclosure: "", currentlyH1B: "", onStudentVisa: "", optStage: "", currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "", outsideActivities: "", willingToTravel: "", aiConsent: "", futureRolesConsent: "", otherNames: "",
+    currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "", willingToTravel: "", otherNames: "",
     // Nothing is answered for a new account: every choice starts empty until the person makes it (2026-12-08: a new
     // account opened with H-1B, sponsorship No, hybrid Yes, the self-identification answers ... already set).
     clearanceStatus: "", clearanceLevel: "",
@@ -239,7 +220,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       // Older documents hold visaStatus as an object ({ student: true }); newer ones as text.
       const legacyVisa = userMeta.visaStatus;
       const legacyStudent = typeof legacyVisa === "object" && legacyVisa !== null && !!legacyVisa.student;
-      const educationSource: EducationSource[] = meta.applicationEducation?.length ? meta.applicationEducation : (savedResumeFull?.education || []);
       const loaded: ProfileForm = {
         firstName: meta.firstName || "",
         lastName: meta.lastName || "",
@@ -260,24 +240,13 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         visaType: meta.visaType || "",
         citizenshipCountry: meta.citizenshipCountry || "",
         startupCompanies: meta.startupCompanies || "",
-        gpa: meta.gpa || "",
         satScore: meta.satScore || "",
         actScore: meta.actScore || "",
         workAuthorized: meta.workAuthorized || "",
         requiresSponsorship: meta.requiresSponsorship || "",
-        smsConsent: meta.smsConsent || "",
-        usPersonExportControl: meta.usPersonExportControl || "",
         willingToRelocate: meta.willingToRelocate || "",
         willingToWorkHybrid: meta.willingToWorkHybrid || "",
         driversLicense: meta.driversLicense || "",
-        employmentAgreements: meta.employmentAgreements || "",
-        priorGovernmentEmployment: meta.priorGovernmentEmployment || "",
-        everTerminated: meta.everTerminated || "",
-        criminalHistory: meta.criminalHistory || "",
-        aiUsageDisclosure: meta.aiUsageDisclosure || "",
-        currentlyH1B: meta.currentlyH1B || "",
-        onStudentVisa: meta.onStudentVisa || (legacyStudent ? "Yes" : ""),
-        optStage: meta.optStage || "",
         // One status now; an account saved before it is read from its old answers (F-1 Yes, H-1B Yes, which OPT).
         currentVisaStatus: meta.currentVisaStatus
           || (meta.currentlyH1B === "Yes" ? "H-1B" : meta.onStudentVisa === "Yes" || (!meta.onStudentVisa && legacyStudent) ? (/stem/i.test(meta.optStage || "") ? "F-1 STEM OPT" : "F-1 OPT") : ""),
@@ -286,10 +255,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         hsMath: meta.hsMath || "",
         hsLanguage: meta.hsLanguage || "",
         hsEvidence: meta.hsEvidence || "",
-        outsideActivities: meta.outsideActivities || "",
         willingToTravel: meta.willingToTravel || "",
-        aiConsent: meta.aiConsent || "",
-        futureRolesConsent: meta.futureRolesConsent || "",
         otherNames: meta.otherNames || "",
         pronouns: meta.pronouns || "",
         namePronunciation: meta.namePronunciation || "",
@@ -299,22 +265,15 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         eeoEthnicity: meta.eeoEthnicity || "",
         eeoVeteran: meta.eeoVeteran || "",
         eeoDisability: meta.eeoDisability || "",
-        // Education and certifications for applications; until saved here,
-        // they start from the resume.
-        applicationEducation: educationSource
-          // GPA is per school now; the old single GPA belongs to the latest (first) school.
-          .map((e, i): ApplicationEducation => ({ institution: e.institution || e.school || "", degree: e.degree || "", field: e.field || e.major || "", startDate: e.startDate || "", endDate: e.endDate || "", gpa: e.gpa || (i === 0 ? meta.gpa || "" : "") })),
+        // Schools and certifications for application forms; until saved here, they start from the resume's. GPA is
+        // per school now: the old single GPA belongs to the first school.
+        applicationEducation: schoolsFromSaved(meta.applicationEducation, savedResumeFull?.education, meta.gpa || ""),
         certifications: (meta.certifications?.length ? meta.certifications : (savedResumeFull?.certifications || [])).join("\n"),
       };
-      // The profile reloads after every save. A section with unsaved edits keeps them: another section saving
-      // must not wipe what the person is typing here (its autosave is still on the way).
-      const merged: ProfileForm = { ...loaded };
-      if (Object.keys(savedSnap.current).length) {
-        const now = snapshots(formRef.current);
-        for (const k of Object.keys(SECTIONS) as SectionKey[])
-          if (now[k] !== savedSnap.current[k]) for (const field of SECTIONS[k].fields) (merged as unknown as Record<string, unknown>)[field] = formRef.current[field];
-      }
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the form is filled from the user document once it loads
+      // The profile reloads after every save: each section takes the record's values or keeps what is on screen
+      // (lib/profileSections.ts mergeLoaded).
+      const merged = mergeLoaded(loaded, formRef.current, savedSnap.current);
+      // The form is filled from the user document once it loads.
       setFormData(merged);
       // What is saved now, per section: a section whose fields differ from it has unsaved changes (autosave).
       savedSnap.current = snapshots(loaded);
@@ -760,92 +719,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 
         {/* ═══ EDUCATION ═══ */}
         <Reveal index={card++}>
-          <FormCard
-            onSubmit={submitFor("education")}
-            title="Education"
-            description="Schools as application forms ask for them, with dates and GPA, and your test scores."
-            footer={<SubmitButton loading={!!saving.education} label="Save education" />}
-          >
-            {/* Education + Certifications, as forms ask for them (with dates). */}
-            <GroupHeader
-              title="Schools"
-              description="Newest first."
-              action={
-                <ActionButton
-                  variant="link"
-                  icon={<Plus className="size-4 shrink-0" aria-hidden />}
-                  onClick={() => setFormData((f) => ({ ...f, applicationEducation: [...f.applicationEducation, { institution: "", degree: "", field: "", startDate: "", endDate: "", gpa: "" }] }))}
-                >
-                  Add school
-                </ActionButton>
-              }
-            />
-            {formData.applicationEducation.map((ed, i) => {
-              const setEd = (patch: Partial<ApplicationEducation>) => setFormData((f) => ({ ...f, applicationEducation: f.applicationEducation.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
-              const fid = (k: string) => `edu-${i}-${k}`;
-              return (
-                <div key={i} className={cn("col-span-full grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-6", i > 0 && "border-t pt-6", cardDividerCls)}>
-                  <div className="col-span-full flex items-center justify-between gap-4">
-                    <p className="min-w-0 truncate text-sm/6 font-medium text-gray-900">{ed.institution || `School ${i + 1}`}</p>
-                    <ActionButton
-                      variant="ghost"
-                      size="sm"
-                      aria-label="Remove school"
-                      title="Remove school"
-                      icon={<X className="size-4 shrink-0" aria-hidden />}
-                      onClick={() => setFormData((f) => ({ ...f, applicationEducation: f.applicationEducation.filter((_, j) => j !== i) }))}
-                    >
-                      Remove
-                    </ActionButton>
-                  </div>
-                  <FormField id={fid("institution")} label="School" span="sm:col-span-3">
-                    <TextInput id={fid("institution")} type="text" placeholder="School" value={ed.institution} onChange={(e) => setEd({ institution: e.target.value })} />
-                  </FormField>
-                  <FormField id={fid("degree")} label="Degree" span="sm:col-span-3">
-                    <TextInput id={fid("degree")} type="text" placeholder="e.g. Master of Science" value={ed.degree} onChange={(e) => setEd({ degree: e.target.value })} />
-                  </FormField>
-                  <FormField id={fid("field")} label="Field of study" span="sm:col-span-3">
-                    <TextInput id={fid("field")} type="text" placeholder="e.g. Computer Science" value={ed.field} onChange={(e) => setEd({ field: e.target.value })} />
-                  </FormField>
-                  <FormField id={fid("start")} label="Start" span="sm:col-span-1">
-                    <TextInput id={fid("start")} type="text" placeholder="Aug 2024" value={ed.startDate} onChange={(e) => setEd({ startDate: e.target.value })} />
-                  </FormField>
-                  <FormField id={fid("end")} label="End" span="sm:col-span-1">
-                    <TextInput id={fid("end")} type="text" placeholder="May 2026" value={ed.endDate} onChange={(e) => setEd({ endDate: e.target.value })} />
-                  </FormField>
-                  <FormField id={fid("gpa")} label="GPA" span="sm:col-span-1">
-                    <TextInput id={fid("gpa")} type="text" placeholder="3.6" value={ed.gpa || ""} onChange={(e) => setEd({ gpa: e.target.value })} />
-                  </FormField>
-                </div>
-              );
-            })}
-            {!formData.applicationEducation.length && <p className={cn("col-span-full -mt-4", hintCls)}>No schools yet.</p>}
-            <FormField id="satScore" label="SAT score" span="sm:col-span-3">
-              <TextInput id="satScore" name="satScore" type="text" value={formData.satScore} onChange={handleChange} placeholder="Leave blank if none" />
-            </FormField>
-            <FormField id="actScore" label="ACT score" span="sm:col-span-3">
-              <TextInput id="actScore" name="actScore" type="text" value={formData.actScore} onChange={handleChange} placeholder="Leave blank if none" />
-            </FormField>
-            <FormField id="certifications" label="Certifications" hint="One per line.">
-              <Textarea id="certifications" name="certifications" rows={3} value={formData.certifications} onChange={handleChange} placeholder="e.g. AWS Certified Solutions Architect – Associate" />
-            </FormField>
-
-            <GroupHeader title="High school results" description="Some forms rank each subject and ask for evidence. Answered only from here, never guessed." />
-            {([["hsMath", "Mathematics"], ["hsLanguage", "Native language"]] as const).map(([key, label]) => (
-              <FormField key={key} id={key} label={label} span="sm:col-span-3">
-                <Dropdown
-                  id={key}
-                  value={formData[key]} onChange={setField(key)}
-                  placeholder="Not set"
-                  options={plain(["Top 0.01% in the region", "Top 0.1% in the region", "Top 1% in the region", "Top 5% at school", "Top 10% at school", "Top 20% at school", "Top 50% at school", "Not a strength"])}
-                />
-              </FormField>
-            ))}
-            <FormField id="hsEvidence" label="Evidence, in your own words" hint="Marks, board, ranks, entrance exams.">
-              <Textarea id="hsEvidence" name="hsEvidence" rows={3} value={formData.hsEvidence} onChange={handleChange} placeholder="For example: 12th grade, Board of Intermediate Education: 96%, 75/75 in mathematics. EAMCET rank 4,512 of about 200,000." />
-            </FormField>
-
-          </FormCard>
+          <EducationCard form={formData} setForm={setFormData} saving={!!saving.education} onSubmit={submitFor("education")} />
         </Reveal>
 
         {/* ═══ VOLUNTARY SELF-IDENTIFICATION ═══ */}
@@ -1153,11 +1027,9 @@ function sessionState(session: SessionRecord, meta: UserMeta | null, localToken:
   if (session.endReason === "signed out") return "signed out";
   return session.endReason === "replaced" || !session.endReason ? "replaced" : "signed out";
 }
-// A titled group inside a FormCard: a hairline above, never a box.
 // The countries most international students in the U.S. come from (Open Doors 2025), and the U.S. itself.
 const CITIZENSHIPS = ["India", "China", "South Korea", "Nepal", "Pakistan", "United States"];
 const FLAGS: Record<string, string> = { India: "🇮🇳", China: "🇨🇳", "South Korea": "🇰🇷", Nepal: "🇳🇵", Pakistan: "🇵🇰", "United States": "🇺🇸" };
-// The work visas an employer can sponsor after OPT / STEM OPT (H-1B1: Chile, Singapore; E-3: Australia; TN: Canada, Mexico).
 // ── Voluntary self-identification: what forms ask, each with a mark ─────────
 // Sub-groups of Asian too: many forms offer only East / South / Southeast Asian (lib/apply/eeo.cjs).
 const GENDERS: DropdownOption[] = [
@@ -1193,50 +1065,8 @@ const DISABILITIES: DropdownOption[] = [
   { value: "Decline to self-identify", mark: "🤐" },
 ];
 
-// ── Sections: each card saves only its own fields ───────────────────────────
-type SectionKey = "personal" | "work" | "defaults" | "education" | "selfId";
+/** A section with unsaved changes saves itself this long after the last edit in it. */
 const AUTOSAVE_MS = 3000;
-const SECTIONS: Record<SectionKey, { label: string; fields: (keyof ProfileForm)[] }> = {
-  personal: { label: "Personal information", fields: ["firstName", "middleName", "lastName", "phone", "addressLine1", "addressLine2", "city", "region", "country", "postalCode"] },
-  work: { label: "Work authorization", fields: ["citizenshipCountry", "currentVisaStatus", "visaExpiration", "visaType", "workAuthorized", "requiresSponsorship", "stemEligible", "clearanceStatus", "clearanceLevel"] },
-  defaults: { label: "Application defaults", fields: ["linkedin", "github", "portfolio", "namePronunciation", "otherNames", "availability", "hourlyRate", "salaryExpectation", "startupCompanies",
-    "willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense"] },
-  education: { label: "Education", fields: ["applicationEducation", "certifications", "satScore", "actScore", "hsMath", "hsLanguage", "hsEvidence"] },
-  selfId: { label: "Self-identification", fields: ["eeoGender", "pronouns", "eeoEthnicity", "eeoVeteran", "eeoDisability"] },
-};
-
-/** Each section's fields as text, to tell a section with unsaved changes. */
-function snapshots(f: ProfileForm): Record<SectionKey, string> {
-  return Object.fromEntries((Object.keys(SECTIONS) as SectionKey[]).map((k) => [k, JSON.stringify(SECTIONS[k].fields.map((x) => f[x]))])) as Record<SectionKey, string>;
-}
-
-/** What one section writes: its own fields, and the values that follow from them. */
-function sectionData(section: SectionKey, f: ProfileForm, savedUniversity: string): Record<string, unknown> {
-  const own = Object.fromEntries(SECTIONS[section].fields.map((k) => [k, f[k]]));
-  if (section === "personal") return { ...own, fullName: `${f.firstName} ${f.lastName}`.trim() };
-  if (section === "work") return {
-    ...own,
-    // Only a U.S. citizen can hold a U.S. clearance; anyone else is saved as None (the field is hidden for them).
-    ...(isUsCitizenship(f.citizenshipCountry) ? {} : { clearanceStatus: "None", clearanceLevel: "None" }),
-    // The older answers follow from the status (the backend reads it the same way: lib/apply/derivedStatus.cjs).
-    ...statusFields(f),
-  };
-  if (section === "defaults") return { ...own, linkedin: fromLinkedInSlug(f.linkedin), github: fromGithubSlug(f.github) };
-  if (section === "education") {
-    const applicationEducation = f.applicationEducation
-      .map((e): Record<string, string> => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, String(v || "").trim()])))
-      .filter((e) => e.institution || e.degree);
-    return {
-      ...own,
-      applicationEducation,
-      certifications: f.certifications.split("\n").map((c) => c.trim()).filter(Boolean),
-      // Forms ask "University" on its own: the first school above; "GPA" on its own: the latest school's.
-      university: applicationEducation[0]?.institution || savedUniversity,
-      gpa: applicationEducation[0]?.gpa || "",
-    };
-  }
-  return own;
-}
 
 // The status the person holds now. Every visa answer on a form follows from it (lib/apply/derivedStatus.cjs).
 const CURRENT_STATUSES: DropdownOption[] = [
@@ -1253,23 +1083,7 @@ const CURRENT_STATUSES: DropdownOption[] = [
   { value: "Green card", mark: "🪪", hint: "Permanent resident" },
   { value: "Asylee or refugee", mark: "🛡️" },
 ];
-// No end date and no visa needed.
-const PERMANENT = ["Green card", "Asylee or refugee"];
-
-/** The older Yes/No answers, from the status (kept for anything that still reads them). */
-function statusFields(f: { citizenshipCountry: string; currentVisaStatus: string; stemEligible: string; visaExpiration: string; visaType: string }) {
-  if (isUsCitizenship(f.citizenshipCountry)) return { workAuthorized: "Yes", requiresSponsorship: "No", currentVisaStatus: "", onStudentVisa: "No", currentlyH1B: "No", optStage: "", stemEligible: "", visaExpiration: "", visaType: "" };
-  const st = f.currentVisaStatus, student = st.startsWith("F-1");
-  if (!st) return {};
-  return {
-    onStudentVisa: student ? "Yes" : "No",
-    currentlyH1B: st === "H-1B" ? "Yes" : "No",
-    optStage: st === "F-1 STEM OPT" ? "STEM OPT" : st === "F-1 OPT" ? "Initial OPT" : "",
-    stemEligible: st === "F-1 STEM OPT" ? "Yes" : st === "F-1 OPT" ? f.stemEligible : "",
-    ...(PERMANENT.includes(st) ? { visaExpiration: "", visaType: "", workAuthorized: "Yes", requiresSponsorship: "No" } : {}),
-  };
-}
-
+// The work visas an employer can sponsor after OPT / STEM OPT (H-1B1: Chile, Singapore; E-3: Australia; TN: Canada, Mexico).
 const VISAS: DropdownOption[] = [
   { value: "H-1B", mark: "🌐", hint: "Any country" },
   { value: "O-1A", mark: "🌐", hint: "Any country, extraordinary ability" },
@@ -1278,24 +1092,6 @@ const VISAS: DropdownOption[] = [
   { value: "H-1B1", mark: "🇸🇬", hint: "Singapore, Chile" },
 ];
 
-/** "United States", "USA", "U.S.", "US", "American": a U.S. citizen. */
-function isUsCitizenship(v: string): boolean {
-  return /^\s*(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)\s*$/i.test(String(v || ""));
-}
-
-function GroupHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
-  return (
-    <div className={cn("col-span-full flex items-start justify-between gap-4 border-t pt-8 first:border-t-0 first:pt-0", cardDividerCls)}>
-      <div className="min-w-0">
-        <h3 className={groupTitleCls}>{title}</h3>
-        {description && <p className={groupDescriptionCls}>{description}</p>}
-      </div>
-      {action && <div className="shrink-0">{action}</div>}
-    </div>
-  );
-}
-
-// Plain <option>s for a select that always has a value (no empty placeholder).
 /** A mark inside the left edge of an input (the input takes pl-10). */
 function WithIcon({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (

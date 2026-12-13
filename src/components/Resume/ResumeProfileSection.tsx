@@ -16,6 +16,8 @@ import { looksLikeLatexResume, parseLatexResume } from "../../lib/latexResume";
 import DownloadMenu from "./DownloadMenu";
 import { Loader2, Plus, TriangleAlert, Upload, X } from "lucide-react";
 import { ActionButton, TextInput, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls, labelCls } from "../kit";
+// (Not part of "../kit": see the note at the top of its index.ts.)
+import { ConfirmDialog } from "../kit/ConfirmDialog";
 import type { ResumeContact, ResumeEducation, ResumeProject, ResumeRole } from "../../types";
 import { hasToDate, type EditableSkillGroup, type Notify, type ResumeFileFormat, type SavedResume } from "../../types/profile";
 
@@ -54,6 +56,18 @@ function skillGroupsOf(data: SavedResume | null | undefined): EditableSkillGroup
   const groups: EditableSkillGroup[] = Array.isArray(data?.skillGroups) ? data.skillGroups : [];
   if (groups.length) return groups;
   return data?.skills?.length ? [{ label: "Skills", skills: data.skills }] : [];
+}
+
+/** A row of a list with nothing typed in it (a job, a project or a school just added and left alone). */
+const isBlankRow = (row: object): boolean => Object.values(row).every((v) => !String(v ?? "").trim());
+/** The lists without their empty rows: an empty job or school is never saved, and never printed. */
+function withoutBlankRows(data: SavedResume): SavedResume {
+  return {
+    ...data,
+    roles: (data.roles || []).filter((r) => !isBlankRow(r)),
+    projects: (data.projects || []).filter((p) => !isBlankRow(p)),
+    education: (data.education || []).filter((e) => !isBlankRow(e)),
+  };
 }
 
 const lines = (text: unknown): string[] => String(text || "").split("\n").map((s) => s.trim()).filter(Boolean);
@@ -293,7 +307,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   async function save() {
     setSaving(true);
     try {
-      await onSave(restoreBold(draft, boldRef.current));
+      await onSave(restoreBold(withoutBlankRows(draft), boldRef.current));
       setView("idle");
     } catch {
       // The parent already told the user; stay in the editor so nothing is lost.
@@ -306,7 +320,12 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   const listOf = <F extends ListField>(d: SavedResume, field: F): ListItems[F][] => (d[field] || []) as ListItems[F][];
   const setIn = <F extends ListField>(field: F, idx: number, patch: Partial<ListItems[F]>) =>
     setDraft((d) => ({ ...d, [field]: listOf(d, field).map((x, i) => (i === idx ? { ...x, ...patch } : x)) }));
-  const removeAt = (field: ListField, idx: number) => setDraft((d) => ({ ...d, [field]: listOf(d, field).filter((_, i) => i !== idx) }));
+  const removeRow = (field: ListField, row: object) => setDraft((d) => ({ ...d, [field]: listOf(d, field).filter((x) => x !== row) }));
+  // Removing a row with something in it asks first (the owner, 2026-12-12); an empty one just goes.
+  const [removing, setRemoving] = useState<{ field: ListField; row: object; name: string; open: boolean } | null>(null);
+  const NOUN: Record<ListField, string> = { roles: "job", projects: "project", education: "school" };
+  const askRemove = <F extends ListField>(field: F, row: ListItems[F], name?: string) =>
+    (isBlankRow(row) ? removeRow(field, row) : setRemoving({ field, row, name: String(name || "").trim() || `this ${NOUN[field]}`, open: true }));
   const append = <F extends ListField>(field: F, item: ListItems[F]) => setDraft((d) => ({ ...d, [field]: [...listOf(d, field), item] }));
   const groups = skillGroupsOf(draft);
   const setGroups = (next: EditableSkillGroup[]) => set({ skillGroups: next });
@@ -368,7 +387,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
             action={<AddButton onClick={() => append("roles", { company: "", title: "", startDate: "", endDate: "", location: "", description: "" })}>Add job</AddButton>}
           >
             {(draft.roles || []).map((r, i) => (
-              <Item key={i} onRemove={() => removeAt("roles", i)}>
+              <Item key={i} onRemove={() => askRemove("roles", r, [r.title, r.company].filter(Boolean).join(" at "))}>
                 <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
                   <Field label="Company" value={r.company} onChange={(e) => setIn("roles", i, { company: e.target.value })} />
                   <Field label="Job title" value={r.title} onChange={(e) => setIn("roles", i, { title: e.target.value })} />
@@ -419,7 +438,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
             action={<AddButton onClick={() => append("projects", { name: "", link: "", techStack: "", description: "" })}>Add project</AddButton>}
           >
             {(draft.projects || []).map((p, i) => (
-              <Item key={i} onRemove={() => removeAt("projects", i)}>
+              <Item key={i} onRemove={() => askRemove("projects", p, p.name)}>
                 <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
                   <Field label="Name" value={p.name} onChange={(e) => setIn("projects", i, { name: e.target.value })} />
                   <Field label="Link (optional)" value={p.link} onChange={(e) => setIn("projects", i, { link: e.target.value })} placeholder="github.com/you/project" />
@@ -434,11 +453,12 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           </Section>
 
           <Section
-            title="Education"
+            title="Education on your resume"
+            hint="What your resume prints, as written here. Application forms are filled from the Education card on this page, and from this list only while that card has no schools."
             action={<AddButton onClick={() => append("education", { institution: "", degree: "", startDate: "", endDate: "", location: "" })}>Add school</AddButton>}
           >
             {(draft.education || []).map((ed, i) => (
-              <Item key={i} onRemove={() => removeAt("education", i)}>
+              <Item key={i} onRemove={() => askRemove("education", ed, ed.institution)}>
                 <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2">
                   <Field label="School" value={ed.institution} onChange={(e) => setIn("education", i, { institution: e.target.value })} />
                   <Field label="Degree" value={ed.degree} onChange={(e) => setIn("education", i, { degree: e.target.value })} />
@@ -462,6 +482,20 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           <ActionButton variant="secondary" onClick={() => setView("idle")}>Cancel</ActionButton>
           <ActionButton onClick={save} loading={saving} loadingLabel="Saving…">Save resume</ActionButton>
         </div>
+
+        <ConfirmDialog
+          open={!!removing?.open}
+          title={`Remove ${removing?.name || "this"}?`}
+          confirmLabel={`Remove ${removing ? NOUN[removing.field] : ""}`.trim()}
+          cancelLabel="Keep it"
+          onCancel={() => setRemoving((r) => (r ? { ...r, open: false } : r))}
+          onConfirm={() => {
+            if (removing) removeRow(removing.field, removing.row);
+            setRemoving((r) => (r ? { ...r, open: false } : r));
+          }}
+        >
+          <p>It leaves your resume when you press Save resume. Cancel at the bottom of the editor brings it back.</p>
+        </ConfirmDialog>
       </div>
     );
   }
