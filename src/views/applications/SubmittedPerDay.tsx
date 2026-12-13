@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { DARK_BOARD, DarkArea, DarkFigures, DarkPanel, type DarkPoint } from "../../components/charts/DarkPanel";
+import { DARK_BOARD, DarkArea, DarkFigures, DarkLegend, DarkPanel, type DarkPoint } from "../../components/charts/DarkPanel";
 import { BOARD_NAME, DAILY_FROM, type DayCount } from "./shared";
 
 // ── Submitted per day ────────────────────────────────────────────────────────
 // In the Dashboard's dark panel (the owner, 2026-12-11): the total, today, the last 7 days and the best day; a point
 // per day from the first day counted to today (days with nothing are zero, so the line is true), each day's boards in
-// its tooltip; and each board's total under the chart.
+// its tooltip; a coloured dot on the first and last day of each week; and each board's total under the chart.
 const BOARD_ORDER = ["greenhouse", "ashby", "workday", "oracle", "lever", "rippling"];
+
+// A dot on the line where each week starts and where it ends (the owner, 2026-12-12), in two colours: Monday and
+// Sunday, the week JobWatch counts by everywhere (scripts/lib/week.mjs, the date picker). Green as the site's
+// "live" dot, and a rose that no job board uses on this panel.
+const WEEK_START = { color: "#34d399", label: "Week starts" };
+const WEEK_END = { color: "#fb7185", label: "Week ends" };
 
 export default function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
   // Follows the clock, so "today" moves on at midnight without a reload.
@@ -35,9 +41,11 @@ export default function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
     const out: DarkPoint[] = [];
     for (let t = first; dayKey(t) <= todayKey; t += 86400000) {
       const d = byKey.get(dayKey(t));
+      const weekday = new Date(t).getDay();
       out.push({
         label: new Date(t).toLocaleDateString([], { month: "short", day: "numeric" }),
         value: d?.total ?? 0,
+        mark: weekday === 1 ? WEEK_START : weekday === 0 ? WEEK_END : undefined,
         rows: boards.map((b) => ({ name: BOARD_NAME[b] || b, value: d?.boards[b] ?? 0, color: color(b) })),
       });
     }
@@ -56,7 +64,10 @@ export default function SubmittedPerDay({ daily }: { daily: DayCount[] }) {
       {points.length < 2 ? (
         <p className="py-16 text-center text-sm text-white/50">{daily.length === 0 ? `Nothing submitted since ${since} yet.` : "The chart starts after a second day of applications."}</p>
       ) : (
-        <DarkArea data={points} unit="submitted" id="submitted-per-day" />
+        <>
+          <DarkLegend items={[{ ...WEEK_START, label: "Week starts (Monday)" }, { ...WEEK_END, label: "Week ends (Sunday)" }]} />
+          <DarkArea data={points} unit="submitted" id="submitted-per-day" />
+        </>
       )}
     </DarkPanel>
   );

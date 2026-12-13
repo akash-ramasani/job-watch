@@ -78,7 +78,27 @@ export function DarkFigures({ items }: { items: { name: string; value: number; c
   );
 }
 
-export type DarkPoint = { label: string; value: number; rows?: { name: string; value: number; color: string }[] };
+export type DarkPoint = {
+  label: string;
+  value: number;
+  rows?: { name: string; value: number; color: string }[];
+  /** A dot on the line at this point, in its own colour, and what it stands for ("Week starts"). */
+  mark?: { color: string; label: string };
+};
+
+/** What the coloured dots on a line stand for, in a row above the chart. */
+export function DarkLegend({ items }: { items: { color: string; label: string }[] }) {
+  return (
+    <ul className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-white/60">
+      {items.map((i) => (
+        <li key={i.label} className="flex items-center gap-2">
+          <span aria-hidden className="size-2 rounded-full ring-2 ring-[#1a1919]" style={{ backgroundColor: i.color }} />
+          {i.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 interface TipProps { active?: boolean; payload?: ReadonlyArray<{ payload?: DarkPoint }>; unit: string }
 
@@ -89,7 +109,10 @@ function Tip({ active, payload, unit }: TipProps) {
   const rows = (p.rows || []).filter((r) => r.value > 0);
   return (
     <div className="font-ramp min-w-40 rounded-xl bg-white px-3.5 py-2.5 text-[#1a1919] shadow-xl">
-      <p className="text-[11px] text-[rgba(26,25,25,0.5)]">{p.label}</p>
+      <p className="flex items-center gap-1.5 text-[11px] text-[rgba(26,25,25,0.5)]">
+        {p.label}
+        {p.mark && <><span aria-hidden className="size-1.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: p.mark.color }} />{p.mark.label}</>}
+      </p>
       <p className="mt-0.5 text-lg font-medium tabular-nums">{p.value.toLocaleString()} <span className="text-xs font-normal text-[rgba(26,25,25,0.5)]">{unit}</span></p>
       {rows.length > 1 && (
         <ul className="mt-1.5 space-y-0.5 border-t border-[rgba(26,25,25,0.08)] pt-1.5">
@@ -105,7 +128,8 @@ function Tip({ active, payload, unit }: TipProps) {
   );
 }
 
-/** The smooth white line with a soft fill, its last point marked as on the Dashboard. */
+/** The smooth white line with a soft fill, its last point marked as on the Dashboard, and a coloured dot on every
+ *  point that carries a mark (the first and last day of each week on Applications submitted). */
 export function DarkArea({ data, unit, id, height = 240 }: { data: DarkPoint[]; unit: string; id: string; height?: number }) {
   const last = data.length - 1;
   return (
@@ -129,10 +153,15 @@ export function DarkArea({ data, unit, id, height = 240 }: { data: DarkPoint[]; 
           strokeLinecap="round"
           fill={`url(#${id})`}
           activeDot={{ r: 5, fill: "#ffffff", stroke: "#1a1919", strokeWidth: 3 }}
-          dot={(p: { index?: number; cx?: number; cy?: number }) =>
-            p.index === last && p.cx != null && p.cy != null
-              ? <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill="#ffffff" stroke="rgba(255,255,255,0.25)" strokeWidth={6} />
-              : <g key={`d${p.index}`} />}
+          dot={(p: { index?: number; cx?: number; cy?: number; payload?: DarkPoint }) => {
+            if (p.cx == null || p.cy == null) return <g key={`d${p.index}`} />;
+            const mark = p.payload?.mark;
+            // The last point keeps its halo; a marked one takes its mark's colour, ringed in the panel's ink so it
+            // reads as a dot sitting on the line.
+            if (p.index === last) return <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill={mark?.color || "#ffffff"} stroke="rgba(255,255,255,0.25)" strokeWidth={6} />;
+            if (mark) return <circle key={`d${p.index}`} cx={p.cx} cy={p.cy} r={4} fill={mark.color} stroke="#1a1919" strokeWidth={2} />;
+            return <g key={`d${p.index}`} />;
+          }}
         />
       </AreaChart>
     </ResponsiveContainer>
