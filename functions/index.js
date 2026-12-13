@@ -2441,7 +2441,7 @@ function workdayLocationLooksUS(locationsText) {
   if (/^\d+\s+locations?$/i.test(text)) return true;
   // US wording first: "Remote - USA/Canada" and "Albuquerque, New Mexico" were
   // dropped as foreign and their IDs marked seen for good (2026-11-12).
-  if (/\b(united states|usa|u\.s\.a?\.?|us)\b/i.test(text)) return true;
+  if (/\b(united states|usa|us)\b|\bu\.s\.(a\.?)?/i.test(text)) return true;
   if (NON_US_LOCATION_RE.test(text)) return jobMatchesLocationFilter({ locationTokens: extractLocationTokens(text) });
   if (/\bremote\b/i.test(text)) return true;
   return jobMatchesLocationFilter({ locationTokens: extractLocationTokens(text) });
@@ -3242,7 +3242,7 @@ function withPlace(job, rawJob, ctx) {
   } catch (err) { logger.warn(`place not read for ${job.jobDocId}: ${err?.message || err}`); }
   return job;
 }
-const usWording = (s) => US_SIGNAL_RE.test(String(s || "").replace(/\bnon[-\s]?(?:us|u\.s\.)\b/gi, " ").replace(/[-–—_]+/g, " "));
+const usWording = (s) => US_SIGNAL_RE.test(String(s || "").replace(NON_US_WORDING_RE, " ").replace(/[-–—_]+/g, " "));
 function placeOfJob(job) {
   return jobPlace.placeOfJob(job, { textInUS: jobMatchesLocationFilter, abroadOnly: locationOnlyAbroad, usWording });
 }
@@ -3769,7 +3769,7 @@ async function recheckJobPlaces(userId, { force = false } = {}) {
 function locationOnlyAbroad(raw, extra = []) {
   if (extra.some((t) => US_SIGNAL_RE.test(String(t || "")))) return false;
   // "Non-US based" is not US wording; "New England" is not England.
-  const text = String(raw || "").replace(/\bnon[-\s]?(?:us|u\.s\.)\b/gi, " ").replace(/\bnew england\b/gi, " ").replace(/[-–—_]+/g, " ");
+  const text = String(raw || "").replace(NON_US_WORDING_RE, " ").replace(/\bnew england\b/gi, " ").replace(/[-–—_]+/g, " ");
   if (US_SIGNAL_RE.test(text)) return false;
   // A name that is also a US town (Birmingham, Dublin) is not enough on its own.
   const { NON_US_STRONG_RE: STRONG, COUNTRY_RE } = require("./lib/resumeLocation.cjs");
@@ -3914,7 +3914,12 @@ function locationTokenMatches(token, { codes = true, remote = true } = {}) {
   return false;
 }
 
-const US_SIGNAL_RE = /\b(united states|usa|u\.\s?s\.(\s?a\.)?|us|north america|nationwide|new england)\b/i;
+// "U.S." with its dots is a pattern of its own: after the last dot no word boundary follows, so "U.S. Remote", "Remote
+// (U.S.)" and "Various U.S. Locations" were not US wording, and Delinea's "U.S. Remote; Home Office (Canada)" was kept
+// out as abroad (nightly location audit 2026-12-13).
+const US_SIGNAL_RE = /\b(united states|usa|us|north america|nationwide|new england)\b|\bu\.\s?s\.(\s?a\.?)?/i;
+// "Non-US based", "Non-U.S." is not US wording.
+const NON_US_WORDING_RE = /\bnon[-\s]?(?:us\b|u\.s\.)/gi;
 const ANYWHERE_RE = /\b(remote|anywhere|worldwide|global|distributed|work from home|wfh|americas)\b/i;
 // Big foreign job hubs with no common US namesake (so not London, Paris,
 // Dublin, Berlin, Vancouver, Toronto — "Vancouver, WA" is a US job).

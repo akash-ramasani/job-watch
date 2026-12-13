@@ -203,6 +203,9 @@ const SITE_ALIASES = [
   [/\b(jb|joint\s+base)\s+lewis[- ]mcchord\b/i, "Lakewood", "WA"], [/\barizona\s+state\s+university\b/i, "Tempe", "AZ"],
   // Nightly location audit 2026-12-12: each read as its state's main city (Manchester by chance, Austin).
   [/\buniversity\s+of\s+new\s+hampshire\b.*\bmain\s+campus\b/i, "Durham", "NH"] /* x10 */, [/\brio\s+grande\s+valley\b/i, "Edinburg", "TX"] /* UTRGV's campus */,
+  // Nightly location audit 2026-12-13: "Store5208 Lake Nona FL" (a part of Orlando the Census does not name) read as
+  // Miami, the state's main city; UNC Charlotte's buildings, written with no town, read as San Francisco.
+  [/\blake\s+nona\b/i, "Orlando", "FL"], [/\b(barnhardt\s+student\s+activity|gage\s+undergraduate\s+admissions)\s+center\b/i, "Charlotte", "NC"],
 ];
 // Hyphenated city names that must survive dash splitting.
 const HYPHENATED = ["winston-salem", "wilkes-barre", "fuquay-varina", "sedro-woolley", "wright-patterson"];

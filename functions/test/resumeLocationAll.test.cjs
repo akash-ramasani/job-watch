@@ -221,6 +221,12 @@ table("a country code that is also a state's, capitals, a region and a campus (2
   ["YUMA, AZ", "Yuma, AZ"], ["ERIE, PA", "Erie, PA"], ["RENO, NV", "Reno, NV"], ["PLS, TX", "Austin, TX"],
   ["Rio Grande Valley, Texas", "Edinburg, TX"], ["University of New Hampshire – Main Campus", "Manchester, NH"],
 ]);
+// Nightly location audit 2026-12-13: "Store5208 Lake Nona FL" (DICK'S Sporting Goods) read as Miami, the state's main
+// city; Lake Nona is part of Orlando. UNC Charlotte's buildings, written with no town, read as San Francisco.
+table("a part of a city and a university's buildings (2026-12-13)", [
+  ["Store5208 Lake Nona FL", "Orlando, FL"], ["Lake Nona, FL", "Orlando, FL"],
+  ["Barnhardt Student Activity Center", "Charlotte, NC"], ["Gage Undergraduate Admissions Center", "Charlotte, NC"],
+]);
 table("state slips", [["Denver, California", "Denver, CO"], ["Towson, MA", "Baltimore, MD"], ["01350 Fort Worth DC", "Dallas, TX"], ["06 Sioux Falls DC", "Sioux Falls, SD"]]);
 
 // ── An office with no city: the city the job description names ───────────────────────────────────────────────────

@@ -47,3 +47,17 @@ test("a country code that is also a state's, before a city only the country has,
   assert.deepEqual(["DE-Berlin-Das Center", "DE-Berlin-Das Center; DE-Munich-MSO", "IN-Delhi"].filter((l) => inFeed(l)), []);
   assert.deepEqual(["MD-Berlin", "DE-Wilmington", "IN-Warsaw", "OH-Dublin", "YUMA, AZ"].filter((l) => !inFeed(l)), []);
 });
+
+// Nightly location audit 2026-12-13: "U.S." written with its dots was not US wording (no word boundary follows the
+// last dot), so Delinea's "U.S. Remote; Home Office (Canada)" was kept out as abroad and "Project Based | Various U.S.
+// Locations (Travel Required)" as not US. "Non-U.S." is still not US wording.
+test("'U.S.' with dots is US wording", () => {
+  const us = ["U.S. Remote; Home Office (Canada)", "Project Based | Various U.S. Locations (Travel Required)", "U.S. Remote", "Remote (U.S.)", "Remote - U.S.",
+    "Remote in the U.S.", "U.S. (Remote)", "Remote - U.S.A.", "London, UK; U.S. Remote"];
+  assert.deepEqual(us.filter((l) => !inFeed(l)), []);
+  const { placeOfJob } = require("../index.js").__internals;
+  const place = (l) => placeOfJob({ title: "Software Engineer", locationName: l, locationTokens: extractLocationTokens(l), countries: [], fullDescription: null });
+  assert.equal(place("U.S. Remote; Home Office (Canada)").why, "us-wording");
+  assert.equal(place("Remote (U.S.)").why, "us-wording");
+  assert.deepEqual(["India (Non-U.S. based)", "Home Office (Canada)", "Germany (non-U.S.)"].filter((l) => place(l).inUS), []);
+});

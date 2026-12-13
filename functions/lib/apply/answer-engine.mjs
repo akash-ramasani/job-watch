@@ -557,6 +557,10 @@ function classify(label, kind = "") {
   if (/^(were|have) you (been )?referred (by|to)/.test(l)) return "referredYesNo";
   if (choice && /deemed export/.test(l)) return "deemedExport";
   if (choice && /served in the (military|armed forces)|military service|veteran status/.test(l) && !/protected veteran|self.?identif/.test(l)) return "militaryService";
+  // "You may voluntarily share any military affiliation…" with a list (served, serving, military spouse, none of the
+  // above): Comcast, nightly audit 2026-12-13. The AI picked "None of the above" three times; the Profile's veteran
+  // answer already says it.
+  if (choice && /\bmilitary affiliation\b/.test(l) && !/protected veteran/.test(l)) return "militaryAffiliation";
   // "Highest degree attained?" (Comcast, 25 times), "What is the highest degree you have obtained?" (WGU): the AI answered.
   if (choice && /highest (level|degree) of education|highest education|level of education (you have )?(completed|attained)|education level|highest (academic )?degree|highest level of (academic|school)/.test(l)) return "educationLevel";
   if (choice && /(comfortable|willing|able|open|flexible)( to| with| for)? ?(work|working|collaborat\w+|meet\w*|calls?|join\w*|tak\w+|be available|hours|schedules?)?.{0,60}(early|late|evenings?|weekends?|nights?|holidays?|off.?hours|outside (of )?(standard|normal|regular|core|business) (hours|business|working)|different time ?zones?|time ?zones?|asia|europe|india|\bshifts?\b|on.?call|24\/7)/.test(l)) return "scheduleFlexibility";
@@ -2913,6 +2917,20 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // "I am a veteran, but not a protected veteran" served; "I am not a (protected) veteran" did not.
     const served = (/^yes|\bi am a veteran\b|\bam a protected veteran|i identify as/.test(v) && !/^i am not\b|^no\b/.test(v));
     return pickYesNo(served ? "Yes" : "No", served ? "veteran" : "no military service", SOURCE.PROFILE, 1);
+  }
+  if (key === "militaryAffiliation") {
+    // A list of affiliations: someone who never served picks its "none" option. Which affiliation a veteran has
+    // (served, serving, a spouse) is theirs to say, and a declined veteran answer stays declined.
+    const v = norm(profile.militaryService || profile.eeoVeteran || "");
+    if (!v) return unanswered("military affiliation needs the Profile's veteran answer");
+    if (OPT_OUT.test(v) || /\b(rather not|not (to )?(say|disclose|answer)|wish not)\b/.test(v)) {
+      const d = findOnly(primary, [/prefer not|decline|do not wish|don't wish|choose not|rather not/]);
+      return d ? out([{ name, value: d.value }], SOURCE.PROFILE, 1, "the veteran answer was declined") : unanswered("Only you can answer: military affiliation (the veteran answer was declined)");
+    }
+    const served = (/^yes|\bi am a veteran\b|\bam a protected veteran|i identify as/.test(v) && !/^i am not\b|^no\b/.test(v));
+    if (served) return unanswered("Only you can answer: which military affiliation");
+    const none = findOnly(primary, [/^none( of (the above|these))?$/, /\bnone of (the above|these)\b/, /\bno (military )?affiliation\b|\bnot (a |an )?(veteran|military|affiliated)\b|\b(have|has) (not|never) served\b/]);
+    return none ? out([{ name, value: none.value }], SOURCE.PROFILE, 1, "no military service") : unanswered("no option says no military affiliation");
   }
   if (key === "educationLevel" && isSelect) {
     const edu = norm((profile.education || []).map((e) => e.degree || "").join(" | "));
