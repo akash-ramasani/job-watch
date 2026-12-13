@@ -13,5 +13,12 @@ the repository; run them from a scratch folder.
 
 `extract.mjs` is the extractor the rules describe; `classes.mjs` the heading
 kinds; `elig.mjs` the eligibility sentences; `legal.mjs` the legal wording.
-`pass16.mjs` is the full run with the final rules (passes 14 and 17 are the
-same script at earlier and later states of `extract.mjs`).
+`pass16.mjs` is the full run with the final rules (passes 14, 17, 18 and 20
+have no script of their own: they are the same run at other states of
+`extract.mjs`, or reading only). `fetch2.mjs` and `fetch3.mjs` download
+samples of the other boards for pass 21 (Oracle and Taleo need their own
+calls); `chk.mjs` and `sample.mjs` run the extractor over those samples;
+`seed-profiles.mjs` starts each company's stored counts from the corpus.
+
+What runs in production is `functions/lib/jdExtract.cjs`, written from these
+rules.

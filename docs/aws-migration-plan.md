@@ -171,7 +171,7 @@ All Node.js 22 on arm64, bundled with esbuild (except `pdf`).
 | Lambda | Replaces | Trigger | Memory / timeout | Notes |
 |---|---|---|---|---|
 | `api` | 21 callable + 9 HTTP functions | Function URL | 1 GB / 15 min | Router; 2 instances kept warm (provisioned concurrency) in place of today's `HOT` |
-| `sync` | `syncRecentJobsHourly` | every 1 minute | 1 GB / 90 s | Reserved concurrency 1 plus a database lock, so runs never overlap |
+| `sync` | `syncJobs` | every 1 minute | 1 GB / 90 s | Reserved concurrency 1 plus a database lock, so runs never overlap |
 | `housekeeping` | `syncHousekeeping` | every 2 minutes | 1 GB / 5 min | Rescore backlog, stage clock, expiry |
 | `sweep` | `sweepApplications` | every 5 minutes | 512 MB / 9 min | |
 | `nightly` | `dailyAggregationReconciliation` | daily 03:00 Pacific | 512 MB / 9 min | Shrinks to expiry and health checks; there are no summaries to repair |

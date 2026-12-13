@@ -1,7 +1,6 @@
-// firestore.mjs — Firebase Admin access for the worker.
-// Uses worker/service-account.json (git-ignored). Read-mostly: the worker reads
-// the profile, resume, and scored jobs, and later writes apply records +
-// the review queue.
+// firestore.mjs — Firebase Admin access for the maintenance scripts in scripts/.
+// Uses worker/service-account.json (git-ignored): Firestore (db), Storage (bucket),
+// and the owner's Profile and resume as the server reads them.
 
 import { readFile } from "node:fs/promises";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
@@ -40,18 +39,4 @@ export async function getProfile(uid = ADMIN_UID) {
 export async function getResume(uid = ADMIN_UID) {
   const snap = await (await db()).collection("users").doc(uid).collection("resume").doc("profile").get();
   return snap.exists ? snap.data() : null;
-}
-
-/** Download the user's REAL uploaded resume PDF to destPath. Uses the stored
- *  download URL (resumeUrl). Returns destPath, or null if there is no resume. */
-export async function downloadResume(destPath, uid = ADMIN_UID) {
-  const { writeFile } = await import("node:fs/promises");
-  const resume = await getResume(uid);
-  const url = resume?.resumeUrl;
-  if (!url) return null;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`resume download failed: ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  await writeFile(destPath, buf);
-  return destPath;
 }

@@ -8,7 +8,7 @@ JobWatch is a web app at https://jobwatch.akashramasani.com with a companion Chr
 
 - [JobWatch home](https://jobwatch.akashramasani.com/): What JobWatch does, how it works, features and pricing
 - [Home page as Markdown](https://jobwatch.akashramasani.com/index.md): The same content as the home page, in plain Markdown
-- [Create an account](https://jobwatch.akashramasani.com/signup): Sign up for a free account
+- [Create an account](https://jobwatch.akashramasani.com/signup): Sign up for a free account (an invite code is needed)
 - [Sign in](https://jobwatch.akashramasani.com/login): Sign in to an existing account
 - [Reset password](https://jobwatch.akashramasani.com/forgot-password): Get a password-reset link by email
 
@@ -19,14 +19,14 @@ JobWatch is a web app at https://jobwatch.akashramasani.com with a companion Chr
 - Scores postings against your resume and hides jobs that are unrelated to your job types
 - Filters jobs by company, role title, location and state
 - Keeps a sync history: when each check ran, how many jobs it found, and whether anything failed
-- Chrome extension: auto-apply on Ashby, Greenhouse, Lever and Workday with a tailored resume, and autofill on other job boards
+- Chrome extension: auto-apply on Ashby, Greenhouse, Lever, Workday, Rippling and Oracle Recruiting Cloud with a tailored resume, and autofill on other job boards
 - Tracks each application's status (needs attention, ready to submit, submitted)
 
 ## Supported job boards
 
 - Named on the home page: Greenhouse, Ashby (AshbyHQ), Lever, Workable, SmartRecruiters, BambooHR, Workday, Oracle Cloud, Eightfold.ai
 - Also recognised by career-site URL: iCIMS, Taleo, SuccessFactors, ADP Workforce Now, UKG Pro, Paycom, Paylocity, PageUp, PeopleAdmin, NEOGOV, Cornerstone, Interfolio, SilkRoad, ApplicantPro, Avature, BrassRing, Phenom, JazzHR, Breezy HR
-- Extension auto-apply: Ashby, Greenhouse, Lever, Workday. Autofill: other job boards
+- Extension auto-apply: Ashby, Greenhouse, Lever, Workday, Rippling, Oracle Recruiting Cloud. Autofill: other job boards
 
 ## How it works
 

@@ -8,11 +8,11 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       // The admin manages every account. A person creates their own record
-      // only with an invite they just used (Signup.jsx), and with AI off.
+      // only with an invite they just used (src/views/Signup.tsx), and with AI off.
       allow create: if isAdmin() || (isOwner(userId) && createWithInvite());
       // A person edits their own profile, but not the fields the admin
       // controls: AI access (spends the admin's AI budget), account type and
-      // trial dates. They may only deactivate themselves (trial end, App.jsx).
+      // trial dates. They may only deactivate themselves (trial end, src/components/shell/AccountGate.tsx).
       // Signing in starts the record (the session guard writes activeSession the moment the account exists), so
       // the sign-up page's own write can land as an update: the owner may then complete it once, with the same
       // invite checks as a create, while the record has no invite yet. Without this the account was left with no
@@ -57,7 +57,7 @@ service cloud.firestore {
     }
 
     // 3. Collection Group Rules for "jobs"
-    // Allows Jobs.jsx to fetch jobs globally if the data matches the admin or the user
+    // A job is readable through a collection-group query when it is the admin's (the shared corpus) or the reader's own
     match /{path=**}/jobs/{jobId} {
       allow read: if request.auth != null && (resource.data.uid == request.auth.uid || resource.data.uid == "7Tojjo8l5PZIYctPmdwncf7PC133");
       // Write is handled by Cloud Functions or user-specific rules
@@ -95,7 +95,7 @@ service cloud.firestore {
     function guardedKeys() {
       return ['aiAccess', 'accountStatus', 'accountType', 'trialEndsAt', 'trialDays', 'inviteCode'];
     }
-    // The record Signup.jsx writes right after it marks the invite used:
+    // The record the sign-up page (src/views/Signup.tsx) writes right after it marks the invite used:
     //   - only within 15 minutes of that (an invite used long ago can't make
     //     a record again);
     //   - the status the invite gives: a paid invite 'active', else 'trial';

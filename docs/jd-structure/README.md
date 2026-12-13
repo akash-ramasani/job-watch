@@ -1,6 +1,7 @@
 # Job description structure: what to keep, and how
 
-Goal: a new field on each job that holds only the parts of a posting worth
+Goal (reached: the field is `jd` on each job, written by
+`functions/lib/jdExtract.cjs`): a field on each job that holds only the parts of a posting worth
 keeping (the role, responsibilities, qualifications and the like), word for
 word as the company wrote them, with the company's "about us" stored once per
 company and the pay range in a field of its own. Nothing is rewritten or

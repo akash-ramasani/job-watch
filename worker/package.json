@@ -3,21 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Headless auto-apply worker (Greenhouse first). Runs on the always-on Linux box, no browser.",
-  "bin": {
-    "apply-greenhouse": "./apply-greenhouse.mjs"
-  },
-  "scripts": {
-    "dry-run": "node apply-greenhouse.mjs"
-  },
+  "description": "Runtime for the maintenance scripts in scripts/: opens Firestore as the admin (lib/firestore.mjs).",
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "firebase-admin": "^13.10.0",
-    "openai": "^6.49.0",
-    "pdfkit": "^0.15.2",
-    "playwright-core": "1.59"
+    "firebase-admin": "^13.10.0"
   },
   "license": "UNLICENSED"
 }

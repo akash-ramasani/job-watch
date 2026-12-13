@@ -50,7 +50,7 @@ The signed-in app also has:
 
 "JobWatch Auto Apply" works with a JobWatch account.
 
-- **Auto-apply** on Ashby, Greenhouse, Lever and Workday, with a tailored resume
+- **Auto-apply** on Ashby, Greenhouse, Lever, Workday, Rippling and Oracle Recruiting Cloud, with a tailored resume
 - **Autofill** on other job boards
 - Answers come from your profile, your resume and your saved answers
 - Each application's result is shown on the Applications page

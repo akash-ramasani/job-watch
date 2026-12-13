@@ -2,9 +2,9 @@
 // (github.com/lucasmarkes/hairline): isometric line figures, one thin stroke
 // weight, filled white plates that hide what is behind them, one accent.
 //
-//   node scripts/brand/logos.mjs   ->  public/brand/logos/<id>.svg (mark)
-//                                      public/brand/logos/<id>-lockup.svg
-//                                      src/components/brand/logoMarks.ts (for the page)
+//   node scripts/brand/logos.mjs   ->  public/brand/logo.svg, logo-small.svg, logo-lockup.svg (each with a -dark copy)
+//                                      public/brand/logo-icon.svg, logo-icon-square.svg (the app tile)
+//                                      public/favicon.svg
 //
 // Geometry: x runs down-right, y down-left, z up, at the standard isometric
 // angles (30deg). Faces are drawn far to near, so a nearer face covers the

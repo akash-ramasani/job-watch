@@ -1,10 +1,10 @@
 {
   "name": "mcp-server",
   "version": "1.0.0",
-  "description": "",
+  "description": "JobWatch's MCP server: the in-app assistant's tools (functions/lib/assistantTools.cjs) for Claude Desktop, Claude Code or Cursor.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js"
   },
   "keywords": [],
   "author": "",
@@ -12,7 +12,6 @@
   "type": "commonjs",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.28.0",
-    "dotenv": "^17.3.1",
     "firebase-admin": "^13.7.0"
   }
 }

@@ -3,7 +3,7 @@
 //
 // Writes users/{admin}/settings/aiControl { pauseJobScoring }. While paused,
 // the sync and the backlog store the free rule score for new jobs (flagged
-// aiPending) and never call OpenAI for them; the manual rescoreJobs endpoint
+// aiPending) and never call the AI for them; the manual rescoreJobs endpoint
 // answers 409. Cover letters, tailored resumes, the assistant and auto-apply
 // keep working. Deployed functions pick the change up within a minute.
 //

@@ -19,7 +19,7 @@ It exposes the same tools the in-app "JobWatch AI" chat uses (`functions/lib/ass
 | `get_sync_status` | When jobs were last refreshed and how recent syncs went. |
 | `update_memory` | Remember or forget a note about you (preferences, interviews in progress) for future conversations. |
 
-Jobs are kept for 3 days after they are posted, so the widest useful window is `postedWithinHours: 168`.
+Jobs are kept for 3 days after they are posted (a job kept for the week, up to 7), so the widest window is `postedWithinHours: 168`.
 
 ---
 
