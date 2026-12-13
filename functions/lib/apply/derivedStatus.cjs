@@ -11,6 +11,8 @@
 // An account saved before the status existed is read from its old answers (F-1 Yes + "STEM OPT" → F-1 STEM OPT).
 // Every place the application code reads the user's Profile goes through withDerivedStatus.
 
+const { standardAvailability } = require("./availability.cjs");
+
 const US = /^\s*(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)\s*$/i;
 
 /** The statuses the Profile offers, and what each means for the answers. */
@@ -64,6 +66,8 @@ const FIXED_ANSWERS = Object.freeze({
 
 function withDerivedStatus(user) {
   const u = { ...(user || {}), ...FIXED_ANSWERS };
+  // When the person can start: one of the standard answers, whatever an older Profile typed (availability.cjs).
+  if ("availability" in u) u.availability = standardAvailability(u.availability);
   const us = isUsCitizen(u.citizenshipCountry);
   const status = statusOf(u);
   const s = STATUSES[status] || {};

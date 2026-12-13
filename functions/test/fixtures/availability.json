@@ -1,0 +1,11 @@
+[
+  ["Immediately", "Immediately"], ["immediately", "Immediately"], ["ASAP", "Immediately"], ["Right away", "Immediately"], ["now", "Immediately"],
+  ["Available immediately", "Immediately"], ["3 days", "Immediately"], ["None", "Immediately"],
+  ["1 week", "1 week"], ["one week", "1 week"], ["a week", "1 week"], ["10 days", "1 week"],
+  ["2 weeks", "2 weeks"], ["2 Weeks", "2 weeks"], ["two weeks notice", "2 weeks"], ["2-week notice", "2 weeks"], ["14 days", "2 weeks"], ["2 wks", "2 weeks"], ["Immediately / 2 weeks", "2 weeks"],
+  ["3 weeks", "3 weeks"], ["3-4 weeks", "1 month"],
+  ["1 month", "1 month"], ["4 weeks", "1 month"], ["30 days", "1 month"], ["a month", "1 month"], ["one month notice", "1 month"], ["5 weeks", "1 month"],
+  ["2 months", "2 months"], ["8 weeks", "2 months"], ["60 days", "2 months"], ["6 weeks", "1 month"],
+  ["3 months", "3 months"], ["90 days", "3 months"], ["12 weeks", "3 months"], ["4 months", "3 months"],
+  ["", ""], ["   ", ""], ["12345", ""], ["asdf", ""], ["January", ""], ["depends on the offer", ""], ["2 years", ""], ["60 months", ""], ["75 USD per hour", ""]
+]

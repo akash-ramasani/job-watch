@@ -14,13 +14,22 @@ const APPLICANT_QUESTIONS = [
   { key: "status", title: "Visa timeline", hint: "What the Yes/No answers can't say: your visa and its dates, for example on initial F-1 OPT since 2026, not yet on STEM OPT, eligible for a 24-month STEM extension, which would run to July 2029." },
   { key: "logistics", title: "Where and when you can work", hint: "Cities you would move to, office days a week, travel, evenings, weekends, early or late hours." },
   { key: "career", title: "Your career story", hint: "Why you are looking now, and the honest reason for any short job, gap or layoff." },
-  { key: "ties", title: "Connections and past history", hint: "Relatives or friends at companies you apply to (or \"none\"), companies you applied to before, side work, non-compete or other agreements." },
   { key: "stories", title: "Your best work, in your words", hint: "Two or three things you are proudest of: what you built, your part, the result. Used for \"proudest accomplishment\" and \"a time you…\" questions." },
   { key: "motivation", title: "What you want next", hint: "The problems, products and teams that excite you and why. Used for \"Why this company?\"." },
   { key: "other", title: "Anything else forms ask you", hint: "Languages, how you heard about jobs, or any answer you always want given." },
 ];
 
-/** One block of notes from the Profile page answers, or "". */
+/**
+ * "Connections and past history" is not asked: the answer is the same for everyone who uses JobWatch (the owner,
+ * 2026-12-12), in these words. Whatever an older Profile saved under it (applicantFacts.ties) is not used. It
+ * agrees with the fixed Yes/No answers (derivedStatus.cjs FIXED_ANSWERS: no employment agreements, no outside
+ * activities, no criminal history).
+ */
+const FIXED_NOTES = [
+  { title: "Connections and past history", text: "I have no relatives or close friends at the companies I'm applying to. I have no non-compete or other employment agreements, and no side work or outside business. There is nothing that would be an issue for a background check." },
+];
+
+/** One block of notes for every AI step: the Profile page's answers, then the notes that are the same for everyone. */
 function applicantNotes(user) {
   const facts = user?.applicantFacts && typeof user.applicantFacts === "object" ? user.applicantFacts : {};
   const lines = [];
@@ -28,6 +37,7 @@ function applicantNotes(user) {
     const a = String(facts[q.key] || "").replace(/\s+/g, " ").trim();
     if (a) lines.push(`${q.title}: ${a}`);
   }
+  for (const n of FIXED_NOTES) lines.push(`${n.title}: ${n.text}`);
   return lines.join("\n").slice(0, 6000);
 }
 
@@ -58,4 +68,4 @@ function immigrationFacts(p) {
   return out.join("; ");
 }
 
-module.exports = { immigrationFacts, APPLICANT_QUESTIONS, applicantNotes };
+module.exports = { immigrationFacts, APPLICANT_QUESTIONS, FIXED_NOTES, applicantNotes };
