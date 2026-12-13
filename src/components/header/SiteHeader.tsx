@@ -33,7 +33,18 @@ export interface MenuButton {
   href?: string;
   onClick?: () => void;
   variant: "outline" | "solid";
+  /** Shown in place of the label on the narrowest phones (under 360px), where three labelled pills do not fit. */
+  icon?: ReactNode;
 }
+
+// From which width the bar shows its links and actions; below it, the menu icon and the full-window menu. "md"
+// (768px) is the reference's. A bar with many links takes "lg" (1024px): the admin's six, with the wordmark and the
+// account pill, are about 915px of content, and at 768px they ran into the wordmark and pushed the pill off the
+// bar (the owner, 2026-12-12).
+const DESKTOP = {
+  md: { flex: "md:flex", hidden: "md:hidden", query: "(min-width: 768px)", gap: "gap-12" },
+  lg: { flex: "lg:flex", hidden: "lg:hidden", query: "(min-width: 1024px)", gap: "gap-8 xl:gap-12" },
+} as const;
 
 // Slower to settle than the reference's .5s ease (cubic-bezier(.4,0,.2,1)): a long, soft deceleration, so the bar
 // glides between its two shapes instead of snapping (2026-12-07).
@@ -78,6 +89,7 @@ export default function SiteHeader({
   homeHref = "/",
   activeHref,
   flush = false,
+  desktopFrom = "md",
 }: {
   links: HeaderLink[];
   /** The desktop right side: HeaderButtons (and anything else small). */
@@ -89,7 +101,10 @@ export default function SiteHeader({
   activeHref?: string;
   /** The page runs under the bar (the landing page's full-screen hero): no 80px spacer. */
   flush?: boolean;
+  /** The width from which the links and actions are in the bar (see DESKTOP). */
+  desktopFrom?: keyof typeof DESKTOP;
 }) {
+  const at = DESKTOP[desktopFrom];
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -113,11 +128,11 @@ export default function SiteHeader({
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setOpen(false); }, [pathname]);
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
+    const mq = window.matchMedia(at.query);
     const onChange = () => { if (mq.matches) setOpen(false); };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
-  }, []);
+  }, [at.query]);
   // The page does not scroll under the open menu; Escape closes it.
   useEffect(() => {
     if (!open) return undefined;
@@ -147,13 +162,13 @@ export default function SiteHeader({
           }`}
         >
           <div className={`flex items-center justify-between px-6 transition-all ${EASE} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
-            <Link href={homeHref} aria-label="JobWatch home" className="group flex items-center gap-2 outline-none focus-visible:underline">
+            <Link href={homeHref} aria-label="JobWatch home" className="group flex shrink-0 items-center gap-2 outline-none focus-visible:underline">
               <span className={`tracking-tight transition-all ${EASE} ${scrolled ? "text-xl" : "text-2xl"}`}>JobWatch</span>
               <span aria-hidden className={`font-header-mono text-hd-muted transition-all ${EASE} ${scrolled ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}>TM</span>
             </Link>
 
             {links.length > 0 && (
-              <div className="hidden items-center gap-12 md:flex">
+              <div className={`hidden items-center ${at.gap} ${at.flex}`}>
                 {links.map((l) => {
                   const current = activeHref === l.href;
                   return (
@@ -171,7 +186,7 @@ export default function SiteHeader({
               </div>
             )}
 
-            <div className="hidden items-center gap-4 md:flex">{actions}</div>
+            <div className={`hidden shrink-0 items-center gap-4 ${at.flex}`}>{actions}</div>
 
             <button
               type="button"
@@ -179,7 +194,7 @@ export default function SiteHeader({
               aria-label="Toggle menu"
               aria-expanded={open}
               aria-controls="site-menu"
-              className="p-2 md:hidden"
+              className={`p-2 ${at.hidden}`}
             >
               {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
@@ -193,7 +208,7 @@ export default function SiteHeader({
         id="site-menu"
         aria-hidden={!open}
         inert={!open}
-        className={`fixed inset-0 z-[55] bg-hd-bg font-header text-hd-fg transition-all ${EASE} md:hidden ${open ? "visible pointer-events-auto opacity-100" : "invisible pointer-events-none opacity-0"}`}
+        className={`fixed inset-0 z-[55] bg-hd-bg font-header text-hd-fg transition-all ${EASE} ${at.hidden} ${open ? "visible pointer-events-auto opacity-100" : "invisible pointer-events-none opacity-0"}`}
       >
         <div className="flex h-full flex-col px-8 pb-8 pt-[calc(7rem+env(safe-area-inset-top))]">
           <div className="flex flex-1 flex-col justify-center gap-8">
@@ -203,7 +218,8 @@ export default function SiteHeader({
                 href={l.href}
                 onClick={close}
                 aria-current={activeHref === l.href ? "page" : undefined}
-                className={`text-5xl text-hd-fg transition-all ${EASE} hover:text-hd-muted ${open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
+                // 40px under 360px: at 48px "Applications" ran past the right edge of a 320px phone.
+                className={`text-5xl text-hd-fg transition-all max-[360px]:text-[2.5rem] ${EASE} hover:text-hd-muted ${open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
                 style={{ transitionDelay: open ? `${i * 75}ms` : "0ms" }}
               >
                 {l.label}
@@ -219,10 +235,18 @@ export default function SiteHeader({
                 const cls = `inline-flex h-14 flex-1 items-center justify-center whitespace-nowrap rounded-full text-base font-medium outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 ${
                   b.variant === "solid" ? "bg-hd-fg text-hd-bg hover:bg-hd-fg/90" : "border border-hd-fg/10 bg-hd-bg shadow-xs hover:bg-hd-fg/5"
                 }`;
+                // Under 360px three labelled pills are a squeeze ("Log out", "Settings", "Profile" at 320px): each
+                // shows its icon there, the one the account menu uses, and keeps its name for screen readers.
+                const inner = b.icon ? (
+                  <>
+                    <span aria-hidden className="hidden max-[360px]:inline-flex">{b.icon}</span>
+                    <span className="max-[360px]:sr-only">{b.label}</span>
+                  </>
+                ) : b.label;
                 return b.href ? (
-                  <Link key={b.label} href={b.href} onClick={close} className={cls}>{b.label}</Link>
+                  <Link key={b.label} href={b.href} onClick={close} title={b.label} className={cls}>{inner}</Link>
                 ) : (
-                  <button key={b.label} type="button" onClick={() => { b.onClick?.(); close(); }} className={cls}>{b.label}</button>
+                  <button key={b.label} type="button" onClick={() => { b.onClick?.(); close(); }} title={b.label} className={cls}>{inner}</button>
                 );
               })}
             </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { LogOut, Settings, User } from "lucide-react";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import SiteHeader, { type HeaderLink } from "./header/SiteHeader";
@@ -48,6 +49,8 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
     <SiteHeader
       links={links}
       activeHref={pathname}
+      // The admin's six links need more room than the reference's 768px gives (header/SiteHeader DESKTOP).
+      desktopFrom={links.length > 4 ? "lg" : "md"}
       actions={
         <>
           <ExtensionDot installed={extInstalled} />
@@ -57,9 +60,9 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
       }
       // On phones the same three sit under the page links, as pills.
       menuButtons={[
-        { label: "Log out", onClick: handleLogoutClick, variant: "outline" },
-        { label: "Settings", href: "/settings", variant: "outline" },
-        { label: "Profile", href: "/profile", variant: "solid" },
+        { label: "Log out", onClick: handleLogoutClick, variant: "outline", icon: <LogOut className="size-5" /> },
+        { label: "Settings", href: "/settings", variant: "outline", icon: <Settings className="size-5" /> },
+        { label: "Profile", href: "/profile", variant: "solid", icon: <User className="size-5" /> },
       ]}
     />
   );
