@@ -30,13 +30,13 @@ export function fromGithubSlug(slug = "") {
 
 // ── Sections: each card saves only its own fields ───────────────────────────
 // (Not asked, because the answer is the same for everyone, functions/lib/apply/derivedStatus.cjs FIXED_ANSWERS:
-// other names used, how the name is pronounced, and the consent and background questions.)
+// other names used, how the name is pronounced, relocation, hybrid or in-office work, travel, a U.S. driver's
+// license, and the consent and background questions.)
 export type SectionKey = "personal" | "work" | "defaults" | "education" | "selfId";
 export const SECTIONS: Record<SectionKey, { label: string; fields: (keyof ProfileForm)[] }> = {
   personal: { label: "Personal information", fields: ["firstName", "middleName", "lastName", "phone", "addressLine1", "addressLine2", "city", "region", "country", "postalCode"] },
   work: { label: "Work authorization", fields: ["citizenshipCountry", "currentVisaStatus", "visaExpiration", "visaType", "workAuthorized", "requiresSponsorship", "stemEligible", "clearanceStatus", "clearanceLevel"] },
-  defaults: { label: "Application defaults", fields: ["linkedin", "github", "portfolio", "availability", "hourlyRate", "salaryExpectation", "startupCompanies",
-    "willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense"] },
+  defaults: { label: "Application defaults", fields: ["linkedin", "github", "portfolio", "availability", "hourlyRate", "salaryExpectation", "startupCompanies"] },
   education: { label: "Education", fields: ["applicationEducation", "certifications", "satScore", "actScore", "hsMath", "hsLanguage", "hsEvidence"] },
   selfId: { label: "Self-identification", fields: ["eeoGender", "pronouns", "eeoEthnicity", "eeoVeteran", "eeoDisability"] },
 };
@@ -111,6 +111,8 @@ function statusFields(f: { citizenshipCountry: string; currentVisaStatus: string
     currentlyH1B: st === "H-1B" ? "Yes" : "No",
     optStage: st === "F-1 STEM OPT" ? "STEM OPT" : st === "F-1 OPT" ? "Initial OPT" : "",
     stemEligible: st === "F-1 STEM OPT" ? "Yes" : st === "F-1 OPT" ? f.stemEligible : "",
+    // Anyone with one of the statuses is authorized to work in the U.S. (the owner, 2026-12-12): not asked, saved Yes.
+    workAuthorized: "Yes",
     ...(PERMANENT.includes(st) ? { visaExpiration: "", visaType: "", workAuthorized: "Yes", requiresSponsorship: "No" } : {}),
   };
 }

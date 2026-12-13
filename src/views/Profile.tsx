@@ -11,7 +11,6 @@ import { CheckCircle2, Globe } from "lucide-react";
 import {
   FormCard,
   FormField,
-  GroupHeader,
   PageHeader,
   SectionCard,
   SubmitButton,
@@ -76,8 +75,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     github: "", portfolio: "",
     availability: "", hourlyRate: "", salaryExpectation: "", visaType: "", citizenshipCountry: "", startupCompanies: "", satScore: "", actScore: "",
     workAuthorized: "", requiresSponsorship: "",
-    willingToRelocate: "", willingToWorkHybrid: "", driversLicense: "", pronouns: "",
-    currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "", willingToTravel: "",
+    pronouns: "",
+    currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "",
     // Nothing is answered for a new account: every choice starts empty until the person makes it (2026-12-08: a new
     // account opened with H-1B, sponsorship No, hybrid Yes, the self-identification answers ... already set).
     clearanceStatus: "", clearanceLevel: "",
@@ -131,9 +130,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         actScore: meta.actScore || "",
         workAuthorized: meta.workAuthorized || "",
         requiresSponsorship: meta.requiresSponsorship || "",
-        willingToRelocate: meta.willingToRelocate || "",
-        willingToWorkHybrid: meta.willingToWorkHybrid || "",
-        driversLicense: meta.driversLicense || "",
         // One status now; an account saved before it is read from its old answers (F-1 Yes, H-1B Yes, which OPT).
         currentVisaStatus: meta.currentVisaStatus
           || (meta.currentlyH1B === "Yes" ? "H-1B" : meta.onStudentVisa === "Yes" || (!meta.onStudentVisa && legacyStudent) ? (/stem/i.test(meta.optStage || "") ? "F-1 STEM OPT" : "F-1 OPT") : ""),
@@ -142,7 +138,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         hsMath: meta.hsMath || "",
         hsLanguage: meta.hsLanguage || "",
         hsEvidence: meta.hsEvidence || "",
-        willingToTravel: meta.willingToTravel || "",
         pronouns: meta.pronouns || "",
         clearanceStatus: meta.clearanceStatus || "",
         clearanceLevel: meta.clearanceLevel || "",
@@ -274,17 +269,12 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   }
 
   // Work authorization and visa: one place, in the order a person thinks about it.
-  const statusQuestions = [
-    { key: "workAuthorized", label: "Are you legally authorized to work in the US?" },
-    { key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" },
-  ] satisfies { key: ProfileTextField; label: string }[];
-  // Everything else forms ask with a Yes or No.
-  const commonQuestions = [
-    { key: "willingToRelocate", label: "Are you willing to relocate?" },
-    { key: "willingToWorkHybrid", label: "Are you open to hybrid / in-office work arrangements?" },
-    { key: "willingToTravel", label: "Are you willing to travel for work?" },
-    { key: "driversLicense", label: "Do you have a valid U.S. driver's license?" },
-  ] satisfies { key: ProfileTextField; label: string }[];
+  // "Authorized to work in the US?" is asked only while no visa status is chosen: with any of them it is Yes
+  // (the owner, 2026-12-12; saved so by lib/profileSections.ts statusFields, and read so by the server).
+  const authorizedQuestion = [{ key: "workAuthorized", label: "Are you legally authorized to work in the US?" }] satisfies { key: ProfileTextField; label: string }[];
+  const sponsorshipQuestion = [{ key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" }] satisfies { key: ProfileTextField; label: string }[];
+  // (Relocation, hybrid or in-office work, travel and a U.S. driver's license are not asked: Yes for everyone
+  // since 2026-12-12, functions/lib/apply/derivedStatus.cjs FIXED_ANSWERS.)
   // Only a U.S. citizen can hold a U.S. security clearance: the question is not shown to anyone else. Whether
   // someone is a "U.S. Person" for export control follows from citizenship too, in the backend
   // (functions/lib/apply/derivedStatus.cjs), so it is not asked.
@@ -422,7 +412,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               </>
             )}
             {/* A U.S. citizen, green-card holder, asylee or refugee is authorized and needs no sponsorship: not asked. */}
-            {!usCitizen && !PERMANENT.includes(formData.currentVisaStatus) && yesNoRows(formData.currentVisaStatus === "F-1 OPT" ? [...statusQuestions, ...stemQuestion] : statusQuestions)}
+            {!usCitizen && !PERMANENT.includes(formData.currentVisaStatus) && yesNoRows([
+              ...(formData.currentVisaStatus ? [] : authorizedQuestion),
+              ...sponsorshipQuestion,
+              ...(formData.currentVisaStatus === "F-1 OPT" ? stemQuestion : []),
+            ])}
             {usCitizen && (
               <>
                 <FormField id="clearanceStatus" label="Security clearance status" span="sm:col-span-3">
@@ -476,9 +470,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             <FormField id="startupCompanies" label="Startups you worked at" span="sm:col-span-3">
               <TextInput id="startupCompanies" name="startupCompanies" type="text" value={formData.startupCompanies} onChange={handleChange} placeholder="Runn Technologies" />
             </FormField>
-
-            <GroupHeader title="Common questions" description="Answered the same way on every application form." />
-            {yesNoRows(commonQuestions)}
           </FormCard>
         </Reveal>
 

@@ -112,9 +112,6 @@ export interface ProfileForm {
   actScore: string;
   workAuthorized: string;
   requiresSponsorship: string;
-  willingToRelocate: string;
-  willingToWorkHybrid: string;
-  driversLicense: string;
   pronouns: string;
   currentVisaStatus: string;
   visaExpiration: string;
@@ -122,7 +119,6 @@ export interface ProfileForm {
   hsMath: string;
   hsLanguage: string;
   hsEvidence: string;
-  willingToTravel: string;
   clearanceStatus: string;
   clearanceLevel: string;
   eeoGender: string;

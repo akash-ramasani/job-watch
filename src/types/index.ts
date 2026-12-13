@@ -94,10 +94,6 @@ export interface UserMeta {
   satScore?: string;
   actScore?: string;
   smsConsent?: string;
-  willingToRelocate?: string;
-  willingToWorkHybrid?: string;
-  willingToTravel?: string;
-  driversLicense?: string;
   employmentAgreements?: string;
   priorGovernmentEmployment?: string;
   everTerminated?: string;

@@ -84,6 +84,19 @@ test("the older visa answers follow from the one status; the sponsorship answer 
   assert.equal("onStudentVisa" in none, false, "no status chosen: nothing is derived");
 });
 
+// The owner, 2026-12-12: the page no longer asks "authorized to work?" once a visa status is chosen.
+test("any visa status saves authorized to work as Yes; with no status it stays the person's own answer", () => {
+  for (const st of ["F-1 OPT", "F-1 STEM OPT", "H-1B", "H-1B1", "E-3", "TN", "O-1A", "L-1", "H-4 EAD", "J-1", "Green card", "Asylee or refugee"])
+    for (const typed of ["No", "", "Yes"]) assert.equal(sectionData("work", form({ currentVisaStatus: st, workAuthorized: typed }), "").workAuthorized, "Yes", `${st}, form says ${JSON.stringify(typed)}`);
+  assert.equal(sectionData("work", form({ currentVisaStatus: "", workAuthorized: "No" }), "").workAuthorized, "No");
+  assert.equal(sectionData("work", form({ currentVisaStatus: "", workAuthorized: "" }), "").workAuthorized, "");
+});
+
+test("relocation, hybrid work, travel and the driver's license are not saved by any card: they are not asked", () => {
+  const all = Object.values(SECTIONS).flatMap((s) => s.fields) as string[];
+  for (const k of ["willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense", "otherNames", "namePronunciation"]) assert.equal(all.includes(k), false, k);
+});
+
 // ── Is there something to save? ──────────────────────────────────────────────
 
 test("a school added and still empty is not a change, so nothing autosaves for it", () => {

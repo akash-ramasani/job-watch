@@ -45,8 +45,6 @@ export function ProfileSkeleton() {
           <FieldSkeleton label="w-24" />
           <FieldSkeleton label="w-32" />
           <FieldSkeleton label="w-40" />
-          <GroupSkeleton />
-          <YesNoSkeleton rows={4} />
         </CardSkeleton>
         {/* Education */}
         {/* Schools (one school: its tag, its name and six boxes, then Add school), test scores, certifications,

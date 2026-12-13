@@ -14,7 +14,7 @@ import { HeaderButton } from "./SiteHeader";
 // Written by hand, without Headless UI: the header is part of every page, the landing page and the sign-in form
 // included, and that library is kept out of them (see the note in kit/index.ts). The keyboard works as a menu's
 // does: Down or Up from the pill opens it, the arrows, Home and End move through the rows, Escape closes it and
-// gives the pill the keyboard back, Tab leaves and closes it.
+// gives the pill the keyboard back, Tab leaves and closes it. A click outside or a scroll of the page closes it.
 
 const ITEMS = [
   { href: "/profile", label: "Profile", Icon: User },
@@ -42,8 +42,12 @@ export default function AccountMenu({ name, email, onLogout }: { name?: string; 
     if (focusOnOpen.current) list[focusOnOpen.current === "first" ? 0 : list.length - 1]?.focus();
     focusOnOpen.current = null;
     const onDown = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
+    // It closes when the page is scrolled (the owner, 2026-12-12): the header changes shape as the page moves, and
+    // a list left hanging from it over the page reads as part of the page.
+    const onScroll = () => setOpen(false);
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { document.removeEventListener("mousedown", onDown); window.removeEventListener("scroll", onScroll); };
   }, [open]);
 
   const close = (returnFocus = false) => { setOpen(false); if (returnFocus) triggerRef.current?.focus(); };
