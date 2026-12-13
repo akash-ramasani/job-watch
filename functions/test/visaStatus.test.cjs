@@ -61,9 +61,9 @@ test("a U.S. citizen or green-card holder is authorized and needs no sponsorship
 
 // The owner, 2026-12-12: anyone who holds one of the statuses the Profile offers is authorized to work in the U.S.;
 // the Profile no longer asks them.
-test("every visa status the Profile offers means authorized to work, whatever was saved", async () => {
+test("every visa status the Profile offers, but J-1, means authorized to work, whatever was saved", async () => {
   const { STATUSES } = require("../lib/apply/derivedStatus.cjs");
-  for (const status of Object.keys(STATUSES)) {
+  for (const status of Object.keys(STATUSES).filter((x) => x !== "J-1")) {
     for (const saved of ["No", "", undefined, "Yes"]) {
       const p = withDerivedStatus({ citizenshipCountry: "India", requiresSponsorship: "Yes", currentVisaStatus: status, workAuthorized: saved });
       assert.equal(p.workAuthorized, "Yes", `${status}, saved ${JSON.stringify(saved)}`);
@@ -74,7 +74,18 @@ test("every visa status the Profile offers means authorized to work, whatever wa
   // On a form.
   const q = pick("Are you legally authorized to work in the United States?", ["Yes", "No"]);
   assert.equal(await ans(q, { currentVisaStatus: "F-1 OPT", workAuthorized: "No" }), "Yes");
-  assert.equal(await ans(q, { currentVisaStatus: "J-1", workAuthorized: "" }), "Yes");
+});
+
+// The owner, 2026-12-12: an exchange visitor may work only as their program's sponsor authorizes, so J-1 is the one
+// status the Profile still asks, and the answer is never assumed.
+test("on J-1, authorized to work is the person's own answer", async () => {
+  const j1 = (workAuthorized) => withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "J-1", requiresSponsorship: "Yes", workAuthorized });
+  assert.equal(j1("No").workAuthorized, "No");
+  assert.equal(j1("Yes").workAuthorized, "Yes");
+  assert.equal(j1(undefined).workAuthorized, undefined, "not answered: not guessed");
+  const q = pick("Are you legally authorized to work in the United States?", ["Yes", "No"]);
+  assert.equal(await ans(q, { currentVisaStatus: "J-1", workAuthorized: "No" }), "No");
+  assert.equal(await ans(q, { currentVisaStatus: "J-1", workAuthorized: "Yes" }), "Yes");
 });
 
 test("a visa status does not change the sponsorship answer: that stays the person's own", () => {

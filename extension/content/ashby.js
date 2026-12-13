@@ -631,9 +631,10 @@
   // misanswer visa / work-auth / office questions.
   function applyYesNoRules(fields, mappings, userDoc) {
     // User profile flags (with safe defaults matching Firestore strings)
-    // Authorized to work: Yes for anyone with a visa status chosen on the Profile (the owner, 2026-12-12; the
-    // server derives it the same way, functions/lib/apply/derivedStatus.cjs), else the person's own answer.
-    const isAuthorized = userDoc.workAuthorized === "Yes" || !!userDoc.currentVisaStatus;
+    // Authorized to work: Yes for anyone with a visa status chosen on the Profile, other than J-1 (the owner,
+    // 2026-12-12; the server derives it the same way, functions/lib/apply/derivedStatus.cjs), else the person's
+    // own answer.
+    const isAuthorized = userDoc.workAuthorized === "Yes" || (!!userDoc.currentVisaStatus && userDoc.currentVisaStatus !== "J-1");
     const needsSponsorship = userDoc.requiresSponsorship === "Yes";
     const isUsPerson = userDoc.usPersonExportControl === "Yes";
     // Yes for everyone since 2026-12-12 (FIXED_ANSWERS on the server): the Profile no longer asks.

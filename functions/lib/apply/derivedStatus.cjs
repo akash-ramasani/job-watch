@@ -4,8 +4,8 @@
 // visa's expiry (visaExpiration, YYYY-MM-DD) and, on F-1 OPT, whether the person can get the STEM extension
 // (stemEligible). The older fields the answer code reads (onStudentVisa, currentlyH1B, optStage, visaStatus) follow
 // from it, and so do "Are you a U.S. Person for export control purposes?", "Authorized to work?" (Yes for anyone
-// with a status, since 2026-12-12) and, for a U.S. citizen, green-card holder, asylee or refugee, "Need
-// sponsorship?" (No):
+// with a status other than J-1, since 2026-12-12) and, for a U.S. citizen, green-card holder, asylee or refugee,
+// "Need sponsorship?" (No):
 //   - a U.S. citizen, a green-card holder, an asylee or a refugee is one: Yes;
 //   - anyone else is not: No. With no status saved, a Yes the person gave before is kept.
 // An account saved before the status existed is read from its old answers (F-1 Yes + "STEM OPT" → F-1 STEM OPT).
@@ -74,7 +74,9 @@ function withDerivedStatus(user) {
   // Anyone who holds one of the statuses the Profile offers is authorized to work in the U.S. (the owner,
   // 2026-12-12): the Profile no longer asks them, and an older No is not used. Whether they need sponsorship is
   // still their own answer. With no status chosen, "Authorized to work?" stays the person's own answer too.
-  else if (status) out.workAuthorized = "Yes";
+  // Not J-1 (the owner, the same day): an exchange visitor may work only as their program's sponsor authorizes,
+  // for some a job elsewhere (Academic Training) and for others none, so the Profile still asks them.
+  else if (status && !s.exchange) out.workAuthorized = "Yes";
   out.usPersonExportControl = us || s.permanent ? "Yes" : status ? "No" : yes(u.usPersonExportControl) ? "Yes" : "No";
   if (status) {
     out.onStudentVisa = s.student ? "Yes" : "No";

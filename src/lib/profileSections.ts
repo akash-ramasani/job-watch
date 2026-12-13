@@ -98,6 +98,9 @@ export function mergeLoaded(loaded: ProfileForm, onScreen: ProfileForm, saved: P
   return merged;
 }
 
+/** The one status whose holder is still asked "Are you legally authorized to work in the US?" (see statusFields). */
+export const ASKS_AUTHORIZED = "J-1";
+
 // No end date and no visa needed.
 export const PERMANENT = ["Green card", "Asylee or refugee"];
 
@@ -111,8 +114,9 @@ function statusFields(f: { citizenshipCountry: string; currentVisaStatus: string
     currentlyH1B: st === "H-1B" ? "Yes" : "No",
     optStage: st === "F-1 STEM OPT" ? "STEM OPT" : st === "F-1 OPT" ? "Initial OPT" : "",
     stemEligible: st === "F-1 STEM OPT" ? "Yes" : st === "F-1 OPT" ? f.stemEligible : "",
-    // Anyone with one of the statuses is authorized to work in the U.S. (the owner, 2026-12-12): not asked, saved Yes.
-    workAuthorized: "Yes",
+    // Anyone with one of the statuses is authorized to work in the U.S. (the owner, 2026-12-12): not asked, saved
+    // Yes. Not J-1: an exchange visitor works only as their program's sponsor authorizes, so the page asks them.
+    ...(st === ASKS_AUTHORIZED ? {} : { workAuthorized: "Yes" }),
     ...(PERMANENT.includes(st) ? { visaExpiration: "", visaType: "", workAuthorized: "Yes", requiresSponsorship: "No" } : {}),
   };
 }

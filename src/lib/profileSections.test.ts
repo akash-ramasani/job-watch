@@ -85,8 +85,9 @@ test("the older visa answers follow from the one status; the sponsorship answer 
 });
 
 // The owner, 2026-12-12: the page no longer asks "authorized to work?" once a visa status is chosen.
-test("any visa status saves authorized to work as Yes; with no status it stays the person's own answer", () => {
-  for (const st of ["F-1 OPT", "F-1 STEM OPT", "H-1B", "H-1B1", "E-3", "TN", "O-1A", "L-1", "H-4 EAD", "J-1", "Green card", "Asylee or refugee"])
+test("any visa status but J-1 saves authorized to work as Yes; with no status, or on J-1, it stays the person's own answer", () => {
+  for (const typed of ["No", "", "Yes"]) assert.equal(sectionData("work", form({ currentVisaStatus: "J-1", workAuthorized: typed }), "").workAuthorized, typed, `J-1, form says ${JSON.stringify(typed)}`);
+  for (const st of ["F-1 OPT", "F-1 STEM OPT", "H-1B", "H-1B1", "E-3", "TN", "O-1A", "L-1", "H-4 EAD", "Green card", "Asylee or refugee"])
     for (const typed of ["No", "", "Yes"]) assert.equal(sectionData("work", form({ currentVisaStatus: st, workAuthorized: typed }), "").workAuthorized, "Yes", `${st}, form says ${JSON.stringify(typed)}`);
   assert.equal(sectionData("work", form({ currentVisaStatus: "", workAuthorized: "No" }), "").workAuthorized, "No");
   assert.equal(sectionData("work", form({ currentVisaStatus: "", workAuthorized: "" }), "").workAuthorized, "");

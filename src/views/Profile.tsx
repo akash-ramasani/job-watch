@@ -29,7 +29,7 @@ import { contactFromUser, downloadResumePdf, downloadResumeTex, profileToResume 
 import type { AuthUser, UserMeta } from "../types";
 import { schoolsFromSaved } from "../lib/education";
 import { formatPhone } from "../lib/phone";
-import { PERMANENT, SECTIONS, isUsCitizenship, mergeLoaded, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "../lib/profileSections";
+import { ASKS_AUTHORIZED, PERMANENT, SECTIONS, isUsCitizenship, mergeLoaded, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "../lib/profileSections";
 import {
   type ParseResumeResponse,
   type ProfileForm,
@@ -269,8 +269,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   }
 
   // Work authorization and visa: one place, in the order a person thinks about it.
-  // "Authorized to work in the US?" is asked only while no visa status is chosen: with any of them it is Yes
-  // (the owner, 2026-12-12; saved so by lib/profileSections.ts statusFields, and read so by the server).
+  // "Authorized to work in the US?" is asked only while no visa status is chosen, or on J-1 (an exchange visitor
+  // works only as their program's sponsor authorizes): with any other status it is Yes (the owner, 2026-12-12;
+  // saved so by lib/profileSections.ts statusFields, and read so by the server).
   const authorizedQuestion = [{ key: "workAuthorized", label: "Are you legally authorized to work in the US?" }] satisfies { key: ProfileTextField; label: string }[];
   const sponsorshipQuestion = [{ key: "requiresSponsorship", label: "Will you now or in the future require visa sponsorship?" }] satisfies { key: ProfileTextField; label: string }[];
   // (Relocation, hybrid or in-office work, travel and a U.S. driver's license are not asked: Yes for everyone
@@ -413,7 +414,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             )}
             {/* A U.S. citizen, green-card holder, asylee or refugee is authorized and needs no sponsorship: not asked. */}
             {!usCitizen && !PERMANENT.includes(formData.currentVisaStatus) && yesNoRows([
-              ...(formData.currentVisaStatus ? [] : authorizedQuestion),
+              ...(!formData.currentVisaStatus || formData.currentVisaStatus === ASKS_AUTHORIZED ? authorizedQuestion : []),
               ...sponsorshipQuestion,
               ...(formData.currentVisaStatus === "F-1 OPT" ? stemQuestion : []),
             ])}
