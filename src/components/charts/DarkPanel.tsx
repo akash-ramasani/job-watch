@@ -82,7 +82,7 @@ export type DarkPoint = {
   label: string;
   value: number;
   rows?: { name: string; value: number; color: string }[];
-  /** A dot on the line at this point, in its own colour, and what it stands for ("Week starts"). */
+  /** A dot on the line at this point, in its own colour, and what it stands for ("Monday"). */
   mark?: { color: string; label: string };
 };
 
@@ -129,7 +129,7 @@ function Tip({ active, payload, unit }: TipProps) {
 }
 
 /** The smooth white line with a soft fill, its last point marked as on the Dashboard, and a coloured dot on every
- *  point that carries a mark (the first and last day of each week on Applications submitted). */
+ *  point that carries a mark (every Monday and Friday on Applications submitted). */
 export function DarkArea({ data, unit, id, height = 240 }: { data: DarkPoint[]; unit: string; id: string; height?: number }) {
   const last = data.length - 1;
   return (
