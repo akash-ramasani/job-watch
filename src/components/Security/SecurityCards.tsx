@@ -1,6 +1,6 @@
 "use client";
 
-// Profile > Password and Two-factor authentication (2026-12-09).
+// Settings > Password and Two-factor authentication (2026-12-09; on the Profile page until 2026-12-12).
 // Password: the current one, then the new one twice; an account that signs in only by phone sets its first password.
 // 2FA: an authenticator app (Google Authenticator, 1Password, Authy…), set up with a QR code and turned on by its
 // first code; at sign-in the app's code is asked after the password (src/lib/mfa.ts). Both ask the current password

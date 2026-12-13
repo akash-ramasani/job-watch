@@ -38,7 +38,7 @@ const SECURITY_HEADERS = [
 
 // Signed-in pages: kept out of search results (matches PRIVATE_ROUTES in
 // src/lib/seo/site.ts and the Disallow lines in src/app/robots.ts).
-const PRIVATE_ROUTES = ["jobs", "profile", "applications", "feeds", "users", "history", "extension-auth"];
+const PRIVATE_ROUTES = ["jobs", "profile", "settings", "applications", "feeds", "users", "history", "extension-auth"];
 const NOINDEX_HEADER = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 
 // Plain-text files written for AI crawlers (public/llms.txt, llms-full.txt, index.md).

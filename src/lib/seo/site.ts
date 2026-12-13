@@ -31,6 +31,7 @@ export const OG_IMAGE = {
 export const PRIVATE_ROUTES = [
   "/jobs",
   "/profile",
+  "/settings",
   "/applications",
   "/feeds",
   "/users",

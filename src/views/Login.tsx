@@ -23,7 +23,7 @@ function errorInfo(err: unknown): { code: string; message: string } {
 
 type LoginMethod = "email" | "phone";
 
-/** `window` with the reCAPTCHA verifier this page (and the Profile page) keeps on it. */
+/** `window` with the reCAPTCHA verifier this page (and the Settings page) keeps on it. */
 type RecaptchaWindow = Window & { recaptchaVerifier?: RecaptchaVerifier | null };
 
 /** Request and response of the `checkPhoneRegistered` callable. */

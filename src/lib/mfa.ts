@@ -1,5 +1,5 @@
 // Two-factor sign-in with an authenticator app (TOTP, Firebase Identity Platform), shared by the Login page and the
-// Profile's Security card: a password sign-in or re-check of an account with 2FA on stops with
+// Settings page's Two-factor card: a password sign-in or re-check of an account with 2FA on stops with
 // "auth/multi-factor-auth-required"; the 6-digit code from the app finishes it.
 import {
   getMultiFactorResolver,

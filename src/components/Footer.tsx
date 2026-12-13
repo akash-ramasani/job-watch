@@ -8,6 +8,7 @@ const PAGES = [
   { name: "Jobs", href: "/jobs" },
   { name: "Applications", href: "/applications" },
   { name: "Profile", href: "/profile" },
+  { name: "Settings", href: "/settings" },
 ];
 const ADMIN_PAGES = [
   { name: "Feeds", href: "/feeds" },

@@ -1,7 +1,7 @@
 // Is a job related to this user? Used to hide unrelated jobs everywhere jobs are listed.
 //
 // Jobs are shared by all users; each user has job types (their pick on the
-// Profile page, else read from their resume by the scorer). A job is unrelated when
+// Settings page, else read from their resume by the scorer). A job is unrelated when
 //   - the scorer said so: skipped as another job type, or judged a different
 //     field by the AI or the rule score (rollup flag `o`, or an older skip `t`), or
 //   - it has no current score and its title's types (`fam`, on the job lists)

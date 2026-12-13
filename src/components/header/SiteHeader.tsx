@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
@@ -47,6 +47,7 @@ export function HeaderButton({
   variant = "text",
   className = "",
   title,
+  buttonProps,
   children,
 }: {
   href?: string;
@@ -54,6 +55,8 @@ export function HeaderButton({
   variant?: "text" | "pill";
   className?: string;
   title?: string;
+  /** For a button that opens something (the account menu): its ref, aria-expanded, key handling. */
+  buttonProps?: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> };
   children: ReactNode;
 }) {
   const scrolled = useContext(ScrolledContext);
@@ -64,7 +67,7 @@ export function HeaderButton({
   return href ? (
     <Link href={href} title={title} className={cls}>{children}</Link>
   ) : (
-    <button type="button" onClick={onClick} title={title} className={cls}>{children}</button>
+    <button type="button" onClick={onClick} title={title} {...buttonProps} className={cls}>{children}</button>
   );
 }
 

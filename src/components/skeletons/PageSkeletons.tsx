@@ -8,10 +8,8 @@ import { cardSurfaceCls, cn } from "../kit/tokens";
 // the page keeps its shape while its data arrives.
 
 /** Profile, card for card as the page (measured against it, 2026-12-08): personal information, work authorization,
- *  application defaults, education, self-identification, your answers, resume, notifications, AI features, job types,
- *  companies to skip, user ID, sign-in methods, login history. */
+ *  application defaults, education, self-identification, your answers, resume. */
 export function ProfileSkeleton() {
-  const pill = "h-10 w-32 rounded-full";
   return (
     <div className="page-wrapper" role="status" aria-label="Loading your profile">
       <PageHeaderSkeleton />
@@ -97,6 +95,19 @@ export function ProfileSkeleton() {
             <div className="mt-4 flex h-5 items-center justify-center"><Skeleton className="h-3.5 w-40" /></div>
           </div>
         </CardSkeleton>
+      </div>
+    </div>
+  );
+}
+
+/** Settings, card for card as the page (these were the lower half of Profile until 2026-12-12): notifications, AI
+ *  features, job types, companies to skip, user ID, sign-in methods, login history. */
+export function SettingsSkeleton() {
+  const pill = "h-10 w-32 rounded-full";
+  return (
+    <div className="page-wrapper" role="status" aria-label="Loading your settings">
+      <PageHeaderSkeleton />
+      <div className="space-y-6">
         {/* Notifications, AI features, job types: a title, a line and what sits on their right */}
         <CardSkeleton title="w-32" footer={false} action={pill} />
         <CardSkeleton title="w-28" footer={false} action={pill} />

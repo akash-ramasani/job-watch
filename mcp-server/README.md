@@ -31,7 +31,7 @@ Jobs are kept for 3 days after they are posted (a job kept for the week, up to 7
 - A **Firebase service account** JSON key (Firebase console → Project settings → Service accounts).
 
 ### 2. Your user ID
-Log in to JobWatch, open **Profile**, and copy your **User ID (UID)**. Without it the server uses the admin account.
+Log in to JobWatch, open **Settings** (the Account menu in the header), and copy your **User ID (UID)**. Without it the server uses the admin account.
 
 ### 3. Configure Claude Desktop
 Add to `claude_desktop_config.json`

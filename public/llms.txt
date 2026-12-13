@@ -36,7 +36,7 @@ JobWatch is a web app at https://jobwatch.akashramasani.com with a companion Chr
 
 ## Behind sign-in
 
-These pages need an account and are not available to crawlers: the jobs list (`/jobs`), profile and resume (`/profile`), applications (`/applications`), feeds (`/feeds`), sync history (`/history`), and account administration (`/users`).
+These pages need an account and are not available to crawlers: the jobs list (`/jobs`), profile and resume (`/profile`), account settings (`/settings`), applications (`/applications`), feeds (`/feeds`), sync history (`/history`), and account administration (`/users`).
 
 ## Optional
 

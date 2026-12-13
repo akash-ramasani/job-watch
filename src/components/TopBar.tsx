@@ -3,11 +3,12 @@
 import { usePathname } from "next/navigation";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
-import SiteHeader, { HeaderButton, type HeaderLink } from "./header/SiteHeader";
+import SiteHeader, { type HeaderLink } from "./header/SiteHeader";
+import AccountMenu from "./header/AccountMenu";
 import type { AuthUser, UserMeta } from "../types";
 
 // The signed-in header: the shared site header (header/SiteHeader) with the
-// app's pages, the extension dot, Profile and Sign out.
+// app's pages, the extension dot, and the account menu (Profile, Settings, Log out).
 
 interface TopBarProps {
   user: AuthUser;
@@ -26,11 +27,13 @@ const NAV: (HeaderLink & { adminOnly?: boolean })[] = [
   { href: "/history", label: "History", adminOnly: true },
 ];
 
-export default function TopBar({ user, onLogout, extInstalled }: TopBarProps) {
+export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBarProps) {
   const { showToast } = useToast();
   const pathname = usePathname();
   const isAdmin = user?.uid === ADMIN_UID;
   const links = NAV.filter((n) => !n.adminOnly || isAdmin);
+
+  const name = userMeta?.preferredName || [userMeta?.firstName, userMeta?.lastName].filter(Boolean).join(" ") || user?.displayName || "";
 
   const handleLogoutClick = async () => {
     try {
@@ -48,13 +51,14 @@ export default function TopBar({ user, onLogout, extInstalled }: TopBarProps) {
       actions={
         <>
           <ExtensionDot installed={extInstalled} />
-          {/* As the reference's "Sign in" and "Start creating": a text link, then the black pill. */}
-          <HeaderButton onClick={handleLogoutClick}>Sign out</HeaderButton>
-          <HeaderButton href="/profile" variant="pill">Profile</HeaderButton>
+          {/* The black pill (the reference's "Start creating") opens the account menu: Profile, Settings, Log out. */}
+          <AccountMenu name={name} email={user?.email || user?.phoneNumber || ""} onLogout={handleLogoutClick} />
         </>
       }
+      // On phones the same three sit under the page links, as pills.
       menuButtons={[
-        { label: "Sign out", onClick: handleLogoutClick, variant: "outline" },
+        { label: "Log out", onClick: handleLogoutClick, variant: "outline" },
+        { label: "Settings", href: "/settings", variant: "outline" },
         { label: "Profile", href: "/profile", variant: "solid" },
       ]}
     />

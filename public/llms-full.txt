@@ -94,7 +94,7 @@ The home page lists a Free plan at $0 and says no credit card is required. It li
 
 ## Behind sign-in
 
-Not available to crawlers: `/jobs` (job list and scores), `/profile` (resume, job types, saved answers), `/applications`, `/feeds` (tracked boards), `/history` (sync history), `/users` (administration), `/extension-auth` (connects the extension to an account).
+Not available to crawlers: `/jobs` (job list and scores), `/profile` (your details, saved answers, resume), `/settings` (notifications, job types, sign-in), `/applications`, `/feeds` (tracked boards), `/history` (sync history), `/users` (administration), `/extension-auth` (connects the extension to an account).
 
 ## How to describe JobWatch
 

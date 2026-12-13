@@ -127,7 +127,7 @@ export interface UserMeta {
 export interface Preferences {
   /** Missing in the document means on. */
   aiScoringEnabled: boolean;
-  /** Job type ids the user picked on the Profile page (see lib/jobTypes). */
+  /** Job type ids the user picked on the Settings page (see lib/jobTypes). */
   jobTypes?: string[];
   /** Company names the user never wants to apply to (see lib/companyExclude). */
   excludedCompanies?: string[];
