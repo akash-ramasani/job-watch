@@ -1,13 +1,16 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-13, 02:21 Pacific. Read this first in a new session.
+Last updated 2026-12-13, 03:17 Pacific (nightly audit). Read this first in a new session.
 
 ## Where things stand
 
-- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 22:33 PT, and
-  the extension is **1.12.150**.
-- **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
-  (95% without Oracle). The queue was empty at 04:12 PT.
+- **Production is current.** `main` is pushed, all server functions were deployed on Dec 13 at 03:17 PT (nightly
+  audit), and the extension is **1.12.151** (reload it).
+- **Auto-apply** submitted 6 applications in the 24 hours to the Dec 13 audit (3 automatic, 3 started by hand), all on
+  the first try. A quiet Saturday: 277 new jobs, and the queue is empty (its two leftover jobs are closed postings).
+- **Nightly audit of Dec 13** (`scripts/.cache/nightly/2026-12-13.md`): "U.S." with dots is US wording in the feed;
+  a list of military affiliations is answered by rule; a form embedded on a company's page gets its tailored resume
+  (1.12.151, not yet watched on a live page); "Lake Nona" is Orlando and two UNC Charlotte buildings are Charlotte.
 - **Nightly audit** runs at 3:00 AM from a launch agent on the owner's Mac
   (`~/Library/LaunchAgents/com.jobwatch.nightlyaudit.plist`, `scripts/nightly-audit/`). It skips the run if the
   working tree is not clean. Reports: `scripts/.cache/nightly/<date>.md`.
@@ -81,6 +84,9 @@ These change answers or behavior; do not guess them.
     (`functions/lib/apply/applicationResume.cjs`). They are labelled now. Make them one list (the resume would then
     print the card's schools), or keep both?
 
+13. **Comcast's pay list** has "120,000 to 130,000" and "130,000 to 140,000"; both hold 130,000 and the rule takes
+    the first (seven applications since Dec 9). Keep the lower row, or take the row that starts at the number?
+
 11. **Landing-page pricing**: still the template's Free / Pro $9 / Team $29. No plans or prices are written
     anywhere; the owner said (Dec 12) to skip it for now. Needs the plans, the prices and what the paid button does.
 12. **One-click Gmail in the extension**: today each user pastes their own OAuth client ID. One JobWatch client
@@ -93,6 +99,10 @@ These change answers or behavior; do not guess them.
 - **Reconnect Gmail** in the JobWatch extension popup (three JPMorgan applications stopped on Oracle's PIN email).
 - **Fix the Dell careers profile**: it says "I identify as a veteran, just not a protected veteran", which Dell
   fills in itself.
+- **Fix the Comcast careers profile**: its Phone Device Type is "Landline", which Workday fills in itself (it went
+  out on Dec 12 beside a Yes to texts on the mobile number).
+- **Check Collate**: saved as submitted on Dec 13, but its step record ends with "tab closed". Look for the
+  confirmation email.
 - **Interviews**: brightwheel Mon Dec 14, 9:00-9:30 AM (Google Meet, voice only); Vercel recruiter screen Tue
   Dec 15, 4:30-5:00 PM (Zoom). Clara's two video interviews (Tech Lead MarTech, Senior Backend ClarOps) are open
   until Dec 30 (both roles are Remote, LATAM).
@@ -109,7 +119,9 @@ These change answers or behavior; do not guess them.
 - **Watch the reads settle** after the sync change: `node scripts/read-report.mjs 60`; expected about
   10,000-14,000 an hour overnight (target under 25,000).
 - **Values a site fills in itself are never checked against the Profile** (Dell's veteran answer, Ford's old salary
-  120000). Needs testing on live Oracle pages.
+  120000, Comcast's "Landline" on Workday). Needs testing on live Oracle and Workday pages.
+- **A town with no state on a US board** ("Twinsburg", "Ocala" on Clera's board) gets San Francisco on the resume.
+  "A name only one state has" is not safe (Rutgers' "Pittstown" is in New Jersey; the Census knows New York's).
 - **AI prose contradicting itself** (Block: "work on Bank Rails" beside "have not worked on banking rails").
 - **Oracle reliability**: about 2.7 tries per submission; 13 of 27 dismissals were JPMorgan's bot check.
 - **Outcome tracking** (proposed, not started): match replies in Gmail (rejections, interviews) to applications and
@@ -127,7 +139,7 @@ These change answers or behavior; do not guess them.
 ## Useful commands
 
 ```
-cd functions && npm test                                   # server tests (847, 3 skipped)
+cd functions && npm test                                   # server tests (853, 3 skipped)
 npm test                                                   # website tests (56)
 cd functions && npx firebase deploy --only functions --non-interactive --force
 npm run build                                              # website
