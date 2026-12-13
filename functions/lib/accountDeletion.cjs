@@ -1,5 +1,5 @@
 /**
- * accountDeletion.cjs — "Delete my account" on the Profile page (the owner, 2026-12-11: like app.runnsmart.com's,
+ * accountDeletion.cjs — "Delete my account" on the Settings page (the owner, 2026-12-11: like app.runnsmart.com's,
  * and deleted right away, not after a grace period).
  *
  * Everything the account holds goes, in this order:

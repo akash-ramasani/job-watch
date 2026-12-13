@@ -478,14 +478,14 @@ exports.checkPhoneRegistered = onCall({ region: REGION, maxInstances: 10, enforc
 });
 
 /**
- * Delete my account (Profile → Delete account): everything the account holds, at once (lib/accountDeletion.cjs).
+ * Delete my account (Settings → Danger zone): everything the account holds, at once (lib/accountDeletion.cjs).
  * The person types their email (or phone number) to confirm; the server checks it again. The owner's account runs
  * the shared job feeds and cannot be deleted here.
  */
 exports.deleteMyAccount = onCall({ region: REGION, maxInstances: 5, timeoutSeconds: 300, memory: "512MiB", enforceAppCheck: false }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in to delete your account.");
-  if (uid === ADMIN_UID) throw new HttpsError("failed-precondition", "This account runs JobWatch's shared job feeds and can't be deleted from the Profile page.");
+  if (uid === ADMIN_UID) throw new HttpsError("failed-precondition", "This account runs JobWatch's shared job feeds and can't be deleted from Settings.");
   const accountDeletion = require("./lib/accountDeletion.cjs");
   const user = await admin.auth().getUser(uid);
   if (!accountDeletion.confirmed(user, request.data?.confirm)) throw new HttpsError("invalid-argument", `Type ${accountDeletion.confirmTextOf(user)} to confirm.`);
@@ -608,7 +608,7 @@ exports.registerSession = onRequest(
         network: network || null,
         ip,
         location: locationStr, // top level
-        deviceInfo,            // nested — read by the Profile page (src/views/Profile.tsx, Login history)
+        deviceInfo,            // nested — read by the Settings page (src/views/Settings.tsx, Login history)
         browser,               // top-level for backwards compat
         os,
         deviceType,
@@ -4623,7 +4623,7 @@ async function rescoreBacklog(userId, { deadlineMs }) {
   const aiDown = marker.aiOutOfCreditsAt?.toMillis?.() > Date.now() - 3600 * 1000 || await aiScoringPaused();
   // A clear made while the AI was down didn't cover the jobs waiting for it.
   const clearKey = `${profileStamp}|${tk}${aiDown ? "|ai-down" : ""}`;
-  // The Profile page shows these as the default job types.
+  // The Settings page shows these as the default job types.
   const autoJobTypes = familiesForProfile(profile);
   if (JSON.stringify(marker.autoJobTypes || []) !== JSON.stringify(autoJobTypes)) await markerRef.set({ autoJobTypes }, { merge: true });
   // Jobs that failed repeatedly for this resume (no readable description, etc.).
