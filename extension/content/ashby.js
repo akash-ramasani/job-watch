@@ -631,11 +631,14 @@
   // misanswer visa / work-auth / office questions.
   function applyYesNoRules(fields, mappings, userDoc) {
     // User profile flags (with safe defaults matching Firestore strings)
-    const isAuthorized = userDoc.workAuthorized === "Yes";
+    // Authorized to work: Yes for anyone with a visa status chosen on the Profile (the owner, 2026-12-12; the
+    // server derives it the same way, functions/lib/apply/derivedStatus.cjs), else the person's own answer.
+    const isAuthorized = userDoc.workAuthorized === "Yes" || !!userDoc.currentVisaStatus;
     const needsSponsorship = userDoc.requiresSponsorship === "Yes";
     const isUsPerson = userDoc.usPersonExportControl === "Yes";
-    const openToRelocate = userDoc.willingToRelocate === "Yes";
-    const openToOffice = userDoc.willingToWorkHybrid === "Yes";
+    // Yes for everyone since 2026-12-12 (FIXED_ANSWERS on the server): the Profile no longer asks.
+    const openToRelocate = true;
+    const openToOffice = true;
 
     // Pattern buckets → answer
     const RULES = [
