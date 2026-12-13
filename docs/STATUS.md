@@ -1,17 +1,29 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-12, 04:30 Pacific. Read this first in a new session.
+Last updated 2026-12-12, 19:50 Pacific. Read this first in a new session.
 
 ## Where things stand
 
-- **Production is current.** `main` is pushed (last commit `80076ce`), all server functions were deployed at
-  04:12 PT, the website build for `main` passed on Vercel, and the extension is **1.12.144** (reloaded in the
-  owner's browser).
+- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 19:44 PT, and
+  the extension is **1.12.145**.
 - **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
   (95% without Oracle). The queue was empty at 04:12 PT.
 - **Nightly audit** runs at 3:00 AM from a launch agent on the owner's Mac
   (`~/Library/LaunchAgents/com.jobwatch.nightlyaudit.plist`, `scripts/nightly-audit/`). It skips the run if the
   working tree is not clean. Reports: `scripts/.cache/nightly/<date>.md`.
+
+## Done in the session of 2026-12-12, evening (all live)
+
+| Area | Change |
+|---|---|
+| Profile | The Education card (`src/components/EducationCard.tsx`) has four headed groups (Schools, Test scores, Certifications, High school results), and each school is a block of its own. "Add school" is at the foot of the list and the new school opens above it; a school left empty goes when you move on and is never saved; removing a school asks first; arrows change the order (the first school answers "University", "Major" and "GPA"). |
+| Profile | The resume editor's list is headed "Education on your resume" and says which list forms use. Removing a job, project or school there asks first; empty rows are not saved. |
+| Profile | What each card saves and what a reload does to the form is `src/lib/profileSections.ts`, with tests. A card autosaves only when what it would write differs from the record. |
+| Names | `syncRecentJobsHourly` is `syncJobs` (it runs every minute). `requireOpenAI` is `requireAiClient`, `OPENAI_FAST_MODEL` / `OPENAI_CHAT_MODEL` are `FAST_MODEL` / `CHAT_MODEL` (the old env names are still read). On the site: `SiteHeader`, `SyncHistory`, `Users`, `landing/sections`. |
+| Removed | The answer bank (`learnAnswers`, `lib/apply/savedAnswers.cjs`, the extension's learning hook: nothing was learned since 2026-11-09), ten one-off server scripts from May, unused components, exports and dependencies. |
+| Docs | README, the headers of `functions/index.js` and of the extension's scripts, `worker/` and `mcp-server/` now describe what the code does (Claude for every AI feature, the sync every minute, Oracle and Rippling auto-apply). |
+| Tests | `npm test` at the root runs the website's tests (32); `cd functions && npm test` the server's (837, 3 skipped). |
+| Repository | `extension/rules/block-mygreenhouse.json` is tracked (the manifest loads it; it was ignored by `*.json`). |
 
 ## Done in the session of 2026-12-11 / 12 (all live)
 
@@ -49,6 +61,9 @@ These change answers or behavior; do not guess them.
    with "Continue to apply" emails).
 9. **Older open items**: queue order (best match or newest first), reading Oracle's PIN emails on the server, adding
    spoken languages to the Profile.
+10. **Two lists of schools**: the Education card fills forms; the resume keeps its own list, printed as written
+    (`functions/lib/apply/applicationResume.cjs`). They are labelled now. Make them one list (the resume would then
+    print the card's schools), or keep both?
 
 ## Things the owner should do
 
@@ -87,6 +102,7 @@ These change answers or behavior; do not guess them.
 
 ```
 cd functions && npm test                                   # server tests (837, 3 skipped)
+npm test                                                   # website tests (32)
 cd functions && npx firebase deploy --only functions --non-interactive --force
 npm run build                                              # website
 node scripts/read-report.mjs 60                            # reads by function and line, last hour
