@@ -13,7 +13,6 @@ import {
   FormCard,
   FormField,
   PageHeader,
-  SectionCard,
   SubmitButton,
   SuggestInput,
   TextInput,
@@ -566,21 +565,15 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 
         {/* ═══ YOUR RESUME ═══ */}
         <Reveal index={card++}>
-          {/* overflow-visible so the editor's action bar can stick to the viewport. */}
-          <SectionCard
-            title="Your resume"
-            description="We use it to rank jobs for you and to make a version for each job you apply to."
-            className="overflow-visible!"
-          >
-            <ResumeProfileSection
-              saved={savedResumeFull}
-              contact={contactFromUser(user, userMeta)}
-              onReadFile={readResumeFile}
-              onSave={saveResume}
-              onDownload={downloadResume}
-              notify={showToast}
-            />
-          </SectionCard>
+          {/* The card is drawn by the section itself: its title, words and footer change with what it shows. */}
+          <ResumeProfileSection
+            saved={savedResumeFull}
+            contact={contactFromUser(user, userMeta)}
+            onReadFile={readResumeFile}
+            onSave={saveResume}
+            onDownload={downloadResume}
+            notify={showToast}
+          />
         </Reveal>
 
       </div>

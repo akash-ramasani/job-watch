@@ -48,13 +48,13 @@ export default function DownloadMenu({ onPdf, onTex, disabled = false, primary =
         </svg>
       </button>
       {open && (
-        <div role="menu" className={`absolute right-0 z-20 w-56 rounded-xl bg-white shadow-lg ring-1 ring-gray-200 p-1 ${up ? "bottom-full mb-2" : "top-full mt-2"}`}>
-          <button type="button" role="menuitem" onClick={pick(onPdf)} className="w-full text-left rounded-lg px-3 py-2 hover:bg-gray-50">
-            <span className="block text-sm font-semibold text-gray-900">PDF</span>
+        <div role="menu" className={`absolute right-0 z-20 w-56 rounded-sm border border-gray-900/10 bg-page p-1 shadow-lg ${up ? "bottom-full mb-2" : "top-full mt-2"}`}>
+          <button type="button" role="menuitem" onClick={pick(onPdf)} className="w-full rounded-sm px-3 py-2 text-left transition-colors hover:bg-gray-900/5">
+            <span className="block text-sm font-medium text-gray-900">PDF</span>
             <span className="block text-xs text-gray-500">Ready to send</span>
           </button>
-          <button type="button" role="menuitem" onClick={pick(onTex)} className="w-full text-left rounded-lg px-3 py-2 hover:bg-gray-50">
-            <span className="block text-sm font-semibold text-gray-900">LaTeX (.tex)</span>
+          <button type="button" role="menuitem" onClick={pick(onTex)} className="w-full rounded-sm px-3 py-2 text-left transition-colors hover:bg-gray-900/5">
+            <span className="block text-sm font-medium text-gray-900">LaTeX (.tex)</span>
             <span className="block text-xs text-gray-500">Edit in Overleaf</span>
           </button>
         </div>

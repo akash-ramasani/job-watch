@@ -22,6 +22,7 @@ export function MonthField({
   disabled,
   className,
   clearable = true,
+  present = false,
 }: {
   id?: string;
   /** "Aug 2024", or empty for none. */
@@ -32,6 +33,8 @@ export function MonthField({
   className?: string;
   /** Offer a Clear button. */
   clearable?: boolean;
+  /** Offer "Present" in place of a month: the End of a job the person is still in (the resume editor). */
+  present?: boolean;
 }) {
   const { isOpen, setIsOpen, anchor, rootRef, triggerRef, popoverRef, popoverId } = useFieldPopover(300);
   const chosen = parseMonthYear(value);
@@ -123,13 +126,27 @@ export function MonthField({
                 Clear
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => pick(now.getMonth(), now.getFullYear())}
-              className="-mr-3 ml-auto inline-flex items-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-black/[0.04]"
-            >
-              This month
-            </button>
+            {present ? (
+              <button
+                type="button"
+                onClick={() => { onChange("Present"); setIsOpen(false); }}
+                aria-pressed={/^present$/i.test(value.trim())}
+                className={cn(
+                  "-mr-3 ml-auto inline-flex items-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-semibold transition-colors",
+                  /^present$/i.test(value.trim()) ? "bg-gray-900 text-white hover:bg-black" : "text-gray-900 hover:bg-black/[0.04]",
+                )}
+              >
+                Present
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => pick(now.getMonth(), now.getFullYear())}
+                className="-mr-3 ml-auto inline-flex items-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-black/[0.04]"
+              >
+                This month
+              </button>
+            )}
           </div>
         </div>,
         document.body,
