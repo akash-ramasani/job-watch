@@ -33,6 +33,8 @@ export interface MenuButton {
   href?: string;
   onClick?: () => void;
   variant: "outline" | "solid";
+  /** A slight red under the pointer (Log out). */
+  danger?: boolean;
   /** Shown in place of the label on the narrowest phones (under 360px), where three labelled pills do not fit. */
   icon?: ReactNode;
 }
@@ -233,7 +235,7 @@ export default function SiteHeader({
             >
               {menuButtons.map((b) => {
                 const cls = `inline-flex h-14 flex-1 items-center justify-center whitespace-nowrap rounded-full text-base font-medium outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 ${
-                  b.variant === "solid" ? "bg-hd-fg text-hd-bg hover:bg-hd-fg/90" : "border border-hd-fg/10 bg-hd-bg shadow-xs hover:bg-hd-fg/5"
+                  b.variant === "solid" ? "bg-hd-fg text-hd-bg hover:bg-hd-fg/90" : `border border-hd-fg/10 bg-hd-bg shadow-xs ${b.danger ? "hover:bg-red-500/10" : "hover:bg-hd-fg/5"}`
                 }`;
                 // Under 360px three labelled pills are a squeeze ("Log out", "Settings", "Profile" at 320px): each
                 // shows its icon there, the one the account menu uses, and keeps its name for screen readers.

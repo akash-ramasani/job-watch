@@ -60,7 +60,7 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
       }
       // On phones the same three sit under the page links, as pills.
       menuButtons={[
-        { label: "Log out", onClick: handleLogoutClick, variant: "outline", icon: <LogOut className="size-5" /> },
+        { label: "Log out", onClick: handleLogoutClick, variant: "outline", danger: true, icon: <LogOut className="size-5" /> },
         { label: "Settings", href: "/settings", variant: "outline", icon: <Settings className="size-5" /> },
         { label: "Profile", href: "/profile", variant: "solid", icon: <User className="size-5" /> },
       ]}

@@ -21,8 +21,11 @@ const ITEMS = [
   { href: "/settings", label: "Settings", Icon: Settings },
 ] as const;
 
-const rowCls =
-  "flex w-full cursor-default items-center gap-2.5 px-2.5 py-2 text-left text-sm text-hd-fg outline-none select-none hover:bg-hd-fg/5 focus-visible:bg-hd-fg/5";
+const rowBase =
+  "flex w-full cursor-default items-center gap-2.5 px-2.5 py-2 text-left text-sm text-hd-fg outline-none select-none";
+const rowCls = `${rowBase} hover:bg-hd-fg/5 focus-visible:bg-hd-fg/5`;
+// Log out tints a slight red under the pointer (the owner, 2026-12-13).
+const logoutCls = `${rowBase} hover:bg-red-500/10 focus-visible:bg-red-500/10`;
 
 export default function AccountMenu({ name, email, onLogout }: { name?: string; email?: string; onLogout: () => void }) {
   const [open, setOpen] = useState(false);
@@ -110,7 +113,7 @@ export default function AccountMenu({ name, email, onLogout }: { name?: string; 
             );
           })}
           <div aria-hidden className="my-1 h-px bg-hd-fg/10" />
-          <button type="button" role="menuitem" onClick={() => { close(); onLogout(); }} className={rowCls}>
+          <button type="button" role="menuitem" onClick={() => { close(); onLogout(); }} className={logoutCls}>
             <LogOut aria-hidden className="size-4 shrink-0 text-hd-fg/60" />
             <span className="min-w-0 flex-1 truncate">Log out</span>
           </button>
