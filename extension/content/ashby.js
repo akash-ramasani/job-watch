@@ -441,10 +441,8 @@
         patterns: [/pronouns/i],
         answer: () => userDoc.pronouns || ""
       },
-      {
-        patterns: [/pronounc/i, /name.*sound/i, /how.*say.*name/i],
-        answer: () => userDoc.namePronunciation || ""
-      },
+      // (How a name is pronounced is not filled from here: no one's is given since 2026-12-12; the server leaves the
+      // box empty, "N/A" where the form requires it.)
 
       // ── Contact ───────────────────────────────────────────────────────────────
       {
