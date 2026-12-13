@@ -53,6 +53,8 @@ const DESKTOP = {
 // (cubic-bezier(.4,0,.2,1)): a long, soft deceleration, so the bar glides between its two shapes instead of snapping
 // (2026-12-07). The phone menu follows the site's rules: it opens over 280ms and closes over 200ms.
 const EASE = "duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]";
+// Back to rest: the same glide, but the hairline and the shadow gone in 350ms (border-width after them, at once).
+const REST_T = "[transition:all_1000ms_cubic-bezier(0.22,1,0.36,1),border-color_350ms_cubic-bezier(0.33,1,0.68,1),box-shadow_350ms_cubic-bezier(0.33,1,0.68,1),border-width_0ms_linear_350ms]";
 const ScrolledContext = createContext(false);
 
 /** The right side's actions (desktop only): "text" is the "Sign in" link, "pill" the black "Start creating" button. */
@@ -156,13 +158,14 @@ export default function SiteHeader({
       <header className={`fixed z-[60] font-header text-hd-fg transition-all ${EASE} ${scrolled ? "top-[calc(1rem+env(safe-area-inset-top))] left-4 right-4" : "top-0 left-0 right-0 pt-[env(safe-area-inset-top)]"}`}>
         <nav
           aria-label="Main"
-          // At rest the hairline has no width and the reference's border grey (#dad7d0) as its colour, as there: while
-          // the bar widens back the line fades through that light grey, a faint hairline (it faded through the text
-          // colour, a dark line, before 2026-12-07). Corners in px: the site's rounded-2xl is 4px.
-          className={`mx-auto will-change-[max-width,background-color] transition-all ${EASE} ${
+          // Floating: a hairline, a shadow and a tinted glass, all arriving over the 1s glide. Going back to rest (the
+          // owner, 2026-12-13): the hairline and the shadow fade out in the first 350ms, while the bar is still widening,
+          // so no line is left by the time it reaches full width; the line's width drops to 0 only once it is
+          // invisible. Everything else keeps the 1s glide. Corners in px: the site's rounded-2xl is 4px.
+          className={`mx-auto will-change-[max-width,background-color] ${
             scrolled || open
-              ? "max-w-[1200px] rounded-[16px] border border-hd-fg/10 bg-hd-bg/80 shadow-lg backdrop-blur-xl"
-              : "max-w-[1400px] rounded-[0px] border-0 border-[#dad7d0] bg-transparent shadow-none backdrop-blur-none"
+              ? `transition-all ${EASE} max-w-[1200px] rounded-[16px] border border-hd-fg/10 bg-hd-bg/80 shadow-lg backdrop-blur-xl`
+              : `${REST_T} max-w-[1400px] rounded-[0px] border-0 border-transparent bg-transparent shadow-none backdrop-blur-none`
           }`}
         >
           <div className={`flex items-center justify-between px-6 transition-all ${EASE} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
