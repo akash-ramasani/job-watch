@@ -20,6 +20,7 @@ import { ActionButton, TextInput, Textarea, cardDividerCls, cn, groupDescription
 import { ConfirmDialog } from "../kit/ConfirmDialog";
 import type { ResumeContact, ResumeEducation, ResumeProject, ResumeRole } from "../../types";
 import { hasToDate, type EditableSkillGroup, type Notify, type ResumeFileFormat, type SavedResume } from "../../types/profile";
+import { placeText, prose, tidy, tidyLines, titleIfLower } from "../../lib/normalize";
 
 type View = "idle" | "reading" | "editing";
 type Origin = "edit" | "import";
@@ -67,6 +68,22 @@ function withoutBlankRows(data: SavedResume): SavedResume {
     roles: (data.roles || []).filter((r) => !isBlankRow(r)),
     projects: (data.projects || []).filter((p) => !isBlankRow(p)),
     education: (data.education || []).filter((e) => !isBlankRow(e)),
+  };
+}
+
+/**
+ * The resume as it is written down (lib/normalize.ts): no stray spaces, capitals for a company, title, school,
+ * degree or date typed with none ("jan 2022" is "Jan 2022", "present" is "Present"), "san francisco, ca" as
+ * "San Francisco, CA". The person's own capitals and every word they wrote are kept.
+ */
+function writtenDown(data: SavedResume): SavedResume {
+  return {
+    ...data,
+    summary: prose(data.summary),
+    roles: (data.roles || []).map((r) => ({ ...r, company: titleIfLower(r.company), title: titleIfLower(r.title), location: placeText(r.location), startDate: titleIfLower(r.startDate), endDate: titleIfLower(r.endDate), description: tidyLines(r.description) })),
+    projects: (data.projects || []).map((p) => ({ ...p, name: tidy(p.name), link: tidy(p.link).replace(/ /g, ""), description: tidyLines(p.description) })),
+    education: (data.education || []).map((e) => ({ ...e, institution: titleIfLower(e.institution), degree: titleIfLower(e.degree), location: placeText(e.location), startDate: titleIfLower(e.startDate), endDate: titleIfLower(e.endDate) })),
+    extraExperience: prose(data.extraExperience),
   };
 }
 
@@ -307,7 +324,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
   async function save() {
     setSaving(true);
     try {
-      await onSave(restoreBold(withoutBlankRows(draft), boldRef.current));
+      await onSave(writtenDown(restoreBold(withoutBlankRows(draft), boldRef.current)));
       setView("idle");
     } catch {
       // The parent already told the user; stay in the editor so nothing is lost.

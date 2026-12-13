@@ -9,6 +9,7 @@ import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/fires
 import { db } from "../firestore";
 import { useToast } from "./Toast/ToastProvider";
 import { track } from "../lib/analytics";
+import { titleIfLower } from "../lib/normalize";
 import type { AuthUser } from "../types";
 import { ActionButton, RemovableChip, SectionCard, TextInput } from "./kit";
 
@@ -30,7 +31,9 @@ export default function SkipCompaniesCard({ user }: { user: Pick<AuthUser, "uid"
   const add = async (e?: FormEvent<HTMLFormElement>) => {
     e?.preventDefault?.();
     // Several at once: "U.S. Bank, Costco, CVS".
-    const names = text.split(/[,\n;]/).map((s) => s.trim()).filter(Boolean)
+    // Each written down properly (lib/normalize.ts): "costco  wholesale" is "Costco Wholesale"; "CVS" and "eBay" stay.
+    const names = text.split(/[,\n;]/).map((s) => titleIfLower(s)).filter(Boolean)
+      .filter((n, i, all) => all.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === i)
       .filter((n) => !list.some((c) => c.toLowerCase() === n.toLowerCase()));
     if (!names.length) { setText(""); return; }
     setSaving(true);

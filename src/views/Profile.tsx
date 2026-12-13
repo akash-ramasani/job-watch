@@ -15,6 +15,7 @@ import {
   PageHeader,
   SectionCard,
   SubmitButton,
+  SuggestInput,
   TextInput,
   DateField,
   YesNoList,
@@ -31,7 +32,8 @@ import type { AuthUser, UserMeta } from "../types";
 import { schoolsFromSaved } from "../lib/education";
 import { formatPhone } from "../lib/phone";
 import { AVAILABILITY_OPTIONS, standardAvailability } from "../lib/availability";
-import { ASKS_AUTHORIZED, PERMANENT, SECTIONS, isUsCitizenship, mergeLoaded, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "../lib/profileSections";
+import { suggestState } from "../lib/normalize";
+import { ASKS_AUTHORIZED, PERMANENT, SECTIONS, hasFieldRule, normalizeField, normalizeForm, isUsCitizenship, mergeLoaded, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "../lib/profileSections";
 import {
   type ParseResumeResponse,
   type ProfileForm,
@@ -108,7 +110,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       // Older documents hold visaStatus as an object ({ student: true }); newer ones as text.
       const legacyVisa = userMeta.visaStatus;
       const legacyStudent = typeof legacyVisa === "object" && legacyVisa !== null && !!legacyVisa.student;
-      const loaded: ProfileForm = {
+      const asSaved: ProfileForm = {
         firstName: meta.firstName || "",
         lastName: meta.lastName || "",
         middleName: meta.middleName || "",
@@ -158,6 +160,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       // from a ref kept by a later effect, it was the form of one render ago whenever the record changed in the
       // same render as the form, and the reload then took the form it had just filled for unsaved typing of an
       // empty one and put the empty one back (found 2026-12-12).
+      // Shown as it would be written down today (lib/normalize.ts): a city typed "san francisco" before the rules
+      // existed reads "San Francisco", and is saved so the next time its card saves.
+      const loaded = normalizeForm(asSaved);
       const savedBefore = { ...savedSnap.current };
       setFormData((onScreen) => mergeLoaded(loaded, onScreen, savedBefore));
       // What is saved now, per section: a section whose fields differ from it has unsaved changes (autosave).
@@ -307,7 +312,16 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         subheading="What your applications are filled with: your details, your answers and your resume."
       />
 
-      <div className="space-y-6">
+      {/* Leaving a typed box writes it down properly (lib/normalize.ts, by the box's name): capitals for a name and
+          a city, a state's own name, a ZIP's hyphen. The same rules run again when the card saves. */}
+      <div
+        className="space-y-6"
+        onBlur={(e) => {
+          const key = (e.target as HTMLInputElement).name;
+          if (!key || !hasFieldRule(key)) return;
+          setFormData((f) => { const v = normalizeField(key, f[key]); return v === f[key] ? f : { ...f, [key]: v }; });
+        }}
+      >
         {/* ═══ PERSONAL INFORMATION ═══ */}
         <Reveal index={card++}>
           <FormCard
@@ -385,7 +399,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <TextInput id="city" name="city" type="text" value={formData.city} onChange={handleChange} />
             </FormField>
             <FormField id="region" label="State / province" span="sm:col-span-2">
-              <TextInput id="region" name="region" type="text" value={formData.region} onChange={handleChange} />
+              {/* No list: the state the typing is heading for shows in grey, and Tab takes it (kit/SuggestInput). */}
+              <SuggestInput id="region" name="region" value={formData.region} onChange={setField("region")} suggest={suggestState} autoComplete="address-level1" />
             </FormField>
             <FormField id="country" label="Country" span="sm:col-span-2">
               {/* Not editable (the owner, 2026-12-12): JobWatch lists jobs in the United States. */}
@@ -424,7 +439,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             )}
             {showOtherCitizenship && (
               <FormField id="citizenshipOther" label="Country of citizenship" span="sm:col-span-3 sm:col-start-1">
-                <TextInput id="citizenshipOther" type="text" value={formData.citizenshipCountry} onChange={(e) => setFormData((f) => ({ ...f, citizenshipCountry: e.target.value }))} placeholder="e.g. Vietnam" />
+                <TextInput id="citizenshipOther" name="citizenshipCountry" type="text" value={formData.citizenshipCountry} onChange={(e) => setFormData((f) => ({ ...f, citizenshipCountry: e.target.value }))} placeholder="e.g. Vietnam" />
               </FormField>
             )}
             {!usCitizen && !PERMANENT.includes(formData.currentVisaStatus) && (

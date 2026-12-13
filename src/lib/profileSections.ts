@@ -5,7 +5,8 @@
 // in it (src/views/Profile.tsx). A section has something to save when what it would write differs from what the
 // record holds: snapshots() is that comparison, on the values as they are written (trimmed, empty schools left
 // out, links made whole), so a school added and still empty, or a space at the end of a line, is not a change.
-import { cleanSchools } from "./education.ts";
+import { cleanSchools, schoolText, type School } from "./education.ts";
+import { cityName, nameList, personName, prose, stateName, streetLine, tidy, tidyLines, titleIfLower, webAddress, zipCode } from "./normalize.ts";
 import type { ProfileForm } from "../types/profile";
 
 // ── LinkedIn and GitHub: the form holds the short path, the record the whole link ──
@@ -42,6 +43,38 @@ export const SECTIONS: Record<SectionKey, { label: string; fields: (keyof Profil
 };
 const SECTION_KEYS = Object.keys(SECTIONS) as SectionKey[];
 
+// ── How each typed box is written down (lib/normalize.ts) ────────────────────
+// Applied when the person leaves the box, when the card saves, and to what the record held before the rules
+// existed (normalizeForm), so the screen and the record always say the same text. Boxes not listed are picked
+// from a list, or are handled by their card (the schools: lib/education.ts).
+const FIELD_RULES: Partial<Record<keyof ProfileForm, (text: unknown) => string>> = {
+  firstName: personName, middleName: personName, lastName: personName,
+  addressLine1: streetLine, addressLine2: streetLine, city: cityName, region: stateName, postalCode: zipCode, country: tidy,
+  citizenshipCountry: titleIfLower,
+  // Pay is only tidied: forms take its digits, and a number typed plain ("130000") goes into a pay box as it is,
+  // where "130,000" could be refused as not a number.
+  portfolio: webAddress, hourlyRate: tidy, salaryExpectation: tidy, startupCompanies: nameList,
+  satScore: tidy, actScore: tidy, certifications: tidyLines, hsEvidence: prose,
+};
+
+/** Whether a box has a rule (the page tidies it when the person leaves it). */
+export const hasFieldRule = (key: string): key is keyof ProfileForm & string => key in FIELD_RULES;
+
+/** One box as it is written down. */
+export function normalizeField<K extends keyof ProfileForm>(key: K, value: ProfileForm[K]): ProfileForm[K] {
+  const rule = FIELD_RULES[key];
+  return (rule && typeof value === "string" ? rule(value) : value) as ProfileForm[K];
+}
+
+/** The whole form as it is written down: what the record held, shown the way it would be saved today. */
+export function normalizeForm(f: ProfileForm): ProfileForm {
+  const out = { ...f } as Record<string, unknown>;
+  for (const k of Object.keys(FIELD_RULES) as (keyof ProfileForm)[]) if (typeof f[k] === "string") out[k] = normalizeField(k, f[k]);
+  // The schools too, box by box (an empty school stays in the list: it is the card's to take away).
+  out.applicationEducation = (f.applicationEducation || []).map((s) => Object.fromEntries((Object.keys(s) as (keyof School)[]).map((k) => [k, schoolText(k, s[k])])) as unknown as School);
+  return out as unknown as ProfileForm;
+}
+
 /**
  * What each section would save, as text: two forms with the same text have nothing to save between them. A school
  * left empty, or a space at the end of a line, is not a change.
@@ -52,8 +85,8 @@ export function snapshots(f: ProfileForm): Record<SectionKey, string> {
 
 /** What one section writes: its own fields, and the values that follow from them. */
 export function sectionData(section: SectionKey, f: ProfileForm, savedUniversity: string): Record<string, unknown> {
-  const own = Object.fromEntries(SECTIONS[section].fields.map((k) => [k, f[k]]));
-  if (section === "personal") return { ...own, fullName: `${f.firstName} ${f.lastName}`.trim() };
+  const own = Object.fromEntries(SECTIONS[section].fields.map((k) => [k, normalizeField(k, f[k])]));
+  if (section === "personal") return { ...own, fullName: `${own.firstName} ${own.lastName}`.trim() };
   if (section === "work") return {
     ...own,
     // Only a U.S. citizen can hold a U.S. clearance; anyone else is saved as None (the field is hidden for them).
@@ -68,7 +101,7 @@ export function sectionData(section: SectionKey, f: ProfileForm, savedUniversity
     return {
       ...own,
       applicationEducation,
-      certifications: f.certifications.split("\n").map((c) => c.trim()).filter(Boolean),
+      certifications: tidyLines(f.certifications).split("\n").filter(Boolean),
       // Forms ask "University" on its own: the first school above; "GPA" on its own: the first school's.
       university: applicationEducation[0]?.institution || savedUniversity,
       gpa: applicationEducation[0]?.gpa || "",

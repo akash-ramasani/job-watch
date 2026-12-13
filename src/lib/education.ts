@@ -1,6 +1,6 @@
 // The rules of the schools list on the Profile page's Education card (`users/{uid}.applicationEducation`): what a
-// blank school is, what is saved, and how the list is reordered. No React and no imports, so `npm test` runs it as it
-// is (src/lib/education.test.ts).
+// blank school is, what is saved, and how the list is reordered. No React, so `npm test` runs it as it is
+// (src/lib/education.test.ts).
 //
 // Application forms are filled from this list, first school first: "University", "Major" and "GPA" asked on their
 // own take the first school's (functions/lib/apply/answer-engine.mjs, ashby.cjs). The resume prints its own
@@ -29,7 +29,16 @@ export interface SchoolSource {
   gpa?: string;
 }
 
+import { tidy, titleIfLower } from "./normalize.ts";
+
 const FIELDS = ["institution", "degree", "field", "startDate", "endDate", "gpa"] as const;
+/** A school's name, degree and field get capitals when typed with none (lib/normalize.ts); the other boxes are tidied. */
+const NAMED = new Set<string>(["institution", "degree", "field"]);
+
+/** One box of a school as it is written down. */
+export function schoolText(key: keyof School, value: unknown): string {
+  return NAMED.has(key) ? titleIfLower(value) : tidy(value);
+}
 
 export function blankSchool(): School {
   return { institution: "", degree: "", field: "", startDate: "", endDate: "", gpa: "" };
@@ -41,13 +50,13 @@ export function isBlankSchool(s: Partial<School> | null | undefined): boolean {
 }
 
 /**
- * The list as it is saved: every box trimmed, blank schools dropped. A school with something typed but no name yet
+ * The list as it is saved: every box written down properly (schoolText), blank schools dropped. A school with something typed but no name yet
  * is kept, so a save never throws away what the person wrote (forms skip a school that has neither a name nor a
  * degree).
  */
 export function cleanSchools(list: readonly Partial<School>[] | null | undefined): School[] {
   return (list || [])
-    .map((s) => Object.fromEntries(FIELDS.map((k) => [k, String(s?.[k] ?? "").trim()])) as unknown as School)
+    .map((s) => Object.fromEntries(FIELDS.map((k) => [k, schoolText(k, s?.[k])])) as unknown as School)
     .filter((s) => !isBlankSchool(s));
 }
 

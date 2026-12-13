@@ -7,6 +7,7 @@
 export * from "./tokens";
 export { ActionButton, SubmitButton } from "./ActionButton";
 export { TextInput, Textarea } from "./fields";
+export { SuggestInput, type Suggestion } from "./SuggestInput";
 export { Checkbox } from "./Checkbox";
 export { Switch } from "./Switch";
 export { RadioCard, type RadioCardProps } from "./RadioCard";

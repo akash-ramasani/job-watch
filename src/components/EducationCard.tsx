@@ -28,7 +28,7 @@ import { ActionButton, Badge, FormCard, FormField, GroupHeader, SubmitButton, Te
 import { ConfirmDialog } from "./kit/ConfirmDialog";
 import { Dropdown, type DropdownOption } from "./kit/Dropdown";
 import { MonthField } from "./kit/MonthField";
-import { blankSchool, dropBlankSchools, isBlankSchool, moveSchool, type School } from "../lib/education";
+import { blankSchool, dropBlankSchools, isBlankSchool, moveSchool, schoolText, type School } from "../lib/education";
 import type { ProfileForm } from "../types/profile";
 
 const HS_RANKS: DropdownOption[] = [
@@ -132,6 +132,8 @@ export default function EducationCard({
           const n = blank ? 0 : ++shown;
           const setSchool = (patch: Partial<School>) => setSchools((list) => list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
           const id = (k: string) => `edu-${i}-${k}`;
+          // Leaving a box writes it down properly: capitals for a school, degree or field typed with none.
+          const tidyBox = (k: keyof School) => () => { const v = schoolText(k, school[k]); if (v !== school[k]) setSchool({ [k]: v }); };
           const name = school.institution.trim();
           return (
             <div
@@ -182,16 +184,16 @@ export default function EducationCard({
               {blank && <p className="mt-2 text-sm/5 text-gray-500">Left empty, it goes away when you move on.</p>}
               <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-12">
                 <FormField id={id("institution")} label="School" span="sm:col-span-6">
-                  <TextInput id={id("institution")} type="text" placeholder="e.g. San Jose State University" value={school.institution} onChange={(e) => setSchool({ institution: e.target.value })} />
+                  <TextInput id={id("institution")} type="text" placeholder="e.g. San Jose State University" value={school.institution} onChange={(e) => setSchool({ institution: e.target.value })} onBlur={tidyBox("institution")} />
                 </FormField>
                 <FormField id={id("degree")} label="Degree" span="sm:col-span-6">
-                  <TextInput id={id("degree")} type="text" placeholder="e.g. Master of Science" value={school.degree} onChange={(e) => setSchool({ degree: e.target.value })} />
+                  <TextInput id={id("degree")} type="text" placeholder="e.g. Master of Science" value={school.degree} onChange={(e) => setSchool({ degree: e.target.value })} onBlur={tidyBox("degree")} />
                 </FormField>
                 {/* Start and End are as wide as what they hold, a short month and a year ("Sep 2024"), and the GPA as
                     its few characters; the field of study takes the rest of the line. */}
                 <div className="col-span-full flex flex-col gap-6 sm:flex-row">
                   <FormField id={id("field")} label="Field of study" span="min-w-0 sm:flex-1">
-                    <TextInput id={id("field")} type="text" placeholder="e.g. Computer Science" value={school.field} onChange={(e) => setSchool({ field: e.target.value })} />
+                    <TextInput id={id("field")} type="text" placeholder="e.g. Computer Science" value={school.field} onChange={(e) => setSchool({ field: e.target.value })} onBlur={tidyBox("field")} />
                   </FormField>
                   <FormField id={id("start")} label="Start" span="sm:w-36 sm:shrink-0">
                     <MonthField id={id("start")} value={school.startDate} onChange={(v) => setSchool({ startDate: v })} placeholder="Month, year" />
@@ -200,7 +202,7 @@ export default function EducationCard({
                     <MonthField id={id("end")} value={school.endDate} onChange={(v) => setSchool({ endDate: v })} placeholder="Month, year" />
                   </FormField>
                   <FormField id={id("gpa")} label="GPA" span="sm:w-24 sm:shrink-0">
-                    <TextInput id={id("gpa")} type="text" placeholder="3.6" value={school.gpa} onChange={(e) => setSchool({ gpa: e.target.value })} />
+                    <TextInput id={id("gpa")} type="text" placeholder="3.6" value={school.gpa} onChange={(e) => setSchool({ gpa: e.target.value })} onBlur={tidyBox("gpa")} />
                   </FormField>
                 </div>
               </div>

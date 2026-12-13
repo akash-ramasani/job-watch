@@ -2,7 +2,7 @@
 // (src/lib/profileSections.ts). Run with `npm test`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SECTIONS, fromGithubSlug, fromLinkedInSlug, isUsCitizenship, mergeLoaded, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "./profileSections.ts";
+import { SECTIONS, fromGithubSlug, fromLinkedInSlug, hasFieldRule, isUsCitizenship, mergeLoaded, normalizeField, normalizeForm, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "./profileSections.ts";
 import { blankSchool } from "./education.ts";
 import type { ProfileForm } from "../types/profile";
 
@@ -96,6 +96,40 @@ test("any visa status but J-1 saves authorized to work as Yes; with no status, o
 test("relocation, hybrid work, travel and the driver's license are not saved by any card: they are not asked", () => {
   const all = Object.values(SECTIONS).flatMap((s) => s.fields) as string[];
   for (const k of ["willingToRelocate", "willingToWorkHybrid", "willingToTravel", "driversLicense", "otherNames", "namePronunciation"]) assert.equal(all.includes(k), false, k);
+});
+
+// ── Written down properly (lib/normalize.ts; the owner, 2026-12-12) ──────────
+
+test("what a card saves is written down properly: capitals, a state's own name, a ZIP's hyphen", () => {
+  const personal = sectionData("personal", form({ firstName: "akash", lastName: "RAMASANI", addressLine1: "1025 sutter st", addressLine2: "apt 4b", city: "san  francisco", region: "ca", postalCode: "941091234", country: " United States " }), "");
+  assert.deepEqual([personal.firstName, personal.lastName, personal.fullName], ["Akash", "Ramasani", "Akash Ramasani"]);
+  assert.deepEqual([personal.addressLine1, personal.addressLine2, personal.city, personal.region, personal.postalCode, personal.country], ["1025 Sutter St", "Apt 4B", "San Francisco", "California", "94109-1234", "United States"]);
+  const defaults = sectionData("defaults", form({ portfolio: "Akash.dev/ ", salaryExpectation: "150000", hourlyRate: " 75 USD  per hour", startupCompanies: "runn technologies,acme" }), "");
+  assert.deepEqual([defaults.portfolio, defaults.salaryExpectation, defaults.hourlyRate, defaults.startupCompanies], ["akash.dev", "150000", "75 USD per hour", "Runn Technologies, Acme"]);
+  const education = sectionData("education", form({ applicationEducation: [{ ...sjsu, institution: "san jose state university", degree: "master of science", field: "computer science" }], satScore: " 1480 " }), "");
+  assert.deepEqual(education.applicationEducation, [sjsu]);
+  assert.equal(education.satScore, "1480");
+});
+
+test("the form shows what the record held the way it would be saved today, and that is not a change", () => {
+  const record = form({ firstName: "akash", city: "san francisco", region: "CA", postalCode: "94109" });
+  const shown = normalizeForm(record);
+  assert.deepEqual([shown.firstName, shown.city, shown.region, shown.postalCode], ["Akash", "San Francisco", "California", "94109"]);
+  assert.deepEqual(snapshots(shown), snapshots(record), "nothing to save until the person changes something");
+  assert.equal(normalizeForm(shown).city, "San Francisco");
+  const old = normalizeForm(form({ applicationEducation: [{ ...sjsu, institution: "san jose state university", degree: "master of science" }, { institution: "", degree: "", field: "", startDate: "", endDate: "", gpa: "" }] }));
+  assert.deepEqual(old.applicationEducation[0], sjsu, "the schools too");
+  assert.equal(old.applicationEducation.length, 2, "an empty school is the card's to take away");
+});
+
+test("leaving a box writes it down; a box with no rule is left as it is", () => {
+  assert.equal(normalizeField("city", "new york"), "New York");
+  assert.equal(normalizeField("region", "ny"), "New York");
+  assert.equal(normalizeField("lastName", "McDonald"), "McDonald");
+  assert.equal(normalizeField("linkedin", "/in/Akash-R"), "/in/Akash-R");
+  assert.equal(hasFieldRule("city"), true);
+  assert.equal(hasFieldRule("linkedin"), false);
+  assert.equal(hasFieldRule("email-display"), false);
 });
 
 // ── Is there something to save? ──────────────────────────────────────────────

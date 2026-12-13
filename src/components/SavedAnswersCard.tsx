@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { doc, onSnapshot, updateDoc, deleteField, serverTimestamp } from "firebase/firestore";
 import { db } from "../firestore";
 import type { ApplicantAnswersDoc, Notify } from "../types/profile";
+import { prose } from "../lib/normalize";
 import { ActionButton, FormField, SectionCard, Skeleton, SubmitButton, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls } from "./kit";
 
 type ApplicantFacts = Record<string, string>;
@@ -63,7 +64,9 @@ export default function SavedAnswersCard({ uid, notify }: SavedAnswersCardProps)
   async function save() {
     setSaving(true);
     try {
-      const clean = Object.fromEntries(APPLICANT_QUESTIONS.map((q) => [q.key, String(facts?.[q.key] || "").trim()]));
+      // Written down without stray spaces or runs of empty lines (lib/normalize.ts prose); the words are the person's.
+      const clean = Object.fromEntries(APPLICANT_QUESTIONS.map((q) => [q.key, prose(facts?.[q.key])]));
+      setFacts(clean);
       // Older keys this list no longer asks (the "About you" note, start date and pay) are dropped.
       await updateDoc(doc(db, "users", uid), { applicantFacts: clean, answerContext: deleteField(), answersUpdatedAt: serverTimestamp() });
       notify?.("Saved. Every application answers from these from now on, and jobs that waited on you are retried.", "success");
