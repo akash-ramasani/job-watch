@@ -8,7 +8,7 @@ import { getIdToken, linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationRe
 import { auth } from "../firebase";
 import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
-import { CheckCircle2, Copy, Globe, Monitor, Puzzle, Smartphone, Sparkles, Tablet } from "lucide-react";
+import { CheckCircle2, Copy, Globe, Monitor, Puzzle, Smartphone, Tablet } from "lucide-react";
 import {
   ActionButton,
   FormCard,
@@ -70,8 +70,6 @@ const recaptchaWindow = (): RecaptchaWindow => window;
 // ─── Constants ─────────────────────────────────────────────────────────────────
 const PARSE_RESUME_URL =
   `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/parseResume`;
-const GEN_PRONUNCIATION_URL =
-  `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/generateNamePronunciation`;
 
 
 // ─── Phone Formatter ───────────────────────────────────────────────────────────
@@ -112,8 +110,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     github: "", portfolio: "",
     availability: "", hourlyRate: "", salaryExpectation: "", visaType: "", citizenshipCountry: "", startupCompanies: "", satScore: "", actScore: "",
     workAuthorized: "", requiresSponsorship: "",
-    willingToRelocate: "", willingToWorkHybrid: "", driversLicense: "", pronouns: "", namePronunciation: "",
-    currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "", willingToTravel: "", otherNames: "",
+    willingToRelocate: "", willingToWorkHybrid: "", driversLicense: "", pronouns: "",
+    currentVisaStatus: "", visaExpiration: "", stemEligible: "", hsMath: "", hsLanguage: "", hsEvidence: "", willingToTravel: "",
     // Nothing is answered for a new account: every choice starts empty until the person makes it (2026-12-08: a new
     // account opened with H-1B, sponsorship No, hybrid Yes, the self-identification answers ... already set).
     clearanceStatus: "", clearanceLevel: "",
@@ -123,7 +121,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
     eeoDisability: "",
     applicationEducation: [], certifications: "",
   });
-  const [generatingPronunciation, setGeneratingPronunciation] = useState(false);
   // Each section saves on its own: its own button spinner, only its own fields written.
   const [saving, setSaving] = useState<Partial<Record<SectionKey, boolean>>>({});
   const savedSnap = useRef<Partial<Record<SectionKey, string>>>({});
@@ -256,9 +253,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         hsLanguage: meta.hsLanguage || "",
         hsEvidence: meta.hsEvidence || "",
         willingToTravel: meta.willingToTravel || "",
-        otherNames: meta.otherNames || "",
         pronouns: meta.pronouns || "",
-        namePronunciation: meta.namePronunciation || "",
         clearanceStatus: meta.clearanceStatus || "",
         clearanceLevel: meta.clearanceLevel || "",
         eeoGender: meta.eeoGender || "",
@@ -279,27 +274,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
       savedSnap.current = snapshots(loaded);
     }
   }, [userMeta, user?.phoneNumber, savedResumeFull]);
-
-  async function handleGeneratePronunciation() {
-    const name = `${formData.firstName} ${formData.lastName}`.trim();
-    if (!name) { showToast("Enter your name first", "error"); return; }
-    setGeneratingPronunciation(true);
-    try {
-      const idToken = await getIdToken(user);
-      const res = await fetch(GEN_PRONUNCIATION_URL, {
-        method: "POST",
-        headers: {
-          "X-Session-Token": localStorage.getItem("jw_session_token") || "", "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ name }),
-      });
-      const json = await res.json();
-      if (json.pronunciation) setFormData(f => ({ ...f, namePronunciation: json.pronunciation }));
-    } catch {
-      showToast("Could not generate pronunciation", "error");
-    } finally {
-      setGeneratingPronunciation(false);
-    }
-  }
 
   // A dropdown sets one field of the form.
   const setField = (key: ProfileTextField) => (value: string) => setFormData((f) => ({ ...f, [key]: value }));
@@ -685,31 +659,6 @@ export default function Profile({ user, userMeta }: ProfileProps) {
             </FormField>
             <FormField id="startupCompanies" label="Startups you worked at" span="sm:col-span-3">
               <TextInput id="startupCompanies" name="startupCompanies" type="text" value={formData.startupCompanies} onChange={handleChange} placeholder="Runn Technologies" />
-            </FormField>
-
-            <FormField id="namePronunciation" label="Name pronunciation" span="sm:col-span-3">
-              <div className="flex gap-2">
-                <TextInput
-                  id="namePronunciation" name="namePronunciation" type="text"
-                  value={formData.namePronunciation} onChange={handleChange}
-                  className="min-w-0 flex-1"
-                  placeholder="e.g. Ah-kash Rah-mah-sah-nee"
-                />
-                <ActionButton
-                  variant="secondary"
-                  onClick={handleGeneratePronunciation}
-                  loading={generatingPronunciation}
-                  loadingLabel="Generating…"
-                  icon={<Sparkles className="size-4 shrink-0" aria-hidden />}
-                  className="h-[38px] shrink-0 whitespace-nowrap"
-                >
-                  Generate
-                </ActionButton>
-              </div>
-            </FormField>
-
-            <FormField id="otherNames" label="Other names you have used" hint="Leave empty if none.">
-              <TextInput id="otherNames" name="otherNames" value={formData.otherNames} onChange={handleChange} type="text" placeholder="For example a maiden name" />
             </FormField>
 
             <GroupHeader title="Common questions" description="Answered the same way on every application form." />

@@ -55,8 +55,6 @@ export interface UserMeta {
   middleName?: string;
   lastName?: string;
   preferredName?: string;
-  otherNames?: string;
-  namePronunciation?: string;
   pronouns?: string;
   phone?: string;
   addressLine?: string;

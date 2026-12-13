@@ -116,7 +116,6 @@ export interface ProfileForm {
   willingToWorkHybrid: string;
   driversLicense: string;
   pronouns: string;
-  namePronunciation: string;
   currentVisaStatus: string;
   visaExpiration: string;
   stemEligible: string;
@@ -124,7 +123,6 @@ export interface ProfileForm {
   hsLanguage: string;
   hsEvidence: string;
   willingToTravel: string;
-  otherNames: string;
   clearanceStatus: string;
   clearanceLevel: string;
   eeoGender: string;

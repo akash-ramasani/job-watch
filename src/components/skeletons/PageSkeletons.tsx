@@ -47,29 +47,24 @@ export function ProfileSkeleton() {
           <FieldSkeleton label="w-24" />
           <FieldSkeleton label="w-32" />
           <FieldSkeleton label="w-40" />
-          <div className="col-span-full">
-            <div className="flex h-6 items-center"><Skeleton className="h-4 w-36" /></div>
-            <div className="mt-2 flex max-w-[372px] gap-2"><Skeleton className="h-[38px] flex-1" /><Skeleton className="h-[38px] w-[120px] rounded-full" /></div>
-          </div>
-          <FieldSkeleton span="sm:col-span-6" label="w-44" hint="w-24" />
           <GroupSkeleton />
           <YesNoSkeleton rows={4} />
         </CardSkeleton>
         {/* Education */}
-        {/* Schools (one school: its rail, its two heading lines and six boxes, then Add school), test scores, certifications,
+        {/* Schools (one school: its tag, its name and six boxes, then Add school), test scores, certifications,
             high school results: the groups of components/EducationCard.tsx. */}
         <CardSkeleton title="w-28">
           <GroupSkeleton first action="h-5 w-20" />
-          <div className="col-span-full border-l-2 border-gray-900/15 pl-4 sm:pl-6">
-            <div className="flex h-6 items-center"><Skeleton className="h-3 w-40" /></div>
-            <div className="mt-2 flex h-6 items-center"><Skeleton className="h-3.5 w-52" /></div>
-            <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-6">
-              <FieldSkeleton label="w-14" />
-              <FieldSkeleton label="w-16" />
-              <FieldSkeleton label="w-24" />
-              <FieldSkeleton span="sm:col-span-1" label="w-10" />
-              <FieldSkeleton span="sm:col-span-1" label="w-8" />
-              <FieldSkeleton span="sm:col-span-1" label="w-10" />
+          <div className="col-span-full">
+            <div className="flex h-6 items-center"><Skeleton className="h-5 w-36" /></div>
+            <div className="mt-3 flex h-6 items-center"><Skeleton className="h-4 w-52" /></div>
+            <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-12">
+              <FieldSkeleton span="sm:col-span-6" label="w-14" />
+              <FieldSkeleton span="sm:col-span-6" label="w-16" />
+              <FieldSkeleton span="sm:col-span-4" label="w-24" />
+              <FieldSkeleton span="sm:col-span-3" label="w-10" />
+              <FieldSkeleton span="sm:col-span-3" label="w-8" />
+              <FieldSkeleton span="sm:col-span-2" label="w-10" />
             </div>
           </div>
           <div className="col-span-full -mt-2"><Skeleton className="h-8 w-44 rounded-full" /></div>
