@@ -48,14 +48,11 @@ const DESKTOP = {
   lg: { flex: "lg:flex", hidden: "lg:hidden", query: "(min-width: 1024px)", gap: "gap-8 xl:gap-12" },
 } as const;
 
-// Motion (the owner, 2026-12-13; tokens in src/index.css): the bar's change of shape on scroll travels across the
-// window, so it takes 280ms with ease-in-out (it was a 700ms glide). It is the one place the site still animates size
-// and position (top, sides, height, width, type size): done with a transform, the scale would stretch the text.
-// Hovers answer in 120ms, ease-out. The phone menu opens over 280ms and closes over 200ms.
-const MORPH = "duration-280 ease-in-out";
-// A hover colour at 120ms beside a change of shape at 280ms, on one element.
-const PILL_T = "[transition:color_120ms_var(--ease-out),background-color_120ms_var(--ease-out),padding_280ms_var(--ease-in-out),font-size_280ms_var(--ease-in-out)]";
-const TEXT_T = "[transition:color_120ms_var(--ease-out),font-size_280ms_var(--ease-in-out)]";
+// The bar's change of shape on scroll keeps its slow glide (the owner, 2026-12-13: the 280ms version of the site-wide
+// motion rules snapped; this one is the exception to them). Slower to settle than the reference's .5s ease
+// (cubic-bezier(.4,0,.2,1)): a long, soft deceleration, so the bar glides between its two shapes instead of snapping
+// (2026-12-07). The phone menu follows the site's rules: it opens over 280ms and closes over 200ms.
+const EASE = "duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]";
 const ScrolledContext = createContext(false);
 
 /** The right side's actions (desktop only): "text" is the "Sign in" link, "pill" the black "Start creating" button. */
@@ -80,8 +77,8 @@ export function HeaderButton({
   const scrolled = useContext(ScrolledContext);
   const cls =
     variant === "pill"
-      ? `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-hd-fg font-medium text-hd-bg outline-none ${PILL_T} hover:bg-hd-fg/90 focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 h-8 ${scrolled ? "px-4 text-xs" : "px-6 text-sm"} ${className}`
-      : `text-hd-fg/70 outline-none ${TEXT_T} hover:text-hd-fg focus-visible:text-hd-fg focus-visible:underline ${scrolled ? "text-xs" : "text-sm"} ${className}`;
+      ? `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-hd-fg font-medium text-hd-bg outline-none transition-all ${EASE} hover:bg-hd-fg/90 focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 h-8 ${scrolled ? "px-4 text-xs" : "px-6 text-sm"} ${className}`
+      : `text-hd-fg/70 outline-none transition-all ${EASE} hover:text-hd-fg focus-visible:text-hd-fg focus-visible:underline ${scrolled ? "text-xs" : "text-sm"} ${className}`;
   return href ? (
     <Link href={href} title={title} className={cls}>{children}</Link>
   ) : (
@@ -156,22 +153,22 @@ export default function SiteHeader({
     <ScrolledContext.Provider value={scrolled}>
       {/* The bar is fixed; this keeps its 80px in the page flow. */}
       {!flush && <div aria-hidden className="h-[calc(5rem+env(safe-area-inset-top))]" />}
-      <header className={`fixed z-[60] font-header text-hd-fg transition-[top,left,right,padding] ${MORPH} ${scrolled ? "top-[calc(1rem+env(safe-area-inset-top))] left-4 right-4" : "top-0 left-0 right-0 pt-[env(safe-area-inset-top)]"}`}>
+      <header className={`fixed z-[60] font-header text-hd-fg transition-all ${EASE} ${scrolled ? "top-[calc(1rem+env(safe-area-inset-top))] left-4 right-4" : "top-0 left-0 right-0 pt-[env(safe-area-inset-top)]"}`}>
         <nav
           aria-label="Main"
           // At rest the hairline has no width and the reference's border grey (#dad7d0) as its colour, as there: while
           // the bar widens back the line fades through that light grey, a faint hairline (it faded through the text
           // colour, a dark line, before 2026-12-07). Corners in px: the site's rounded-2xl is 4px.
-          className={`mx-auto will-change-[max-width,background-color] transition-[max-width,border-radius,border-color,border-width,background-color,box-shadow,backdrop-filter] ${MORPH} ${
+          className={`mx-auto will-change-[max-width,background-color] transition-all ${EASE} ${
             scrolled || open
               ? "max-w-[1200px] rounded-[16px] border border-hd-fg/10 bg-hd-bg/80 shadow-lg backdrop-blur-xl"
               : "max-w-[1400px] rounded-[0px] border-0 border-[#dad7d0] bg-transparent shadow-none backdrop-blur-none"
           }`}
         >
-          <div className={`flex items-center justify-between px-6 transition-[height] ${MORPH} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
+          <div className={`flex items-center justify-between px-6 transition-all ${EASE} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
             <Link href={homeHref} aria-label="JobWatch home" className="group flex shrink-0 items-center gap-2 outline-none focus-visible:underline">
-              <span className={`tracking-tight transition-[font-size] ${MORPH} ${scrolled ? "text-xl" : "text-2xl"}`}>JobWatch</span>
-              <span aria-hidden className={`font-header-mono text-hd-muted transition-[font-size,margin] ${MORPH} ${scrolled ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}>TM</span>
+              <span className={`tracking-tight transition-all ${EASE} ${scrolled ? "text-xl" : "text-2xl"}`}>JobWatch</span>
+              <span aria-hidden className={`font-header-mono text-hd-muted transition-all ${EASE} ${scrolled ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}>TM</span>
             </Link>
 
             {links.length > 0 && (
