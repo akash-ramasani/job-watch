@@ -636,7 +636,11 @@
     // own answer.
     const isAuthorized = userDoc.workAuthorized === "Yes" || (!!userDoc.currentVisaStatus && userDoc.currentVisaStatus !== "J-1");
     const needsSponsorship = userDoc.requiresSponsorship === "Yes";
-    const isUsPerson = userDoc.usPersonExportControl === "Yes";
+    // A U.S. person is a citizen, a green-card holder, an asylee or a refugee, from the Profile's citizenship and
+    // status only, as the server works it out (functions/lib/apply/derivedStatus.cjs). Nothing saved on the record
+    // says so: this read a saved "Yes" until 2026-12-13, and one F-1 account still held one from an older page.
+    const isUsPerson = /^\s*(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)\s*$/i.test(String(userDoc.citizenshipCountry || ""))
+      || ["Green card", "Asylee or refugee"].includes(String(userDoc.currentVisaStatus || ""));
     // Yes for everyone since 2026-12-12 (FIXED_ANSWERS on the server): the Profile no longer asks.
     const openToRelocate = true;
     const openToOffice = true;

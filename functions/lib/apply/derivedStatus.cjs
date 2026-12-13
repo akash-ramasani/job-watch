@@ -7,7 +7,8 @@
 // with a status other than J-1, since 2026-12-12) and, for a U.S. citizen, green-card holder, asylee or refugee,
 // "Need sponsorship?" (No):
 //   - a U.S. citizen, a green-card holder, an asylee or a refugee is one: Yes;
-//   - anyone else is not: No. With no status saved, a Yes the person gave before is kept.
+//   - anyone else is not: No. Nothing saved on a record says otherwise (the owner, 2026-12-13: the answer is
+//     worked out here, from the citizenship and the status the Profile asks; an older saved "Yes" is not read).
 // An account saved before the status existed is read from its old answers (F-1 Yes + "STEM OPT" → F-1 STEM OPT).
 // Every place the application code reads the user's Profile goes through withDerivedStatus.
 
@@ -56,6 +57,11 @@ function statusOf(u) {
  * empty, "N/A" where a form requires one: answer-engine.mjs); and Yes for everyone: willing to relocate, open to
  * hybrid or in-office work, willing to travel for work, holds a valid U.S. driver's license. Whatever an older
  * Profile saved is overridden.
+ *
+ * These live here and nowhere else (the owner, 2026-12-13: "whatever yes or no is common for all users, now and in
+ * the future, … make that code level"): no account's record holds them (the old saved values were removed from
+ * every account that day), no page asks them, and a new account gets them with nothing saved. Only what the Profile
+ * page asks differs from one person to the next.
  */
 const FIXED_ANSWERS = Object.freeze({
   smsConsent: "Yes", aiUsageDisclosure: "No", aiConsent: "Yes", futureRolesConsent: "Yes",
@@ -81,7 +87,9 @@ function withDerivedStatus(user) {
   // Not J-1 (the owner, the same day): an exchange visitor may work only as their program's sponsor authorizes,
   // for some a job elsewhere (Academic Training) and for others none, so the Profile still asks them.
   else if (status && !s.exchange) out.workAuthorized = "Yes";
-  out.usPersonExportControl = us || s.permanent ? "Yes" : status ? "No" : yes(u.usPersonExportControl) ? "Yes" : "No";
+  // A U.S. person is a citizen, a green-card holder, an asylee or a refugee; everyone else is not. From the
+  // Profile's citizenship and status only: a "Yes" an older page saved is not read (one account on F-1 held one).
+  out.usPersonExportControl = us || s.permanent ? "Yes" : "No";
   if (status) {
     out.onStudentVisa = s.student ? "Yes" : "No";
     out.currentlyH1B = status === "H-1B" ? "Yes" : "No";

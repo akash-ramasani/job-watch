@@ -18,13 +18,15 @@ export { isRelatedJob };
 
 /** Citizenship, U.S.-person status and sponsorship need: which posting flags hide a job (same as the backend's
  *  standingOf in functions/lib/eligibility.cjs). */
-export function standingFor(userMeta: Pick<UserMeta, "requiresSponsorship" | "citizenshipCountry" | "currentVisaStatus" | "usPersonExportControl"> | null | undefined): Standing {
+export function standingFor(userMeta: Pick<UserMeta, "requiresSponsorship" | "citizenshipCountry" | "currentVisaStatus"> | null | undefined): Standing {
   const needs = needsSponsorship(userMeta);
   const citizenship = String(userMeta?.citizenshipCountry || "").trim();
   const status = String(userMeta?.currentVisaStatus || "");
   if (!citizenship && !status) return { needsSponsorship: needs, usCitizen: !needs, usPerson: !needs };
   const usCitizen = /^(u\.?\s?s\.?(\s?a\.?)?|usa|united states( of america)?|american|us citizen)$/i.test(citizenship);
-  const usPerson = usCitizen || ["Green card", "Asylee or refugee"].includes(status) || (!status && /^y/i.test(String(userMeta?.usPersonExportControl || "")));
+  // From the citizenship and the status only, as the server works it out (derivedStatus.cjs): nothing saved on a
+  // record says who is a U.S. person (the owner, 2026-12-13).
+  const usPerson = usCitizen || ["Green card", "Asylee or refugee"].includes(status);
   return { needsSponsorship: needs, usCitizen, usPerson };
 }
 

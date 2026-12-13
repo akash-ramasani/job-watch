@@ -81,7 +81,6 @@ export interface UserMeta {
   currentVisaStatus?: string;
   visaExpiration?: string;
   stemEligible?: string;
-  usPersonExportControl?: string;
   clearanceStatus?: string;
   clearanceLevel?: string;
 
@@ -93,18 +92,9 @@ export interface UserMeta {
   gpa?: string;
   satScore?: string;
   actScore?: string;
-  smsConsent?: string;
-  employmentAgreements?: string;
-  priorGovernmentEmployment?: string;
-  everTerminated?: string;
-  criminalHistory?: string;
-  aiUsageDisclosure?: string;
   hsMath?: string;
   hsLanguage?: string;
   hsEvidence?: string;
-  outsideActivities?: string;
-  aiConsent?: string;
-  futureRolesConsent?: string;
   eeoGender?: string;
   eeoEthnicity?: string;
   eeoVeteran?: string;

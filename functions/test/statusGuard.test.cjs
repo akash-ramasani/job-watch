@@ -100,13 +100,17 @@ test("no rule's answer gets past the check", () => {
   assert.match(answer("Please confirm whether you are a (1) US Citizen, (2) Lawful Permanent Resident, or (3) Qualifying Asylee. This job requires US person status.", ["US Citizen", "Lawful Permanent Resident", "Qualifying Asylee"]), /^PARKED/);
 });
 
-test("U.S. Person follows citizenship: Yes for a U.S. citizen, No for others unless they had said Yes", () => {
+test("U.S. Person follows citizenship and status only: Yes for a U.S. citizen, No for others, whatever an old record saved", () => {
   const { withDerivedStatus, isUsCitizen } = require("../lib/apply/derivedStatus.cjs");
   for (const c of ["United States", "USA", "US", "U.S.", "u.s.a.", "American"]) assert.equal(isUsCitizen(c), true, c);
   for (const c of ["India", "China", "", "Australia"]) assert.equal(isUsCitizen(c), false, c);
   assert.equal(withDerivedStatus({ citizenshipCountry: "United States", usPersonExportControl: "No" }).usPersonExportControl, "Yes");
   assert.equal(withDerivedStatus({ citizenshipCountry: "India" }).usPersonExportControl, "No");
   assert.equal(withDerivedStatus({ citizenshipCountry: "India", usPersonExportControl: "No" }).usPersonExportControl, "No");
-  // A green-card holder who said Yes before keeps it.
-  assert.equal(withDerivedStatus({ citizenshipCountry: "India", usPersonExportControl: "Yes" }).usPersonExportControl, "Yes");
+  // A "Yes" saved by an older Profile page is not read (the owner, 2026-12-13): one F-1 account held one.
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", usPersonExportControl: "Yes" }).usPersonExportControl, "No");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "F-1 OPT", usPersonExportControl: "Yes" }).usPersonExportControl, "No");
+  // A green-card holder, an asylee or a refugee is one, by the status the Profile asks.
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "Green card" }).usPersonExportControl, "Yes");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "Syria", currentVisaStatus: "Asylee or refugee", usPersonExportControl: "No" }).usPersonExportControl, "Yes");
 });
