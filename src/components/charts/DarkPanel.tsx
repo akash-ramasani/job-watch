@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { LiveDot } from "./ChartKit";
 
 // The Dashboard's dark panel ("How fast you apply", SpeedCard), for the charts of other pages (the owner,
@@ -78,25 +78,21 @@ export function DarkFigures({ items }: { items: { name: string; value: number; c
   );
 }
 
-export type DarkPoint = {
-  label: string;
-  value: number;
-  rows?: { name: string; value: number; color: string }[];
-  /** A dot on the line at this point, in its own colour, and what it stands for ("Monday"). */
-  mark?: { color: string; label: string };
-};
+export type DarkPoint = { label: string; value: number; rows?: { name: string; value: number; color: string }[] };
 
-/** What the coloured dots on a line stand for, in a row above the chart. */
-export function DarkLegend({ items }: { items: { color: string; label: string }[] }) {
+/** A stretch of the line with a light shade behind it: the first and last point it covers (their places in the data). */
+export type DarkBand = { from: number; to: number };
+// The shade: white, faint. A light wash on the ink panel, never a darker patch.
+const BAND_FILL = "#ffffff";
+const BAND_OPACITY = 0.08;
+
+/** What the shade behind the line stands for, in a row above the chart ("Monday to Friday"). */
+export function DarkBandKey({ label }: { label: string }) {
   return (
-    <ul className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-white/60">
-      {items.map((i) => (
-        <li key={i.label} className="flex items-center gap-2">
-          <span aria-hidden className="size-2 rounded-full ring-2 ring-[#1a1919]" style={{ backgroundColor: i.color }} />
-          {i.label}
-        </li>
-      ))}
-    </ul>
+    <p className="mb-4 flex items-center gap-2 text-xs text-white/60">
+      <span aria-hidden className="h-3 w-5 rounded-[3px] ring-1 ring-inset ring-white/15" style={{ backgroundColor: BAND_FILL, opacity: BAND_OPACITY * 2.5 }} />
+      {label}
+    </p>
   );
 }
 
@@ -109,10 +105,7 @@ function Tip({ active, payload, unit }: TipProps) {
   const rows = (p.rows || []).filter((r) => r.value > 0);
   return (
     <div className="font-ramp min-w-40 rounded-xl bg-white px-3.5 py-2.5 text-[#1a1919] shadow-xl">
-      <p className="flex items-center gap-1.5 text-[11px] text-[rgba(26,25,25,0.5)]">
-        {p.label}
-        {p.mark && <><span aria-hidden className="size-1.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: p.mark.color }} />{p.mark.label}</>}
-      </p>
+      <p className="text-[11px] text-[rgba(26,25,25,0.5)]">{p.label}</p>
       <p className="mt-0.5 text-lg font-medium tabular-nums">{p.value.toLocaleString()} <span className="text-xs font-normal text-[rgba(26,25,25,0.5)]">{unit}</span></p>
       {rows.length > 1 && (
         <ul className="mt-1.5 space-y-0.5 border-t border-[rgba(26,25,25,0.08)] pt-1.5">
@@ -128,13 +121,16 @@ function Tip({ active, payload, unit }: TipProps) {
   );
 }
 
-/** The smooth white line with a soft fill, its last point marked as on the Dashboard, and a coloured dot on every
- *  point that carries a mark (every Monday and Friday on Applications submitted). */
-export function DarkArea({ data, unit, id, height = 240 }: { data: DarkPoint[]; unit: string; id: string; height?: number }) {
+/** The smooth white line with a soft fill, its last point marked as on the Dashboard. `bands` puts a faint light
+ *  shade behind stretches of it, from one point to another (each Monday to Friday on Applications submitted). */
+export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: DarkPoint[]; unit: string; id: string; height?: number; bands?: DarkBand[] }) {
   const last = data.length - 1;
+  // The points by their place in the data: a label ("Dec 7") comes round again after a year, and a shade is drawn
+  // from one place to another.
+  const rows = data.map((d, i) => ({ ...d, i }));
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 10, right: 10, left: -12, bottom: 0 }}>
+      <AreaChart data={rows} margin={{ top: 10, right: 10, left: -12, bottom: 0 }}>
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#ffffff" stopOpacity={0.28} />
@@ -142,9 +138,13 @@ export function DarkArea({ data, unit, id, height = 240 }: { data: DarkPoint[]; 
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
-        <XAxis dataKey="label" tick={TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
+        <XAxis dataKey="i" tickFormatter={(i: number) => rows[i]?.label ?? ""} tick={TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
         <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} width={44} />
         <Tooltip cursor={{ stroke: "rgba(255,255,255,0.3)", strokeWidth: 1 }} content={<Tip unit={unit} />} />
+        {/* Before the line, so the line is drawn over the shade. */}
+        {bands.filter((b) => b.to > b.from).map((b) => (
+          <ReferenceArea key={`${b.from}-${b.to}`} x1={b.from} x2={b.to} fill={BAND_FILL} fillOpacity={BAND_OPACITY} stroke="none" radius={6} ifOverflow="hidden" />
+        ))}
         <Area
           type="monotone"
           dataKey="value"
@@ -153,15 +153,10 @@ export function DarkArea({ data, unit, id, height = 240 }: { data: DarkPoint[]; 
           strokeLinecap="round"
           fill={`url(#${id})`}
           activeDot={{ r: 5, fill: "#ffffff", stroke: "#1a1919", strokeWidth: 3 }}
-          dot={(p: { index?: number; cx?: number; cy?: number; payload?: DarkPoint }) => {
-            if (p.cx == null || p.cy == null) return <g key={`d${p.index}`} />;
-            const mark = p.payload?.mark;
-            // The last point keeps its halo; a marked one takes its mark's colour, ringed in the panel's ink so it
-            // reads as a dot sitting on the line.
-            if (p.index === last) return <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill={mark?.color || "#ffffff"} stroke="rgba(255,255,255,0.25)" strokeWidth={6} />;
-            if (mark) return <circle key={`d${p.index}`} cx={p.cx} cy={p.cy} r={4} fill={mark.color} stroke="#1a1919" strokeWidth={2} />;
-            return <g key={`d${p.index}`} />;
-          }}
+          dot={(p: { index?: number; cx?: number; cy?: number }) =>
+            p.index === last && p.cx != null && p.cy != null
+              ? <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill="#ffffff" stroke="rgba(255,255,255,0.25)" strokeWidth={6} />
+              : <g key={`d${p.index}`} />}
         />
       </AreaChart>
     </ResponsiveContainer>
