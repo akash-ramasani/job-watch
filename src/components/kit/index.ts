@@ -14,6 +14,7 @@ export { RadioCard, type RadioCardProps } from "./RadioCard";
 export { RadioCardGroup, type RadioCardOption } from "./RadioCardGroup";
 export { ToggleChip, RemovableChip } from "./Chips";
 export { SearchInput } from "./SearchInput";
+export { ScrollRow } from "./ScrollRow";
 export { PhoneInput, formatUSPhone } from "./PhoneInput";
 export { VerificationCodeInput } from "./VerificationCodeInput";
 export { FormCard } from "./FormCard";

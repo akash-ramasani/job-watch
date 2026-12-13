@@ -22,7 +22,7 @@ import { functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
 import type { AnswerLogEntry, AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";
-import { ActionButton, Badge, JobRowSkeleton, PageHeader, SearchInput, cardSurfaceCls, cn, eyebrowCls } from "../components/kit";
+import { ActionButton, Badge, JobRowSkeleton, PageHeader, ScrollRow, SearchInput, cardSurfaceCls, cn, eyebrowCls } from "../components/kit";
 import { useApplicationIndexState } from "../hooks/useApplicationIndex";
 import { cachedRecord, readAhead, rememberRecord } from "../lib/liveStore";
 import { BOARD_NAME, DAILY_FROM, type DayCount } from "./applications/shared";
@@ -609,11 +609,13 @@ export default function Applications({ user }: { user: AuthUser }) {
 
         <section className={cn("overflow-hidden", cardSurfaceCls)}>
           <div className="flex flex-col gap-4 border-b border-gray-900/10 px-6 py-5">
-            <div className="-mx-1 flex gap-1 overflow-x-auto no-scrollbar">
+            {/* When the tabs do not fit (a phone), the row scrolls, with a button on each side that has more. */}
+            <ScrollRow className="-mx-1" rowClassName="gap-1" current={tab}>
               {[{ key: "queue" as TabKey, label: "Queue" }, ...TABS].map((t) => (
                 <button
                   key={t.key}
                   type="button"
+                  aria-current={tab === t.key ? "true" : undefined}
                   onClick={() => setTab(t.key)}
                   className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-sm transition-colors", tab === t.key ? "bg-gray-900 text-page" : "text-gray-500 hover:bg-gray-900/5 hover:text-gray-900")}
                 >
@@ -621,7 +623,7 @@ export default function Applications({ user }: { user: AuthUser }) {
                   <span className={cn("font-mono text-xs", tab === t.key ? "text-page/70" : "text-gray-400")}>{complete || (t.key === "queue" && autoQueue) ? counts[t.key] ?? 0 : "…"}</span>
                 </button>
               ))}
-            </div>
+            </ScrollRow>
             <SearchInput id="applications-search" aria-label="Search applications" placeholder="Search by company or role" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
 
