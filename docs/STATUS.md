@@ -1,6 +1,6 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-12, 23:35 Pacific. Read this first in a new session.
+Last updated 2026-12-12, 23:49 Pacific. Read this first in a new session.
 
 ## Where things stand
 
@@ -74,6 +74,13 @@ These change answers or behavior; do not guess them.
 10. **Two lists of schools**: the Education card fills forms; the resume keeps its own list, printed as written
     (`functions/lib/apply/applicationResume.cjs`). They are labelled now. Make them one list (the resume would then
     print the card's schools), or keep both?
+
+11. **Landing-page pricing**: still the template's Free / Pro $9 / Team $29. No plans or prices are written
+    anywhere; the owner said (Dec 12) to skip it for now. Needs the plans, the prices and what the paid button does.
+12. **One-click Gmail in the extension**: today each user pastes their own OAuth client ID. One JobWatch client
+    needs, from the owner: the Gmail API on, the consent screen published ("In production"; in "Testing" a
+    connection ends after 7 days), one Web client, and the same extension ID for everyone (a fixed key in the
+    manifest, or the Edge and Chrome stores). Then the client ID box comes out of the popup.
 
 ## Things the owner should do
 
