@@ -1,10 +1,10 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-12, 20:17 Pacific. Read this first in a new session.
+Last updated 2026-12-12, 20:33 Pacific. Read this first in a new session.
 
 ## Where things stand
 
-- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 20:17 PT, and
+- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 20:33 PT, and
   the extension is **1.12.146**.
 - **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
   (95% without Oracle). The queue was empty at 04:12 PT.
@@ -17,6 +17,8 @@ Last updated 2026-12-12, 20:17 Pacific. Read this first in a new session.
 | Area | Change |
 |---|---|
 | Profile | The Education card (`src/components/EducationCard.tsx`) has four headed groups (Schools, Test scores, Certifications, High school results), and each school is a block of its own under a solid tag ("SCHOOL 1 OF 2", "LATEST"). "Add school" is at the foot of the list and the new school opens above it; a school left empty goes when you move on and is never saved; removing a school asks first; arrows change the order (the first school answers "University", "Major" and "GPA"). Start and End are picked by month (`kit/MonthField.tsx`), saved as "Aug 2024". |
+| Header | The black pill at the right is the account menu (`src/components/header/AccountMenu.tsx`): Profile, Settings, Log out (on phones, three pills under the page links). |
+| Settings | New page `/settings` (`src/views/Settings.tsx`): notifications, AI features, job types, companies to skip, user ID, sign-in methods, password, two-factor, login history, delete account. They were the lower half of Profile, which keeps what applications are filled with. |
 | Answers | Other names used: No for everyone. Name pronunciation: left empty, "N/A" where a form requires it. Both are in `FIXED_ANSWERS` and gone from the Profile; `generateNamePronunciation` is removed. |
 | Profile | The resume editor's list is headed "Education on your resume" and says which list forms use. Removing a job, project or school there asks first; empty rows are not saved. |
 | Profile | What each card saves and what a reload does to the form is `src/lib/profileSections.ts`, with tests. A card autosaves only when what it would write differs from the record. |
