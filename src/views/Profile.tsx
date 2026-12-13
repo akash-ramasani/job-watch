@@ -446,9 +446,11 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <>
                 <FormField
                   id="visaExpiration"
-                  label="Current visa expiration"
+                  // On F-1 the date forms want is the work permit's, not the visa stamp in the passport (that one is for
+                  // entering the country): the label says so (the owner asked which it was, 2026-12-13).
+                  label={formData.currentVisaStatus.startsWith("F-1") ? "Work authorization ends (EAD)" : "Current visa expiration"}
                   span="sm:col-span-3 sm:col-start-1"
-                  hint={formData.currentVisaStatus.startsWith("F-1") ? "The end date on your EAD card." : undefined}
+                  hint={formData.currentVisaStatus.startsWith("F-1") ? "The end date on your EAD card, not the F-1 visa stamp in your passport." : undefined}
                 >
                   <DateField id="visaExpiration" value={formData.visaExpiration} onChange={setField("visaExpiration")} placeholder="Not set" />
                 </FormField>
