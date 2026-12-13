@@ -290,7 +290,6 @@
     const needsAttention = [...manual.entries()].map(([label, v]) => ({ label, path: v.path, note: v.note }));
     const filled = Object.keys(answersLog).length;
     log(`DONE — filled ${filled}/${pkg.fills.length}. answersLog:`, answersLog);
-    if (manual.size && window.__jwLearnManual) window.__jwLearnManual([...manual.keys()], { jobTitle: header.jobTitle || "", companyName: header.companyName || "" });
     if (manual.size) {
       banner(`JobWatch filled ${filled}. These still need you, then solve the captcha and submit (saved to your Applications page):`, { items: [...manual.keys()] });
       warn("Needs you:", needsAttention);

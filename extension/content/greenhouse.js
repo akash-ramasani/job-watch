@@ -2,8 +2,11 @@
 //
 // Flow: read token+id from the URL -> ask the background for the computed
 // application (prepareGreenhouseApplication) -> fill every field by matching
-// the answer's label to the rendered field's label -> upload the resume ->
-// STOP before submit. You solve any CAPTCHA and click Submit.
+// the answer's label to the rendered field's label -> upload the resume.
+// With Autofill it stops there: you check it and press Submit. In a tab the
+// auto-apply runner opened, Submit is pressed through the shared Submit flow
+// (content/submit-flow.js), which reads the security code Greenhouse emails
+// and repairs what the form flags. A CAPTCHA is never solved: the person does.
 //
 // Greenhouse renders a React form: text inputs, custom comboboxes (click then
 // pick), file inputs, and a consent checkbox. All DOM mutation that React must
@@ -800,8 +803,6 @@
       ? `JobWatch filled ${ok} of ${data.fills.length}. These still need you, then press Submit:`
       : `JobWatch filled all ${ok} fields. Review, solve the CAPTCHA, then press Submit.`;
     banner(doneMsg, { action: submitAction(doneMsg, needs), items: needs });
-    // What the person types into these before Submit goes to the answer bank.
-    if (needs.length && window.__jwLearnManual) window.__jwLearnManual(needs, { jobTitle: data.jobTitle || "", companyName: data.companyName || "" });
     // Record the attempt: every answer, everything left for the person
     // (fields that would not fill, plus questions the engine parked).
     const needsAttention = [

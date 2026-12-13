@@ -373,17 +373,6 @@
     return fields;
   }
 
-  // ─── Read Ashby's validation error list ──────────────────────────────────
-  function scrapeFormErrors(_form) {
-    const container = document.querySelector(
-      "._errorsContainer_135ul_78, [class*='_errorsContainer_'], [role='alert'][aria-live]"
-    );
-    if (!container) return [];
-    return [...container.querySelectorAll("li, [class*='_error_135ul']")]
-      .map(li => li.textContent.trim())
-      .filter(Boolean);
-  }
-
   // ─── Deterministic Text Rule Engine ────────────────────────────────────────
   // Instantly maps known text fields using regex — no AI needed.
   // ─── Job location from the page (JSON-LD / __NEXT_DATA__ / embedded JSON) ──
@@ -1664,8 +1653,6 @@
       manual.set(label, { path: e.path, note: prev ? `${prev.note}. The form says: ${e.text}` : `The form says: ${e.text}` });
     }
     const needsAttention = [...manual.entries()].map(([label, v]) => ({ label, path: v.path, note: v.note }));
-    // What the person types into these before Submit goes to the answer bank.
-    if (manual.size && window.__jwLearnManual) window.__jwLearnManual([...manual.keys()], { jobTitle: pkg.jobTitle || "", companyName: pkg.companyName || "" });
     console.log("[JobWatch] Filled. answersLog:", JSON.stringify(answersLog, null, 2));
     if (manual.size) {
       const names = [...manual.keys()].slice(0, 3).map((l) => (l.length > 38 ? l.slice(0, 38) + "…" : l));
@@ -1704,22 +1691,6 @@
       await autoSubmitAshby(manual, pendingJob, answersLog, refill, { jobTitle: pkg.jobTitle || "", companyName: pkg.companyName || "" });
       return true;
     }
-    // Otherwise never auto-submit. Watch for the person's own submission (30
-    // min) so the job is logged as applied and the queue advances.
-    const watchStart = Date.now();
-    const watch = setInterval(async () => {
-      let done = false;
-      try { done = (await execAshby("submitted")) === true; } catch { done = false; } // a failed check is not a submission
-      if (done) {
-        clearInterval(watch);
-        ledger("submitted", { ...jobMeta(pendingJob), answersLog });
-        showOverlay("✅ Application submitted and recorded.", "success");
-        setTimeout(removeOverlay, 4000);
-      } else if (Date.now() - watchStart > 30 * 60 * 1000) {
-        clearInterval(watch);
-      }
-    }, 2000);
-    return true;
   }
 
   async function legacyMain(form) {

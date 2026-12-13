@@ -32,8 +32,9 @@ dist-ssr
 !eslint.config.js
 !vercel.json
 !mcp-server/package.json
-!mcp-server/claude_desktop_config.json
 !extension/manifest.json
+# The request rules the manifest loads (declarative_net_request): without it the extension does not load.
+!extension/rules/*.json
 !functions/lib/data/*.json
 !functions/test/fixtures/*.json
 service-account.json
@@ -44,12 +45,14 @@ mcp-server/node_modules/
 
 # Scratch / temp research files
 scratch/
-ashby_html_files/
-# Auto-apply worker: commit the example, never the real profile
-!worker/profile.example.json
 
-# Auto-apply worker: generated docs (contain personal data) and env
+# Written by the browser when it loads the extension unpacked
+extension/_metadata/
+
+# Left on disk by the Playwright applier that lived in worker/ until 2026-11-13: generated documents and
+# self-test reports with personal data. Never commit.
 worker/out/
+worker/selftest/
 
 # Personal documents (resume source etc.) — never commit
 private/
@@ -57,9 +60,6 @@ private/
 # Vercel CLI link
 .vercel
 .env*
-
-# Nightly self-test output
-worker/selftest/reports/
 
 # Raw Workday page dumps and screenshots (personal data): local reference only
 research/

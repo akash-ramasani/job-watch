@@ -1,8 +1,8 @@
-// oracle-main.js — page-world helper for the Oracle test runs (content/oracle.js), 2026-12-10.
+// oracle-main.js — page-world helper for content/oracle.js (Oracle auto-apply and its test runs), 2026-12-10.
 //
 // Some Oracle sites (Bank Street, St. Olaf) have no file input on the page for an upload: the button makes one when
-// pressed and opens the system file dialog, which a test run cannot answer. Only while oracle.js has armed it (the
-// data-jw-orc-arm attribute on <html>, set just before it presses such a button in a test tab): the dialog is not
+// pressed and opens the system file dialog, which an unattended run cannot answer. Only while oracle.js has armed it
+// (the data-jw-orc-arm attribute on <html>, set just before it presses such a button): the dialog is not
 // opened, and that input is kept in the page (marked data-jw-orc-picked) so oracle.js can attach the file to it.
 // Never armed, it does nothing: every other page and every click by the person behaves as before.
 (function () {

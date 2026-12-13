@@ -113,7 +113,4 @@
     if (issues.length && hl) hl.hide(500);
     return { ok: true, issues, fixed, left };
   };
-
-  // Nothing typed on a form is saved for reuse: answers come from the Profile only.
-  window.__jwLearnManual = function learnManual() {};
 })();

@@ -8,12 +8,15 @@
 // same engine as Ashby/Greenhouse/Lever) -> fill empty fields top to bottom,
 // typing like a person -> one check top to bottom before the step's button
 // (content/highlight.js __jwVerify), reading the page's own errors ->
-// record the attempt in the ledger -> STOP. You press Next / Save and Continue
-// and Submit yourself; when the next step appears, JobWatch fills it too.
+// record the attempt in the ledger -> STOP. With Autofill (a page the person
+// opened) you press Next / Save and Continue and Submit yourself; when the next
+// step appears, JobWatch fills it too. In a tab the auto-apply runner opened,
+// Workday and Rippling go further: see the two notes below.
 //
-// Workday: sign-in and account creation stay with the person (only the email
-// is filled); My Experience gets the resume upload plus work history,
-// education and links from the resume when Workday did not already add them.
+// Workday with Autofill: sign-in and account creation stay with the person
+// (only the email is filled); My Experience gets the resume upload plus work
+// history, education and links from the resume when Workday did not already
+// add them.
 //
 // Rippling ATS (2026-12-05): the same flow over lib/rippling-dom.js
 // (EXEC_RIPPLING). The field list comes from the form definition the page
@@ -30,7 +33,9 @@
 // password saved in the popup, or makes the company's account (verification
 // link from Gmail), fills each step, presses Save and Continue, fixes what
 // Workday flags (three presses per step at most), and stops on the Review page
-// for the person to check and press Submit.
+// for the person to check and press Submit. Submit is pressed there only for
+// the jobs the person's settings name (settings/preferences.autoApplySubmit,
+// or autoApplySubmitJobs: workdaySubmitFlow below).
 
 (function () {
   "use strict";
@@ -665,7 +670,6 @@
     if (attention.size) {
       banner(`JobWatch filled ${filled}${stepLabel ? ` (${stepLabel})` : ""}. These still need you, then ${next} yourself:`, { items: [...attention.keys()] });
       warn("Needs you:", [...attention.entries()]);
-      if (window.__jwLearnManual) window.__jwLearnManual([...attention.keys()], { jobTitle: header.jobTitle || "", companyName: header.companyName || "" });
     } else {
       banner(`JobWatch filled ${filled} field${filled === 1 ? "" : "s"}${stepLabel ? ` (${stepLabel})` : ""}. Review, then ${next} yourself.`);
     }

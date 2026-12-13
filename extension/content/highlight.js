@@ -7,7 +7,7 @@
 // fades out when the pass is done. Pointer events pass through it, so it never
 // gets in the way of the form.
 //
-// Shared by content/ashby.js, content/greenhouse.js and content/lever.js
+// Shared by content/ashby.js, greenhouse.js, lever.js and universal.js
 // (listed before them in the manifest, same isolated world):
 //   __jwHL.focus(el, "Filling: Email")   move the frame to el
 //   __jwHL.mark(true | false, text?)     colour the current frame
@@ -15,7 +15,7 @@
 //   await __jwHL.glide(el)               smooth-scroll el to the middle (never back up
 //                                        past a field already on screen), wait for it to settle
 //
-// And the one check of the whole form before Submit (Ashby, Greenhouse):
+// And the one check of the whole form before Submit or the step's button (every board):
 //   await __jwVerify.run({ items, say, submit }) -> [{ item, state, note }]
 //   __jwVerify.read(el | [els])  -> { filled, text }   what a field shows now
 //   __jwVerify.same(want, got, kind)                   does it hold the intended answer
@@ -337,7 +337,7 @@
     if (!g) return false;
     // Numbers first: "5109356846+1" contains "5109356846" and is still wrong.
     const dw = String(want).replace(/\D/g, ""), dg = String(got).replace(/\D/g, "");
-    if (/tel|phone|number/.test(kind) || /^[\d\s()+.\-]{7,}$/.test(String(want))) return !!dw && (dg === dw || dg === `1${dw}` || dw === `1${dg}`) && !/.\+/.test(String(got).trim());
+    if (/tel|phone|number/.test(kind) || /^[\d\s()+.-]{7,}$/.test(String(want))) return !!dw && (dg === dw || dg === `1${dw}` || dw === `1${dg}`) && !/.\+/.test(String(got).trim());
     if (w === g || g.includes(w) || (kind !== "text" && w.includes(g))) return true;
     if (w.length > 120) return g.includes(w.slice(0, 60));
     if (kind === "text") return false;

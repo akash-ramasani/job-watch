@@ -1,21 +1,24 @@
 /**
- * background.js — Service Worker (Manifest V3)
+ * background.js — Service Worker (Manifest V3): everything the extension does outside a page.
  *
- * Responsibilities:
- * 1. Receive AUTO_APPLY message from jobwatch-bridge content script
- * 2. Store pending job + open job URL in a new tab
- * 3. Respond to GET_FILL_DATA from ashby content script:
- *    a. Refresh auth token if needed
- *    b. Fetch user profile from Firestore REST API
- *    c. Call mapFormFields Cloud Function for AI field mapping
- *    d. Return everything to content script
- * 4. Receive APPLICATION_DONE from ashby content script and log to Firestore
+ * 1. Sign-in: the JobWatch account's tokens (from the website, content/jobwatch-bridge.js), kept per account.
+ * 2. The auto-apply runner: reads the server's apply signal and queue (getAutoApplyQueue), opens each job's form
+ *    in a tab, takes the result from the board's content script (AUTO_RESULT) and retries what stopped.
+ * 3. The computed application for a form, from the server: GET_GH_FILL_DATA, GET_ASHBY_FILL_DATA,
+ *    GET_LEVER_FILL_DATA, GET_GENERIC_FILL_DATA (prepare*Application), the field rescue and the review before
+ *    Submit, and the tailored resume file. GET_FILL_DATA (mapFormFields) is the first version's path, still the
+ *    fallback for an Ashby form the engine cannot compute.
+ * 4. Typing and clicking in the page's own world for the content scripts (EXEC_MAIN_WORLD, EXEC_ASHBY,
+ *    EXEC_LEVER, EXEC_GENERIC, EXEC_RIPPLING, EXEC_RESCUE).
+ * 5. The application ledger (APPLICATION_EVENT -> recordApplication) and the record of each attempt.
+ * 6. Gmail (security codes, verification links, Oracle's PIN), the Workday account, the Oracle test runner,
+ *    web push from the server, and the popup's status.
  *
  * NOTE: No ES module imports — config inlined to avoid "Unexpected token" errors
  * in some Chrome builds when "type":"module" service workers load sub-modules.
  */
 
-// ─── Firebase config (inlined from config.js) ────────────────────────────────
+// ─── Firebase config ─────────────────────────────────────────────────────────
 // Edit these values to match your Firebase project.
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyA-JxL9ApR6q2XMTH_BDHk-liMHC2Zqe6k",
@@ -206,18 +209,6 @@ async function fsQuery(parentPath, collectionId, filters, idToken, limit = null)
       const id = r.document.name.split("/").pop();
       return { id, ...parseFs(r.document.fields || {}) };
     });
-}
-
-async function fsSet(path, data, idToken) {
-  const fields = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, fsValue(v)]));
-  // Use PATCH with updateMask for upsert behavior
-  const patchUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${path}`;
-  const res = await fetch(patchUrl, {
-    method: "PATCH",
-    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ fields }),
-  });
-  return res.ok;
 }
 
 // ─── Cloud Function call ──────────────────────────────────────────────────────
@@ -2102,14 +2093,14 @@ chrome.alarms.onAlarm.addListener((a) => {
 // tokens, files and the emailed code never go in.
 const REC_TYPES = new Set(["GET_FILL_DATA", "GET_GH_FILL_DATA", "GET_ASHBY_FILL_DATA", "GET_ASHBY_SCHEMA", "GET_LEVER_FILL_DATA", "GET_GENERIC_FILL_DATA",
   "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RIPPLING", "EXEC_RESCUE", "APPLICATION_EVENT", "APPLICATION_DONE",
-  "AUTO_JOB", "AUTO_RESULT", "AUTO_SUBMITTING", "REVIEW_FORM", "RESCUE_FIELD", "LEARN_ANSWERS", "GET_GH_CODE",
+  "AUTO_JOB", "AUTO_RESULT", "AUTO_SUBMITTING", "REVIEW_FORM", "RESCUE_FIELD", "GET_GH_CODE",
   "WORKDAY_TRACE", "WORKDAY_ACCOUNT", "WORKDAY_VERIFY_LINK", "WORKDAY_STATUS", "WORKDAY_FOCUS",
   "ORC_TEST_JOB", "ORC_EMAIL", "ORC_PIN", "ORC_TRACE", "ORC_RESULT"]);
 // Only these start a record in a tab auto-apply does not run: the person asked
 // JobWatch to fill (every page sends AUTO_JOB, and Workday WORKDAY_STATUS, on
 // load, so a posting merely looked at became a saved record, 2026-12-05). The
 // other messages wait in a small in-memory buffer and join the record if one starts.
-const REC_NOT_START = new Set(["ORC_TEST_JOB", "AUTO_JOB", "AUTO_RESULT", "APPLICATION_EVENT", "APPLICATION_DONE", "GET_ASHBY_SCHEMA", "LEARN_ANSWERS", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
+const REC_NOT_START = new Set(["ORC_TEST_JOB", "AUTO_JOB", "AUTO_RESULT", "APPLICATION_EVENT", "APPLICATION_DONE", "GET_ASHBY_SCHEMA", "WORKDAY_STATUS", "WORKDAY_FOCUS"]);
 const REC_MAX_ENTRIES = 3000;
 // Chrome's session storage holds 10 MB for everything, the tailored-resume
 // PDFs (tr:*) included: the journals together stay under REC_TOTAL_CHARS.
@@ -2545,12 +2536,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // A pause for a hidden tab (content/wake.js): the worker's timers are not throttled.
         await new Promise((r) => setTimeout(r, Math.min(Math.max(Number(message.ms) || 0, 0), 60000)));
         sendResponse({ ok: true });
-        return;
-      }
-      if (message.type === "LEARN_ANSWERS") {
-        // The answer bank (functions/lib/apply/savedAnswers.cjs).
-        try { sendResponse({ ok: true, result: await callFunction("learnAnswers", { saved: message.saved || [], missing: message.missing || [] }) }); }
-        catch (err) { sendResponse({ ok: false, error: err.message }); }
         return;
       }
       if (message.type === "AUTO_STATUS") {

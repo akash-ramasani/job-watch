@@ -1,18 +1,21 @@
-// oracle.js — Oracle Recruiting Cloud (Candidate Experience) test runs, 2026-12-09.
+// oracle.js — Oracle Recruiting Cloud (Candidate Experience): auto-apply (2026-12-11) and the test runs it grew
+// from (2026-12-09).
 //
-// Only in a tab the ORC test runner opened (background.js, "ORC test runner"): any other Oracle page is left to
-// universal.js as before. The run, on https://<pod>.fa.<region>.oraclecloud.com/hcmUI/CandidateExperience/en/sites/
-// <site>/job/<id>/apply/email:
+// Only in a tab the background opened for an Oracle job (it answers ORC_TEST_JOB with the job): the auto-apply
+// runner's tab (job.auto) or the ORC test runner's. Any other Oracle page is left to universal.js. The run, on
+// https://<pod>.fa.<region>.oraclecloud.com/hcmUI/CandidateExperience/en/sites/<site>/job/<id>/apply/email:
 //   1. Email step: the address the runner names (the connected Gmail, else the Profile's), the terms box ticked.
 //      The hidden "honeypot" box is never touched.
 //   2. A returning candidate gets a PIN by email: read from Gmail by the background, typed into the PIN boxes.
 //   3. Each form page: every field read (label, kind, options, required, value), the answers computed by the server
 //      (prepareGenericApplication, source "oracle"), filled top to bottom, the page's errors read, then Next.
 //      Work and education entries are added from the résumé where the page asks for them.
-//   4. The last page (the one with Submit): STOP. Nothing is submitted.
+//   4. The last page (the one with Submit). Auto-apply: Submit is pressed when nothing is left for the person, and
+//      the application is recorded like every other board's (APPLICATION_EVENT: start, filled, submitted).
+//      A test run: STOP. Nothing is submitted.
 // Every step goes to the background as ORC_TRACE (users/{uid}/oracleTraces) and the end as ORC_RESULT.
 //
-// Submit is impossible here by code, not by convention: in a test tab, a capture listener on the window stops every
+// In a test tab Submit is impossible by code, not by convention: a capture listener on the window stops every
 // click, key press and form submit aimed at a Submit button (Oracle's .apply-flow-pagination__submit-button, or a
 // button reading Submit / Send / Apply / Finish), before the page's own handlers see it; and this script's own click
 // helper refuses such a button.

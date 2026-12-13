@@ -12,7 +12,7 @@
 // test run (jwNoSubmit) or without the resume, and stops at a CAPTCHA (never
 // solved) or a spam-check refusal.
 //
-// The board object (content/ashby.js, greenhouse.js, lever.js):
+// The board object (content/ashby.js, greenhouse.js, lever.js; universal.js for Rippling):
 //   name                 "Ashby"
 //   prefix               "Auto-apply" | "JobWatch" (the card's first words)
 //   say(text, items?)    show the JobWatch card
@@ -150,7 +150,6 @@
       if (wrong.length) {
         const needsAttention = wrong.map((i) => ({ label: i.question.slice(0, 200), path: "", note: `review before Submit: ${i.problem}${i.fix ? ` (should be: ${i.fix})` : ""}` }));
         b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []) }).catch?.(() => {});
-        if (window.__jwLearnManual) window.__jwLearnManual(wrong.map((i) => i.question), meta);
         say("these answers look wrong and could not be fixed. Check them, then press Submit:", wrong.map((i) => `${i.question.slice(0, 80)}: ${i.problem}`));
         watchForHand();
         return { status: "needs_attention", note: `review: ${wrong.map((i) => `${i.question.slice(0, 50)}: ${i.problem}`).slice(0, 3).join("; ")}` };
@@ -181,7 +180,6 @@
       if (still.length) {
         const needsAttention = still.map((l) => ({ label: l, path: "", note: `required and empty before Submit${rescueWhy.has(l) ? `. AI: ${rescueWhy.get(l)}` : ""}` }));
         b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []) }).catch?.(() => {});
-        if (window.__jwLearnManual) window.__jwLearnManual(still, meta);
         say("these required fields are still empty. Fill them in, then press Submit:", still);
         watchForHand();
         return { status: "needs_attention", note: `required and empty: ${still.slice(0, 4).join("; ")}` };
@@ -325,7 +323,6 @@
         ...(last.formSaid ? [{ label: "form", path: "", note: `after Submit: ${last.formSaid}` }] : []),
       ];
       b.ledger("filled", { answersLog, needsAttention, reasons: await safe(() => b.reasons?.(), []) }).catch?.(() => {});
-      if (list.length && window.__jwLearnManual) window.__jwLearnManual(list, meta);
       watchForHand();
       if (text) say(text);
       else if (list.length) say(`${b.name} did not accept it. These need you, then press Submit:`, list);

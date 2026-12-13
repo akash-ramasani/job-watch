@@ -7,8 +7,8 @@
 // and whether it already holds an answer.
 // act(steps): run the steps the AI chose on those refs (click, type, select,
 // check, uncheck, key), like a person would.
-// valueOf(question): the answer the field holds now, as text ("" if none),
-// for the answer bank. Also loaded in the content scripts' own world, where
+// valueOf(question): the answer the field holds now, as text ("" if none).
+// Also loaded in the content scripts' own world, where
 // it reads the same DOM.
 
 (function () {
