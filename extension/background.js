@@ -2321,6 +2321,44 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   recFlush(tabId, "tab closed", { status: "tab closed" }).catch(() => {}).finally(() => recPending.delete(tabId));
 });
 
+// ─── The card of a form in a frame ───────────────────────────────────────────
+// A form embedded on a company's own careers page (Ashby's embed on orionsleep.com, 2026-12-12; Greenhouse's too)
+// sits in a frame as tall as the form: a card pinned to that frame's corner is at the foot of the form, out of
+// sight. So the frame's content/notify.js sends each card call here (JW_CARD), and it is drawn by the tab's top
+// page: content/notify.js and content/notify-host.js are put there the first time. Not when the top page runs a
+// JobWatch script of its own (a board that frames part of itself: iCIMS, Workday): its card is its own, and the
+// frame draws one for itself as before. ok: false tells the frame to do that.
+const OWN_CARD_PAGES = (chrome.runtime.getManifest().content_scripts || []).flatMap((c) => c.matches || []).map((pattern) => {
+  const m = /^(\*|https?):\/\/([^/]+)(\/.*)$/.exec(pattern);
+  if (!m) return null;
+  const esc = (x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  const host = m[2] === "*" ? "[^/]+" : m[2].startsWith("*.") ? `(?:[^/]+\\.)?${esc(m[2].slice(2))}` : esc(m[2]);
+  return new RegExp(`^${m[1] === "*" ? "https?" : m[1]}://${host}${esc(m[3])}$`);
+}).filter(Boolean);
+const cardQueues = new Map(); // tabId -> the calls of that tab, drawn in the order they were made
+function cardToTop(sender, message) {
+  const tabId = sender?.tab?.id, frameId = sender?.frameId;
+  if (tabId == null || !frameId) return Promise.resolve({ ok: false });
+  const run = (cardQueues.get(tabId) || Promise.resolve()).then(async () => {
+    try {
+      const top = String((await chrome.tabs.get(tabId)).url || "").split("#")[0];
+      if (!/^https?:/.test(top) || OWN_CARD_PAGES.some((re) => re.test(top))) return { ok: false };
+      const draw = () => chrome.tabs.sendMessage(tabId, { type: "JW_CARD_DRAW", method: message.method, args: message.args, frameId }, { frameId: 0 }).catch(() => null);
+      let res = await draw();
+      if (!res?.ok) {
+        await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ["content/notify.js", "content/notify-host.js"] });
+        res = await draw();
+      }
+      return { ok: !!res?.ok };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e) };
+    }
+  });
+  cardQueues.set(tabId, run.catch(() => {}));
+  return run;
+}
+chrome.tabs.onRemoved.addListener((tabId) => cardQueues.delete(tabId));
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Every application step goes in the tab's record (see "Application records").
   const recTab = sender?.tab?.id;
@@ -2530,6 +2568,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try { chrome.notifications.clear("jwNeeds"); } catch (_) { /* none */ }
         autoTick();
         sendResponse({ ok: true, cleared: Object.keys(st.results || {}).length });
+        return;
+      }
+      if (message.type === "JW_CARD") {
+        // The JobWatch card of a form in a frame, drawn by the tab's top page (cardToTop below).
+        sendResponse(await cardToTop(sender, message));
+        return;
+      }
+      if (message.type === "JW_CARD_CLICK") {
+        // A button on that card was pressed: its handler lives in the frame that asked for the card.
+        const frameId = Number(message.frameId);
+        if (sender?.tab?.id != null && frameId > 0) chrome.tabs.sendMessage(sender.tab.id, { type: "JW_CARD_CLICK", id: message.id }, { frameId }).catch(() => {});
+        sendResponse({ ok: true });
         return;
       }
       if (message.type === "JW_WAIT") {

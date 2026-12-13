@@ -17,6 +17,13 @@
 //        a timer), "typing" (each character drops into its box, in step with
 //        the page), "done" (green), "failed" (a shake)
 //   __jwNotify.hide()
+//
+// In a frame (2026-12-12): a form embedded on a company's own careers page (Ashby's or Greenhouse's embed) sits in
+// a frame as tall as the form, so a card pinned to that frame's corner was at the foot of the form, out of sight
+// (Orion Sleep: no Autofill to press). There the card is drawn by the tab's top page instead: every call is sent
+// to the background (JW_CARD), which puts this file and content/notify-host.js in the top page and passes the
+// call on; a press on the card's button comes back the same way (JW_CARD_CLICK). If the top page cannot take it
+// (it runs a JobWatch script of its own, or refuses scripts), the card is drawn in the frame as before.
 (function () {
   "use strict";
   if (window.__jwNotify) return;
@@ -331,5 +338,64 @@
     meter = null;
   }
 
-  window.__jwNotify = { show, launcher, hide, otp, progress };
+  const local = { show, launcher, hide, otp, progress };
+  let framed = false;
+  try { framed = window.top !== window; } catch (_) { framed = true; }
+  if (!framed || !chrome?.runtime?.sendMessage) { window.__jwNotify = local; return; }
+
+  // ── In a frame: the top page draws the card ───────────────────────────────
+  const handlers = new Map(); // id -> the button's handler, kept until the card shows something else
+  let nextId = 1, inFrame = false, lastDraw = null;
+  /** Functions cannot cross to another page: each is kept here and named by an id. */
+  const pack = (v) => {
+    if (typeof v === "function") { const id = `${nextId++}`; handlers.set(id, v); return { __jwHandler: id }; }
+    if (Array.isArray(v)) return v.map(pack);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pack(x)]));
+    return v;
+  };
+  function call(method, args) {
+    if (inFrame) return local[method](...args);
+    // What the card shows now replaces what it showed: the older buttons are gone with it.
+    if (method === "show" || method === "launcher" || method === "hide") handlers.clear();
+    if (method !== "progress") lastDraw = method === "hide" ? null : { method, args };
+    let sent = pack(args);
+    // The launcher is asked for again and again by some pages, and the card leaves one already showing alone: its
+    // button keeps one name, so the press finds the newest handler.
+    if (method === "launcher" && typeof args[0]?.onClick === "function") {
+      handlers.clear();
+      handlers.set("launcher", args[0].onClick);
+      sent = [{ ...pack({ ...args[0], onClick: null }), onClick: { __jwHandler: "launcher" } }];
+    }
+    const fallBack = () => {
+      if (inFrame) return;
+      inFrame = true;
+      // The top page will not draw it: the card goes here, starting with what it should be showing now.
+      if (lastDraw) local[lastDraw.method](...lastDraw.args);
+    };
+    try {
+      chrome.runtime.sendMessage({ type: "JW_CARD", method, args: sent }, (res) => { if (chrome.runtime.lastError || !res?.ok) fallBack(); });
+    } catch (_) { fallBack(); }
+    return undefined;
+  }
+  try {
+    chrome.runtime.onMessage.addListener((m) => {
+      if (m?.type !== "JW_CARD_CLICK") return;
+      const fn = handlers.get(String(m.id));
+      if (fn) { try { fn(); } catch (e) { console.warn("[JobWatch] card button:", e?.message || e); } }
+    });
+  } catch (_) { /* no messages: the first call falls back to this frame */ }
+
+  window.__jwNotify = {
+    show: (...a) => call("show", a),
+    launcher: (...a) => call("launcher", a),
+    hide: (...a) => call("hide", a),
+    progress: (...a) => call("progress", a),
+    // The typing of the emailed code is in step with the page: the caller waits as long as the animation takes.
+    otp: (o = {}) => {
+      const r = call("otp", [o]);
+      if (inFrame) return r;
+      const n = o.state === "typing" ? Math.max(String(o.code || "").length || o.length || 8, 4) : 0;
+      return new Promise((done) => setTimeout(done, n * (o.stepMs || 90)));
+    },
+  };
 })();

@@ -1,5 +1,5 @@
 
-// content/ashby.js — Injected into Ashby application pages.
+// content/ashby.js — On every Ashby page and frame (jobs.ashbyhq.com), at work once an application form is on it.
 // Flow (2026-10-09): scan the form with lib/ashby-dom.js (stable Ashby class
 // names), ask the background for the computed application
 // (prepareAshbyApplication: answer engine + per-question AI + cover letter PDF),
@@ -1794,9 +1794,31 @@
   // ─────────────────────────────────────────────────────────────────────────
   // Nothing fills on page load: the card offers Autofill and the person presses
   // it. A tab opened by the unattended auto-apply starts on its own.
-  try { await waitForForm(15000); } catch { if (AUTO) autoReport("error", "the Ashby form never appeared"); return; }
-  if (AUTO) { showOverlay("🤖 Auto-apply: filling this application…"); autofill(); }
-  else window.__jwNotify.launcher({ onClick: () => { autofill(); } });
+  if (AUTO) {
+    try { await waitForForm(15000); } catch { autoReport("error", "the Ashby form never appeared"); return; }
+    showOverlay("🤖 Auto-apply: filling this application…");
+    autofill();
+  } else {
+    // A page the person opened. This script is on every Ashby page and frame since 2026-12-12, because the form
+    // is not always there when the page loads: a posting's "Application" tab, and the embed on a company's own
+    // careers page (orionsleep.com/pages/careers?ashby_jid=…), change the address without a reload. So the
+    // launcher is offered whenever an application form is on the page, and taken away if the person leaves the
+    // form without having pressed it.
+    let offeredFor = null, pressed = false;
+    const look = () => {
+      const form = document.querySelector(".ashby-application-form-container");
+      if (form && form !== offeredFor) {
+        offeredFor = form;
+        pressed = false;
+        window.__jwNotify.launcher({ onClick: () => { pressed = true; autofill(); } });
+      } else if (!form && offeredFor) {
+        if (!pressed) window.__jwNotify.hide();
+        offeredFor = null;
+      }
+    };
+    look();
+    setInterval(look, 1000);
+  }
 
   async function autofill() {
   try {
