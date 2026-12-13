@@ -48,11 +48,11 @@ const DESKTOP = {
   lg: { flex: "lg:flex", hidden: "lg:hidden", query: "(min-width: 1024px)", gap: "gap-8 xl:gap-12" },
 } as const;
 
-// The bar's change of shape on scroll keeps its slow glide (the owner, 2026-12-13: the 280ms version of the site-wide
+// The bar's change of shape on scroll is a slow glide, 1s since 2026-12-13 (the owner; the 280ms version of the site-wide
 // motion rules snapped; this one is the exception to them). Slower to settle than the reference's .5s ease
 // (cubic-bezier(.4,0,.2,1)): a long, soft deceleration, so the bar glides between its two shapes instead of snapping
 // (2026-12-07). The phone menu follows the site's rules: it opens over 280ms and closes over 200ms.
-const EASE = "duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]";
+const EASE = "duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]";
 const ScrolledContext = createContext(false);
 
 /** The right side's actions (desktop only): "text" is the "Sign in" link, "pill" the black "Start creating" button. */
