@@ -5,7 +5,7 @@ Last updated 2026-12-12, 21:14 Pacific. Read this first in a new session.
 ## Where things stand
 
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 21:14 PT, and
-  the extension is **1.12.147**.
+  the extension is **1.12.148**.
 - **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
   (95% without Oracle). The queue was empty at 04:12 PT.
 - **Nightly audit** runs at 3:00 AM from a launch agent on the owner's Mac
@@ -19,6 +19,8 @@ Last updated 2026-12-12, 21:14 Pacific. Read this first in a new session.
 | Profile | The Education card (`src/components/EducationCard.tsx`) has four headed groups (Schools, Test scores, Certifications, High school results), and each school is a block of its own under a solid tag ("SCHOOL 1 OF 2", "LATEST"). "Add school" is at the foot of the list and the new school opens above it; a school left empty goes when you move on and is never saved; removing a school asks first; arrows change the order (the first school answers "University", "Major" and "GPA"). Start and End are picked by month (`kit/MonthField.tsx`), saved as "Aug 2024". |
 | Header | The black pill at the right is the account menu (`src/components/header/AccountMenu.tsx`): Profile, Settings, Log out (on phones, three pills under the page links). |
 | Settings | New page `/settings` (`src/views/Settings.tsx`): notifications, AI features, job types, companies to skip, user ID, sign-in methods, password, two-factor, login history, delete account. They were the lower half of Profile, which keeps what applications are filled with. |
+| Extension | 1.12.148: a form embedded on a company's own careers page gets the Autofill card (Ashby on orionsleep.com, Greenhouse on careers.airbnb.com). The Ashby script is on every Ashby page and frame and offers the card whenever a form is on it (also after a posting's "Application" tab); the card of a form in a frame is drawn by the tab's top page (`content/notify.js`, `content/notify-host.js`, `cardToTop` in `background.js`), so it stays in view. Tried in a test browser without a JobWatch sign-in: the card appears and its button reaches the frame; a real fill of an embedded form has not been watched yet. |
+| Header | Many links (the admin's six) switch to the menu icon below 1024px, where they ran into the wordmark at 768px. On phones under 360px the three account pills show their icons. |
 | Answers | Yes for everyone, and gone from the Profile: willing to relocate, open to hybrid or in-office work, willing to travel, a valid U.S. driver's license (`FIXED_ANSWERS`). Authorized to work in the US is Yes for anyone with a visa status chosen (`withDerivedStatus`); the Profile asks it only while no status is chosen. Sponsorship stays the person's own answer. |
 | Header | The account menu closes when the page is scrolled. |
 | Answers | Other names used: No for everyone. Name pronunciation: left empty, "N/A" where a form requires it. Both are in `FIXED_ANSWERS` and gone from the Profile; `generateNamePronunciation` is removed. |
