@@ -4,8 +4,8 @@
 //
 // Four groups, each under its own heading and hairline as everywhere else on the page: Schools, Test scores,
 // Certifications, High school results. A school is a block of its own inside Schools: a rail down its left edge (ink
-// while the person is in it), a line saying which school it is ("School 1 of 2 · Latest"), its name and a one-line
-// summary, then its boxes. Before 2026-12-12 a school's name was drawn like a field label, the test scores and
+// while the person is in it), a line saying which school it is ("School 1 of 2 · Latest"), its name, then its
+// boxes (no summary of the boxes: the owner, 2026-12-12). Before 2026-12-12 a school's name was drawn like a field label, the test scores and
 // certifications ran on from the last school with no heading, and nothing told the groups apart.
 //
 // The list itself (the owner, 2026-12-12):
@@ -24,7 +24,7 @@ import { ActionButton, FormCard, FormField, GroupHeader, SubmitButton, TextInput
 // (Not part of "./kit": see the note at the top of its index.ts.)
 import { ConfirmDialog } from "./kit/ConfirmDialog";
 import { Dropdown, type DropdownOption } from "./kit/Dropdown";
-import { blankSchool, dropBlankSchools, isBlankSchool, moveSchool, schoolSummary, type School } from "../lib/education";
+import { blankSchool, dropBlankSchools, isBlankSchool, moveSchool, type School } from "../lib/education";
 import type { ProfileForm } from "../types/profile";
 
 const HS_RANKS: DropdownOption[] = [
@@ -128,7 +128,6 @@ export default function EducationCard({
           const setSchool = (patch: Partial<School>) => setSchools((list) => list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
           const id = (k: string) => `edu-${i}-${k}`;
           const name = school.institution.trim();
-          const summary = schoolSummary(school);
           return (
             <div
               key={i}
@@ -143,7 +142,7 @@ export default function EducationCard({
               }}
               className="col-span-full scroll-my-24 border-l-2 border-gray-900/15 pl-4 transition-colors duration-200 focus-within:border-gray-900 sm:pl-6"
             >
-              {/* Which school this is and what can be done with it, on one line; its name and summary below, full width. */}
+              {/* Which school this is and what can be done with it, on one line; its name below, full width. */}
               <div className="flex items-center justify-between gap-3">
                 <p className={eyebrowCls}>
                   {blank ? "New school" : `School ${n} of ${filled}`}
@@ -174,7 +173,8 @@ export default function EducationCard({
                 </div>
               </div>
               <p className={cn("mt-2 text-sm/6 font-semibold", name ? "text-gray-900" : "text-gray-400")}>{name || (blank ? "Not filled in yet" : "No school name yet")}</p>
-              <p className="text-sm/5 text-gray-500">{blank ? "Left empty, it goes away when you move on." : summary || "Add its degree and dates below."}</p>
+              {/* No summary of the boxes below it (the owner, 2026-12-12): only a new school says what happens to it. */}
+              {blank && <p className="text-sm/5 text-gray-500">Left empty, it goes away when you move on.</p>}
               <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-6">
                 <FormField id={id("institution")} label="School" span="sm:col-span-3">
                   <TextInput id={id("institution")} type="text" placeholder="e.g. San Jose State University" value={school.institution} onChange={(e) => setSchool({ institution: e.target.value })} />

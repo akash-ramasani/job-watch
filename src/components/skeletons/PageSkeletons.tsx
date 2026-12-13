@@ -56,14 +56,13 @@ export function ProfileSkeleton() {
           <YesNoSkeleton rows={4} />
         </CardSkeleton>
         {/* Education */}
-        {/* Schools (one school: its rail, heading lines and six boxes, then Add school), test scores, certifications,
+        {/* Schools (one school: its rail, its two heading lines and six boxes, then Add school), test scores, certifications,
             high school results: the groups of components/EducationCard.tsx. */}
         <CardSkeleton title="w-28">
           <GroupSkeleton first action="h-5 w-20" />
           <div className="col-span-full border-l-2 border-gray-900/15 pl-4 sm:pl-6">
             <div className="flex h-6 items-center"><Skeleton className="h-3 w-40" /></div>
             <div className="mt-2 flex h-6 items-center"><Skeleton className="h-3.5 w-52" /></div>
-            <div className="flex h-5 items-center"><Skeleton className="h-3 w-80 max-w-full" /></div>
             <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-6">
               <FieldSkeleton label="w-14" />
               <FieldSkeleton label="w-16" />

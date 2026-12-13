@@ -1,7 +1,7 @@
 // The schools list of the Profile page's Education card (src/lib/education.ts). Run with `npm test`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blankSchool, cleanSchools, dropBlankSchools, isBlankSchool, moveSchool, schoolSummary, schoolsFromSaved } from "./education.ts";
+import { blankSchool, cleanSchools, dropBlankSchools, isBlankSchool, moveSchool, schoolsFromSaved } from "./education.ts";
 
 const sjsu = { institution: "San Jose State University", degree: "Master of Science", field: "Computer Science", startDate: "Aug 2024", endDate: "May 2026", gpa: "3.9" };
 const klu = { institution: "KL University", degree: "Bachelor of Technology", field: "Computer Science and Engineering", startDate: "Jul 2016", endDate: "May 2020", gpa: "8.6/10" };
@@ -63,14 +63,6 @@ test("the first school cannot move up, the last cannot move down, and a wrong in
   assert.deepEqual(moveSchool(list, 1, 1), list);
   assert.deepEqual(moveSchool(list, 5, -1), list);
   assert.deepEqual(moveSchool(list, -1, 1), list);
-});
-
-test("a school in one line: degree in field, years, GPA", () => {
-  assert.equal(schoolSummary(sjsu), "Master of Science in Computer Science · Aug 2024 – May 2026 · GPA 3.9");
-  assert.equal(schoolSummary({ ...blankSchool(), degree: "Bachelor of Arts" }), "Bachelor of Arts");
-  assert.equal(schoolSummary({ ...blankSchool(), field: "Physics", endDate: "2019" }), "Physics · 2019");
-  assert.equal(schoolSummary({ ...blankSchool(), institution: "KL University" }), "", "the name is shown on its own line");
-  assert.equal(schoolSummary(blankSchool()), "");
 });
 
 test("the form opens with the saved schools, read under the older names too (school, major)", () => {

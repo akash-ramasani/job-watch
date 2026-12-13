@@ -65,14 +65,6 @@ export function moveSchool<T>(list: readonly T[], index: number, by: -1 | 1): T[
   return next;
 }
 
-/** "Master of Science in Computer Science · Aug 2024 – May 2026 · GPA 3.9": a school in one line, "" when empty. */
-export function schoolSummary(s: Partial<School>): string {
-  const t = (k: keyof School) => String(s[k] ?? "").trim();
-  const degree = [t("degree"), t("field")].filter(Boolean).join(" in ");
-  const years = [t("startDate"), t("endDate")].filter(Boolean).join(" – ");
-  return [degree, years, t("gpa") && `GPA ${t("gpa")}`].filter(Boolean).join(" · ");
-}
-
 /**
  * The schools the form opens with: the saved list, or the resume's schools until the person saves their own. The
  * account's old single GPA belongs to the first school.

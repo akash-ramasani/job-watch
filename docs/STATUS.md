@@ -22,7 +22,7 @@ Last updated 2026-12-12, 19:50 Pacific. Read this first in a new session.
 | Names | `syncRecentJobsHourly` is `syncJobs` (it runs every minute). `requireOpenAI` is `requireAiClient`, `OPENAI_FAST_MODEL` / `OPENAI_CHAT_MODEL` are `FAST_MODEL` / `CHAT_MODEL` (the old env names are still read). On the site: `SiteHeader`, `SyncHistory`, `Users`, `landing/sections`. |
 | Removed | The answer bank (`learnAnswers`, `lib/apply/savedAnswers.cjs`, the extension's learning hook: nothing was learned since 2026-11-09), ten one-off server scripts from May, unused components, exports and dependencies. |
 | Docs | README, the headers of `functions/index.js` and of the extension's scripts, `worker/` and `mcp-server/` now describe what the code does (Claude for every AI feature, the sync every minute, Oracle and Rippling auto-apply). |
-| Tests | `npm test` at the root runs the website's tests (32); `cd functions && npm test` the server's (837, 3 skipped). |
+| Tests | `npm test` at the root runs the website's tests (31); `cd functions && npm test` the server's (837, 3 skipped). |
 | Repository | `extension/rules/block-mygreenhouse.json` is tracked (the manifest loads it; it was ignored by `*.json`). |
 
 ## Done in the session of 2026-12-11 / 12 (all live)
@@ -102,7 +102,7 @@ These change answers or behavior; do not guess them.
 
 ```
 cd functions && npm test                                   # server tests (837, 3 skipped)
-npm test                                                   # website tests (32)
+npm test                                                   # website tests (31)
 cd functions && npx firebase deploy --only functions --non-interactive --force
 npm run build                                              # website
 node scripts/read-report.mjs 60                            # reads by function and line, last hour
