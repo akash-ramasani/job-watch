@@ -4,9 +4,10 @@
 //
 // Four groups, each under its own heading and hairline as everywhere else on the page: Schools, Test scores,
 // Certifications, High school results. A school is a block of its own inside Schools: a solid tag saying which
-// school it is ("School 1 of 2", and "Latest" on the first), its name, then its boxes. No rail down its side and no
-// summary of the boxes (the owner, 2026-12-12: under the Schools heading it already reads as a part of it; the tag
-// is what sets one school off from the next). Start and End are picked as a month of a year (kit/MonthField).
+// school it is ("School 1 of 2", and "Latest" on the first), then its boxes. No rail down its side, no line with its
+// name and no summary of the boxes (the owner, 2026-12-12: under the Schools heading it already reads as a part of
+// it, and the boxes say the rest; the tag is what sets one school off from the next). Start and End are picked as
+// a month of a year (kit/MonthField), in boxes as wide as "Sep 2024".
 // Before 2026-12-12 a school's name was drawn like a field label, the test scores and certifications ran on from
 // the last school with no heading, and nothing told the groups apart.
 //
@@ -176,9 +177,9 @@ export default function EducationCard({
                   </ActionButton>
                 </div>
               </div>
-              <p className={cn("mt-3 text-sm/6 font-semibold", name ? "text-gray-900" : "text-gray-400")}>{name || (blank ? "Not filled in yet" : "No school name yet")}</p>
-              {/* No summary of the boxes below it (the owner, 2026-12-12): only a new school says what happens to it. */}
-              {blank && <p className="text-sm/5 text-gray-500">Left empty, it goes away when you move on.</p>}
+              {/* No line with the school's name under the tag (the owner, 2026-12-12): the School box just below says
+                  it. Only a new school says what happens to it. */}
+              {blank && <p className="mt-2 text-sm/5 text-gray-500">Left empty, it goes away when you move on.</p>}
               <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-12">
                 <FormField id={id("institution")} label="School" span="sm:col-span-6">
                   <TextInput id={id("institution")} type="text" placeholder="e.g. San Jose State University" value={school.institution} onChange={(e) => setSchool({ institution: e.target.value })} />
@@ -186,18 +187,22 @@ export default function EducationCard({
                 <FormField id={id("degree")} label="Degree" span="sm:col-span-6">
                   <TextInput id={id("degree")} type="text" placeholder="e.g. Master of Science" value={school.degree} onChange={(e) => setSchool({ degree: e.target.value })} />
                 </FormField>
-                <FormField id={id("field")} label="Field of study" span="sm:col-span-4">
-                  <TextInput id={id("field")} type="text" placeholder="e.g. Computer Science" value={school.field} onChange={(e) => setSchool({ field: e.target.value })} />
-                </FormField>
-                <FormField id={id("start")} label="Start" span="sm:col-span-3">
-                  <MonthField id={id("start")} value={school.startDate} onChange={(v) => setSchool({ startDate: v })} placeholder="Month, year" />
-                </FormField>
-                <FormField id={id("end")} label="End" span="sm:col-span-3">
-                  <MonthField id={id("end")} value={school.endDate} onChange={(v) => setSchool({ endDate: v })} placeholder="Month, year" />
-                </FormField>
-                <FormField id={id("gpa")} label="GPA" span="sm:col-span-2">
-                  <TextInput id={id("gpa")} type="text" placeholder="3.6" value={school.gpa} onChange={(e) => setSchool({ gpa: e.target.value })} />
-                </FormField>
+                {/* Start and End are as wide as what they hold, a short month and a year ("Sep 2024"), and the GPA as
+                    its few characters; the field of study takes the rest of the line. */}
+                <div className="col-span-full flex flex-col gap-6 sm:flex-row">
+                  <FormField id={id("field")} label="Field of study" span="min-w-0 sm:flex-1">
+                    <TextInput id={id("field")} type="text" placeholder="e.g. Computer Science" value={school.field} onChange={(e) => setSchool({ field: e.target.value })} />
+                  </FormField>
+                  <FormField id={id("start")} label="Start" span="sm:w-36 sm:shrink-0">
+                    <MonthField id={id("start")} value={school.startDate} onChange={(v) => setSchool({ startDate: v })} placeholder="Month, year" />
+                  </FormField>
+                  <FormField id={id("end")} label="End" span="sm:w-36 sm:shrink-0">
+                    <MonthField id={id("end")} value={school.endDate} onChange={(v) => setSchool({ endDate: v })} placeholder="Month, year" />
+                  </FormField>
+                  <FormField id={id("gpa")} label="GPA" span="sm:w-24 sm:shrink-0">
+                    <TextInput id={id("gpa")} type="text" placeholder="3.6" value={school.gpa} onChange={(e) => setSchool({ gpa: e.target.value })} />
+                  </FormField>
+                </div>
               </div>
             </div>
           );

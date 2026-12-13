@@ -47,20 +47,21 @@ export function ProfileSkeleton() {
           <FieldSkeleton label="w-40" />
         </CardSkeleton>
         {/* Education */}
-        {/* Schools (one school: its tag, its name and six boxes, then Add school), test scores, certifications,
+        {/* Schools (one school: its tag and six boxes, then Add school), test scores, certifications,
             high school results: the groups of components/EducationCard.tsx. */}
         <CardSkeleton title="w-28">
           <GroupSkeleton first action="h-5 w-20" />
           <div className="col-span-full">
             <div className="flex h-6 items-center"><Skeleton className="h-5 w-36" /></div>
-            <div className="mt-3 flex h-6 items-center"><Skeleton className="h-4 w-52" /></div>
             <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-12">
               <FieldSkeleton span="sm:col-span-6" label="w-14" />
               <FieldSkeleton span="sm:col-span-6" label="w-16" />
-              <FieldSkeleton span="sm:col-span-4" label="w-24" />
-              <FieldSkeleton span="sm:col-span-3" label="w-10" />
-              <FieldSkeleton span="sm:col-span-3" label="w-8" />
-              <FieldSkeleton span="sm:col-span-2" label="w-10" />
+              <div className="col-span-full flex flex-col gap-6 sm:flex-row">
+                <FieldSkeleton span="min-w-0 sm:flex-1" label="w-24" />
+                <FieldSkeleton span="sm:w-36 sm:shrink-0" label="w-10" />
+                <FieldSkeleton span="sm:w-36 sm:shrink-0" label="w-8" />
+                <FieldSkeleton span="sm:w-24 sm:shrink-0" label="w-10" />
+              </div>
             </div>
           </div>
           <div className="col-span-full -mt-2"><Skeleton className="h-8 w-44 rounded-full" /></div>
@@ -84,7 +85,7 @@ export function ProfileSkeleton() {
         </CardSkeleton>
         {/* Your answers for applications */}
         <CardSkeleton title="w-64" action="h-5 w-28" descriptionLines={2}>
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => <FieldSkeleton key={i} span="sm:col-span-4" label={i % 2 ? "w-36" : "w-28"} box="h-[68px]" hint="w-72" hintLines={[0, 3, 4].includes(i) ? 2 : 1} />)}
+          {[0, 1, 2, 3, 4, 5].map((i) => <FieldSkeleton key={i} span="sm:col-span-4" label={i % 2 ? "w-36" : "w-28"} box="h-[68px]" hint="w-72" hintLines={[0, 3, 4].includes(i) ? 2 : 1} />)}
         </CardSkeleton>
         {/* Your resume */}
         <CardSkeleton title="w-32" footer={false}>

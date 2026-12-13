@@ -2,6 +2,7 @@
 
 import { ProfileSkeleton } from "../components/skeletons/PageSkeletons";
 import AddressMap from "../components/AddressMap";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getIdToken } from "firebase/auth";
@@ -29,6 +30,7 @@ import { contactFromUser, downloadResumePdf, downloadResumeTex, profileToResume 
 import type { AuthUser, UserMeta } from "../types";
 import { schoolsFromSaved } from "../lib/education";
 import { formatPhone } from "../lib/phone";
+import { AVAILABILITY_OPTIONS, standardAvailability } from "../lib/availability";
 import { ASKS_AUTHORIZED, PERMANENT, SECTIONS, isUsCitizenship, mergeLoaded, sectionData, snapshots, toGithubSlug, toLinkedInSlug, type SectionKey } from "../lib/profileSections";
 import {
   type ParseResumeResponse,
@@ -120,7 +122,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         linkedin: toLinkedInSlug(meta.linkedin || ""),
         github: toGithubSlug(meta.github || ""),
         portfolio: meta.portfolio || "",
-        availability: meta.availability || "",
+        // One of the standard answers, whatever was typed before the list (the server reads it the same way).
+        availability: standardAvailability(meta.availability),
         hourlyRate: meta.hourlyRate || "",
         salaryExpectation: meta.salaryExpectation || "",
         visaType: meta.visaType || "",
@@ -151,10 +154,12 @@ export default function Profile({ user, userMeta }: ProfileProps) {
         certifications: (meta.certifications?.length ? meta.certifications : (savedResumeFull?.certifications || [])).join("\n"),
       };
       // The profile reloads after every save: each section takes the record's values or keeps what is on screen
-      // (lib/profileSections.ts mergeLoaded).
-      const merged = mergeLoaded(loaded, formRef.current, savedSnap.current);
-      // The form is filled from the user document once it loads.
-      setFormData(merged);
+      // (lib/profileSections.ts mergeLoaded). "What is on screen" is the state itself, handed to the updater: read
+      // from a ref kept by a later effect, it was the form of one render ago whenever the record changed in the
+      // same render as the form, and the reload then took the form it had just filled for unsaved typing of an
+      // empty one and put the empty one back (found 2026-12-12).
+      const savedBefore = { ...savedSnap.current };
+      setFormData((onScreen) => mergeLoaded(loaded, onScreen, savedBefore));
       // What is saved now, per section: a section whose fields differ from it has unsaved changes (autosave).
       savedSnap.current = snapshots(loaded);
     }
@@ -341,8 +346,32 @@ export default function Profile({ user, userMeta }: ProfileProps) {
                 )}
               </div>
             </FormField>
-            <FormField id="phone" label="Phone number" span="sm:col-span-3">
-              <TextInput id="phone" name="phone" type="tel" readOnly={!!user?.phoneNumber} title={user?.phoneNumber ? "Your sign-in phone number (see Settings, Sign-in methods)" : undefined} value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: formatPhone(e.target.value) })} autoComplete="tel" placeholder="+1 (555) 000-0000" />
+            {/* Not typed here, as the email is not (the owner, 2026-12-12): it is the phone the account signs in with,
+                added and checked by text message under Settings, Sign-in methods. */}
+            <FormField
+              id="phone"
+              label="Phone number"
+              span="sm:col-span-3"
+              hint={formData.phone ? undefined : <>None yet. Add one in <Link href="/settings" className="font-medium text-gray-900 underline-offset-4 hover:underline">Settings</Link>, under Sign-in methods.</>}
+            >
+              <div className="relative">
+                <TextInput
+                  id="phone"
+                  type="tel"
+                  value={formData.phone}
+                  readOnly
+                  aria-readonly="true"
+                  readOnlyStyle
+                  placeholder="No phone number"
+                  className={user?.phoneNumber ? "pr-11" : undefined}
+                />
+                {user?.phoneNumber && (
+                  <CheckCircle2
+                    className="pointer-events-none absolute right-3 top-1/2 size-5 -translate-y-1/2 text-emerald-500"
+                    aria-label="Phone number verified"
+                  />
+                )}
+              </div>
             </FormField>
 
             <FormField id="addressLine1" label="Address line 1" span="sm:col-span-3 sm:col-start-1">
@@ -359,7 +388,8 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               <TextInput id="region" name="region" type="text" value={formData.region} onChange={handleChange} />
             </FormField>
             <FormField id="country" label="Country" span="sm:col-span-2">
-              <TextInput id="country" name="country" type="text" value={formData.country} onChange={handleChange} autoComplete="country-name" placeholder="United States" />
+              {/* Not editable (the owner, 2026-12-12): JobWatch lists jobs in the United States. */}
+              <TextInput id="country" type="text" value={formData.country || "United States"} readOnly aria-readonly="true" readOnlyStyle />
             </FormField>
             <FormField id="postalCode" label="ZIP code" span="sm:col-span-2">
               <TextInput id="postalCode" name="postalCode" type="text" value={formData.postalCode} onChange={handleChange} />
@@ -459,8 +489,9 @@ export default function Profile({ user, userMeta }: ProfileProps) {
               </WithIcon>
             </FormField>
 
-            <FormField id="availability" label="Availability / start date" span="sm:col-span-3">
-              <TextInput id="availability" name="availability" type="text" value={formData.availability} onChange={handleChange} placeholder="Immediately / 2 weeks / 1 month…" />
+            {/* A list, not a box for anything (the owner, 2026-12-12): lib/availability.ts. */}
+            <FormField id="availability" label="Availability / start date" span="sm:col-span-3" hint="How soon you can start. A form that asks for a date gets the first Monday after it.">
+              <Dropdown id="availability" value={formData.availability} onChange={setField("availability")} placeholder="Not set" options={AVAILABILITY} />
             </FormField>
             <FormField id="hourlyRate" label="Hourly rate" span="sm:col-span-3">
               <TextInput id="hourlyRate" name="hourlyRate" type="text" value={formData.hourlyRate} onChange={handleChange} placeholder="75 USD per hour" />
@@ -580,6 +611,9 @@ const DISABILITIES: DropdownOption[] = [
   { value: "Yes, I have a disability (or previously had one)", mark: "♿" },
   { value: "Decline to self-identify", mark: "🤐" },
 ];
+
+/** When the person can start: the standard answers, the usual notice marked. */
+const AVAILABILITY: DropdownOption[] = AVAILABILITY_OPTIONS.map((value) => ({ value, ...(value === "2 weeks" ? { hint: "the usual notice" } : {}) }));
 
 /** A section with unsaved changes saves itself this long after the last edit in it. */
 const AUTOSAVE_MS = 3000;

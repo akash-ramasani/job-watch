@@ -32,13 +32,13 @@ interface SavedAnswersCardProps {
 }
 
 
-// Same list as functions/lib/apply/applicantNotes.cjs. Only what Personal
-// Information, Application Defaults and the resume have no box for.
+// Same list as functions/lib/apply/applicantNotes.cjs: only what the cards above and the resume have no box for.
+// "Connections and past history" is not on it (the owner, 2026-12-12): its answer is the same for everyone, and
+// the server gives it in fixed words (FIXED_NOTES there).
 const APPLICANT_QUESTIONS: ApplicantQuestion[] = [
   { key: "status", title: "Visa timeline", hint: "What the Yes/No answers can't say: your visa and its dates, for example on initial F-1 OPT since 2026, not yet on STEM OPT, eligible for the STEM extension through August 2029." },
   { key: "logistics", title: "Where and when you can work", hint: "Cities you would move to, office days a week, travel, evenings, weekends, early or late hours." },
   { key: "career", title: "Your career story", hint: "Why you are looking now, and the honest reason for any short job, gap or layoff." },
-  { key: "ties", title: "Connections and past history", hint: "Relatives or friends at companies you apply to (or \"none\"), companies you applied to before, side work, non-compete or other agreements." },
   { key: "stories", title: "Your best work, in your words", hint: "Two or three things you are proudest of: what you built, your part, the result. Used for \"proudest accomplishment\" and \"a time you…\" questions." },
   { key: "motivation", title: "What you want next", hint: "The problems, products and teams that excite you and why. Used for \"Why this company?\"." },
   { key: "other", title: "Anything else forms ask you", hint: "Languages, how you heard about jobs, or any answer you always want given." },
