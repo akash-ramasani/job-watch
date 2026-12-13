@@ -43,3 +43,28 @@ test("the protected-veteran question beside it is still the veteran answer (Comc
   assert.equal(eng.classifyQuestion(q), "eeoVeteran");
   assert.deepEqual(vals(eng, q), ["I am not a veteran"]);
 });
+
+// Orion Sleep, filled by hand from the form embedded on orionsleep.com/pages/careers (extension 1.12.148): the
+// tailored resume is made from the posting read at the page's address, and the tab's address names no posting, so the
+// uploaded resume went up. The frame's own address is the board's.
+test("a form in a frame asks for its tailored resume with the frame's address, which the server can read (Orion Sleep)", async () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const src = fs.readFileSync(path.join(__dirname, "../../extension/background.js"), "utf8");
+  const line = src.split("\n").find((l) => l.startsWith("const pageUrl = "));
+  assert.ok(line, "pageUrl is in background.js");
+  const pageUrl = new Function(`${line}; return pageUrl;`)();
+  const frame = "https://jobs.ashbyhq.com/orionsleep/485f1027-0eb6-43f6-9c72-0dbf3e053526/application?utm_source=1kBaVyWwvR&embed=js";
+  const tab = "https://orionsleep.com/pages/careers?ashby_jid=485f1027-0eb6-43f6-9c72-0dbf3e053526#open-positions";
+  assert.equal(pageUrl({ frameId: 7, url: frame, tab: { url: tab } }), frame);
+  // The top page of a tab is still the tab's own address, without its "#…".
+  assert.equal(pageUrl({ frameId: 0, url: "https://jobs.ashbyhq.com/argon-ai/1a44/application#jwforce", tab: { url: "https://jobs.ashbyhq.com/argon-ai/1a44/application#jwforce" } }), "https://jobs.ashbyhq.com/argon-ai/1a44/application");
+  assert.equal(pageUrl({ tab: { url: tab } }), tab.split("#")[0]);
+  // The server reads the posting from the frame's address and from nothing at the company's own page.
+  const { postingFromUrl } = require("../lib/apply/postingFromUrl.cjs");
+  const asked = [];
+  const fetchFn = async (u) => { asked.push(u); return { ok: true, json: async () => ({ jobs: [{ id: "485f1027-0eb6-43f6-9c72-0dbf3e053526", title: "Senior Software Engineer, Backend", location: "San Francisco", descriptionPlain: "Build the backend." }] }) }; };
+  const p = await postingFromUrl(pageUrl({ frameId: 7, url: frame, tab: { url: tab } }), fetchFn);
+  assert.equal(p.title, "Senior Software Engineer, Backend");
+  assert.deepEqual(asked, ["https://api.ashbyhq.com/posting-api/job-board/orionsleep"]);
+  assert.equal(await postingFromUrl(tab.split("#")[0], fetchFn), null);
+});

@@ -1023,8 +1023,10 @@ async function autoJobForTab(tabId) {
  *  Never for an auto-apply tab. The server then computes the whole application, not only "already applied". */
 const pageForced = (sender, message) => !message?.auto && /#.*jwforce/.test(`${sender?.url || ""} ${sender?.tab?.url || ""}`);
 /** The page's own address without its "#…": for a job JobWatch no longer holds, the tailored resume is made from
- *  the posting read at this address (functions tailoredResumeFile). */
-const pageUrl = (sender) => String(sender?.tab?.url || sender?.url || "").split("#")[0];
+ *  the posting read at this address (functions tailoredResumeFile). A form in a frame on a company's own careers page
+ *  gives the frame's address, which is the board's: the tab's (orionsleep.com/pages/careers) names no posting, and
+ *  Orion Sleep's application went up with the uploaded resume, not a tailored one (nightly audit 2026-12-13). */
+const pageUrl = (sender) => String((sender?.frameId ? sender?.url : "") || sender?.tab?.url || sender?.url || "").split("#")[0];
 /** Start making the job's tailored resume (runs alongside the answers). */
 function startTailored(sender, ref) {
   const jobP = autoJobForTab(sender?.tab?.id).catch(() => null);
