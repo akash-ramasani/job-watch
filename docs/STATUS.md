@@ -1,11 +1,11 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-12, 19:50 Pacific. Read this first in a new session.
+Last updated 2026-12-12, 20:17 Pacific. Read this first in a new session.
 
 ## Where things stand
 
-- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 19:44 PT, and
-  the extension is **1.12.145**.
+- **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 20:17 PT, and
+  the extension is **1.12.146**.
 - **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
   (95% without Oracle). The queue was empty at 04:12 PT.
 - **Nightly audit** runs at 3:00 AM from a launch agent on the owner's Mac
@@ -16,13 +16,14 @@ Last updated 2026-12-12, 19:50 Pacific. Read this first in a new session.
 
 | Area | Change |
 |---|---|
-| Profile | The Education card (`src/components/EducationCard.tsx`) has four headed groups (Schools, Test scores, Certifications, High school results), and each school is a block of its own. "Add school" is at the foot of the list and the new school opens above it; a school left empty goes when you move on and is never saved; removing a school asks first; arrows change the order (the first school answers "University", "Major" and "GPA"). |
+| Profile | The Education card (`src/components/EducationCard.tsx`) has four headed groups (Schools, Test scores, Certifications, High school results), and each school is a block of its own under a solid tag ("SCHOOL 1 OF 2", "LATEST"). "Add school" is at the foot of the list and the new school opens above it; a school left empty goes when you move on and is never saved; removing a school asks first; arrows change the order (the first school answers "University", "Major" and "GPA"). Start and End are picked by month (`kit/MonthField.tsx`), saved as "Aug 2024". |
+| Answers | Other names used: No for everyone. Name pronunciation: left empty, "N/A" where a form requires it. Both are in `FIXED_ANSWERS` and gone from the Profile; `generateNamePronunciation` is removed. |
 | Profile | The resume editor's list is headed "Education on your resume" and says which list forms use. Removing a job, project or school there asks first; empty rows are not saved. |
 | Profile | What each card saves and what a reload does to the form is `src/lib/profileSections.ts`, with tests. A card autosaves only when what it would write differs from the record. |
 | Names | `syncRecentJobsHourly` is `syncJobs` (it runs every minute). `requireOpenAI` is `requireAiClient`, `OPENAI_FAST_MODEL` / `OPENAI_CHAT_MODEL` are `FAST_MODEL` / `CHAT_MODEL` (the old env names are still read). On the site: `SiteHeader`, `SyncHistory`, `Users`, `landing/sections`. |
 | Removed | The answer bank (`learnAnswers`, `lib/apply/savedAnswers.cjs`, the extension's learning hook: nothing was learned since 2026-11-09), ten one-off server scripts from May, unused components, exports and dependencies. |
 | Docs | README, the headers of `functions/index.js` and of the extension's scripts, `worker/` and `mcp-server/` now describe what the code does (Claude for every AI feature, the sync every minute, Oracle and Rippling auto-apply). |
-| Tests | `npm test` at the root runs the website's tests (31); `cd functions && npm test` the server's (837, 3 skipped). |
+| Tests | `npm test` at the root runs the website's tests (36); `cd functions && npm test` the server's (838, 3 skipped). |
 | Repository | `extension/rules/block-mygreenhouse.json` is tracked (the manifest loads it; it was ignored by `*.json`). |
 
 ## Done in the session of 2026-12-11 / 12 (all live)
@@ -78,6 +79,9 @@ These change answers or behavior; do not guess them.
 
 ## Open engineering work (no decision needed)
 
+- **The replay's "today's rules" column is not all 0** (`node scripts/replay-history.mjs`, on the cached
+  applications, Dec 12 evening): usPerson 6, unrestricted 3, sponsorNo 8, currentLocation 2, ackNo 13. Seen, not
+  yet looked into; the same before and after that evening's rule changes. Legal-status checks: for the nightly audit.
 - **The 3 AM read spike** (110,000-126,000 reads in that hour): the nightly rebuild and the audit's own reads. The
   read meter will attribute tonight's; then make the rebuild cheaper.
 - **Watch the reads settle** after the sync change: `node scripts/read-report.mjs 60`; expected about
@@ -101,8 +105,8 @@ These change answers or behavior; do not guess them.
 ## Useful commands
 
 ```
-cd functions && npm test                                   # server tests (837, 3 skipped)
-npm test                                                   # website tests (31)
+cd functions && npm test                                   # server tests (838, 3 skipped)
+npm test                                                   # website tests (36)
 cd functions && npx firebase deploy --only functions --non-interactive --force
 npm run build                                              # website
 node scripts/read-report.mjs 60                            # reads by function and line, last hour
