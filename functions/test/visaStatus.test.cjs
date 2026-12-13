@@ -58,3 +58,48 @@ test("a U.S. citizen or green-card holder is authorized and needs no sponsorship
   const f1 = withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "F-1 OPT", workAuthorized: "Yes", requiresSponsorship: "Yes" });
   assert.deepEqual([f1.workAuthorized, f1.requiresSponsorship], ["Yes", "Yes"]);
 });
+
+// The owner, 2026-12-12: anyone who holds one of the statuses the Profile offers is authorized to work in the U.S.;
+// the Profile no longer asks them.
+test("every visa status the Profile offers means authorized to work, whatever was saved", async () => {
+  const { STATUSES } = require("../lib/apply/derivedStatus.cjs");
+  for (const status of Object.keys(STATUSES)) {
+    for (const saved of ["No", "", undefined, "Yes"]) {
+      const p = withDerivedStatus({ citizenshipCountry: "India", requiresSponsorship: "Yes", currentVisaStatus: status, workAuthorized: saved });
+      assert.equal(p.workAuthorized, "Yes", `${status}, saved ${JSON.stringify(saved)}`);
+    }
+  }
+  // Read from the older answers (an account saved before the one status existed): the same.
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", onStudentVisa: "Yes", optStage: "Initial OPT", workAuthorized: "No" }).workAuthorized, "Yes");
+  // On a form.
+  const q = pick("Are you legally authorized to work in the United States?", ["Yes", "No"]);
+  assert.equal(await ans(q, { currentVisaStatus: "F-1 OPT", workAuthorized: "No" }), "Yes");
+  assert.equal(await ans(q, { currentVisaStatus: "J-1", workAuthorized: "" }), "Yes");
+});
+
+test("a visa status does not change the sponsorship answer: that stays the person's own", () => {
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "F-1 STEM OPT", requiresSponsorship: "Yes", workAuthorized: "No" }).requiresSponsorship, "Yes");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "H-4 EAD", requiresSponsorship: "No" }).requiresSponsorship, "No");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "TN" }).requiresSponsorship, undefined, "not answered: not guessed");
+});
+
+test("with no status chosen, authorized to work stays the person's own answer", () => {
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", workAuthorized: "No" }).workAuthorized, "No");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", workAuthorized: "Yes" }).workAuthorized, "Yes");
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India" }).workAuthorized, undefined);
+  assert.equal(withDerivedStatus({ citizenshipCountry: "India", currentVisaStatus: "Tourist" }).workAuthorized, undefined, "not one of the Profile's statuses");
+});
+
+// The owner, 2026-12-12: Yes for everyone, so the Profile no longer asks.
+test("relocation, hybrid or in-office work, travel and a U.S. driver's license are Yes for everyone, whatever was saved", async () => {
+  const saved = { willingToRelocate: "No", willingToWorkHybrid: "No", willingToTravel: "No", driversLicense: "No" };
+  for (const user of [saved, {}, { willingToRelocate: "", driversLicense: "" }]) {
+    const p = withDerivedStatus({ citizenshipCountry: "India", ...user });
+    assert.deepEqual([p.willingToRelocate, p.willingToWorkHybrid, p.willingToTravel, p.driversLicense], ["Yes", "Yes", "Yes", "Yes"]);
+  }
+  const yn = (label) => pick(label, ["Yes", "No"]);
+  assert.equal(await ans(yn("Are you willing to relocate for this role?"), saved), "Yes");
+  assert.equal(await ans(yn("Are you able to be in the office three days a week?"), saved), "Yes");
+  assert.equal(await ans(yn("Are you willing and able to travel the required percentage of time for this role?"), saved), "Yes");
+  assert.equal(await ans(yn("Do you have a valid driver's license?"), saved), "Yes");
+});

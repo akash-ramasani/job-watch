@@ -5676,7 +5676,7 @@ exports.mapFormFields = onCall(
       availability: user.availability || "Immediately",
       workAuthorized: user.workAuthorized || "Yes",
       requiresSponsorship: user.requiresSponsorship || "No",
-      willingToRelocate: user.willingToRelocate || "No",
+      willingToRelocate: user.willingToRelocate || "Yes",
       willingToWorkHybrid: user.willingToWorkHybrid || "Yes",
       clearanceStatus: user.clearanceStatus || "None",
       eeoGender: user.eeoGender || "Decline to self-identify",

@@ -3,8 +3,9 @@
 // The Profile asks one thing about immigration status now: "Current visa status" (currentVisaStatus), with the
 // visa's expiry (visaExpiration, YYYY-MM-DD) and, on F-1 OPT, whether the person can get the STEM extension
 // (stemEligible). The older fields the answer code reads (onStudentVisa, currentlyH1B, optStage, visaStatus) follow
-// from it, and so do "Are you a U.S. Person for export control purposes?" and, for a U.S. citizen, green-card
-// holder, asylee or refugee, "Authorized to work?" (Yes) and "Need sponsorship?" (No):
+// from it, and so do "Are you a U.S. Person for export control purposes?", "Authorized to work?" (Yes for anyone
+// with a status, since 2026-12-12) and, for a U.S. citizen, green-card holder, asylee or refugee, "Need
+// sponsorship?" (No):
 //   - a U.S. citizen, a green-card holder, an asylee or a refugee is one: Yes;
 //   - anyone else is not: No. With no status saved, a Yes the person gave before is kept.
 // An account saved before the status existed is read from its old answers (F-1 Yes + "STEM OPT" → F-1 STEM OPT).
@@ -50,12 +51,15 @@ function statusOf(u) {
  * (2026-12-07): bound by a non-compete or similar agreement, worked for a government in the last 5 years, a board
  * seat / own business / second job, ever fired or asked to resign, a criminal conviction or indictment. And since
  * 2026-12-12 (the owner): no other names used (maiden or former names), and no name pronunciation given (left
- * empty, "N/A" where a form requires one: answer-engine.mjs). Whatever an older Profile saved is overridden.
+ * empty, "N/A" where a form requires one: answer-engine.mjs); and Yes for everyone: willing to relocate, open to
+ * hybrid or in-office work, willing to travel for work, holds a valid U.S. driver's license. Whatever an older
+ * Profile saved is overridden.
  */
 const FIXED_ANSWERS = Object.freeze({
   smsConsent: "Yes", aiUsageDisclosure: "No", aiConsent: "Yes", futureRolesConsent: "Yes",
   employmentAgreements: "No", priorGovernmentEmployment: "No", outsideActivities: "No", everTerminated: "No", criminalHistory: "No",
   otherNames: "No", namePronunciation: "",
+  willingToRelocate: "Yes", willingToWorkHybrid: "Yes", willingToTravel: "Yes", driversLicense: "Yes",
 });
 
 function withDerivedStatus(user) {
@@ -67,6 +71,10 @@ function withDerivedStatus(user) {
   // A U.S. citizen, green-card holder, asylee or refugee can work for any employer, with no sponsorship ever:
   // the Profile does not ask them.
   if (us || s.permanent) { out.workAuthorized = "Yes"; out.requiresSponsorship = "No"; }
+  // Anyone who holds one of the statuses the Profile offers is authorized to work in the U.S. (the owner,
+  // 2026-12-12): the Profile no longer asks them, and an older No is not used. Whether they need sponsorship is
+  // still their own answer. With no status chosen, "Authorized to work?" stays the person's own answer too.
+  else if (status) out.workAuthorized = "Yes";
   out.usPersonExportControl = us || s.permanent ? "Yes" : status ? "No" : yes(u.usPersonExportControl) ? "Yes" : "No";
   if (status) {
     out.onStudentVisa = s.student ? "Yes" : "No";

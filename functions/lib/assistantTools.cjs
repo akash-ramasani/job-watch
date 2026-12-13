@@ -20,6 +20,7 @@ const { classifyTitle, familiesForProfile, familyLabel, FAMILY_IDS } = require("
 const { CITY_COORDS, CITY_CANONICAL, STATE_TO_ABBR } = require("./locationNormalizer.cjs");
 const { needsSponsorship, standingOf, blockedReason } = require("./eligibility.cjs");
 const { recentTitlesOf, candidateYearsOf } = require("./jobFit.cjs");
+const { FIXED_ANSWERS } = require("./apply/derivedStatus.cjs");
 
 const ADMIN_UID = "7Tojjo8l5PZIYctPmdwncf7PC133";
 const PT = "America/Los_Angeles";
@@ -576,8 +577,9 @@ async function getMyProfile(ctx) {
     email: u.email || null,
     location: [u.city, u.region].filter(Boolean).join(", ") || u.location || null,
     metroAreas: Array.isArray(u.metroAreas) ? u.metroAreas : (u.metroArea ? [u.metroArea] : []),
-    willingToRelocate: u.willingToRelocate ?? null,
-    willingToWorkHybrid: u.willingToWorkHybrid ?? null,
+    // Yes for everyone (lib/apply/derivedStatus.cjs FIXED_ANSWERS), whatever an older Profile saved.
+    willingToRelocate: FIXED_ANSWERS.willingToRelocate,
+    willingToWorkHybrid: FIXED_ANSWERS.willingToWorkHybrid,
     needsVisaSponsorship: sponsorship,
     visaStatus: u.visaStatus || null,
     currentCompany: u.currentCompany || null,
@@ -690,7 +692,7 @@ async function buildSystemPrompt(ctx) {
     (u.city || u.region) ? `Lives in ${[u.city, u.region].filter(Boolean).join(", ")}` : null,
     Array.isArray(u.metroAreas) && u.metroAreas.length ? `Preferred metros: ${u.metroAreas.join(", ")}` : null,
     sponsorship ? "Needs visa sponsorship: jobs that require citizenship, clearance or say no sponsorship are hidden from them." : "Does not need visa sponsorship.",
-    u.willingToRelocate != null ? `Willing to relocate: ${u.willingToRelocate}` : null,
+    `Willing to relocate: ${FIXED_ANSWERS.willingToRelocate}`,
   ].filter(Boolean).join("\n");
 
   return `You are JobWatch AI, the in-app assistant of JobWatch, a personal job tracker that watches about 1,300 company career sites (Greenhouse, Ashby, Lever, Workday, SmartRecruiters and more), stores every posting from the last 3 days, and scores each one against the user's resume (0-100 match score).

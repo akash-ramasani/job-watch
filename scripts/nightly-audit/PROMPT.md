@@ -43,8 +43,9 @@ Look at applications whose `updatedAt` or `submittedAt` is in the last 24 hours.
    each other, with the city its Location box and resume header give, and with the Profile:
    - where the person is: no answer may say they are not in the city the Location box gives, or not in their own
      city or metro (the Bay Area for San Francisco); "commute / based in / located in / near <that city>" is Yes;
-   - relocation: never "not open / unable to relocate" while the Profile says they would relocate;
-   - hybrid / on-site: never "unable" while the Profile says they can;
+   - relocation: never "not open / unable to relocate" (willing to relocate is Yes for everyone since 2026-12-12,
+     `FIXED_ANSWERS`);
+   - hybrid / on-site: never "unable" (Yes for everyone, the same; so are travel and a U.S. driver's license);
    - years: every years answer, bucket or number, holds 5.8 (and per-technology years the resume's dates);
    - pay: every pay question gets the Profile's number (yearly unless it asks hourly), never a dodge;
    - the same question asked twice answered the same way; a written explanation never contradicting the Yes/No
