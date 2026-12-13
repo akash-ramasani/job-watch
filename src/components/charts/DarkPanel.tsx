@@ -80,25 +80,18 @@ export function DarkFigures({ items }: { items: { name: string; value: number; c
 
 export type DarkPoint = { label: string; value: number; rows?: { name: string; value: number; color: string }[] };
 
-/** A stretch of the line that is shaded: the first and last point it covers (their places in the data). */
+/** A stretch of the line in the second colour: the first and last point it covers (their places in the data). */
 export type DarkBand = { from: number; to: number };
-// The shade is on the line itself (the owner, 2026-12-12: not a bar down the chart): a wide, soft white stroke
-// under the line, following its curve, like a highlighter. Light on the ink panel, never a darker patch.
-const SHADE = "#ffffff";
-const SHADE_OPACITY = 0.22;
-const SHADE_WIDTH = 14;
-// The shade tails off just past each end (this much of the gap between two points), so it ends softly and not in a
-// straight cut across a steep part of the line.
-const SHADE_TAIL = 0.4;
+// The line itself changes colour over a stretch (the owner, 2026-12-12: no bar down the chart and no thicker line,
+// "just a different shade from Monday to Friday"): the same 2px line, in a light amber (the panel's warm glow)
+// where the rest of it is white.
+const STRETCH = "#fcd34d";
 
-/** What the shade on the line stands for, in a row above the chart ("Monday to Friday"): a piece of shaded line. */
+/** What the second colour of the line stands for, in a row above the chart ("Monday to Friday"). */
 export function DarkBandKey({ label }: { label: string }) {
   return (
     <p className="mb-4 flex items-center gap-2.5 text-xs text-white/60">
-      <span aria-hidden className="relative block h-3 w-7">
-        <span className="absolute inset-0 rounded-[3px]" style={{ backgroundColor: SHADE, opacity: SHADE_OPACITY }} />
-        <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-white" />
-      </span>
+      <span aria-hidden className="block h-0.5 w-6 rounded-full" style={{ backgroundColor: STRETCH }} />
       {label}
     </p>
   );
@@ -129,14 +122,22 @@ function Tip({ active, payload, unit }: TipProps) {
   );
 }
 
-/** The smooth white line with a soft fill, its last point marked as on the Dashboard. `bands` shades stretches of
- *  the line itself, from one point to another (each Monday to Friday on Applications submitted). */
+/** The smooth white line with a soft fill, its last point marked as on the Dashboard. `bands` are the stretches of
+ *  the line drawn in its second colour, from one point to another (each Monday to Friday on Applications submitted). */
 export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: DarkPoint[]; unit: string; id: string; height?: number; bands?: DarkBand[] }) {
   const last = data.length - 1;
-  // The points by their place in the data: a label ("Dec 7") comes round again after a year, and a shade is drawn
+  // The points by their place in the data: a label ("Dec 7") comes round again after a year, and a stretch runs
   // from one place to another.
   const rows = data.map((d, i) => ({ ...d, i }));
-  const shaded = last > 0 ? bands.filter((b) => b.to > b.from && b.from >= 0 && b.to <= last) : [];
+  const stretches = last > 0 ? bands.filter((b) => b.to > b.from && b.from >= 0 && b.to <= last) : [];
+  // The last point's mark and the hovered point's, on whichever line is drawn last, so no line runs over them.
+  const dots = {
+    activeDot: { r: 5, fill: "#ffffff", stroke: "#1a1919", strokeWidth: 3 },
+    dot: (p: { index?: number; cx?: number; cy?: number }) =>
+      p.index === last && p.cx != null && p.cy != null
+        ? <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill="#ffffff" stroke="rgba(255,255,255,0.25)" strokeWidth={6} />
+        : <g key={`d${p.index}`} />,
+  };
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={rows} margin={{ top: 10, right: 10, left: -12, bottom: 0 }}>
@@ -145,17 +146,17 @@ export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: D
             <stop offset="0" stopColor="#ffffff" stopOpacity={0.28} />
             <stop offset="1" stopColor="#ffffff" stopOpacity={0} />
           </linearGradient>
-          {/* The shade's colour along the line, left to right: there on each stretch, fading to nothing just past its
-              ends. The points are evenly spaced, so a point's place in the data is its place along the line. */}
-          {shaded.length > 0 && (
-            <linearGradient id={`${id}-shade`} x1="0" y1="0" x2="1" y2="0">
-              {shaded.flatMap((b) => {
-                const at = (i: number) => Math.min(1, Math.max(0, i / last));
+          {/* The second colour along the line, left to right: there on each stretch, nothing between them. The points
+              are evenly spaced, so a point's place in the data is its place along the line. */}
+          {stretches.length > 0 && (
+            <linearGradient id={`${id}-stretch`} x1="0" y1="0" x2="1" y2="0">
+              {stretches.flatMap((b) => {
+                const from = b.from / last, to = b.to / last;
                 return [
-                  <stop key={`${b.from}a`} offset={at(b.from - SHADE_TAIL)} stopColor={SHADE} stopOpacity={0} />,
-                  <stop key={`${b.from}b`} offset={at(b.from)} stopColor={SHADE} stopOpacity={SHADE_OPACITY} />,
-                  <stop key={`${b.from}c`} offset={at(b.to)} stopColor={SHADE} stopOpacity={SHADE_OPACITY} />,
-                  <stop key={`${b.from}d`} offset={at(b.to + SHADE_TAIL)} stopColor={SHADE} stopOpacity={0} />,
+                  <stop key={`${b.from}a`} offset={from} stopColor={STRETCH} stopOpacity={0} />,
+                  <stop key={`${b.from}b`} offset={from} stopColor={STRETCH} stopOpacity={1} />,
+                  <stop key={`${b.from}c`} offset={to} stopColor={STRETCH} stopOpacity={1} />,
+                  <stop key={`${b.from}d`} offset={to} stopColor={STRETCH} stopOpacity={0} />,
                 ];
               })}
             </linearGradient>
@@ -165,23 +166,6 @@ export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: D
         <XAxis dataKey="i" tickFormatter={(i: number) => rows[i]?.label ?? ""} tick={TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
         <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} width={44} />
         <Tooltip cursor={{ stroke: "rgba(255,255,255,0.3)", strokeWidth: 1 }} content={<Tip unit={unit} />} />
-        {/* The same line again, wide and soft, drawn first so the line itself runs over it: it shows only where
-            its colour is (the gradient above), so it is exactly the line's own curve on those stretches. */}
-        {shaded.length > 0 && (
-          <Area
-            type="monotone"
-            dataKey="value"
-            stroke={`url(#${id}-shade)`}
-            strokeWidth={SHADE_WIDTH}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-            dot={false}
-            activeDot={false}
-            tooltipType="none"
-            legendType="none"
-          />
-        )}
         <Area
           type="monotone"
           dataKey="value"
@@ -189,12 +173,23 @@ export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: D
           strokeWidth={2}
           strokeLinecap="round"
           fill={`url(#${id})`}
-          activeDot={{ r: 5, fill: "#ffffff", stroke: "#1a1919", strokeWidth: 3 }}
-          dot={(p: { index?: number; cx?: number; cy?: number }) =>
-            p.index === last && p.cx != null && p.cy != null
-              ? <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill="#ffffff" stroke="rgba(255,255,255,0.25)" strokeWidth={6} />
-              : <g key={`d${p.index}`} />}
+          {...(stretches.length > 0 ? { dot: false, activeDot: false } : dots)}
         />
+        {/* The same line again, the same width, over the white one: it shows only where its colour is (the gradient
+            above), so the line is one line that changes colour. The white line stays whole under it. */}
+        {stretches.length > 0 && (
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke={`url(#${id}-stretch)`}
+            strokeWidth={2}
+            strokeLinecap="butt"
+            fill="none"
+            tooltipType="none"
+            legendType="none"
+            {...dots}
+          />
+        )}
       </AreaChart>
     </ResponsiveContainer>
   );
