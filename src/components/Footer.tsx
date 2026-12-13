@@ -1,6 +1,6 @@
-import { FooterSection } from "./landing/optimus";
+import { FooterSection } from "./landing/sections";
 
-// The signed-in footer: the landing page's (v0-optimus-delta.vercel.app's footer, components/landing/optimus.js),
+// The signed-in footer: the landing page's (v0-optimus-delta.vercel.app's footer, components/landing/sections.js),
 // with the pages this person can open, so both footers look the same, wave moving as there. The wave draws only while
 // it is on screen, 30 times a second (runCanvas), so a page left open for hours with the footer out of view costs nothing.
 const PAGES = [

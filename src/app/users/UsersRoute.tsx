@@ -1,8 +1,8 @@
 "use client";
 
 import { RequireAdmin } from "@/components/auth/guards";
-import AdminUsers from "@/views/AdminUsers";
+import Users from "@/views/Users";
 
 export default function UsersRoute() {
-  return <RequireAdmin>{({ user }) => <AdminUsers user={user} />}</RequireAdmin>;
+  return <RequireAdmin>{({ user }) => <Users user={user} />}</RequireAdmin>;
 }

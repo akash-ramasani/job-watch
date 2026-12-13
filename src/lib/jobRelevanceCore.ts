@@ -1,4 +1,4 @@
-// Pure relevance check (no Firebase), shared by the app and scripts. See jobRelevance.js.
+// Pure relevance check (no Firebase), shared by the app and scripts. See jobRelevance.ts.
 
 import type { Job, JobScoreEntry } from "../types";
 

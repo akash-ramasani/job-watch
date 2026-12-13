@@ -1,7 +1,6 @@
 // Shapes used by the signed-out pages (landing, login, signup, extension auth)
 // and by the hero map shown on the landing page and the dashboard.
 
-import type { ReactNode } from "react";
 import type { Timestamp } from "firebase/firestore";
 import type { AccountType, FirestoreDate, Job } from "./index";
 
@@ -105,44 +104,4 @@ export interface CreateExtensionCodeResponse {
   ok?: boolean;
   code?: string;
   error?: string;
-}
-
-// ── Landing page content ─────────────────────────────────────────────────────
-
-export interface LandingFeature {
-  icon: ReactNode;
-  title: string;
-  desc: string;
-}
-
-export interface LandingStep {
-  step: string;
-  title: string;
-  desc: string;
-  icon?: ReactNode;
-}
-
-export interface LandingPlan {
-  name: string;
-  price: string;
-  period: string;
-  desc: string;
-  features: string[];
-  cta: string;
-  highlight: boolean;
-}
-
-export interface LandingStat {
-  value: string;
-  label: string;
-}
-
-export interface FeaturedCompany {
-  name: string;
-  domain: string;
-}
-
-export interface DemoChartPoint {
-  label: string;
-  written: number;
 }

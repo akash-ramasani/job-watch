@@ -27,9 +27,6 @@ export const OG_IMAGE = {
   alt: "JobWatch: never miss a job opportunity again. The JobWatch lighthouse logo beside the headline.",
 };
 
-/** Pages a visitor can open without an account. */
-export const PUBLIC_ROUTES = ["/", "/login", "/signup", "/forgot-password"] as const;
-
 /** Pages that only make sense after sign-in; kept out of search results. */
 export const PRIVATE_ROUTES = [
   "/jobs",
@@ -137,14 +134,6 @@ export const LANDING_FEATURES = [
     title: "Mobile Ready",
     description: "Responsive design for phone, tablet and desktop.",
   },
-] as const;
-
-/** The figures in the landing page's stats row (shown there from this list). */
-export const LANDING_STATS = [
-  { value: "28K+", label: "Job Postings Monitored" },
-  { value: "4,700+", label: "Companies Tracked" },
-  { value: "28", label: "Job Board Platforms" },
-  { value: "~3 min", label: "Median Time to Spot a New Posting" },
 ] as const;
 
 /**

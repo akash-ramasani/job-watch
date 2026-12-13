@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import RampHeader, { HeaderButton } from "../components/header/RampHeader";
+import SiteHeader, { HeaderButton } from "../components/header/SiteHeader";
 import {
   HeroSection,
   FeaturesSection,
@@ -16,10 +16,10 @@ import {
   PricingSection,
   CtaSection,
   FooterSection,
-} from "../components/landing/optimus";
+} from "../components/landing/sections";
 
-// The landing page: v0-optimus-delta.vercel.app's page, section for section (components/landing/optimus.js), with
-// JobWatch's copy; its navigation is the site header (header/RampHeader), which is the same component.
+// The landing page: v0-optimus-delta.vercel.app's page, section for section (components/landing/sections.js), with
+// JobWatch's copy; its navigation is the site header (header/SiteHeader), which is the same component.
 //
 // It has no splash screen (it had one until 2026-12-09): the cover was part of the server's HTML and stayed for two
 // seconds after the page's JavaScript had loaded, so the page a visitor waited for was already there, hidden: 2.7s
@@ -34,7 +34,7 @@ export default function LandingPage() {
 
   return (
     <main className="noise-overlay relative min-h-screen overflow-x-hidden bg-background text-foreground">
-      <RampHeader
+      <SiteHeader
         flush
         links={[
           { href: "#features", label: "Features" },

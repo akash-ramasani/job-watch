@@ -7,8 +7,8 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firestore";
 import { ADMIN_UID } from "../lib/constants";
 import { isRelatedJob, useJobTypes, standingFor } from "../lib/jobRelevance";
-import type { AuthUser, FirestoreDate, JobScoreEntry, UserMeta } from "../types";
-import type { BubblePosition, BubblePositions, CompanyStatsDoc, MapClustersDoc, RecentJob, RecentJobsDoc } from "../types/landing";
+import type { AuthUser, JobScoreEntry, UserMeta } from "../types";
+import type { BubblePositions, RecentJob, RecentJobsDoc } from "../types/landing";
 
 /* ── Utility helpers ──────────────────────────────────────── */
 

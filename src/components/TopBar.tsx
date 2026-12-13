@@ -3,10 +3,10 @@
 import { usePathname } from "next/navigation";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
-import RampHeader, { HeaderButton, type HeaderLink } from "./header/RampHeader";
+import SiteHeader, { HeaderButton, type HeaderLink } from "./header/SiteHeader";
 import type { AuthUser, UserMeta } from "../types";
 
-// The signed-in header: the shared site header (header/RampHeader) with the
+// The signed-in header: the shared site header (header/SiteHeader) with the
 // app's pages, the extension dot, Profile and Sign out.
 
 interface TopBarProps {
@@ -42,7 +42,7 @@ export default function TopBar({ user, onLogout, extInstalled }: TopBarProps) {
   };
 
   return (
-    <RampHeader
+    <SiteHeader
       links={links}
       activeHref={pathname}
       actions={

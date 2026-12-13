@@ -154,7 +154,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [myScores, setMyScores] = useState<Record<string, JobScore | undefined>>({}); // { [jobId]: { score, reason } }
   const [hasResume, setHasResume] = useState<boolean | null>(null); // null = not known yet
-  // Only jobs related to this user are listed (see lib/jobRelevance.js).
+  // Only jobs related to this user are listed (see lib/jobRelevance.ts).
   const jobTypes = useJobTypes(user?.uid);
   const relevance = useMemo(() => ({ needsSponsorship: standingFor(userMeta) }), [userMeta]);
   const [loading, setLoading] = useState(true);

@@ -3,14 +3,13 @@
 // SkipCompaniesCard — companies this person never wants to apply to
 // (settings/preferences.excludedCompanies, the same list as "Hide company" on
 // the Jobs page). Their jobs leave the Jobs page and auto-apply skips them.
-// Matched by name as typed: "CVS" covers "CVS Health" (lib/companyExclude.js).
+// Matched by name as typed: "CVS" covers "CVS Health" (lib/companyExclude.ts).
 import { useEffect, useState, type FormEvent } from "react";
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
 import { db } from "../firestore";
 import { useToast } from "./Toast/ToastProvider";
 import { track } from "../lib/analytics";
 import type { AuthUser } from "../types";
-import { X } from "lucide-react";
 import { ActionButton, RemovableChip, SectionCard, TextInput } from "./kit";
 
 export default function SkipCompaniesCard({ user }: { user: Pick<AuthUser, "uid"> }) {

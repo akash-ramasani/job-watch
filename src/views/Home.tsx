@@ -12,7 +12,7 @@ import KeepWarm from "../components/auth/KeepWarm";
 import type { AuthUser, UserMeta } from "../types";
 import type { BubblePositions } from "../types/landing";
 import DotField from "../components/DotField";
-import { HeroSection } from "../components/landing/optimus";
+import { HeroSection } from "../components/landing/sections";
 
 // The map is for wide screens: below 768px it is not shown, and its code (Leaflet) is not even loaded.
 const WIDE = "(min-width: 768px)";

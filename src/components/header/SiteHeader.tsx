@@ -68,7 +68,7 @@ export function HeaderButton({
   );
 }
 
-export default function RampHeader({
+export default function SiteHeader({
   links,
   actions,
   menuButtons = [],

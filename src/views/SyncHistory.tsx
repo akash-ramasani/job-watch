@@ -6,7 +6,7 @@ import { db } from "../firestore";
 import { collection, query, orderBy, limit, onSnapshot, doc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
 import { ADMIN_UID } from "../lib/constants";
-import type { AuthUser, DropReason, FetchRun, FirestoreDate } from "../types";
+import type { AuthUser, DropReason, SyncRun, FirestoreDate } from "../types";
 import { hasToDate, type SyncChartPoint } from "../types/admin";
 import dynamic from "next/dynamic";
 
@@ -69,8 +69,8 @@ const DROP_LABEL: Record<DropReason, string> = {
 };
 const DROP_ORDER = Object.keys(DROP_LABEL) as DropReason[];
 
-export default function FetchHistory({ user }: { user: AuthUser }) {
-  const [runs, setRuns] = useState<FetchRun[]>([]);
+export default function SyncHistory({ user }: { user: AuthUser }) {
+  const [runs, setRuns] = useState<SyncRun[]>([]);
   const [runsLoaded, setRunsLoaded] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [dropDays, setDropDays] = useState<Record<string, Partial<Record<DropReason, number>>>>({});
@@ -93,7 +93,7 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
     const ref = collection(db, "users", ADMIN_UID, "syncRuns");
     const q = query(ref, orderBy("ranAt", "desc"), limit(60));
     return onSnapshot(q, (snap) => {
-      setRuns(snap.docs.map((d): FetchRun => ({ id: d.id, ...d.data() })));
+      setRuns(snap.docs.map((d): SyncRun => ({ id: d.id, ...d.data() })));
       setRunsLoaded(true);
     });
   }, [user?.uid]);
@@ -123,7 +123,7 @@ export default function FetchHistory({ user }: { user: AuthUser }) {
   }, [runs]);
 
 
-  const renderRunItem = (r: FetchRun) => {
+  const renderRunItem = (r: SyncRun) => {
     const isOpen = openId === r.id;
 
     const isManual = String(r.source || "").toLowerCase().match(/manual|runsyncnow|http/);

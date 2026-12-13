@@ -32,4 +32,3 @@ export const JOB_TYPES = [
   { id: "engineering_general", label: "Other engineering" },
 ];
 
-export const jobTypeLabel = (id) => JOB_TYPES.find((t) => t.id === id)?.label || id;

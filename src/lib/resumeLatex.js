@@ -1,8 +1,9 @@
 // resumeLatex.js — render a tailored resume as LaTeX in the user's own resume
 // template (the \resumeSubheading / \resumeItem / \resumeProjectHeading
 // layout), so the .tex drops straight into Overleaf and compiles to the same
-// look as their hand-written resume. Pure functions, no DOM: also used by
-// scripts/test-tailored-resume.mjs to compile-check real output.
+// look as their hand-written resume. Pure functions, no DOM: the browser offers
+// the .tex as a download, and the server (functions/lib/resumeLatex.mjs, a copy
+// of this file) writes the one it compiles to the PDF.
 
 // pdfTeX (Overleaf's default) gets the glyph-to-unicode map for copy/paste
 // and ATS parsing; XeTeX (Tectonic, our server compile) skips those lines.

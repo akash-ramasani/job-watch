@@ -6,4 +6,3 @@ export interface JobType {
 }
 
 export const JOB_TYPES: JobType[];
-export const jobTypeLabel: (id: string) => string;

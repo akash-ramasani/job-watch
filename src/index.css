@@ -61,7 +61,7 @@
   --color-hd-fg: lab(1.55178% .640653 1.00339);
   --color-hd-bg: lab(98.2705% -.00652671 .761843);
   --color-hd-muted: lab(36.1551% 3.53254 6.77581);
-  /* The landing page (components/landing/optimus.js): v0-optimus-delta.vercel.app's own colour and type tokens, as
+  /* The landing page (components/landing/sections.js): v0-optimus-delta.vercel.app's own colour and type tokens, as
      its stylesheet sets them (shadcn names), so its components render exactly as there. */
   --color-background: #fafaf9; --color-foreground: #080503; --color-card: #fff; --color-card-foreground: #080503;
   --color-popover: #fff; --color-popover-foreground: #080503; --color-primary: #080503; --color-primary-foreground: #fafaf9;
@@ -332,7 +332,7 @@ a[role="button"]:active,
 }
 
 
-/* ── Site header (components/header/RampHeader.tsx), after ramp.com ──
+/* ── Site header (components/header/SiteHeader.tsx), after ramp.com ──
    Hover/focus behaviour and the menu button, from Ramp's navbar stylesheet. */
 .rh { --rh-ink: #1a1919; --rh-hushed: rgb(10 10 10 / 0.6); }
 .rh-list .rh-trigger { color: var(--rh-ink); transition: color .24s cubic-bezier(.45,.05,.55,.95); }

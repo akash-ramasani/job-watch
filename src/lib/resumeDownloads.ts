@@ -1,4 +1,4 @@
-// resumeDownloads.js — turn a resume into a file the user can download.
+// resumeDownloads.ts — turn a resume into a file the user can download.
 // Shared by the Profile page (your resume) and the Jobs page (a resume
 // tailored to one job), so both produce identical files.
 //

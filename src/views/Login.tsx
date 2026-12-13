@@ -93,7 +93,7 @@ export default function Login() {
     setErr("");
     setBusy(true);
     try {
-      // Sign in — useSessionGuard (in App.jsx) handles registerSession automatically
+      // Sign in — useSessionGuard (in components/shell/AppShell.tsx) handles registerSession automatically
       // after the user object becomes available. DO NOT call registerSession here;
       // a duplicate call would race and eject the device we just logged in on.
       await persist();

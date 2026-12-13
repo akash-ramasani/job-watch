@@ -1,4 +1,4 @@
-// Types for the landing page's sections (optimus.js, the reference's compiled components).
+// Types for the landing page's sections (sections.js, the reference's compiled components).
 import type { FC } from "react";
 
 type Link = { name: string; href: string; badge?: string };

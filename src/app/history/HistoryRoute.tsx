@@ -1,8 +1,8 @@
 "use client";
 
 import { RequireAdmin } from "@/components/auth/guards";
-import FetchHistory from "@/views/FetchHistory";
+import SyncHistory from "@/views/SyncHistory";
 
 export default function HistoryRoute() {
-  return <RequireAdmin>{({ user }) => <FetchHistory user={user} />}</RequireAdmin>;
+  return <RequireAdmin>{({ user }) => <SyncHistory user={user} />}</RequireAdmin>;
 }

@@ -7,7 +7,7 @@ import { DataCacheProvider } from "../contexts/DataCacheContext";
 import { AuthProvider } from "../contexts/AuthContext";
 import AppShell from "../components/shell/AppShell";
 
-/** Everything the old `main.jsx` + `App.jsx` wrapped around the routes. */
+/** What wraps every route: error boundary, data cache, toasts, sign-in state, and the app shell. */
 export default function Providers({ children }: { children: ReactNode }) {
   return (
     <ErrorBoundary>

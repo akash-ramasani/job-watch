@@ -114,7 +114,7 @@ export default function AddressMap({ address }: { address: AddressParts }) {
 
   // The data around the place: the files the view covers (four or six, a few KB each).
   useEffect(() => {
-    if (!place) { setCells(null); return; }
+    if (!place) return; // nothing is drawn without a place (paths below), whatever data is still held
     let alive = true;
     cellsAround(place, 1.2, 0.6).then((c) => { if (alive) setCells(c); });
     return () => { alive = false; };

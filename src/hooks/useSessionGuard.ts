@@ -1,5 +1,5 @@
 /**
- * useSessionGuard.js — Single-session enforcement hook.
+ * useSessionGuard.ts — Single-session enforcement hook.
  *
  * DESIGN PRINCIPLES:
  * ─────────────────────────────────────────────────────────────────────────────
@@ -46,7 +46,6 @@ type SessionMessage =
 
 const SESSION_KEY       = "jw_session_token";
 const BROADCAST_CHANNEL = "jw_session";
-const HEARTBEAT_MS      = 60_000; // check every 60s (was 30s — less aggressive)
 const REGISTER_URL      =
   process.env.NEXT_PUBLIC_REGISTER_SESSION_URL ||
   "https://us-central1-greenhouse-jobs-scrapper.cloudfunctions.net/registerSession";

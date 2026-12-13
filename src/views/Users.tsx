@@ -247,7 +247,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
           >
             {!createdCode ? (
               <form onSubmit={handleCreate}>
-                {/* Header strip — matches AdminUsers section cards */}
+                {/* Header strip — matches Users section cards */}
                 <div className="px-6 py-5 sm:px-8 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-4">
                   <div className="min-w-0">
                     <DialogTitle as="h2" className="text-base font-semibold text-gray-900">
@@ -395,7 +395,7 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
 }
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
-export default function AdminUsers({ user }: { user: AuthUser }) {
+export default function Users({ user }: { user: AuthUser }) {
   const [usersList, setUsersList] = useState<AdminUserListRow[]>([]);
   // Who is online, live: the user documents carry each person's heartbeat and sign-ins. The clock moves every half
   // minute so "Active 3m ago" and the end of the online window show without a change in the data.
@@ -408,7 +408,7 @@ export default function AdminUsers({ user }: { user: AuthUser }) {
       snap.forEach((d) => { next[d.id] = presenceOf(d.data() as AdminUserDoc); });
       setPresence(next);
       setNowMs(Date.now());
-    }, (err) => console.warn("AdminUsers: presence subscription failed", err));
+    }, (err) => console.warn("Users: presence subscription failed", err));
     return () => { clearInterval(tick); stop(); };
   }, []);
   const [invitesList, setInvitesList] = useState<Invite[]>([]);
