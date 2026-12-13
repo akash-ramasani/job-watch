@@ -1,11 +1,11 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-12, 21:42 Pacific. Read this first in a new session.
+Last updated 2026-12-12, 21:50 Pacific. Read this first in a new session.
 
 ## Where things stand
 
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 12 at 21:42 PT, and
-  the extension is **1.12.149**.
+  the extension is **1.12.150**.
 - **Auto-apply** submitted 110 applications in the 24 hours to the Dec 12 audit; 84% went in on the first try
   (95% without Oracle). The queue was empty at 04:12 PT.
 - **Nightly audit** runs at 3:00 AM from a launch agent on the owner's Mac
@@ -20,6 +20,7 @@ Last updated 2026-12-12, 21:42 Pacific. Read this first in a new session.
 | Header | The black pill at the right is the account menu (`src/components/header/AccountMenu.tsx`): Profile, Settings, Log out (on phones, three pills under the page links). |
 | Settings | New page `/settings` (`src/views/Settings.tsx`): notifications, AI features, job types, companies to skip, user ID, sign-in methods, password, two-factor, login history, delete account. They were the lower half of Profile, which keeps what applications are filled with. |
 | Extension | 1.12.148: a form embedded on a company's own careers page gets the Autofill card (Ashby on orionsleep.com, Greenhouse on careers.airbnb.com). The Ashby script is on every Ashby page and frame and offers the card whenever a form is on it (also after a posting's "Application" tab); the card of a form in a frame is drawn by the tab's top page (`content/notify.js`, `content/notify-host.js`, `cardToTop` in `background.js`), so it stays in view. Tried in a test browser without a JobWatch sign-in: the card appears and its button reaches the frame; a real fill of an embedded form has not been watched yet. |
+| Extension | 1.12.150: after the extension is updated or reloaded, the JobWatch tabs already open are linked to it again (`rebridgeOpenTabs` in `background.js`). Before, such a tab's sign-in or sign-out never reached the extension until the page was refreshed: on Dec 12 a Log out in Edge left the popup showing the account. |
 | Header | Many links (the admin's six) switch to the menu icon below 1024px, where they ran into the wordmark at 768px. On phones under 360px the three account pills show their icons. |
 | Answers | Yes for everyone, and gone from the Profile: willing to relocate, open to hybrid or in-office work, willing to travel, a valid U.S. driver's license (`FIXED_ANSWERS`). Authorized to work in the US is Yes for anyone with a visa status chosen other than J-1 (`withDerivedStatus`); the Profile asks it only while no status is chosen, or on J-1 (an exchange visitor works only as their program's sponsor authorizes). Sponsorship stays the person's own answer. |
 | Header | The account menu closes when the page is scrolled. |
