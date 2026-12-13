@@ -80,23 +80,6 @@ export function DarkFigures({ items }: { items: { name: string; value: number; c
 
 export type DarkPoint = { label: string; value: number; rows?: { name: string; value: number; color: string }[] };
 
-/** A stretch of the line in the second colour: the first and last point it covers (their places in the data). */
-export type DarkBand = { from: number; to: number };
-// The line itself changes colour over a stretch (the owner, 2026-12-12: no bar down the chart and no thicker line,
-// "just a different shade from Monday to Friday"): the same 2px line, in a light amber (the panel's warm glow)
-// where the rest of it is white.
-const STRETCH = "#fcd34d";
-
-/** What the second colour of the line stands for, in a row above the chart ("Monday to Friday"). */
-export function DarkBandKey({ label }: { label: string }) {
-  return (
-    <p className="mb-4 flex items-center gap-2.5 text-xs text-white/60">
-      <span aria-hidden className="block h-0.5 w-6 rounded-full" style={{ backgroundColor: STRETCH }} />
-      {label}
-    </p>
-  );
-}
-
 interface TipProps { active?: boolean; payload?: ReadonlyArray<{ payload?: DarkPoint }>; unit: string }
 
 /** The light tooltip on the ink panel: the label, the number, and its parts when it has them. */
@@ -122,48 +105,20 @@ function Tip({ active, payload, unit }: TipProps) {
   );
 }
 
-/** The smooth white line with a soft fill, its last point marked as on the Dashboard. `bands` are the stretches of
- *  the line drawn in its second colour, from one point to another (each Monday to Friday on Applications submitted). */
-export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: DarkPoint[]; unit: string; id: string; height?: number; bands?: DarkBand[] }) {
+/** The smooth white line with a soft fill, its last point marked as on the Dashboard. */
+export function DarkArea({ data, unit, id, height = 240 }: { data: DarkPoint[]; unit: string; id: string; height?: number }) {
   const last = data.length - 1;
-  // The points by their place in the data: a label ("Dec 7") comes round again after a year, and a stretch runs
-  // from one place to another.
-  const rows = data.map((d, i) => ({ ...d, i }));
-  const stretches = last > 0 ? bands.filter((b) => b.to > b.from && b.from >= 0 && b.to <= last) : [];
-  // The last point's mark and the hovered point's, on whichever line is drawn last, so no line runs over them.
-  const dots = {
-    activeDot: { r: 5, fill: "#ffffff", stroke: "#1a1919", strokeWidth: 3 },
-    dot: (p: { index?: number; cx?: number; cy?: number }) =>
-      p.index === last && p.cx != null && p.cy != null
-        ? <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill="#ffffff" stroke="rgba(255,255,255,0.25)" strokeWidth={6} />
-        : <g key={`d${p.index}`} />,
-  };
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={rows} margin={{ top: 10, right: 10, left: -12, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 10, right: 10, left: -12, bottom: 0 }}>
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#ffffff" stopOpacity={0.28} />
             <stop offset="1" stopColor="#ffffff" stopOpacity={0} />
           </linearGradient>
-          {/* The second colour along the line, left to right: there on each stretch, nothing between them. The points
-              are evenly spaced, so a point's place in the data is its place along the line. */}
-          {stretches.length > 0 && (
-            <linearGradient id={`${id}-stretch`} x1="0" y1="0" x2="1" y2="0">
-              {stretches.flatMap((b) => {
-                const from = b.from / last, to = b.to / last;
-                return [
-                  <stop key={`${b.from}a`} offset={from} stopColor={STRETCH} stopOpacity={0} />,
-                  <stop key={`${b.from}b`} offset={from} stopColor={STRETCH} stopOpacity={1} />,
-                  <stop key={`${b.from}c`} offset={to} stopColor={STRETCH} stopOpacity={1} />,
-                  <stop key={`${b.from}d`} offset={to} stopColor={STRETCH} stopOpacity={0} />,
-                ];
-              })}
-            </linearGradient>
-          )}
         </defs>
         <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 6" />
-        <XAxis dataKey="i" tickFormatter={(i: number) => rows[i]?.label ?? ""} tick={TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
+        <XAxis dataKey="label" tick={TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
         <YAxis tick={TICK} axisLine={false} tickLine={false} allowDecimals={false} width={44} />
         <Tooltip cursor={{ stroke: "rgba(255,255,255,0.3)", strokeWidth: 1 }} content={<Tip unit={unit} />} />
         <Area
@@ -173,23 +128,12 @@ export function DarkArea({ data, unit, id, height = 240, bands = [] }: { data: D
           strokeWidth={2}
           strokeLinecap="round"
           fill={`url(#${id})`}
-          {...(stretches.length > 0 ? { dot: false, activeDot: false } : dots)}
+          activeDot={{ r: 5, fill: "#ffffff", stroke: "#1a1919", strokeWidth: 3 }}
+          dot={(p: { index?: number; cx?: number; cy?: number }) =>
+            p.index === last && p.cx != null && p.cy != null
+              ? <circle key="last" cx={p.cx} cy={p.cy} r={4.5} fill="#ffffff" stroke="rgba(255,255,255,0.25)" strokeWidth={6} />
+              : <g key={`d${p.index}`} />}
         />
-        {/* The same line again, the same width, over the white one: it shows only where its colour is (the gradient
-            above), so the line is one line that changes colour. The white line stays whole under it. */}
-        {stretches.length > 0 && (
-          <Area
-            type="monotone"
-            dataKey="value"
-            stroke={`url(#${id}-stretch)`}
-            strokeWidth={2}
-            strokeLinecap="butt"
-            fill="none"
-            tooltipType="none"
-            legendType="none"
-            {...dots}
-          />
-        )}
       </AreaChart>
     </ResponsiveContainer>
   );
