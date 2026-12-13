@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { panelIn, panelOut } from '../../lib/motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { auth } from '../../firebase';
@@ -188,13 +189,13 @@ export default function ChatAssistant({ user, firstName = '' }: ChatAssistantPro
   };
 
   return (
-    <div className="fixed bottom-[calc(1.5rem+var(--bottom-bar-h,0px))] right-6 z-50 flex flex-col items-end transition-[bottom] duration-200">
+    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end translate-y-[calc(-1*var(--bottom-bar-h,0px))] transition-transform duration-200 ease-out">
       <AnimatePresence>
         {isOpen && (
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: panelIn }}
+            exit={{ opacity: 0, y: 20, scale: 0.95, transition: panelOut }}
             className="mb-4 w-80 sm:w-96 h-[600px] bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-gray-100 flex flex-col overflow-hidden"
           >
             {/* Header */}

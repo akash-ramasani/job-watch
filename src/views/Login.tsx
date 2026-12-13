@@ -210,7 +210,7 @@ export default function Login() {
 
           <div className="mt-8 flex rounded-xl p-1 bg-gray-100/80">
             {(["email", "phone"] as const).map((m) => (
-              <button key={m} type="button" onClick={() => { setLoginMethod(m); setErr(""); }} className={`relative flex-1 rounded-lg py-2 text-sm font-semibold transition-all ${loginMethod === m ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>
+              <button key={m} type="button" onClick={() => { setLoginMethod(m); setErr(""); }} className={`relative flex-1 rounded-lg py-2 text-sm font-semibold transition-[color,background-color,box-shadow] duration-120 ease-out ${loginMethod === m ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"}`}>
                 {m === "email" ? "Email" : "Phone Number"}
                 {lastMethod === m && (
                   <span className="pointer-events-none absolute -top-2.5 right-2 rounded-full bg-spring px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-white">Last used</span>

@@ -38,7 +38,7 @@
       border: 2px solid rgba(8,5,3, 0.9);
       background: rgba(8,5,3, 0.025);
       box-shadow: 0 0 0 4px rgba(8,5,3, 0.08), 0 12px 32px rgba(8,5,3, 0.10);
-      transition: border-color 0.35s ease, background-color 0.35s ease, box-shadow 0.35s ease, opacity 0.3s ease;
+      transition: border-color 200ms cubic-bezier(.33,1,.68,1), background-color 200ms cubic-bezier(.33,1,.68,1), box-shadow 200ms cubic-bezier(.33,1,.68,1), opacity 200ms cubic-bezier(.33,1,.68,1);
       will-change: transform, width, height, opacity;
       contain: layout style;
     }
@@ -61,7 +61,7 @@
       position: absolute; right: 10px; top: -12px; max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
       padding: 3px 9px; border-radius: 0; background: #080503; color: #fafaf9;
       font: 500 10px/16px 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); transition: background-color 0.35s ease;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); transition: background-color 200ms cubic-bezier(.33,1,.68,1);
     }
     #jw-hl.jw-hl-ok #jw-hl-tag { background: #047857; color: #fff; }
     #jw-hl.jw-hl-bad #jw-hl-tag { background: #080503; color: #fafaf9; }
@@ -75,18 +75,19 @@
     /* The check before Submit: a soft breathing glow while a field is read. */
     #jw-hl.jw-hl-check::after { animation: jw-hl-pulse 0.9s ease-in-out infinite; }
     /* A field with a problem: its heading turns amber (needs the person) or red (empty or invalid). One that passed is left alone. */
-    .jw-vf-head { transition: color .25s ease; }
+    .jw-vf-head { transition: color 120ms cubic-bezier(.33,1,.68,1); }
     .jw-vf-head.jw-vf-ok { color: #059669 !important; } .jw-vf-head.jw-vf-person { color: #5e534a !important; } .jw-vf-head.jw-vf-bad { color: #dc2626 !important; }
-    @media (prefers-reduced-motion: reduce) { .jw-vf-head { transition: none; } #jw-hl.jw-hl-check::after { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) { #jw-hl.jw-hl-check::after { animation: none !important; } }
     @keyframes jw-hl-pulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) {
       #jw-hl::after { animation: none !important; }
     }
   `;
   const REDUCED = !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  // Spring: stiff enough to arrive in about 0.4 s, damped so it settles
-  // without overshoot.
-  const STIFF = 190, DAMP = 2 * Math.sqrt(190) * 1.0;
+  // Spring: stiff enough to arrive in about 0.28 s (the site's panel timing,
+  // 2026-12-13; it was 0.4 s), damped so it lands softly without overshoot.
+  // It travels across the page, so position and size move together.
+  const STIFF = 380, DAMP = 2 * Math.sqrt(380) * 1.0;
 
   let box = null;
   let tag = null;

@@ -26,7 +26,7 @@
       font-family: var(--sans);
       background: var(--page); color: var(--text);
       -webkit-font-smoothing: antialiased;
-      opacity: 0; transition: opacity 0.12s ease-out;
+      opacity: 0; transition: opacity 120ms cubic-bezier(.33,1,.68,1);
     }
     body.loaded { opacity: 1; }
     ::selection { background: var(--ink); color: var(--page); }
@@ -59,7 +59,7 @@
     .body { padding: 12px; display: none; }
     .auto-box {
       background: var(--page); border: 1px solid var(--line); padding: 14px 16px; margin-top: 10px;
-      transition: border-color .3s;
+      transition: border-color 120ms cubic-bezier(.33,1,.68,1);
     }
     /* The space between panels is above each one but the first, so the page ends at the last panel's edge. */
     .body > .auto-box:first-child { margin-top: 0; }
@@ -114,35 +114,35 @@
 
     /* ── "?": the explanation, only when asked for ── */
     .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 6px; border-radius: 50%;
-      border: 1px solid var(--line); color: var(--muted); font: 500 9px/1 var(--mono); cursor: help; vertical-align: 1px; transition: background-color .15s, color .15s; outline: none; }
+      border: 1px solid var(--line); color: var(--muted); font: 500 9px/1 var(--mono); cursor: help; vertical-align: 1px; transition: background-color 120ms cubic-bezier(.33,1,.68,1), color 120ms cubic-bezier(.33,1,.68,1); outline: none; }
     .info:hover, .info:focus-visible { background: var(--ink); border-color: var(--ink); color: var(--page); }
     .info .tip { visibility: hidden; opacity: 0; position: absolute; z-index: 100; top: calc(100% + 8px); left: -14px; width: 250px;
       background: var(--ink); color: var(--page); text-align: left; border-radius: 2px; padding: 10px 12px; font: 400 12px/18px var(--sans); letter-spacing: normal;
-      box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateY(-4px); transition: opacity 150ms cubic-bezier(.33,1,.68,1), transform 150ms cubic-bezier(.33,1,.68,1); pointer-events: none; }
     .info .tip::after { content: ""; position: absolute; bottom: 100%; left: 16px; border: 5px solid transparent; border-bottom-color: var(--ink); }
-    .info:hover .tip, .info:focus-visible .tip { visibility: visible; opacity: 1; transform: none; }
+    .info:hover .tip, .info:focus-visible .tip { visibility: visible; opacity: 1; transform: none; transition-duration: 200ms; }
     .auto-box.last .info .tip { top: auto; bottom: calc(100% + 8px); transform: translateY(4px); }
     .auto-box.last .info .tip::after { bottom: auto; top: 100%; border-bottom-color: transparent; border-top-color: var(--ink); }
     .auto-box.last .info:hover .tip, .auto-box.last .info:focus-visible .tip { transform: none; }
-    @media (prefers-reduced-motion: reduce) { .info .tip { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .info .tip, .auto-box.last .info .tip { transform: none; transition-property: opacity; } }
 
     /* The connected inbox, on hover over Gmail's "Connected" tag: the "?" tip's look, opening to the left. */
     .auto-pill.has-tip { position: relative; cursor: help; outline: none; }
     .auto-pill.has-tip:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
     .pill-tip { visibility: hidden; opacity: 0; position: absolute; z-index: 100; top: calc(100% + 8px); right: 0; white-space: nowrap;
       background: var(--ink); color: var(--page); border-radius: 2px; padding: 7px 10px; font: 400 12px/16px var(--mono);
-      box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateY(-4px); transition: opacity .15s ease, transform .15s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; }
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); transform: translateY(-4px); transition: opacity 150ms cubic-bezier(.33,1,.68,1), transform 150ms cubic-bezier(.33,1,.68,1); pointer-events: none; }
     .pill-tip::after { content: ""; position: absolute; bottom: 100%; right: 16px; border: 5px solid transparent; border-bottom-color: var(--ink); }
-    .auto-pill.has-tip:hover .pill-tip, .auto-pill.has-tip:focus-visible .pill-tip { visibility: visible; opacity: 1; transform: none; }
+    .auto-pill.has-tip:hover .pill-tip, .auto-pill.has-tip:focus-visible .pill-tip { visibility: visible; opacity: 1; transform: none; transition-duration: 200ms; }
     .auto-box:has(.has-tip:hover), .auto-box:has(.has-tip:focus-visible) { z-index: 20; }
-    @media (prefers-reduced-motion: reduce) { .pill-tip { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .pill-tip { transform: none; transition-property: opacity; } }
 
     /* ── Pause for 1h / 2h / 4h / 8h: outline pills ── */
     .auto-pause { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
     .auto-pause > span { margin-right: 4px; white-space: nowrap; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; }
     .auto-pause button {
       flex: 1; height: 32px; border: 1px solid rgba(8,5,3,0.20); border-radius: 999px; background: transparent; color: var(--text);
-      font: 500 13px var(--sans); cursor: pointer; transition: background-color .2s, border-color .2s;
+      font: 500 13px var(--sans); cursor: pointer; transition: background-color 120ms cubic-bezier(.33,1,.68,1), border-color 120ms cubic-bezier(.33,1,.68,1);
     }
     .auto-pause button:hover { background: rgba(8,5,3,0.05); }
     .auto-pause button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -150,7 +150,7 @@
     /* ── The input: transparent, a 15% hairline, 2px corners; ink and a 3px ring on focus ── */
     .auto-input, .field input {
       display: block; width: 100%; height: 38px; padding: 0 14px; border: 1px solid var(--field); border-radius: 2px; background: transparent;
-      font: 14px var(--sans); color: var(--text); outline: none; transition: border-color .2s, box-shadow .2s;
+      font: 14px var(--sans); color: var(--text); outline: none; transition: border-color 120ms cubic-bezier(.33,1,.68,1), box-shadow 120ms cubic-bezier(.33,1,.68,1);
     }
     .auto-input:hover, .field input:hover { border-color: rgba(8,5,3,0.30); }
     .auto-input::placeholder, .field input::placeholder { color: var(--faint); }
@@ -165,7 +165,7 @@
       width: 100%; height: 36px; padding: 0 20px; border-radius: 999px; border: 0;
       font: 500 14px var(--sans); cursor: pointer;
       display: flex; align-items: center; justify-content: center; gap: 8px;
-      transition: background-color .2s, border-color .2s;
+      transition: background-color 120ms cubic-bezier(.33,1,.68,1), border-color 120ms cubic-bezier(.33,1,.68,1);
     }
     .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(8,5,3,0.5); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -178,7 +178,7 @@
     /* A panel head's own action (Gmail's Reconnect): a small outline pill beside the tag. */
     .head-end { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .btn-mini { height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(8,5,3,0.20); background: transparent; color: var(--text);
-      font: 500 12px var(--sans); cursor: pointer; transition: background-color .2s; }
+      font: 500 12px var(--sans); cursor: pointer; transition: background-color 120ms cubic-bezier(.33,1,.68,1); }
     .btn-mini:hover { background: rgba(8,5,3,0.05); }
     .btn-mini:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     .btn-mini.go { background: var(--ink); border-color: var(--ink); color: var(--page); }
@@ -210,24 +210,30 @@
     }
     .avatar img { width: 100%; height: 100%; border-radius: 9999px; object-fit: cover; display: block; }
     .avatar:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    #avatar-initials { transition: opacity 0.15s; }
+    #avatar-initials { transition: opacity 120ms cubic-bezier(.33,1,.68,1); }
     #avatar-initials:hover { opacity: 0.75; }
     @keyframes avatarPop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-    .avatar-pop { animation: avatarPop 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards !important; }
+    .avatar-pop { animation: avatarPop 200ms cubic-bezier(.33,1,.68,1) forwards !important; }
 
     /* ── Screens ── */
     #screen-login, #screen-profile { display: none; opacity: 0; transform: translateY(8px); }
-    #screen-login.active, #screen-profile.active { display: block; animation: screenIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-    #screen-login.exit, #screen-profile.exit { animation: screenOut 0.18s ease-in forwards; }
+    #screen-login.active, #screen-profile.active { display: block; animation: screenIn 200ms cubic-bezier(.33,1,.68,1) forwards; }
+    #screen-login.exit, #screen-profile.exit { animation: screenOut 150ms cubic-bezier(.33,1,.68,1) forwards; }
     @keyframes screenIn  { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes screenOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-8px); } }
     @keyframes slideUp   { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-    .anim-slide { opacity: 0; animation: slideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-slide { opacity: 0; animation: slideUp 200ms cubic-bezier(.33,1,.68,1) forwards; }
     .anim-slide:nth-child(2) { animation-delay: 0.03s; }
     .anim-slide:nth-child(3) { animation-delay: 0.06s; }
     .anim-slide:nth-child(4) { animation-delay: 0.09s; }
     /* A sliding panel is its own layer: the one whose tooltip is open must sit above its neighbours. */
-    @media (prefers-reduced-motion: reduce) { .anim-slide, #screen-login.active, #screen-profile.active { animation: none; opacity: 1; transform: none; } }
+    /* Reduced motion: the screens and panels still fade in; they do not slide. */
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .anim-slide, #screen-login.active, #screen-profile.active { animation-name: fadeIn; transform: none; }
+      #screen-login.exit, #screen-profile.exit { animation-name: none; }
+      .avatar-pop { animation-name: fadeIn !important; }
+    }
   </style>
 </head>
 <body>

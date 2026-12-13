@@ -81,7 +81,7 @@ export default function AccountMenu({ name, email, onLogout }: { name?: string; 
         buttonProps={{ ref: triggerRef, "aria-haspopup": "menu", "aria-expanded": open, "aria-controls": open ? menuId : undefined, onKeyDown: onTriggerKey }}
       >
         Account
-        <ChevronDown aria-hidden className={`size-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        <ChevronDown aria-hidden className={`size-3.5 transition-transform duration-200 ease-out ${open ? "rotate-180" : ""}`} />
       </HeaderButton>
 
       {open && (
@@ -91,7 +91,7 @@ export default function AccountMenu({ name, email, onLogout }: { name?: string; 
           role="menu"
           aria-label="Account"
           onKeyDown={onMenuKey}
-          className="absolute right-0 top-full z-10 mt-2 w-60 border border-hd-fg/10 bg-hd-bg p-1 shadow-lg transition duration-100 ease-out starting:-translate-y-1 starting:opacity-0"
+          className="absolute right-0 top-full z-10 mt-2 w-60 border border-hd-fg/10 bg-hd-bg p-1 shadow-lg transition-[opacity,translate,scale] duration-200 ease-out starting:-translate-y-1 starting:opacity-0"
         >
           {(name || email) && (
             <>

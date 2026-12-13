@@ -20,7 +20,7 @@ export function ToggleChip({
       {...props}
       className={cn(
         // v0-optimus-delta.vercel.app's tag ("SOC 2"): square, a 10% hairline, JetBrains Mono; chosen: solid ink.
-        "inline-flex items-center border px-4 py-2 font-mono text-sm transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 disabled:cursor-default",
+        "inline-flex items-center border px-4 py-2 font-mono text-sm transition-colors duration-120 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 disabled:cursor-default",
         pressed
           ? "border-gray-900 bg-gray-900 text-page"
           : "border-gray-900/10 text-gray-900/70 enabled:hover:border-gray-900/30 enabled:hover:text-gray-900",

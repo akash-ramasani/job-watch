@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import { DUR, EASE_OUT, panelIn } from "../lib/motion";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firestore";
 import { ADMIN_UID } from "../lib/constants";
@@ -70,7 +71,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
           key={flashKey}
           initial={{ opacity: 0.35 }}
           animate={{ opacity: 0 }}
-          transition={{ duration: 1.2 }}
+          transition={{ duration: DUR.panel, ease: EASE_OUT }}
           className="absolute inset-0 bg-foreground/[0.03] pointer-events-none"
         />
       </AnimatePresence>
@@ -88,7 +89,7 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: 0.3 }}
+                transition={{ ...panelIn, delay: 0.12 }}
                 className="pointer-events-auto border border-foreground/10 bg-background/80 backdrop-blur-xl px-4 py-2 font-mono text-sm text-foreground flex items-center gap-2"
               >
                 <Link href="/feeds" className="hover:underline underline-offset-4">

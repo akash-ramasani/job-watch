@@ -68,13 +68,13 @@ export default function DeleteAccountCard() {
       <Dialog open={open} onClose={close} className="relative z-50">
         <DialogBackdrop
           transition
-          className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in"
+          className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity ease-out data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200"
         />
         <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
           <div className="flex min-h-full items-end justify-center p-4 sm:items-center sm:p-0">
             <DialogPanel
               transition
-              className="relative w-full transform overflow-hidden rounded-2xl bg-page text-left shadow-2xl ring-1 ring-gray-900/10 transition-all data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-300 data-enter:ease-out data-leave:duration-200 data-leave:ease-in sm:my-8 sm:max-w-md data-closed:sm:translate-y-0 data-closed:sm:scale-95"
+              className="relative w-full transform overflow-hidden rounded-2xl bg-page text-left shadow-2xl ring-1 ring-gray-900/10 transition-[opacity,translate,scale] ease-out data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200 sm:my-8 sm:max-w-md data-closed:sm:translate-y-0 data-closed:sm:scale-95"
             >
               <form onSubmit={(e) => { e.preventDefault(); void remove(); }}>
                 <div className="space-y-4 px-6 py-6 sm:px-8">

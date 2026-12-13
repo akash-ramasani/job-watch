@@ -37,7 +37,8 @@
      other, and see-through ones doubled where they crossed. */
   --line: color-mix(in srgb, var(--color-gray-900) 18%, var(--color-page));
   --line-w: 1px;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The site's ease-out (src/index.css): choosing answers at once and lands softly. */
+  --ease: cubic-bezier(0.33, 1, 0.68, 1);
   position: relative;
   display: flex;
   align-items: center;
@@ -75,7 +76,7 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.2 -.2 2.2 2.2'%3E%3Cpath d='M-.2 -.2L-.2 1.8337L0 1.8337A.35.35 0 0 1 .5652 1.5577A.7071.7071 0 0 0 1.5577.5652A.35.35 0 0 1 1.8337 0L1.8337 -.2Z'/%3E%3C/svg%3E") 0 0 / 0 0 no-repeat,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  transition: background-color 0.2s, -webkit-mask-size 0.28s var(--ease), mask-size 0.28s var(--ease), -webkit-mask-position 0.28s var(--ease), mask-position 0.28s var(--ease), border-radius 0.28s var(--ease);
+  transition: background-color 120ms var(--ease), -webkit-mask-size 200ms var(--ease), mask-size 200ms var(--ease), -webkit-mask-position 200ms var(--ease), mask-position 200ms var(--ease), border-radius 200ms var(--ease);
 }
 .card:has(.input:checked) .shape {
   border-top-left-radius: 0;
@@ -96,7 +97,7 @@
     mask: none;
     border: var(--line-w) solid var(--line);
     border-radius: var(--r);
-    transition: background-color 0.2s, border-color 0.2s;
+    transition: background-color 120ms var(--ease), border-color 120ms var(--ease);
   }
   /* --yn-s scales the notch: 1 at rest, and from a third while it grows in (below). */
   .card:has(.input:checked) .shape {
@@ -107,7 +108,7 @@
       100% 0, 100% 100%, 0 100%);
   }
   /* Only after the person has chosen (data-live): an answer already saved is drawn at rest. */
-  .card[data-live]:has(.input:checked) .shape { animation: grow 0.3s var(--ease); }
+  .card[data-live]:has(.input:checked) .shape { animation: grow 200ms var(--ease); }
 }
 @keyframes grow {
   from { --yn-s: 0.3; }
@@ -141,12 +142,12 @@
   pointer-events: none;
   opacity: 0;
   transform: scale(0.2);
-  transition: opacity 0.12s, transform 0.12s;
+  transition: opacity 120ms var(--ease), transform 120ms var(--ease);
 }
 .input:checked ~ .badge {
   opacity: 1;
   transform: none;
-  transition: opacity 0.18s 0.06s, transform 0.3s 0.06s cubic-bezier(0.3, 1.5, 0.5, 1);
+  transition: opacity 200ms 40ms var(--ease), transform 200ms 40ms var(--ease);
 }
 .badge svg { width: 0.5625rem; height: 0.5625rem; }
 /* Keyboard focus: a ring round the card, inside the row. */
@@ -160,12 +161,13 @@
   font-weight: 500;
   color: color-mix(in srgb, var(--color-gray-900) 60%, transparent);
   pointer-events: none;
-  transition: color 0.2s, transform 0.28s var(--ease);
+  transition: color 120ms var(--ease), transform 200ms var(--ease);
 }
 .card:hover .text { color: var(--ink); }
 .input:checked ~ .text { color: var(--ink); transform: translateX(calc(var(--c) * 0.8)); }
 
+/* Reduced motion: the colours and the tick still fade in (the site-wide rule in src/index.css keeps only those
+   transitions); the notch, the word's move and the tick's growth happen at once. */
 @media (prefers-reduced-motion: reduce) {
-  .shape, .badge, .text, .input:checked ~ .badge { transition: none; }
   .card[data-live]:has(.input:checked) .shape { animation: none; }
 }

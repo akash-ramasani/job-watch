@@ -62,8 +62,8 @@ const ScrollReveal = ({ children, delay = 0 }: { children: ReactNode; delay?: nu
   return (
     <div
       ref={ref}
-      className={`h-full transition-all duration-1000 ease-out ${
-        isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-12"
+      className={`h-full transition-[opacity,translate,scale] duration-280 ease-out ${
+        isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"
       }`}
     >
       {children}
@@ -403,7 +403,7 @@ const LogoImage = ({ src, alt, company }: { src: string; alt?: string; company?:
         alt={alt}
         loading="lazy"
         onLoad={handleLoad}
-        className={`max-h-9 max-w-[40px] object-contain filter grayscale group-hover:grayscale-0 transition-all duration-700 ease-out ${
+        className={`max-h-9 max-w-[40px] object-contain filter grayscale group-hover:grayscale-0 transition-[filter] duration-200 ease-out ${
           loaded ? "opacity-100 scale-100" : "opacity-0 scale-95"
         }`}
         onError={(e) => {
@@ -901,7 +901,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
             return (
               <ScrollReveal key={feed.id} delay={(idx % 4) * 60}>
-                <div className={`group relative flex h-full flex-col rounded-2xl bg-white p-5 shadow-sm ring-1 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-neutral-900/10 ${feed.lastError ? "ring-red-200" : "ring-gray-100 hover:ring-neutral-200"}`}>
+                <div className={`group relative flex h-full flex-col rounded-2xl bg-white p-5 shadow-sm ring-1 transition-[translate,box-shadow] duration-120 ease-out hover:-translate-y-0.5 hover:shadow-xl hover:shadow-neutral-900/10 ${feed.lastError ? "ring-red-200" : "ring-gray-100 hover:ring-neutral-200"}`}>
                   <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                     <button
                       onClick={() => copyToClipboard(feed.url)}

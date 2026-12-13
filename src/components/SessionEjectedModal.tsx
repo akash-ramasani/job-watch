@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { menuIn, panelIn, panelOut } from "../lib/motion";
 import type { SessionDeviceInfo } from "../types";
 
 interface SessionEjectedModalProps {
@@ -54,9 +55,8 @@ export default function SessionEjectedModal({ open, deviceInfo, onSignInAgain }:
       {open && (
         <motion.div
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3 }}
+          animate={{ opacity: 1, transition: panelIn }}
+          exit={{ opacity: 0, transition: panelOut }}
           className="fixed inset-0 z-[9999] flex items-center justify-center"
           style={{ backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}
         >
@@ -65,10 +65,9 @@ export default function SessionEjectedModal({ open, deviceInfo, onSignInAgain }:
 
           {/* Modal Card */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.88, y: 24 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.88, y: 24 }}
-            transition={{ type: "spring", damping: 26, stiffness: 320 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: panelIn }}
+            exit={{ opacity: 0, scale: 0.96, y: 12, transition: panelOut }}
             className="relative z-10 w-full max-w-md mx-4"
           >
             <div className="rounded-2xl bg-white shadow-2xl ring-1 ring-gray-200/60 overflow-hidden">
@@ -120,7 +119,7 @@ export default function SessionEjectedModal({ open, deviceInfo, onSignInAgain }:
                   <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.15 }}
+                    transition={{ ...menuIn, delay: 0.12 }}
                     className="mt-5 rounded-xl bg-gray-50 ring-1 ring-gray-100 px-5 py-4 text-left"
                   >
                     <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-gray-400 mb-2.5">
@@ -167,7 +166,7 @@ export default function SessionEjectedModal({ open, deviceInfo, onSignInAgain }:
                 <button
                   onClick={onSignInAgain}
                   id="session-ejected-sign-in"
-                  className="w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-neutral-200 transition-all hover:bg-neutral-700 hover:shadow-lg active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-neutral-900/20"
+                  className="w-full rounded-xl bg-neutral-900 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-neutral-200 transition-[background-color,box-shadow,scale] duration-120 ease-out hover:bg-neutral-700 hover:shadow-lg active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-neutral-900/20"
                 >
                   Sign in again
                 </button>

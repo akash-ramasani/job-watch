@@ -47,6 +47,23 @@
   --font-weight-semibold: 500; --font-weight-bold: 400; --font-weight-extrabold: 400; --font-weight-black: 400;
   /* Flat panels: its cards and sections carry no shadow (only the floating header and menus, shadow-lg). */
   --shadow-2xs: none; --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05); --shadow-sm: none; --shadow-md: none; --shadow-xl: none; --shadow-2xl: none;
+
+  /* ── Motion (the owner, 2026-12-13, after designmotionhq's four rules) ──
+     1. Ease-out by default: the interface answers input, so it moves at once and lands softly. Ease-in-out only for
+        what travels across the window (the header changing shape). Linear only for spinners, progress and loops.
+     2. Short: hover and press 120ms, menus and tooltips 200ms, panels and dialogs 280ms. Exits are quicker than
+        entrances (a menu closes in 150ms, a dialog in 200ms), so nothing seems reluctant to leave.
+     3. Move with transform, fade with opacity; no width, height, top or left animated (the header's change of shape
+        is the one exception, see SiteHeader.tsx).
+     4. prefers-reduced-motion: the fade stays, the travel goes (the block at the end of this file, and
+        MotionConfig reducedMotion="user" in src/app/providers.tsx for Framer Motion).
+     ease-out and ease-in-out below replace Tailwind's own curves, so every ease-out / ease-in-out class follows, and a
+     transition class with no duration or curve of its own gets 120ms ease-out. The same values for scripts are in
+     src/lib/motion.ts. */
+  --ease-out: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 @theme inline {
@@ -73,6 +90,9 @@
 
 :root {
   color-scheme: light;
+  /* The motion tokens (see the @theme block): durations by the size of the surface, and the quicker exits. */
+  --dur-1: 120ms;  --dur-2: 200ms;  --dur-3: 280ms;
+  --dur-2-exit: 150ms;  --dur-3-exit: 200ms;
 }
 ::selection { background-color: var(--color-gray-900); color: var(--color-page); }
 
@@ -130,21 +150,17 @@ body {
   /* (Inter's character variants, cv02-cv11, do not apply to Instrument Sans.) */
 }
 
-/* Global springy button animation — gives every button + link-styled-as-button
-   the same lift / scale / smoothing feel as the hero CTAs.  Honors
-   prefers-reduced-motion and skips disabled controls.                       */
+/* Every button and button-styled link answers hover and press in 120ms, ease-out (it was a 250ms spring that
+   overshot). Reduced motion: the colours still change, nothing moves (the block at the end of this file). */
 button,
 a[role="button"],
 [type="button"],
 [type="submit"],
 [type="reset"] {
-  transition:
-    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
-    box-shadow 0.25s ease-out,
-    background-color 0.2s ease-out,
-    color 0.2s ease-out,
-    border-color 0.2s ease-out,
-    opacity 0.2s ease-out;
+  /* translate and scale too: Tailwind 4's translate-*, scale-* and active:scale-* set those, not transform. */
+  transition-property: transform, translate, scale, box-shadow, background-color, color, border-color, opacity;
+  transition-duration: var(--dur-1);
+  transition-timing-function: var(--ease-out);
   /* (No will-change here: it gave every button on the page a compositor layer of its own, 181 of them on the Jobs
      list, which the browser re-sorted on every frame of a scroll. Measured 2026-12-09.) */
 }
@@ -164,13 +180,6 @@ a[role="button"]:active,
   transform: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  button,
-  a[role="button"],
-  [type="button"],
-  [type="submit"],
-  [type="reset"] {
-    transition: none;
-  }
   button:hover,
   a[role="button"]:hover,
   [type="button"]:hover,
@@ -193,35 +202,35 @@ a[role="button"]:active,
 /* 3. Form Elements: Professional SaaS styling with Indigo focus rings */
 .input-standard {
   /* The kit's input (kit/tokens.ts inputCls), as v0-optimus-delta.vercel.app's. */
-  @apply block w-full rounded-sm border border-gray-900/15 bg-transparent px-3.5 py-2 text-sm text-gray-900 outline-none transition-[border-color,box-shadow] duration-200 hover:border-gray-900/30 focus:border-gray-900 focus:ring-[3px] focus:ring-gray-900/10 disabled:bg-gray-900/[0.03] disabled:text-gray-500;
+  @apply block w-full rounded-sm border border-gray-900/15 bg-transparent px-3.5 py-2 text-sm text-gray-900 outline-none transition-[border-color,box-shadow] duration-120 ease-out hover:border-gray-900/30 focus:border-gray-900 focus:ring-[3px] focus:ring-gray-900/10 disabled:bg-gray-900/[0.03] disabled:text-gray-500;
 }
 
 /* 4. Interactive Buttons: Optimized for the United States tech market look */
 .btn-primary {
   /* The reference's black pill. */
-  @apply flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gray-900 px-6 py-2.5 text-sm font-medium text-page transition-colors duration-200 hover:bg-gray-900/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50 disabled:opacity-50;
+  @apply flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-gray-900 px-6 py-2.5 text-sm font-medium text-page transition-colors duration-120 ease-out hover:bg-gray-900/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50 disabled:opacity-50;
 }
 
 .btn-secondary {
   /* The reference's outline pill. */
-  @apply rounded-full border border-gray-900/20 bg-transparent px-6 py-2 text-sm font-medium text-gray-900 transition-colors duration-200 hover:bg-gray-900/5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/30;
+  @apply rounded-full border border-gray-900/20 bg-transparent px-6 py-2 text-sm font-medium text-gray-900 transition-colors duration-120 ease-out hover:bg-gray-900/5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/30;
 }
 
 /* 4b. Micro-interaction helpers — apply to any custom button/link */
 .btn-lift {
-  @apply transition-colors duration-200 ease-out;
+  @apply transition-colors duration-120 ease-out;
 }
 
 .btn-pop {
-  @apply transition-colors duration-200 ease-out;
+  @apply transition-colors duration-120 ease-out;
 }
 
 .icon-pop {
-  @apply transition-transform duration-200 ease-out group-hover:scale-110;
+  @apply transition-transform duration-120 ease-out group-hover:scale-110;
 }
 
 .icon-slide {
-  @apply transition-transform duration-200 ease-out group-hover:translate-x-0.5;
+  @apply transition-transform duration-120 ease-out group-hover:translate-x-0.5;
 }
 
 /* 5. Custom Utilities: For horizontal scrollable company filters */
@@ -277,7 +286,7 @@ a[role="button"]:active,
 /* 8. Feature Cards: Hover elevation */
 .feature-card {
   /* The reference's feature panel: a 10% hairline on the page, square, darker on hover. */
-  @apply border border-gray-900/10 bg-page p-6 transition-all duration-300;
+  @apply border border-gray-900/10 bg-page p-6 transition-colors duration-120 ease-out;
 }
 
 .feature-card:hover {
@@ -286,7 +295,7 @@ a[role="button"]:active,
 
 /* 9. Testimonials */
 .testimonial-card {
-  @apply border border-gray-900/10 p-8 transition-all duration-300;
+  @apply border border-gray-900/10 p-8 transition-colors duration-120 ease-out;
 }
 
 .testimonial-card:hover {
@@ -335,29 +344,27 @@ a[role="button"]:active,
 /* ── Site header (components/header/SiteHeader.tsx), after ramp.com ──
    Hover/focus behaviour and the menu button, from Ramp's navbar stylesheet. */
 .rh { --rh-ink: #1a1919; --rh-hushed: rgb(10 10 10 / 0.6); }
-.rh-list .rh-trigger { color: var(--rh-ink); transition: color .24s cubic-bezier(.45,.05,.55,.95); }
+.rh-list .rh-trigger { color: var(--rh-ink); transition: color var(--dur-1) var(--ease-out); }
 .rh-list:is(:hover, :focus-within) .rh-trigger { color: var(--rh-hushed); }
 .rh-list:is(:hover, :focus-within) .rh-trigger:is(:hover, :focus-visible, [aria-current="page"]) { color: var(--rh-ink); }
-.rh-burger { color: var(--rh-ink); transition: color .24s cubic-bezier(.45,.05,.55,.95), background-color .24s cubic-bezier(.45,.05,.55,.95); }
-.rh-line { pointer-events: none; position: absolute; top: 50%; left: 50%; width: 18px; height: 1.5px; border-radius: 999px; background-color: currentColor; transform-origin: 50% center; transition: transform .25s ease-in-out, opacity .25s ease-in-out; }
+.rh-burger { color: var(--rh-ink); transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
+.rh-line { pointer-events: none; position: absolute; top: 50%; left: 50%; width: 18px; height: 1.5px; border-radius: 999px; background-color: currentColor; transform-origin: 50% center; transition: transform var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out); }
 .rh-line1 { transform: translate(-50%, calc(-50% - 5px)); }
 .rh-line2 { transform: translate(-50%, -50%); }
 .rh-line3 { transform: translate(-50%, calc(-50% + 5px)); }
-.rh-line2::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background-color: currentColor; opacity: 0; transform: rotate(0deg); transform-origin: 50% center; transition: transform .25s ease-in-out, opacity .25s ease-in-out; }
+.rh-line2::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background-color: currentColor; opacity: 0; transform: rotate(0deg); transform-origin: 50% center; transition: transform var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out); }
 .rh-burger[data-state="open"] .rh-line1, .rh-burger[data-state="open"] .rh-line3 { opacity: 0; }
 .rh-burger[data-state="open"] .rh-line2 { transform: translate(-50%, -50%) rotate(45deg); }
 .rh-burger[data-state="open"] .rh-line2::after { opacity: 1; transform: rotate(-90deg); }
-.rh-sheet { transition: opacity .24s cubic-bezier(.45,.05,.55,.95); }
-@media (prefers-reduced-motion: reduce) {
-  .rh-list .rh-trigger, .rh-burger, .rh-line, .rh-line2::after, .rh-sheet { transition-duration: 0s; transition-delay: 0s; }
-}
+.rh-sheet { transition: opacity var(--dur-3) var(--ease-out); }
 
 /* ── The page transition (components/shell/AppShell.tsx): each page after the first fades in and rises 10px over
-   0.2s, with the ease-in-out curve Framer Motion gave it. The animation only says where the page comes from, so
-   nothing of it is left on the page once it has run. */
+   200ms, ease-out. The animation only says where the page comes from, so nothing of it is left on the page once it
+   has run. Reduced motion: the fade alone. */
 @keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
-.page-in { animation: page-in .2s cubic-bezier(.42,0,.58,1) backwards; }
-@media (prefers-reduced-motion: reduce) { .page-in { animation: none; } }
+@keyframes fade-in { from { opacity: 0; } }
+.page-in { animation: page-in var(--dur-2) var(--ease-out) backwards; }
+@media (prefers-reduced-motion: reduce) { .page-in { animation-name: fade-in; } }
 
 /* ── The page container, after ramp.com (measured 2026-12-06 at 390–1920px) ──
    Ramp's header, ticker and content share one box: 16px sides on phones,
@@ -405,8 +412,10 @@ a:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gray-900
    (`backwards`, a `from` keyframe). Written as there (hidden by its own style, held at the last keyframe with
    `forwards`), a finished animation never lets go: every letter kept a compositor layer of its own for as long as
    the page was open, 128 of the page's 171 (measured 2026-12-09). */
-@keyframes char-in { from { opacity: 0; filter: blur(40px); transform: translateY(100%); } }
-.animate-char-in { animation: .5s cubic-bezier(.22,1,.36,1) backwards char-in; }
+/* 280ms, ease-out, with opacity and transform only (the 40px blur that came with it was neither, and the slowest part
+   to draw). */
+@keyframes char-in { from { opacity: 0; transform: translateY(100%); } }
+.animate-char-in { animation: var(--dur-3) var(--ease-out) backwards char-in; }
 .text-stroke { -webkit-text-stroke: 1.5px currentColor; -webkit-text-fill-color: transparent; }
 /* The grain over the page. As there, the SVG is drawn as wide as the page (`100% auto`); unlike there, the layer
    that carries it is the size of the window and stays put (`fixed`), not the size of the whole page: that one was a
@@ -418,20 +427,21 @@ a:is([class*="bg-neutral-900"], [class*="bg-gray-900"]):not([class*="bg-gray-900
 /* The "How it works" progress line: a full-width bar scaled from its left end (its width, animated, laid the page
    out again on every frame, 120 times a second). */
 @keyframes progress { 0% { transform: scaleX(0); } to { transform: scaleX(1); } }
-.code-line-reveal.jsx-d0fb98a0b853be6f { animation: .4s cubic-bezier(.22,1,.36,1) backwards lineReveal; }
+.code-line-reveal.jsx-d0fb98a0b853be6f { animation: var(--dur-3) var(--ease-out) backwards lineReveal; }
 @keyframes lineReveal { from { opacity: 0; transform: translate(-8px); } }
-.code-char-reveal.jsx-d0fb98a0b853be6f { animation: .3s cubic-bezier(.22,1,.36,1) backwards charReveal; }
-@keyframes charReveal { from { opacity: 0; filter: blur(8px); } }
+.code-char-reveal.jsx-d0fb98a0b853be6f { animation: var(--dur-2) var(--ease-out) backwards charReveal; }
+@keyframes charReveal { from { opacity: 0; } }
 /* The hero's entrance (its label, heading, paragraph, buttons and numbers): the reference's fades, with its
    durations and delays, as CSS animations, so they start with the first paint of the server's HTML. There they
-   waited for the page's JavaScript to load, and the hero stayed empty until it had. */
+   waited for the page's JavaScript to load, and the hero stayed empty until it had. 280ms each, ease-out, one after
+   another (the class names keep the delays they were written with: 200, 300 and 500ms then, 80, 120 and 200 now). */
 @keyframes hero-in { from { opacity: 0; transform: translateY(var(--hero-in-from, 1rem)); } }
-.hero-in { animation: .7s cubic-bezier(.4,0,.2,1) backwards hero-in; }
-.hero-in-heading { animation-duration: 1s; --hero-in-from: 2rem; }
-.hero-in-200 { animation-delay: .2s; }
-.hero-in-300 { animation-delay: .3s; }
-.hero-in-500 { animation-delay: .5s; --hero-in-from: 0px; }
-@media (prefers-reduced-motion: reduce) { .marquee, .marquee-reverse, .hero-in { animation: none; } }
+.hero-in { animation: var(--dur-3) var(--ease-out) backwards hero-in; }
+.hero-in-heading { --hero-in-from: 2rem; }
+.hero-in-200 { animation-delay: 80ms; }
+.hero-in-300 { animation-delay: 120ms; }
+.hero-in-500 { animation-delay: 200ms; --hero-in-from: 0px; }
+@media (prefers-reduced-motion: reduce) { .marquee, .marquee-reverse { animation: none; } .hero-in { animation-name: fade-in; } }
 
 /* Saved passwords and addresses: the browser paints autofilled fields light blue (Chrome, Edge) or yellow (Firefox).
    They keep the field's own look: its transparent background held by an endless transition, its ink text. */
@@ -458,5 +468,18 @@ input[type="password"]:not(:placeholder-shown) { font-family: Verdana, "Segoe UI
 
 /* The Dashboard's split bar (components/SpeedCard.tsx): each block grows in from its left edge. */
 @keyframes grow-x { from { transform: scaleX(0); opacity: 0; } }
-.grow-x { transform-origin: left center; animation: grow-x 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
-@media (prefers-reduced-motion: reduce) { .grow-x { animation: none; } }
+.grow-x { transform-origin: left center; animation: grow-x var(--dur-3) var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .grow-x { animation-name: fade-in; } }
+
+/* ── Reduced motion, everywhere (rule 4): the fade stays, the travel goes ──
+   Transitions keep their opacity and colour changes and drop transform, so a menu, a dialog or a toast still fades
+   in but no longer slides or grows. Endless decorative loops stop (the moving gradient, the bouncing and pinging
+   dots, the waving hand); spinners, progress bars and the skeletons' soft pulse stay, since they say that something
+   is still happening. Smooth scrolling jumps instead. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-property: opacity, color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow !important;
+  }
+  html { scroll-behavior: auto !important; }
+  .animate-bounce, .animate-ping, .hero-gradient, .animate-marquee, .animate-marquee-reverse, .animate-wave { animation: none !important; }
+}

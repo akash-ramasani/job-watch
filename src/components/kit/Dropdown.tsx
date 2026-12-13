@@ -40,7 +40,7 @@ export function Dropdown({
       <ListboxOptions
         anchor="bottom start"
         transition
-        className="z-50 mt-1.5 w-(--button-width) border border-gray-900/10 bg-page p-1 shadow-lg [--anchor-gap:0px] [--anchor-max-height:18rem] focus:outline-none transition duration-100 ease-out data-closed:-translate-y-1 data-closed:opacity-0"
+        className="z-50 mt-1.5 w-(--button-width) border border-gray-900/10 bg-page p-1 shadow-lg [--anchor-gap:0px] [--anchor-max-height:18rem] focus:outline-none transition ease-out data-closed:-translate-y-1 data-closed:opacity-0 data-enter:duration-200 data-leave:duration-150"
       >
         {options.map((o) => (
           <ListboxOption

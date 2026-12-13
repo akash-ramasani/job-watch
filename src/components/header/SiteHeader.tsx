@@ -48,9 +48,14 @@ const DESKTOP = {
   lg: { flex: "lg:flex", hidden: "lg:hidden", query: "(min-width: 1024px)", gap: "gap-8 xl:gap-12" },
 } as const;
 
-// Slower to settle than the reference's .5s ease (cubic-bezier(.4,0,.2,1)): a long, soft deceleration, so the bar
-// glides between its two shapes instead of snapping (2026-12-07).
-const EASE = "duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]";
+// Motion (the owner, 2026-12-13; tokens in src/index.css): the bar's change of shape on scroll travels across the
+// window, so it takes 280ms with ease-in-out (it was a 700ms glide). It is the one place the site still animates size
+// and position (top, sides, height, width, type size): done with a transform, the scale would stretch the text.
+// Hovers answer in 120ms, ease-out. The phone menu opens over 280ms and closes over 200ms.
+const MORPH = "duration-280 ease-in-out";
+// A hover colour at 120ms beside a change of shape at 280ms, on one element.
+const PILL_T = "[transition:color_120ms_var(--ease-out),background-color_120ms_var(--ease-out),padding_280ms_var(--ease-in-out),font-size_280ms_var(--ease-in-out)]";
+const TEXT_T = "[transition:color_120ms_var(--ease-out),font-size_280ms_var(--ease-in-out)]";
 const ScrolledContext = createContext(false);
 
 /** The right side's actions (desktop only): "text" is the "Sign in" link, "pill" the black "Start creating" button. */
@@ -75,8 +80,8 @@ export function HeaderButton({
   const scrolled = useContext(ScrolledContext);
   const cls =
     variant === "pill"
-      ? `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-hd-fg font-medium text-hd-bg outline-none transition-all ${EASE} hover:bg-hd-fg/90 focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 h-8 ${scrolled ? "px-4 text-xs" : "px-6 text-sm"} ${className}`
-      : `text-hd-fg/70 outline-none transition-all ${EASE} hover:text-hd-fg focus-visible:text-hd-fg focus-visible:underline ${scrolled ? "text-xs" : "text-sm"} ${className}`;
+      ? `inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-hd-fg font-medium text-hd-bg outline-none ${PILL_T} hover:bg-hd-fg/90 focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 h-8 ${scrolled ? "px-4 text-xs" : "px-6 text-sm"} ${className}`
+      : `text-hd-fg/70 outline-none ${TEXT_T} hover:text-hd-fg focus-visible:text-hd-fg focus-visible:underline ${scrolled ? "text-xs" : "text-sm"} ${className}`;
   return href ? (
     <Link href={href} title={title} className={cls}>{children}</Link>
   ) : (
@@ -151,22 +156,22 @@ export default function SiteHeader({
     <ScrolledContext.Provider value={scrolled}>
       {/* The bar is fixed; this keeps its 80px in the page flow. */}
       {!flush && <div aria-hidden className="h-[calc(5rem+env(safe-area-inset-top))]" />}
-      <header className={`fixed z-[60] font-header text-hd-fg transition-all ${EASE} ${scrolled ? "top-[calc(1rem+env(safe-area-inset-top))] left-4 right-4" : "top-0 left-0 right-0 pt-[env(safe-area-inset-top)]"}`}>
+      <header className={`fixed z-[60] font-header text-hd-fg transition-[top,left,right,padding] ${MORPH} ${scrolled ? "top-[calc(1rem+env(safe-area-inset-top))] left-4 right-4" : "top-0 left-0 right-0 pt-[env(safe-area-inset-top)]"}`}>
         <nav
           aria-label="Main"
           // At rest the hairline has no width and the reference's border grey (#dad7d0) as its colour, as there: while
           // the bar widens back the line fades through that light grey, a faint hairline (it faded through the text
           // colour, a dark line, before 2026-12-07). Corners in px: the site's rounded-2xl is 4px.
-          className={`mx-auto will-change-[max-width,background-color] transition-all ${EASE} ${
+          className={`mx-auto will-change-[max-width,background-color] transition-[max-width,border-radius,border-color,border-width,background-color,box-shadow,backdrop-filter] ${MORPH} ${
             scrolled || open
               ? "max-w-[1200px] rounded-[16px] border border-hd-fg/10 bg-hd-bg/80 shadow-lg backdrop-blur-xl"
               : "max-w-[1400px] rounded-[0px] border-0 border-[#dad7d0] bg-transparent shadow-none backdrop-blur-none"
           }`}
         >
-          <div className={`flex items-center justify-between px-6 transition-all ${EASE} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
+          <div className={`flex items-center justify-between px-6 transition-[height] ${MORPH} lg:px-8 ${scrolled ? "h-14" : "h-20"}`}>
             <Link href={homeHref} aria-label="JobWatch home" className="group flex shrink-0 items-center gap-2 outline-none focus-visible:underline">
-              <span className={`tracking-tight transition-all ${EASE} ${scrolled ? "text-xl" : "text-2xl"}`}>JobWatch</span>
-              <span aria-hidden className={`font-header-mono text-hd-muted transition-all ${EASE} ${scrolled ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}>TM</span>
+              <span className={`tracking-tight transition-[font-size] ${MORPH} ${scrolled ? "text-xl" : "text-2xl"}`}>JobWatch</span>
+              <span aria-hidden className={`font-header-mono text-hd-muted transition-[font-size,margin] ${MORPH} ${scrolled ? "mt-0.5 text-[10px]" : "mt-1 text-xs"}`}>TM</span>
             </Link>
 
             {links.length > 0 && (
@@ -178,10 +183,11 @@ export default function SiteHeader({
                       key={l.href}
                       href={l.href}
                       aria-current={current ? "page" : undefined}
-                      className={`group relative text-sm outline-none transition-colors duration-300 hover:text-hd-fg focus-visible:text-hd-fg ${current ? "text-hd-fg" : "text-hd-fg/70"}`}
+                      className={`group relative text-sm outline-none transition-colors duration-120 ease-out hover:text-hd-fg focus-visible:text-hd-fg ${current ? "text-hd-fg" : "text-hd-fg/70"}`}
                     >
                       {l.label}
-                      <span aria-hidden className={`absolute -bottom-1 left-0 h-px bg-hd-fg transition-all duration-300 group-hover:w-full group-focus-visible:w-full ${current ? "w-full" : "w-0"}`} />
+                      {/* The underline draws from the left by scaling (a transform), not by growing its width. */}
+                      <span aria-hidden className={`absolute -bottom-1 left-0 h-px w-full origin-left bg-hd-fg transition-transform duration-200 ease-out group-hover:scale-x-100 group-focus-visible:scale-x-100 ${current ? "scale-x-100" : "scale-x-0"}`} />
                     </Link>
                   );
                 })}
@@ -210,7 +216,7 @@ export default function SiteHeader({
         id="site-menu"
         aria-hidden={!open}
         inert={!open}
-        className={`fixed inset-0 z-[55] bg-hd-bg font-header text-hd-fg transition-all ${EASE} ${at.hidden} ${open ? "visible pointer-events-auto opacity-100" : "invisible pointer-events-none opacity-0"}`}
+        className={`fixed inset-0 z-[55] bg-hd-bg font-header text-hd-fg transition-[opacity,visibility] ease-out ${open ? "duration-280" : "duration-200"} ${at.hidden} ${open ? "visible pointer-events-auto opacity-100" : "invisible pointer-events-none opacity-0"}`}
       >
         <div className="flex h-full flex-col px-8 pb-8 pt-[calc(7rem+env(safe-area-inset-top))]">
           <div className="flex flex-1 flex-col justify-center gap-8">
@@ -221,8 +227,9 @@ export default function SiteHeader({
                 onClick={close}
                 aria-current={activeHref === l.href ? "page" : undefined}
                 // 40px under 360px: at 48px "Applications" ran past the right edge of a 320px phone.
-                className={`text-5xl text-hd-fg transition-all max-[360px]:text-[2.5rem] ${EASE} hover:text-hd-muted ${open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
-                style={{ transitionDelay: open ? `${i * 75}ms` : "0ms" }}
+                // Each link fades and rises in after the one before (40ms apart); its hover colour answers at once.
+                className={`text-5xl text-hd-fg [transition-property:opacity,translate,color] ease-out max-[360px]:text-[2.5rem] hover:text-hd-muted ${open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
+                style={{ transitionDuration: open ? "280ms, 280ms, 120ms" : "200ms, 200ms, 120ms", transitionDelay: open ? `${i * 40}ms, ${i * 40}ms, 0ms` : "0ms" }}
               >
                 {l.label}
               </Link>
@@ -230,11 +237,11 @@ export default function SiteHeader({
           </div>
           {menuButtons.length > 0 && (
             <div
-              className={`flex gap-4 border-t border-hd-fg/10 pt-8 transition-all ${EASE} ${open ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
-              style={{ transitionDelay: open ? "300ms" : "0ms" }}
+              className={`flex gap-4 border-t border-hd-fg/10 pt-8 transition-[opacity,translate,scale] ease-out ${open ? "translate-y-0 opacity-100 duration-280" : "translate-y-4 opacity-0 duration-200"}`}
+              style={{ transitionDelay: open ? "160ms" : "0ms" }}
             >
               {menuButtons.map((b) => {
-                const cls = `inline-flex h-14 flex-1 items-center justify-center whitespace-nowrap rounded-full text-base font-medium outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 ${
+                const cls = `inline-flex h-14 flex-1 items-center justify-center whitespace-nowrap rounded-full text-base font-medium outline-none transition-colors duration-120 ease-out focus-visible:ring-[3px] focus-visible:ring-hd-fg/50 ${
                   b.variant === "solid" ? "bg-hd-fg text-hd-bg hover:bg-hd-fg/90" : `border border-hd-fg/10 bg-hd-bg shadow-xs ${b.danger ? "hover:bg-red-500/10" : "hover:bg-hd-fg/5"}`
                 }`;
                 // Under 360px three labelled pills are a squeeze ("Log out", "Settings", "Profile" at 320px): each

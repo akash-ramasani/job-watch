@@ -41,7 +41,7 @@ export function Switch({
       <span
         aria-hidden
         className={cn(
-          "pointer-events-none block size-5 rounded-full transition-transform duration-300",
+          "pointer-events-none block size-5 rounded-full transition-transform duration-120 ease-out",
           checked ? "translate-x-7 bg-gray-900" : "translate-x-0 bg-gray-900/40",
         )}
       />

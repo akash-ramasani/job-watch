@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc, type Unsubscribe } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
+import { menuIn, menuOut } from "../lib/motion";
 import { httpsCallable, type HttpsCallableOptions } from "firebase/functions";
 import { functions } from "../firebase";
 import { db } from "../firestore";
@@ -523,7 +524,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
 
         {/* AI reason tooltip — shows on hover */}
         {job.scoreReason && (
-          <span className="pointer-events-none absolute bottom-full left-0 mb-2 z-50 w-56 opacity-0 group-hover/score:opacity-100 transition-opacity duration-150">
+          <span className="pointer-events-none absolute bottom-full left-0 mb-2 z-50 w-56 opacity-0 group-hover/score:opacity-100 transition-opacity duration-120 ease-out">
             <span className="block rounded-lg bg-gray-900 px-3 py-2 text-[11px] leading-relaxed text-white shadow-xl ring-1 ring-white/10">
               <span className="block text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">{job.scoreMethod === "rule" ? "Quick estimate" : "AI Analysis"}</span>
               {job.scoreReason}
@@ -538,7 +539,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
     return (
       <li
         key={job.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-neutral-900"
+        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-colors duration-120 ease-out border-l-4 border-transparent hover:border-neutral-900"
       >
         <div className="absolute top-0 left-0 right-0 h-[1px] bg-amber-500 opacity-0 group-hover:opacity-100 transition-opacity" />
 
@@ -637,7 +638,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               <button
                 key={id}
                 onClick={() => setTimeframe(id)}
-                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-all whitespace-nowrap min-w-fit ${timeframe === id ? "bg-white text-neutral-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
+                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap min-w-fit ${timeframe === id ? "bg-white text-neutral-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
                   }`}
               >
                 {id === "all" ? "All Jobs" : `Last ${id}`}
@@ -686,13 +687,13 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
           <div className="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto">
             <button
               onClick={() => setIsFilterExpanded(!isFilterExpanded)}
-              className={`size-[38px] flex-shrink-0 flex items-center justify-center rounded-xl border transition-all ${isFilterExpanded
+              className={`size-[38px] flex-shrink-0 flex items-center justify-center rounded-xl border transition-colors duration-120 ease-out ${isFilterExpanded
                 ? "bg-neutral-100 border-neutral-200 text-neutral-900 shadow-inner"
                 : "bg-white border-gray-200 text-gray-400 hover:bg-gray-50"
                 }`}
               aria-label={isFilterExpanded ? "Hide filters" : "Show filters"}
             >
-              <svg viewBox="0 0 20 20" fill="currentColor" className="size-5 transition-transform duration-300">
+              <svg viewBox="0 0 20 20" fill="currentColor" className="size-5 transition-transform duration-200 ease-out">
                 <path d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 0 1 .628.74v2.288a2.25 2.25 0 0 1-.659 1.59l-4.682 4.683a2.25 2.25 0 0 0-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 0 1 8 18.25v-5.757a2.25 2.25 0 0 0-.659-1.591L2.659 6.22A2.25 2.25 0 0 1 2 4.629V2.34a.75.75 0 0 1 .628-.74Z" />
               </svg>
             </button>
@@ -718,10 +719,11 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
       <AnimatePresence>
         {isFilterExpanded && (
           <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
+            // Fades in and settles 4px (transform and opacity only: the height is not animated, so the page below moves
+            // at once); leaves quicker than it came.
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0, transition: menuIn }}
+            exit={{ opacity: 0, transition: menuOut }}
             className="overflow-hidden mb-8"
           >
             <div className="space-y-8 py-4 px-1">
@@ -740,7 +742,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                   <div className="inline-flex p-1 bg-gray-50 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-1">
                     <button
                       onClick={() => setStateFilter("")}
-                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${stateFilter === ""
+                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${stateFilter === ""
                         ? "bg-white text-neutral-900 shadow-sm ring-1 ring-gray-200"
                         : "text-gray-500 hover:text-gray-700"
                         }`}
@@ -752,7 +754,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                       <button
                         key={s.code}
                         onClick={() => setStateFilter(s.code)}
-                        className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${stateFilter === s.code
+                        className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${stateFilter === s.code
                           ? "bg-neutral-900 text-white shadow-md shadow-neutral-200"
                           : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
                           }`}
@@ -810,7 +812,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                   <div className="inline-flex p-1 bg-gray-50 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-1">
                     <button
                       onClick={() => { setSelectedKeys([]); setCompanySearch(""); }}
-                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedKeys.length === 0 && !companySearch
+                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${selectedKeys.length === 0 && !companySearch
                         ? "bg-white text-neutral-900 shadow-sm ring-1 ring-gray-200"
                         : "text-gray-500 hover:text-gray-700"
                         }`}
@@ -824,7 +826,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                         <button
                           key={c.id}
                           onClick={() => toggleCompany(c.id)}
-                          className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${selectedKeys.includes(c.id)
+                          className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${selectedKeys.includes(c.id)
                             ? "bg-neutral-900 text-white shadow-md shadow-neutral-200"
                             : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
                             }`}
@@ -847,7 +849,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
         )}
       </AnimatePresence>
 
-      <div className="bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl overflow-hidden flex flex-col min-h-[500px] transition-all">
+      <div className="bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl overflow-hidden flex flex-col min-h-[500px]">
         <div className="px-6 py-4 border-b bg-gray-50/50 border-gray-100 flex items-center justify-between">
           <div>
             <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-600">

@@ -13,7 +13,7 @@ export const cn = (...v: ClassValue[]): string => clsx(v);
 
 /** The one card surface. rounded-2xl at every width (the page pads the card on phones). */
 // v0-optimus-delta.vercel.app's panel (2026-12-07): the page colour with a 10% ink hairline, square, no shadow.
-export const cardSurfaceCls = "bg-page border border-gray-900/10 transition-colors duration-300 hover:border-gray-900/20";
+export const cardSurfaceCls = "bg-page border border-gray-900/10 transition-colors duration-120 ease-out hover:border-gray-900/20";
 
 /** The hairline between a card's header, body, groups and footer. */
 export const cardDividerCls = "border-gray-900/10";
@@ -51,7 +51,7 @@ export const radius = {
 /** One input style, everywhere. */
 // The reference's (shadcn) input on its tokens: transparent, a 15% ink border, 2px corners, ink and a 3px ring on focus.
 export const inputCls =
-  "block w-full rounded-sm border border-gray-900/15 bg-transparent px-3.5 py-2 text-sm text-gray-900 outline-none placeholder:text-gray-400 transition-[border-color,box-shadow] duration-200 hover:border-gray-900/30 focus:border-gray-900 focus:ring-[3px] focus:ring-gray-900/10 disabled:cursor-not-allowed disabled:bg-gray-900/[0.03] disabled:text-gray-500";
+  "block w-full rounded-sm border border-gray-900/15 bg-transparent px-3.5 py-2 text-sm text-gray-900 outline-none placeholder:text-gray-400 transition-[border-color,box-shadow] duration-120 ease-out hover:border-gray-900/30 focus:border-gray-900 focus:ring-[3px] focus:ring-gray-900/10 disabled:cursor-not-allowed disabled:bg-gray-900/[0.03] disabled:text-gray-500";
 
 /** The same box for text that wraps: 24px leading so lines do not crowd. */
 export const textareaCls = cn(inputCls, "py-2.5 leading-6");

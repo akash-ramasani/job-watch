@@ -3688,7 +3688,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Each box lights up as its character goes in, then settles.
           const glow = (node) => {
             const prev = node.style.boxShadow, prevT = node.style.transition;
-            node.style.transition = "box-shadow .2s ease";
+            node.style.transition = "box-shadow 120ms cubic-bezier(.33,1,.68,1)";
             node.style.boxShadow = "0 0 0 3px rgba(26,25,25,.45)";
             setTimeout(() => { node.style.boxShadow = prev; setTimeout(() => { node.style.transition = prevT; }, 220); }, Math.max(stepMs * 2, 220));
           };

@@ -14,6 +14,7 @@ import dynamic from "next/dynamic";
 import { onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion } from "framer-motion";
+import { menuIn, menuOut } from "../lib/motion";
 import { httpsCallable } from "firebase/functions";
 import { ArrowUpRight, ChevronDown, Copy, FileText, RotateCw } from "lucide-react";
 import { ADMIN_UID } from "../lib/constants";
@@ -232,10 +233,11 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
       <AnimatePresence initial={false}>
         {isOpen && (
           <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            // Fades in and settles 4px (transform and opacity only: the height is not animated, so the page below moves
+            // at once); leaves quicker than it came.
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0, transition: menuIn }}
+            exit={{ opacity: 0, transition: menuOut }}
             className="overflow-hidden"
           >
             <div className="space-y-8 px-6 pb-8">

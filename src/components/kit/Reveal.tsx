@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
+import { menuIn } from "../../lib/motion";
 
 // The entrance a stacked card makes on first paint. `index` is the card's place
 // in the stack; the delay follows, so inserting a card never needs renumbering.
@@ -10,7 +11,7 @@ export function Reveal({ index = 0, className, children }: { index?: number; cla
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut", delay: Math.min(index, 8) * 0.05 }}
+      transition={{ ...menuIn, delay: Math.min(index, 8) * 0.04 }}
       className={className}
     >
       {children}

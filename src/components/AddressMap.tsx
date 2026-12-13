@@ -136,7 +136,7 @@ export default function AddressMap({ address }: { address: AddressParts }) {
       {/* White behind the form; the map fades in toward the right, to 35% at the edge. */}
       <div
         ref={box}
-        className={`absolute inset-0 transition-opacity duration-500 ${paths ? "opacity-100" : "opacity-0"}`}
+        className={`absolute inset-0 transition-opacity duration-280 ease-out ${paths ? "opacity-100" : "opacity-0"}`}
         style={{ maskImage: "linear-gradient(to right, transparent 0%, transparent 50%, rgba(0,0,0,0.12) 68%, rgba(0,0,0,0.35) 100%)", WebkitMaskImage: "linear-gradient(to right, transparent 0%, transparent 50%, rgba(0,0,0,0.12) 68%, rgba(0,0,0,0.35) 100%)" }}
       >
         {paths && (

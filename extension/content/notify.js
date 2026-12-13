@@ -39,9 +39,10 @@
       box-sizing: border-box; font-family: 'JobWatch Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
       -webkit-font-smoothing: antialiased; background: #fafaf9; color: #080503; border: 1px solid rgba(8,5,3,.1); border-radius: 0; overflow: hidden; line-height: 1.4; text-align: left; letter-spacing: normal;
       box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1);
-      transform: translateY(20px); opacity: 0; transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
+      transform: translateY(20px); opacity: 0; transition: transform 200ms cubic-bezier(.33,1,.68,1), opacity 200ms cubic-bezier(.33,1,.68,1);
     }
-    .card.on { transform: translateY(0); opacity: 1; }
+    /* In over 280ms, out over 200ms (the site's panel timing, ease-out). */
+    .card.on { transform: translateY(0); opacity: 1; transition-duration: 280ms; }
     .card.lift { bottom: 96px; }
     .card * { box-sizing: border-box; }
     .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
@@ -76,7 +77,7 @@
     .card.error .items li::before { background: #dc2626; }
     .btn { margin-top: 14px; width: 100%; min-height: 40px; border: 0; border-radius: 999px; padding: 9px 20px; cursor: pointer;
       font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.25; color: #fafaf9; background: #080503;
-      transition: background-color .2s, opacity .15s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+      transition: background-color 120ms cubic-bezier(.33,1,.68,1), opacity 120ms cubic-bezier(.33,1,.68,1); display: flex; align-items: center; justify-content: center; gap: 8px; }
     .btn:hover:not(:disabled) { background: rgba(8,5,3,.9); }
     .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(8,5,3,.5); }
     .btn:disabled { opacity: .5; cursor: default; }
@@ -85,36 +86,41 @@
     .btn svg { width: 16px; height: 16px; }
     .progress { height: 2px; margin: 14px -16px -16px; overflow: hidden; background: rgba(8,5,3,.05); display: none; }
     /* The moving line at the foot of the card is not shown while working: the pill and the progress line say it (2026-12-05). */
-    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #080503; animation: prog 1.1s ease-in-out infinite; }
+    .progress::after { content: ""; display: block; height: 100%; width: 40%; background: #080503; animation: prog 1.1s linear infinite; }
     @keyframes prog { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
     /* Required fields as a soft wash behind the card. Two passes in one colour:
        it fills as fields go in, drains when the check before Submit starts, and
        fills again as each is confirmed. No line, no numbers; the pill names the stage. */
-    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 0; pointer-events: none; transition: width .45s ease; z-index: 0; background: rgba(8,5,3,.04); }
+    /* Full width, scaled from the left (a transform: the width is never animated). */
+    .wash { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform: scaleX(0); transform-origin: left center; pointer-events: none; transition: transform 280ms cubic-bezier(.33,1,.68,1); z-index: 0; background: rgba(8,5,3,.04); }
     .head, .body { position: relative; z-index: 1; }
     .card.metered .row .ico { display: none; }
     .card.metered .progress { display: none; }
-    @media (prefers-reduced-motion: reduce) { .wash { transition: none; } }
     /* The emailed security code (otp): square mono cells. */
     .otp { display: flex; gap: 6px; margin: 14px 0 2px; justify-content: center; }
     .cell { width: 34px; height: 42px; border-radius: 0; display: flex; align-items: center; justify-content: center;
       font-family: 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 19px; font-weight: 500; color: #080503; background: transparent;
-      border: 1px solid rgba(8,5,3,.15); transition: border-color .25s ease, background-color .3s ease, color .3s ease, transform .25s cubic-bezier(.22,1,.36,1); }
+      border: 1px solid rgba(8,5,3,.15); transition: border-color 120ms cubic-bezier(.33,1,.68,1), background-color 120ms cubic-bezier(.33,1,.68,1), color 120ms cubic-bezier(.33,1,.68,1), transform 200ms cubic-bezier(.33,1,.68,1); }
     .otp.waiting .cell { background: rgba(8,5,3,.06); animation: pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
     .otp.waiting .cell:nth-child(2) { animation-delay: .08s; } .otp.waiting .cell:nth-child(3) { animation-delay: .16s; } .otp.waiting .cell:nth-child(4) { animation-delay: .24s; }
     .otp.waiting .cell:nth-child(5) { animation-delay: .32s; } .otp.waiting .cell:nth-child(6) { animation-delay: .4s; } .otp.waiting .cell:nth-child(7) { animation-delay: .48s; } .otp.waiting .cell:nth-child(8) { animation-delay: .56s; }
     @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
     .cell.cur { border-color: #080503; box-shadow: 0 0 0 3px rgba(8,5,3,.1); transform: translateY(-2px); }
-    .cell .ch { display: inline-block; animation: drop .32s cubic-bezier(.22,1,.36,1) both; }
+    .cell .ch { display: inline-block; animation: drop 200ms cubic-bezier(.33,1,.68,1) both; }
     @keyframes drop { from { opacity: 0; transform: translateY(-10px) scale(.7); } to { opacity: 1; transform: none; } }
     .otp.done .cell { border-color: rgba(5,150,105,.35); color: #047857; }
-    .otp.done .cell:nth-child(n) { animation: settle .4s ease both; }
+    .otp.done .cell:nth-child(n) { animation: settle 280ms cubic-bezier(.33,1,.68,1) both; }
     @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
-    .otp.failed { animation: shake .4s ease; } .otp.failed .cell { border-color: rgba(220,38,38,.35); color: #b91c1c; }
+    .otp.failed { animation: shake 280ms cubic-bezier(.33,1,.68,1); } .otp.failed .cell { border-color: rgba(220,38,38,.35); color: #b91c1c; }
     @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
     .timer { font-family: 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #5e534a; text-align: center; margin-top: 8px; font-variant-numeric: tabular-nums; }
+    /* Reduced motion: the card and each typed digit still fade in; nothing slides, grows, shakes or loops. */
+    @keyframes fade { from { opacity: 0; } }
     @media (prefers-reduced-motion: reduce) {
-      .otp.waiting .cell, .cell .ch, .otp.done .cell, .otp.failed, .card, .progress::after { animation: none !important; transition: none !important; }
+      .card, .card.on { transform: none; transition-property: opacity; }
+      .cell { transition-property: border-color, background-color, color; } .cell.cur { transform: none; }
+      .cell .ch { animation-name: fade !important; }
+      .otp.waiting .cell, .otp.done .cell, .otp.failed, .progress::after { animation: none !important; }
     }
   `;
   // The lighthouse app icon (web-accessible, manifest.json); the letter stays if the page refuses the image.
@@ -250,11 +256,11 @@
     let fill = card.querySelector(".wash");
     if (!on) { fill?.remove(); return; }
     if (!fill) { fill = document.createElement("div"); fill.className = "wash"; card.insertBefore(fill, card.firstChild); }
-    const pct = (n, d) => `${Math.max(0, Math.min(100, d ? (n / d) * 100 : 0))}%`;
+    const frac = (n, d) => Math.max(0, Math.min(1, d ? n / d : 0));
     const checking = meter.checkTotal > 0;
     // Filling: a sliver from the start, so the wash is seen before the first
     // field is in. Checking: the same wash, from empty again.
-    fill.style.width = checking ? pct(meter.checked, meter.checkTotal) : `max(4%, ${pct(meter.filled, meter.total)})`;
+    fill.style.transform = `scaleX(${checking ? frac(meter.checked, meter.checkTotal) : Math.max(0.04, frac(meter.filled, meter.total))})`;
   }
   function progress(p) {
     if (!p) { meter = null; drawMeter(); return; }

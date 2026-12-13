@@ -210,13 +210,14 @@ function AnimatedBubbles({ map, clusters, interactive = false, onBubbleClick, on
               style={{ animationDelay: `${delay + 0.8}s` }}
             />
             {/* solid core */}
+            {/* Grows a quarter on hover by scaling (a transform), not by changing its radius; the ring scales with it. */}
             <circle
-              r={isHovered ? r * 1.25 : r}
+              r={r}
               fill="url(#bubbleGrad)"
               stroke="#fafaf9"
-              strokeWidth={isHovered ? 2 : 1.5}
+              strokeWidth={1.5}
               opacity="0.95"
-              style={{ transition: "r 0.2s ease-out, stroke-width 0.2s ease-out" }}
+              style={{ transform: isHovered ? "scale(1.25)" : "none", transformBox: "fill-box", transformOrigin: "center", transition: "transform 120ms cubic-bezier(0.33, 1, 0.68, 1)" }}
             />
           </g>
         );
@@ -431,6 +432,7 @@ export default function HeroUSMap({ realtime = false, interactive = false, onBub
           fill-opacity: 0.07;
           animation-duration: 3s;
         }
+        @media (prefers-reduced-motion: reduce) { .hero-bubble-ring { animation: none; opacity: 0; } }
         @keyframes hero-bubble-pulse {
           0%   { transform: scale(1);   opacity: 0.55; }
           70%  { transform: scale(3.8); opacity: 0;    }

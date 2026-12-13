@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { db } from "../firestore";
 import { collection, query, orderBy, limit, onSnapshot, doc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
+import { menuIn, menuOut } from "../lib/motion";
 import { ADMIN_UID } from "../lib/constants";
 import type { AuthUser, DropReason, SyncRun, FirestoreDate } from "../types";
 import { hasToDate, type SyncChartPoint } from "../types/admin";
@@ -140,7 +141,7 @@ export default function SyncHistory({ user }: { user: AuthUser }) {
     return (
       <li
         key={r.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-all border-l-4 border-transparent hover:border-neutral-900 cursor-pointer"
+        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-colors duration-120 ease-out border-l-4 border-transparent hover:border-neutral-900 cursor-pointer"
         onClick={() => setOpenId(isOpen ? null : r.id)}
       >
 
@@ -178,7 +179,7 @@ export default function SyncHistory({ user }: { user: AuthUser }) {
 
           <div className="flex items-center flex-shrink-0">
             <div
-              className={`p-1.5 rounded-lg transition-all ${isOpen ? "bg-neutral-100 text-neutral-900 rotate-180" : "text-gray-300"
+              className={`p-1.5 rounded-lg transition-[color,background-color,rotate] duration-200 ease-out ${isOpen ? "bg-neutral-100 text-neutral-900 rotate-180" : "text-gray-300"
                 }`}
             >
               <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
@@ -191,10 +192,11 @@ export default function SyncHistory({ user }: { user: AuthUser }) {
         <AnimatePresence>
           {isOpen && (
             <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              // Fades in and settles 4px (transform and opacity only: the height is not animated, so the page below moves
+              // at once); leaves quicker than it came.
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0, transition: menuIn }}
+              exit={{ opacity: 0, transition: menuOut }}
               className="overflow-hidden"
             >
               <div className="mt-5 pt-5 border-t border-gray-100 space-y-5">

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { menuIn, menuOut } from "../../lib/motion";
 import clsx from "clsx";
 import {
   CheckCircleIcon,
@@ -21,8 +22,8 @@ export default function Toast({ message, type }: { message: string; type: ToastT
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0, transition: menuIn }}
+      exit={{ opacity: 0, y: 20, transition: menuOut }}
       className={clsx(
         "relative flex items-start gap-3 w-full max-w-xs rounded-xl px-4 py-3 text-sm shadow-lg",
         type === "success" && "bg-green-600 text-white",

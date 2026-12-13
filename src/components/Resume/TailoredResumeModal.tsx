@@ -8,6 +8,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
+import { panelIn, panelOut } from "../../lib/motion";
 import { emphasisRuns } from "../../lib/resumeLatex";
 import DownloadMenu from "./DownloadMenu";
 import { titleCase } from "../../lib/titleCase";
@@ -203,15 +204,15 @@ export default function TailoredResumeModal({ state, contact, onClose, onRetry, 
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: panelIn }}
+          exit={{ opacity: 0, transition: panelOut }}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm"
           onClick={onClose}
         >
           <motion.div
             initial={{ scale: 0.96, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.96, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1, transition: panelIn }}
+            exit={{ scale: 0.96, opacity: 0, transition: panelOut }}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"

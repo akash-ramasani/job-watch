@@ -7,7 +7,7 @@ import { cn } from "./tokens";
 type Variant = "primary" | "secondary" | "danger" | "dangerOutline" | "ghost" | "link";
 
 const base =
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50";
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium transition-[color,background-color,border-color,opacity,transform,translate,scale] duration-120 ease-out disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50";
 
 const variantCls: Record<Variant, string> = {
   // v0-optimus-delta.vercel.app's buttons: the black pill and the outline pill.
