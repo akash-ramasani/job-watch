@@ -1393,7 +1393,7 @@ function statusChecked(q, a, profile) {
   return a;
 }
 
-/** Same normalization as lib/apply/savedAnswers.cjs normQuestion (a test keeps them equal). */
+/** A question as the saved-answer lookup keys it: no asterisks, single spaces, lower case, no closing punctuation. */
 export function normQuestion(s) {
   return String(s || "").replace(/[*✱]/g, " ").replace(/\s+/g, " ").trim().toLowerCase().replace(/[\s:?.]+$/, "");
 }
@@ -3426,7 +3426,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   if (isFreeText && !isSelect) {
     if (ai && typeof ai.get === "function") {
       // Caller pre-computes AI answers and passes a { get(label) } cache so this
-      // stays synchronous. See apply-flow.mjs (two-pass).
+      // stays synchronous (two passes: the board modules ask the AI first, lib/apply/ai-text.cjs).
       const cached = ai.get(label);
       if (cached) return out([{ name, value: cached }], SOURCE.AI, 0.7, "AI free-text");
     }

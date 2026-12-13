@@ -151,8 +151,8 @@ test("an AI reply that asks the form a question back is asked again, then left f
   const engine = await import("../lib/apply/answer-engine.mjs");
   const replies = ["I am not sure what second example you want me to write. Could you tell me which question you mean.", "At Compass Group I moved DB2 to PostgreSQL with zero downtime."];
   const prompts = [];
-  const openai = { chat: { completions: { create: async (req) => { prompts.push(req.messages[1].content); return { choices: [{ message: { content: replies.shift() } }] }; } } } };
-  const deps = { openai, sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn, readability: null };
+  const aiClient = { chat: { completions: { create: async (req) => { prompts.push(req.messages[1].content); return { choices: [{ message: { content: replies.shift() } }] }; } } } };
+  const deps = { aiClient, sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn, readability: null };
   const ctx = { name: "Ada", currentTitle: "Engineer", skills: "", summary: "", roles: ["Engineer at Runn", "Engineer at Compass Group"], projects: [], education: [], jobTitle: "SWE", companyName: "Neuralink", jobDescription: "" };
   const r = await answerFreeText({ label: "Second example:", ashbyType: "LongText", leadIn: "Please provide three examples of accomplishments", part: 2 }, ctx, deps);
   assert.match(r.answer, /^At Compass Group/);
@@ -160,8 +160,8 @@ test("an AI reply that asks the form a question back is asked again, then left f
   assert.match(prompts[0], /example number 2/);
   // Asking back twice: not filled.
   const again = ["Could you tell me which question you mean.", "Can you clarify which example you want."];
-  const openai2 = { chat: { completions: { create: async () => ({ choices: [{ message: { content: again.shift() } }] }) } } };
-  const r2 = await answerFreeText({ label: "Second example:", ashbyType: "LongText" }, ctx, { ...deps, openai: openai2 });
+  const aiClient2 = { chat: { completions: { create: async () => ({ choices: [{ message: { content: again.shift() } }] }) } } };
+  const r2 = await answerFreeText({ label: "Second example:", ashbyType: "LongText" }, ctx, { ...deps, aiClient: aiClient2 });
   assert.equal(r2.answer, null);
 });
 

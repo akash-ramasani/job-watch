@@ -135,7 +135,7 @@ const fakeFetch = async (url) => (/resume\.pdf/.test(url) ? { ok: true, arrayBuf
 const domFields = () => plainObj(fieldsFromSchema(nextData())).map(({ key: _k, kind: _n, scale: _s, ...d }) => d);
 
 test("rippling: the embedded form end to end on the shared engine (rules only, no AI)", async () => {
-  const out = await prepareGenericApplication("uid1", { db: fakeDb(), openai: null, model: "test", fetch: fakeFetch }, {
+  const out = await prepareGenericApplication("uid1", { db: fakeDb(), aiClient: null, model: "test", fetch: fakeFetch }, {
     source: "rippling", applyUrl: "https://ats.rippling.com/bedrock-data/jobs/9d805e1a-130c-4994-99e5-79ade85d6e1a/apply", domFields: domFields(), jobTitle: "Engineer, Backend", companyName: "Bedrock Data", jobLocationName: "San Mateo, CA",
   });
   const by = Object.fromEntries(out.fills.map((f) => [f.path, f]));

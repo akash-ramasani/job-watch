@@ -24,7 +24,8 @@ const { recentTitlesOf, candidateYearsOf } = require("./jobFit.cjs");
 const ADMIN_UID = "7Tojjo8l5PZIYctPmdwncf7PC133";
 const PT = "America/Los_Angeles";
 
-// Jobs expire 3 days after posting (TTL_DAYS in index.js), so a wider window buys nothing.
+// Jobs expire 3 days after posting (TTL_DAYS in index.js); a job kept for the week (scripts/retain-week.mjs)
+// lives up to 7, so that is the widest window worth asking for.
 const MAX_WINDOW_HOURS = 24 * 7;
 const DEFAULT_WINDOW_HOURS = 72;
 const MAX_SCAN = 9000; // most jobs ever in the corpus at once
@@ -129,7 +130,7 @@ function locationMatches(job, cities) {
   return cities.some((c) => loc.includes(c));
 }
 
-/** Same rule as src/lib/jobRelevanceCore.js: is this job one the user would want to see? */
+/** Same rule as src/lib/jobRelevanceCore.ts: is this job one the user would want to see? */
 function isRelatedJob(job, score, jobTypes, { needsSponsorship: sponsorship = false, standing = null } = {}) {
   // The posting's citizenship / clearance / ITAR / no-sponsorship flags against who the user is (eligibility.cjs);
   // older callers pass only "needs sponsorship".
@@ -260,7 +261,7 @@ const TOOL_DEFS = [
   },
   {
     name: "get_sync_status",
-    description: "When jobs were last refreshed and how the recent sync runs went. Syncs run automatically about every 15 minutes.",
+    description: "When jobs were last refreshed and how the recent sync runs went. Syncs run automatically about every minute.",
     parameters: {
       type: "object",
       properties: { limit: { type: "number", description: "How many recent runs (default 3, max 10)." } },
@@ -280,7 +281,7 @@ const TOOL_DEFS = [
 ];
 
 /** MCP wants `inputSchema`; OpenAI wants `parameters`. */
-const toolsForOpenAI = () => TOOL_DEFS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
+const toolsForChat = () => TOOL_DEFS.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
 const toolsForMcp = () => TOOL_DEFS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.parameters }));
 
 /* ------------------------------------------------------------------ */
@@ -635,7 +636,7 @@ async function getSyncStatus(ctx, args = {}) {
     }
     return row;
   });
-  return { schedule: "Automatic sync about every 15 minutes; jobs are kept for 3 days after they are posted.", runs };
+  return { schedule: "Automatic sync about every minute; jobs are kept for 3 days after they are posted.", runs };
 }
 
 async function updateMemory(ctx, args = {}) {
@@ -722,7 +723,7 @@ FORMAT
 module.exports = {
   ADMIN_UID,
   TOOL_DEFS,
-  toolsForOpenAI,
+  toolsForChat,
   toolsForMcp,
   createAssistantContext,
   runTool,

@@ -164,9 +164,9 @@ test("'Why 1Password?' that opens on a gap twice is asked once more as the perso
     "I have not worked on a security product. The closest work is my MCP server.",
     "I like that 1Password asks engineers to own things end to end. I built developer tooling and an MCP server at Runn Technologies."];
   const asked = [];
-  const openai = { chat: { completions: { create: async (body) => { asked.push(body.messages[0].content); return { choices: [{ message: { content: drafts[Math.min(asked.length - 1, drafts.length - 1)] } }] }; } } } };
+  const aiClient = { chat: { completions: { create: async (body) => { asked.push(body.messages[0].content); return { choices: [{ message: { content: drafts[Math.min(asked.length - 1, drafts.length - 1)] } }] }; } } } };
   const ctx = { name: "Ada Lee", roles: ["Senior Software Engineer at Runn Technologies"], projects: [], education: [], jobTitle: "Senior Developer", companyName: "1Password", jobDescription: "", today: "2026-12-12" };
-  const r = await answerFreeText({ label: "Why 1Password?", description: "", ashbyType: "LongText" }, ctx, { openai, sanitizeText, STYLE_PROMPT, aiTrapIn, readability });
+  const r = await answerFreeText({ label: "Why 1Password?", description: "", ashbyType: "LongText" }, ctx, { aiClient, sanitizeText, STYLE_PROMPT, aiTrapIn, readability });
   assert.match(r.answer, /^I like that 1Password asks engineers/);
   assert.equal(asked.length, 3);
 });

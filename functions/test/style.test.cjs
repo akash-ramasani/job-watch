@@ -45,10 +45,10 @@ test("STYLE_PROMPT asks for period-only kid-simple English", () => {
 
 test("answerFreeText asks again for simpler words when the draft reads too hard", async () => {
   const calls = [];
-  const openai = { chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: calls.length === 1
+  const aiClient = { chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: calls.length === 1
     ? "Throughout my professional journey I have consistently demonstrated an exceptional capability to orchestrate multifaceted initiatives across heterogeneous organizational environments and stakeholders."
     : "I like to build things that work. I did that at Runn. I want to do it here too." } }] }; } } } };
-  const deps = { openai, model: "t", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn, readability: st.readability };
+  const deps = { aiClient, model: "t", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn, readability: st.readability };
   const ctx = { name: "Ada", currentTitle: "Engineer", skills: "Python", summary: "", roles: [], projects: [], education: [], jobTitle: "SWE", companyName: "Acme", jobDescription: "" };
   const r = await answerFreeText({ label: "Why do you want to work here?", ashbyType: "LongText" }, ctx, deps);
   assert.equal(r.answer, "I like to build things that work. I did that at Runn. I want to do it here too.");
@@ -56,8 +56,8 @@ test("answerFreeText asks again for simpler words when the draft reads too hard"
   assert.match(calls[1].messages[0].content, /ten year old/);
   // The simpler draft is only taken when it actually reads easier.
   calls.length = 0;
-  const openai2 = { chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: "Throughout my professional journey I have consistently demonstrated an exceptional capability to orchestrate multifaceted initiatives across heterogeneous organizational environments and stakeholders." } }] }; } } } };
-  const r2 = await answerFreeText({ label: "Why do you want to work here?", ashbyType: "LongText" }, ctx, { ...deps, openai: openai2 });
+  const aiClient2 = { chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: "Throughout my professional journey I have consistently demonstrated an exceptional capability to orchestrate multifaceted initiatives across heterogeneous organizational environments and stakeholders." } }] }; } } } };
+  const r2 = await answerFreeText({ label: "Why do you want to work here?", ashbyType: "LongText" }, ctx, { ...deps, aiClient: aiClient2 });
   assert.equal(calls.length, 2);
   assert.ok(r2.answer.startsWith("Throughout my professional journey"));
 });
@@ -74,8 +74,8 @@ test("answers speak as the person, never about 'the resume' (Partiful)", async (
 
 test("story questions get a real example instead of NEEDS_REVIEW (xAI 'exceptional work')", async () => {
   const calls = [];
-  const openai = { chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: /example from your own work/.test(JSON.stringify(req.messages)) ? "At Runn I rebuilt the ad platform on my own. It now runs for over 1200 customers." : "NEEDS_REVIEW" } }] }; } } } };
-  const deps = { openai, model: "t", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn, readability: st.readability };
+  const aiClient = { chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: /example from your own work/.test(JSON.stringify(req.messages)) ? "At Runn I rebuilt the ad platform on my own. It now runs for over 1200 customers." : "NEEDS_REVIEW" } }] }; } } } };
+  const deps = { aiClient, model: "t", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn, readability: st.readability };
   const ctx = { name: "Ada", currentTitle: "Engineer", skills: "Python", summary: "", roles: [], projects: [], education: [], jobTitle: "SWE", companyName: "xAI", jobDescription: "" };
   const r = await answerFreeText({ label: "What exceptional work have you done?", ashbyType: "LongText" }, ctx, deps);
   assert.match(r.answer || "", /^At Runn I rebuilt the ad platform/);

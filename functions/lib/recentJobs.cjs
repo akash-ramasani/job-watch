@@ -24,7 +24,7 @@ const ALL_JOBS_LIMIT = 1500;
 
 /**
  * Project a job document down to the fields actually rendered by the Jobs
- * page. Keep this list in sync with src/pages/Jobs.jsx if the UI changes.
+ * page. Keep this list in sync with src/views/Jobs.tsx if the UI changes.
  *
  * Note: relevanceScore / scoreReason are intentionally NOT projected here.
  * Those are per-user data and live at /users/{userId}/jobScores/{jobId},

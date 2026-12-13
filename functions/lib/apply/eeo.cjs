@@ -102,10 +102,4 @@ function eeoPick(kind, options, profile, label = "") {
   return null;
 }
 
-/** The decline option, if the form has one. */
-function declineOption(options) {
-  const labels = (options || []).map(String);
-  return labels.find((o) => DECLINE.test(nrm(o))) || null;
-}
-
-module.exports = { eeoKind, eeoPick, declineOption };
+module.exports = { eeoKind, eeoPick };

@@ -59,7 +59,7 @@ function fakeFetch(calls) {
     return { ok: false, status: 404 };
   };
 }
-function fakeOpenai(script) {
+function fakeAiClient(script) {
   const seen = [];
   return {
     seen,
@@ -74,14 +74,14 @@ function fakeOpenai(script) {
 
 test("greenhouse: shared engine end to end", async () => {
   const calls = [];
-  const openai = fakeOpenai((q, n) => {
+  const aiClient = fakeAiClient((q, n) => {
     if (/^Why do you want/.test(q)) return n === 1 ? "NEEDS_REVIEW" : "I have built billing services and want to do that for farms.";
     if (/recipe for cookies/.test(q)) return "Shipping code that farmers rely on every day.";
     if (/Reference contact/.test(q)) return "NEEDS_REVIEW";
     if (q === "<cover>") return "Para one.\n\nPara two.\n\nPara three.";
     return "An answer.";
   });
-  const out = await prepareGreenhouseApplication("u1", "halter", "1", { db: fakeDb(), openai, model: "test", fetch: fakeFetch(calls) });
+  const out = await prepareGreenhouseApplication("u1", "halter", "1", { db: fakeDb(), aiClient, model: "test", fetch: fakeFetch(calls) });
 
   const byLabel = Object.fromEntries(out.fills.map((f) => [f.label, f]));
   // Profile + resume facts.
@@ -95,8 +95,8 @@ test("greenhouse: shared engine end to end", async () => {
   assert.equal(byLabel.Gender.value, "Male");
   // AI: the why question got a second ask; the trap question was answered without the recipe and the prompt named the clause.
   assert.equal(byLabel["Why do you want to work at Halter?"].value, "I have built billing services and want to do that for farms.");
-  assert.equal(openai.seen.filter((s) => /^Why do you want/.test(s.q)).length, 2);
-  const trap = openai.seen.find((s) => /recipe/.test(s.q));
+  assert.equal(aiClient.seen.filter((s) => /^Why do you want/.test(s.q)).length, 2);
+  const trap = aiClient.seen.find((s) => /recipe/.test(s.q));
   assert.match(trap.user, /instruction aimed at automated applicants/);
   assert.match(trap.user, /Job description: Build billing for farms\./); // HTML entities decoded
   assert.match(trap.user, /Runn Technologies/); // resume roles in view
@@ -116,7 +116,7 @@ test("greenhouse: shared engine end to end", async () => {
 });
 
 test("greenhouse: without OpenAI every free-text parks with a clear note, compliance still fills", async () => {
-  const out = await prepareGreenhouseApplication("u1", "halter", "1", { db: fakeDb(), openai: null, model: "test", fetch: fakeFetch([]) });
+  const out = await prepareGreenhouseApplication("u1", "halter", "1", { db: fakeDb(), aiClient: null, model: "test", fetch: fakeFetch([]) });
   assert.ok(out.review.length >= 3);
   assert.ok(out.review.every((r) => r.note === "no AI available"));
   assert.equal(out.fills.find((f) => f.label === "Will you now or in the future require sponsorship for employment visa status?").value, "Yes");

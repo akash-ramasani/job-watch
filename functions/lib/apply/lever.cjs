@@ -60,13 +60,13 @@ function firstOf(obj, keys) {
 }
 
 /**
- * deps = { db, openai, model, fetch? }.
+ * deps = { db, aiClient, model, fetch? }.
  * opts = { domFields, jobTitle?, companyName?, jobLocationName?, eu? } — the
  * fields scraped from the page ({ id (= name), label, description, type,
  * required, options:[{label, value}] }) and what the page header says.
  */
 async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
-  const { db, openai, model } = deps;
+  const { db, aiClient, model } = deps;
   const fetchFn = deps.fetch || DEFAULT_FETCH;
   const { mapForm, aiTrapIn, BARE_LINKS, fieldKind, verifyFourTimes, sanitizeText, sanitizeBlock, STYLE_PROMPT, readability } = await engine();
   const domFields = (opts.domFields || []).filter((f) => f && f.id);
@@ -135,10 +135,10 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
   const ctx = aiContext(profile, resume, job);
   const firstPass = mapForm(questions, profile, null);
   const needAi = firstPass.answers.map((a, i) => ({ a, q: questions[i] })).filter(({ a }) => a.answers.length === 0 && /free-text/i.test(a.note));
-  const aiDeps = { openai, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
+  const aiDeps = { aiClient, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
   const cache = new Map();
   const aiNotes = new Map();
-  if (openai) {
+  if (aiClient) {
     await pool(needAi, 4, async ({ q }) => {
       try {
         const r = await answerFreeText({ ...q, ...leadInFor(q.label, questions) }, ctx, aiDeps);
@@ -160,7 +160,7 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
   //     and resume, as on Ashby. Private facts stay for the person.
   const aiPicked = new Set();
   const parked = mapped.review.map((r) => ({ r, q: questions[mapped.answers.indexOf(r)] })).filter(({ q }) => q);
-  if (openai) {
+  if (aiClient) {
     await pool(parked.filter(({ r, q }) => !/^(only you can answer|ai-use disclosure)/i.test(r.note || "") && ["select", "multiselect", "boolean"].includes(fieldKind(q.fields[0])) && (q.fields[0].values || []).length), 4, async ({ r, q }) => {
       try {
         const opts = q.fields[0].values;

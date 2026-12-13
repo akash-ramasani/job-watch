@@ -1,40 +1,26 @@
-// The answer bank (lib/apply/savedAnswers.cjs) and the engine reading it,
-// plus the email tracker's matching and Lever in the auto-apply queue.
+// Answers learned from pages are no longer used (the old answer bank), plus Lever in the auto-apply queue and a
+// few questions the engine answers from the Profile and the resume.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const sa = require("../lib/apply/savedAnswers.cjs");
 const { applyUrlFor, feedSlug } = require("../lib/apply/autoApply.cjs");
 const { buildProfileForJob } = require("../lib/apply/ashby.cjs");
 
 const engine = () => import("../lib/apply/answer-engine.mjs");
 
-test("question normalization is the same on both sides", async () => {
+test("question normalization: asterisks, extra spaces, case and closing punctuation do not matter", async () => {
   const { normQuestion } = await engine();
-  for (const q of ["What is your favorite color? *", "  Preferred   name:", "Are you 18+?", "Which office✱"]) assert.equal(normQuestion(q), sa.normQuestion(q));
-  assert.equal(sa.keyOf("Preferred name *"), sa.keyOf("preferred name:"));
+  assert.equal(normQuestion("What is your favorite color? *"), "what is your favorite color");
+  assert.equal(normQuestion("  Preferred   name:"), "preferred name");
+  assert.equal(normQuestion("Which office✱"), "which office");
 });
 
-test("learnable: short reusable facts only", () => {
-  assert.equal(sa.learnable({ question: "Which school did you attend?", answer: "California State University - East Bay" }), true);
-  assert.equal(sa.learnable({ question: "Why do you want to work at Ramp?", answer: "x" }), false);
-  assert.equal(sa.learnable({ question: "Have you used Ramp's product?", answer: "No", companyName: "Ramp" }), false);
-  assert.equal(sa.learnable({ question: "Resume", answer: "Akash_Ramasani_Resume.pdf" }), false);
-  assert.equal(sa.learnable({ question: "Anything else?", answer: "No" }), false);
-  assert.equal(sa.learnable({ question: "Shirt size", answer: "x".repeat(400) }), false);
-});
-
-test("one source of truth: saved answers from pages are not used, and nothing is learned", async () => {
-  const user = { savedAnswers: { k: { question: "What is your T-shirt size?", answer: "Medium", source: "ai" }, p: { question: "Phone", answer: "5109356846+1", source: "you" } } };
-  assert.deepEqual(sa.savedIndex(user), {});
+test("one source of truth: answers once saved from pages never reach the engine", async () => {
+  const user = { savedAnswers: { k: { question: "What is your T-shirt size?", answer: "Medium", source: "ai" }, p: { question: "Phone", answer: "5109356846+1", source: "you" }, "what is your t-shirt size": { question: "What is your T-shirt size?", answer: "Medium", source: "you" } } };
   const { answerQuestion } = await engine();
   const profile = buildProfileForJob(user, {}, { companyName: "X" });
+  assert.deepEqual(profile.savedAnswers, {});
   const text = answerQuestion({ label: "What is your T-shirt size? *", required: true, fields: [{ name: "q1", type: "input_text" }] }, profile, null);
   assert.equal(text.answers.length, 0);
-  const writes = [];
-  const db = { collection: () => ({ doc: () => ({ get: async () => ({ exists: true, data: () => ({}) }), update: async (u) => writes.push(u) }) }) };
-  const r = await sa.learn(db, "U", { saved: [{ question: "Which school?", answer: "CSU East Bay", source: "you" }], missing: [{ question: "Clearance number" }] }, { FieldValue: {} });
-  assert.deepEqual(r, { saved: 0, missing: 0 });
-  assert.equal(writes.length, 0);
 });
 
 test("Lever jobs get their application page", () => {

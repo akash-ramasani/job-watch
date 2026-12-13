@@ -221,7 +221,6 @@ const COUNTRY_CODES = /\b(AU|NZ|UK|GB|IE|NL|SG|HK|MX|BR|JP|KR|CN|PH|ZA|AE|PL|FR|
 const COUNTRY_RE = { test: (t) => COUNTRY_NAMES.test(String(t)) || COUNTRY_CODES.test(String(t)) };
 // Names that are also US places (Paris, TX; Panama City, FL; Mexico, MO; Delhi, NY): foreign only with no US state.
 const NON_US_WEAK_RE = /\b(london|dublin|paris|berlin|warsaw|melbourne|vancouver|lima|santiago|madrid|milan|birmingham|ontario|amsterdam|richmond hill|cambridge uk|uk|wales|india|china|(?<!new )mexico|panama|peru|chile|turkey|poland|sweden|norway|denmark|finland|greece|delhi)\b/i;
-const STATE_NAME_TOKEN = (t) => stateName(t) != null;
 
 const REMOTE_RE = /\b(remote|work from home|work at home|work-at-home|wfh|telecommute|telework|virtual|home[- ]?based|offsite\/home|anywhere|field worker|field based|regional)\b/i;
 // Words that never name a place; removed before parsing.

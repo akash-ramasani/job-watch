@@ -25,7 +25,7 @@
 // apply-top-matches.mjs and retry-stuck.mjs, 2026-11-13.)
 
 const { workdayPostingApi } = require("./generic.cjs");
-const { eligibilityOf, formEligibility, blockedReason, needsSponsorship, standingOf } = require("../eligibility.cjs");
+const { eligibilityOf, formEligibility, blockedReason, standingOf } = require("../eligibility.cjs");
 const { ruleAssessJob, profileSkills } = require("../ruleScore.cjs");
 const ledger = require("./ledger.cjs");
 
@@ -227,7 +227,6 @@ async function sweepApplications(deps) {
   ]);
   const prefs = prefsSnap.exists ? prefsSnap.data() : {};
   const minScore = Number.isFinite(Number(deps.minScore ?? prefs.autoApplyRetryMinScore)) ? Number(deps.minScore ?? prefs.autoApplyRetryMinScore) : 60;
-  const sponsorship = needsSponsorship(userSnap.exists ? userSnap.data() : {});
   const standing = standingOf(userSnap.exists ? userSnap.data() : {});
   const profile = resumeSnap.exists ? resumeSnap.data() : {};
   const mine = profileSkills(profile);
@@ -308,7 +307,7 @@ async function sweepApplications(deps) {
 }
 
 /** The Applications page's tab counts, for the extension's popup. Same
- *  rules as src/pages/Applications.jsx: only records active since
+ *  rules as src/views/Applications.tsx: only records active since
  *  users/{uid}.applicationsSince ("Start fresh"), and a record waiting on its
  *  retry counts under Retrying only. */
 function tabCounts(apps, now = Date.now(), { since = 0, dayStart = 0 } = {}) {

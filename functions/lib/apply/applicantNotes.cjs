@@ -4,11 +4,11 @@
 // and option picker (ai-text.cjs), the field rescue (rescue.cjs), the review
 // before Submit (review.cjs).
 //
-// Only what Personal Information, Application Defaults and the resume cannot
+// Only what the Profile page's cards (personal information, work authorization, application defaults, education) and the resume cannot
 // hold. Name, contact, Yes/No work authorization, sponsorship, citizenship,
 // start date, pay, relocation, pronouns, clearance, education and
 // certifications each have their own box there and are not asked again here.
-// src/components/SavedAnswersCard.jsx shows the same list.
+// src/components/SavedAnswersCard.tsx shows the same list.
 
 const APPLICANT_QUESTIONS = [
   { key: "status", title: "Visa timeline", hint: "What the Yes/No answers can't say: your visa and its dates, for example on initial F-1 OPT since 2026, not yet on STEM OPT, eligible for a 24-month STEM extension, which would run to July 2029." },

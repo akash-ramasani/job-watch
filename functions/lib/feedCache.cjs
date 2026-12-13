@@ -4,7 +4,7 @@
 //   e  — the board's ETag from the last list we processed. The next run sends
 //        it back (If-None-Match); an unchanged board answers 304 with no body,
 //        so ~1,700 Ashby boards (up to 14 MB each, descriptions included) and
-//        ~1,700 Greenhouse lists are not downloaded and parsed every 2 minutes.
+//        ~1,700 Greenhouse lists are not downloaded and parsed on every read (every minute).
 //   ok — when this feed was last read successfully. The next read keeps every
 //        job updated since then (minus a margin), not only the last 20 minutes,
 //        so a skipped run, a deploy, or a board that failed for an hour never

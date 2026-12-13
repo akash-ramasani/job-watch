@@ -119,7 +119,7 @@ test("citizenship, green card and visa wordings the rules know are answered from
 });
 
 test("compliance questions never reach the AI option picker or the AI writer", async () => {
-  const openai = { chat: { completions: { create: async () => { throw new Error("AI must not be called"); } } } };
+  const aiClient = { chat: { completions: { create: async () => { throw new Error("AI must not be called"); } } } };
   const ctx = { jobTitle: "SWE", companyName: "Acme", roles: [], projects: [], education: [] };
   for (const [label, opts] of [
     ["Please select your citizenship status", ["US Citizen", "Permanent Resident", "Visa holder", "Other"]],
@@ -128,17 +128,17 @@ test("compliance questions never reach the AI option picker or the AI writer", a
     ["Do you hold an active security clearance?", ["Yes", "No"]],
     ["Are you subject to ITAR restrictions?", ["Yes", "No"]],
   ]) {
-    const r = await pickOption(sel(label, opts), ctx, P, { openai, model: "x" });
+    const r = await pickOption(sel(label, opts), ctx, P, { aiClient, model: "x" });
     assert.deepEqual(r.values, [], label);
     assert.match(r.reason, /^Only you can answer/, label);
   }
-  const deps = { openai, sanitizeText: st.sanitizeText, STYLE_PROMPT: "", aiTrapIn: ae.aiTrapIn, readability: st.readability };
+  const deps = { aiClient, sanitizeText: st.sanitizeText, STYLE_PROMPT: "", aiTrapIn: ae.aiTrapIn, readability: st.readability };
   const r = await answerFreeText({ label: "Please describe your current immigration status" }, ctx, deps);
   assert.equal(r.answer, null);
   assert.match(r.reason, /^Only you can answer/);
   // An ordinary choice still goes to the AI.
   const ok = { chat: { completions: { create: async () => ({ choices: [{ message: { content: JSON.stringify({ picks: ["Yes"], why: "ok" }) } }] }) } } };
-  assert.deepEqual((await pickOption(yn("Do you have consistent internet access?"), ctx, P, { openai: ok, model: "x" })).values, ["Yes"]);
+  assert.deepEqual((await pickOption(yn("Do you have consistent internet access?"), ctx, P, { aiClient: ok, model: "x" })).values, ["Yes"]);
 });
 
 test("'authorized to work in the US and Canada' is not a blanket Yes; 'US or Canada' is", () => {
@@ -179,7 +179,7 @@ test("written-answer cleanup keeps C++, C#, F#, .NET, URLs and emails", () => {
   assert.ok(!clean("a + b # c").includes("#"));
   // The AI writer and the cover letter go through it.
   const said = (text) => ({ chat: { completions: { create: async () => ({ choices: [{ message: { content: text } }] }) } } });
-  const deps = (text) => ({ openai: said(text), sanitizeText: st.sanitizeText, sanitizeBlock: st.sanitizeBlock, STYLE_PROMPT: "", aiTrapIn: ae.aiTrapIn, readability: null });
+  const deps = (text) => ({ aiClient: said(text), sanitizeText: st.sanitizeText, sanitizeBlock: st.sanitizeBlock, STYLE_PROMPT: "", aiTrapIn: ae.aiTrapIn, readability: null });
   const ctx = { jobTitle: "SWE", companyName: "Acme", roles: [], projects: [], education: [] };
   return answerFreeText({ label: "Which languages do you use most?" }, ctx, deps("I use C++ and C# at work.")).then((r) => assert.equal(r.answer, "I use C++ and C# at work."));
 });
@@ -187,7 +187,7 @@ test("written-answer cleanup keeps C++, C#, F#, .NET, URLs and emails", () => {
 test("a company named Visa is not a visa question", async () => {
   const ok = { chat: { completions: { create: async () => ({ choices: [{ message: { content: JSON.stringify({ picks: ["Yes"], why: "ok" }) } }] }) } } };
   const ctx = { jobTitle: "SWE", companyName: "Visa", roles: [], projects: [], education: [] };
-  assert.deepEqual((await pickOption(yn("Have you worked at Visa before?"), ctx, P, { openai: ok, model: "x" })).values, ["Yes"]);
+  assert.deepEqual((await pickOption(yn("Have you worked at Visa before?"), ctx, P, { aiClient: ok, model: "x" })).values, ["Yes"]);
   assert.equal(complianceQuestion({ label: "Why do you want to join Visa?" }, { companyName: "Visa" }), false);
   assert.equal(complianceQuestion({ label: "Do you need a visa to work at Visa?" }, { companyName: "Visa" }), true);
 });

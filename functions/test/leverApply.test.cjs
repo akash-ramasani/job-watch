@@ -71,7 +71,7 @@ function fakeFetch(calls) {
     return { ok: false, status: 404 };
   };
 }
-function fakeOpenai(script) {
+function fakeAiClient(script) {
   const seen = [];
   return {
     seen,
@@ -85,7 +85,7 @@ function fakeOpenai(script) {
 
 test("lever: no LinkedIn/GitHub on file fills the bare site links, portfolio stays empty", async () => {
   const bare = { ...USER, linkedin: "", github: "", website: "", portfolio: "" };
-  const out = await prepareLeverApplication("uid1", "matchgroup", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(bare), openai: null, model: "test", fetch: fakeFetch([]) }, { domFields: FIELDS, companyName: "Match Group" });
+  const out = await prepareLeverApplication("uid1", "matchgroup", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(bare), aiClient: null, model: "test", fetch: fakeFetch([]) }, { domFields: FIELDS, companyName: "Match Group" });
   const by = Object.fromEntries(out.fills.map((f) => [f.path, f]));
   assert.equal(by["urls[LinkedIn]"].value, "https://www.linkedin.com/");
   assert.equal(by["urls[GitHub]"].value, "https://www.github.com/");
@@ -94,12 +94,12 @@ test("lever: no LinkedIn/GitHub on file fills the bare site links, portfolio sta
 
 test("lever: scraped form end to end on the shared engine", async () => {
   const calls = [];
-  const openai = fakeOpenai((q) => {
+  const aiClient = fakeAiClient((q) => {
     if (/Why do you want/.test(q)) return "I build billing systems in Python and want to do that for products people use every day.";
     if (/Additional information/.test(q)) return "I can start on short notice. I am happy to share more work samples.";
     return "NEEDS_REVIEW";
   });
-  const out = await prepareLeverApplication("uid1", "matchgroup", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(), openai, model: "test", fetch: fakeFetch(calls) }, {
+  const out = await prepareLeverApplication("uid1", "matchgroup", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(), aiClient, model: "test", fetch: fakeFetch(calls) }, {
     domFields: FIELDS, companyName: "Match Group", jobTitle: "ignored when the API answers", jobLocationName: "ignored",
   });
   const by = Object.fromEntries(out.fills.map((f) => [f.path, f]));
@@ -141,7 +141,7 @@ test("lever: scraped form end to end on the shared engine", async () => {
   assert.ok(!/[,;:—-]/.test(by["cards[c3][field0]"].value), "no commas or dashes in AI text");
   assert.equal(by["cards[c3][field0]"].source, "ai");
   assert.ok(by.comments.value.length > 10, "optional free text is answered too");
-  assert.ok(openai.seen.every((s) => /Match Group/.test(s.user) || /Match Group/.test(s.sys)), "the AI sees the company");
+  assert.ok(aiClient.seen.every((s) => /Match Group/.test(s.user) || /Match Group/.test(s.sys)), "the AI sees the company");
   // Verdict.
   assert.equal(out.review.length, 0, JSON.stringify(out.review));
   assert.equal(out.ready, true, JSON.stringify(out.reasons));
@@ -150,7 +150,7 @@ test("lever: scraped form end to end on the shared engine", async () => {
 });
 
 test("lever: without AI the required essay parks with a reason and the form is not ready", async () => {
-  const out = await prepareLeverApplication("uid1", "matchgroup", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(), openai: null, model: "test", fetch: fakeFetch([]) }, { domFields: FIELDS, companyName: "Match Group" });
+  const out = await prepareLeverApplication("uid1", "matchgroup", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(), aiClient: null, model: "test", fetch: fakeFetch([]) }, { domFields: FIELDS, companyName: "Match Group" });
   assert.equal(out.ready, false);
   assert.ok(out.review.some((r) => /Why do you want/.test(r.label) && /no AI/.test(r.note)), JSON.stringify(out.review));
   assert.ok(!out.fills.some((f) => f.path === "comments"), "optional free text is skipped without AI");
@@ -158,7 +158,7 @@ test("lever: without AI the required essay parks with a reason and the form is n
 
 test("lever: the page header stands in when the posting API is down", async () => {
   const fetchDown = async (url) => (/resume\.pdf/.test(url) ? { ok: true, arrayBuffer: async () => Buffer.from("%PDF") } : { ok: false, status: 503 });
-  const out = await prepareLeverApplication("uid1", "acme", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(), openai: null, model: "test", fetch: fetchDown }, {
+  const out = await prepareLeverApplication("uid1", "acme", "0a5ad123-7c5b-4d88-b498-5a0262beb331", { db: fakeDb(), aiClient: null, model: "test", fetch: fetchDown }, {
     domFields: FIELDS.slice(0, 6), companyName: "Acme Robots", jobTitle: "Robotics Engineer", jobLocationName: "Austin, TX",
   });
   assert.equal(out.jobTitle, "Robotics Engineer");

@@ -1,10 +1,11 @@
 // applicationResume.cjs — the resume as application forms see it.
 //
-// Education and certifications for forms come from Application Defaults on the
+// Education and certifications for forms come from the Education card on the
 // Profile page (users/{uid}.applicationEducation, users/{uid}.certifications),
 // with the real dates. The resume keeps its own Education section, shown on the
-// resume exactly as the person wrote it (with or without years). When
-// Application Defaults are empty, the resume's own lists are used.
+// resume exactly as the person wrote it (with or without years). When the
+// Education card has no schools (or no certifications), the resume's own list
+// is used. A school with neither a name nor a degree is not one a form can use.
 
 function applicationResume(user, resume) {
   const u = user || {};

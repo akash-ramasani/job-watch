@@ -2,7 +2,7 @@
 // (settings/preferences.excludedCompanies), matched by name the way people
 // type them: "CVS" covers "CVS Health" and "CVS Pharmacy", "Costco" covers
 // "Costco Wholesale", "U.S. Bank" covers "US Bank" (Riti, 2026-11-13).
-// The same logic lives in src/lib/companyExclude.js for the Jobs page.
+// The same logic lives in src/lib/companyExclude.ts for the Jobs page.
 
 const SUFFIX = new Set(["inc", "incorporated", "corp", "corporation", "co", "company", "llc", "ltd", "limited", "plc", "lp", "llp", "group", "the"]);
 

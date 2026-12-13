@@ -78,7 +78,7 @@ function fakeFetch(calls) {
     return { ok: false, status: 404 };
   };
 }
-const openai = {
+const aiClient = {
   chat: { completions: { create: async () => ({ choices: [{ message: { content: "I build cloud services in Python and want to do that work on GPU infrastructure." } }] }) } },
 };
 
@@ -107,7 +107,7 @@ test("dates: resume month/year strings", () => {
 
 test("workday: scanned form end to end on the shared engine", async () => {
   const calls = [];
-  const out = await prepareGenericApplication("uid1", { db: fakeDb(), openai, model: "test", fetch: fakeFetch(calls) }, { source: "workday", applyUrl: WD_URL, domFields: FIELDS, jobTitle: "page header", companyName: "page" });
+  const out = await prepareGenericApplication("uid1", { db: fakeDb(), aiClient, model: "test", fetch: fakeFetch(calls) }, { source: "workday", applyUrl: WD_URL, domFields: FIELDS, jobTitle: "page header", companyName: "page" });
   const by = Object.fromEntries(out.fills.map((f) => [f.path, f]));
   assert.equal(out.jobTitle, "Senior Software Engineer");
   assert.equal(out.companyName, "NVIDIA");
@@ -154,7 +154,7 @@ test("workday: scanned form end to end on the shared engine", async () => {
 });
 
 test("generic: empty form still returns the resume and its history", async () => {
-  const out = await prepareGenericApplication("uid1", { db: fakeDb(), openai: null, model: "test", fetch: fakeFetch([]) }, { source: "icims", applyUrl: "https://careers-acme.icims.com/jobs/1234/apply", domFields: [] });
+  const out = await prepareGenericApplication("uid1", { db: fakeDb(), aiClient: null, model: "test", fetch: fakeFetch([]) }, { source: "icims", applyUrl: "https://careers-acme.icims.com/jobs/1234/apply", domFields: [] });
   assert.equal(out.fills.length, 0);
   assert.ok(out.resumeB64);
   assert.equal(out.history.roles.length, 2);
@@ -162,7 +162,7 @@ test("generic: empty form still returns the resume and its history", async () =>
 
 test("generic: a careers-site form uses the page header and the JobWatch job when found", async () => {
   const sharedJobs = { where: () => ({ limit: () => ({ get: async () => ({ docs: [{ data: () => ({ source: "icims", title: "Data Engineer", companyName: "Acme Health", locationName: "Austin, TX", fullDescription: "Build pipelines in Python." }) }] }) }) }) };
-  const out = await prepareGenericApplication("uid1", { db: fakeDb(), openai: null, model: "test", fetch: fakeFetch([]), sharedJobs }, {
+  const out = await prepareGenericApplication("uid1", { db: fakeDb(), aiClient: null, model: "test", fetch: fakeFetch([]), sharedJobs }, {
     source: "icims", applyUrl: "https://careers-acme.icims.com/jobs/1234/apply", externalId: "1234",
     domFields: FIELDS.filter((f) => /first-name|last-name|email|phone-number|resume/.test(f.id)),
   });
@@ -174,7 +174,7 @@ test("generic: a careers-site form uses the page header and the JobWatch job whe
 
 test("workday: a required cover-letter upload gets a letter written for the job as a PDF (Northeastern, 2026-11-24)", async () => {
   const fields = [...FIELDS, { id: "please-attach-your-cover-letter-as-a-pdf:file#1", label: "Please attach your Cover Letter as a PDF.", type: "file", required: true, options: [] }];
-  const out = await prepareGenericApplication("uid1", { db: fakeDb(), openai, model: "test", fetch: fakeFetch([]) }, { source: "workday", applyUrl: WD_URL, domFields: fields, jobTitle: "x", companyName: "x" });
+  const out = await prepareGenericApplication("uid1", { db: fakeDb(), aiClient, model: "test", fetch: fakeFetch([]) }, { source: "workday", applyUrl: WD_URL, domFields: fields, jobTitle: "x", companyName: "x" });
   const f = out.fills.find((x) => x.path === "please-attach-your-cover-letter-as-a-pdf:file#1");
   assert.equal(f?.file, "cover");
   assert.ok(Buffer.from(out.coverB64, "base64").toString().startsWith("%PDF"));

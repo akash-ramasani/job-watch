@@ -27,7 +27,7 @@ const GREENHOUSE = {
   input_hidden: "unknown",
 };
 
-// Ashby form field types (see scripts/parse-ashby-forms.py TYPE_MAP) -> kind
+// Ashby form field types -> kind
 const ASHBY = {
   String: "text",
   Email: "text",
@@ -76,9 +76,3 @@ export function fieldKind(field) {
   // 3. Cannot tell -> do not guess.
   return "unknown";
 }
-
-/** Convenience predicates used by the answer engine. */
-export const isSelect = (f) => ["select", "multiselect", "boolean"].includes(fieldKind(f));
-export const isText = (f) => ["text", "longtext"].includes(fieldKind(f));
-export const isFreeText = (f) => fieldKind(f) === "longtext";
-export const isFile = (f) => fieldKind(f) === "file";

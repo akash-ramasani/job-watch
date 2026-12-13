@@ -28,9 +28,9 @@ async function engine() {
   return _engine;
 }
 
-/** Main entry. deps = { db, openai, model, fetch? }. Returns the fill package. */
+/** Main entry. deps = { db, aiClient, model, fetch? }. Returns the fill package. */
 async function prepareGreenhouseApplication(uid, token, id, deps) {
-  const { db, openai, model } = deps;
+  const { db, aiClient, model } = deps;
   const fetchFn = deps.fetch || DEFAULT_FETCH;
   const { mapForm, aiTrapIn, fieldKind, verifyFourTimes, sanitizeText, sanitizeBlock, STYLE_PROMPT, readability, answerQuestion } = await engine();
 
@@ -77,10 +77,10 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
   const firstPass = mapForm(questions, profileForJob, null);
   const needAi = firstPass.answers.filter((a) => a.answers.length === 0 && /free-text/i.test(a.note));
   const qByLabel0 = new Map(questions.map((q) => [q.label || q.fields?.[0]?.name, q]));
-  const aiDeps = { openai, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
+  const aiDeps = { aiClient, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
   const cache = new Map();
   const aiNotes = new Map();
-  if (openai) {
+  if (aiClient) {
     await pool(needAi, 4, async (a) => {
       const q0 = qByLabel0.get(a.label) || {};
       const long = (q0.fields || []).some((f) => f.type === "textarea");
@@ -129,7 +129,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
   //     from the profile and resume, as on Ashby and Lever. Private facts
   //     (a salary number, a link only the person has) stay for the person.
   const aiPicked = new Set();
-  if (openai) {
+  if (aiClient) {
     // Questions the rules leave for the person (criminal history, visa status,
     // AI use, driver's license) never go to the AI.
     const parkedQs = mapped.review.map((r) => ({ r, q: qByLabel0.get(r.label) })).filter(({ r, q }) => q && q.fields?.[0] && !/^(only you can answer|ai-use disclosure)/i.test(r.note || ""));
@@ -143,7 +143,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
           fills.push({ label: q.label, name: q.fields[0].name, kind, value: p.values[0], ...(kind === "multiselect" ? { values: p.values } : {}), required: !!q.required, source: "ai", note: `AI pick: ${p.why || ""}`.trim() });
           aiPicked.add(r.label);
         } else if (["text", "longtext", "number"].includes(kind) && !/needs a link|password|no referral|follow-up/i.test(`${r.note || ""} ${q.label}`)
-          // Pay only from the person's own Salary Expectation (Application Defaults).
+          // Pay only from the person's own Salary Expectation (Profile, Application defaults).
           && (!/salary|compensation/i.test(`${r.note || ""} ${q.label}`) || String(profile.salaryExpectation || "").trim())) {
           const num = kind === "number";
           const a = await answerFreeText({ label: q.label, description: [stripHtml(q.description || ""), num ? "Reply with a single number only, no words." : ""].filter(Boolean).join(" "), ashbyType: num ? "Number" : kind === "longtext" ? "LongText" : "String" }, ctx, aiDeps);
@@ -183,7 +183,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
   // 6. Cover letter (plain style) + resume bytes.
   let coverText = "";
   const coverMustInclude = coverLetterWords([...questions.map((q) => `${q.label} ${stripHtml(q.description || "")}`), ctx.jobDescription]);
-  if (openai) { try { coverText = await coverLetter({ ...ctx, coverMustInclude }, aiDeps); } catch (_) { coverText = ""; } }
+  if (aiClient) { try { coverText = await coverLetter({ ...ctx, coverMustInclude }, aiDeps); } catch (_) { coverText = ""; } }
   // When the form has a cover-letter question with a paste-text variant, add a
   // fill so the content script pastes the generated letter ("enter manually").
   const clQ = questions.find((q) => (q.fields || []).some((f) => f.name === "cover_letter"));

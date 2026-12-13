@@ -5,7 +5,7 @@ const { applicantNotes } = require("../lib/apply/applicantNotes.cjs");
 
 const resume = { summary: "s", education: [{ institution: "CSU East Bay", degree: "MS CS" }], certifications: ["Old cert"] };
 
-test("forms use Application Defaults education and certifications, with dates", () => {
+test("forms use the Education card's schools and certifications, with dates", () => {
   const user = { applicationEducation: [{ institution: "California State University, East Bay", degree: "Master of Science", field: "Computer Science", startDate: "Aug 2024", endDate: "May 2026" }], certifications: ["AWS SAA", " "] };
   const r = applicationResume(user, resume);
   assert.equal(r.education[0].startDate, "Aug 2024");
@@ -14,10 +14,20 @@ test("forms use Application Defaults education and certifications, with dates", 
   assert.equal(resume.education[0].startDate, undefined, "the resume itself is untouched");
 });
 
-test("without Application Defaults, the resume's own lists are used", () => {
+test("while the Education card is empty, the resume's own lists are used", () => {
   const r = applicationResume({}, resume);
   assert.equal(r.education[0].institution, "CSU East Bay");
   assert.deepEqual(r.certifications, ["Old cert"]);
+});
+
+// The Education card saves a school the person started but has not named yet (2026-12-12: a save must not throw
+// away what was typed). A form cannot use it.
+test("a school with neither a name nor a degree is not given to forms", () => {
+  const named = { institution: "San Jose State University", degree: "Master of Science", gpa: "3.9" };
+  const started = { institution: "", degree: "", field: "", startDate: "", endDate: "", gpa: "3.4" };
+  assert.deepEqual(applicationResume({ applicationEducation: [started, named] }, resume).education, [named]);
+  assert.equal(applicationResume({ applicationEducation: [started] }, resume).education[0].institution, "CSU East Bay", "only a started school: the resume's schools");
+  assert.deepEqual(applicationResume({ applicationEducation: [{ ...started, gpa: "", degree: "MBA" }] }, resume).education.map((e) => e.degree), ["MBA"]);
 });
 
 test("applicant notes ignore the removed About you note and old keys", () => {

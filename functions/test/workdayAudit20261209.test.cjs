@@ -94,14 +94,14 @@ test("Comcast's 'When and where?' follows 'Have you ever applied…': the last a
       { id: "a", label: "Have you ever applied for employment with this company?", type: "select", required: true, options: [{ label: "Yes, I have applied previously", value: "1" }, { label: "No", value: "2" }], given },
       { id: "b", label: "When and where?", type: "textarea", required: true, options: [] },
     ];
-    const r = await prepareGenericApplication("u", { db: stubDb(USER, apps), openai: null, model: "x", fetch: async () => { throw new Error("offline"); } }, { source: "workday", domFields, companyName: "Comcast" });
+    const r = await prepareGenericApplication("u", { db: stubDb(USER, apps), aiClient: null, model: "x", fetch: async () => { throw new Error("offline"); } }, { source: "workday", domFields, companyName: "Comcast" });
     assert.match(String(r.fills.find((f) => f.path === "b")?.value), want);
   }
 });
 
 test("a reference box is the person's: parked, not sent to the AI", async () => {
   const domFields = [{ id: "r", label: "Reference #2 Name : Email Address : Phone Number : Years Known", type: "textarea", required: true, options: [] }];
-  const r = await prepareGenericApplication("u", { db: stubDb(USER), openai: null, model: "x", fetch: async () => { throw new Error("offline"); } }, { source: "workday", domFields, companyName: "SHI" });
+  const r = await prepareGenericApplication("u", { db: stubDb(USER), aiClient: null, model: "x", fetch: async () => { throw new Error("offline"); } }, { source: "workday", domFields, companyName: "SHI" });
   assert.match(r.review.find((x) => x.path === "r")?.note || "", /^Only you can answer: references/);
 });
 

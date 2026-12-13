@@ -1,6 +1,6 @@
 // autoApply.cjs — the queue behind the extension's unattended auto-apply.
 //
-// Every Ashby, Greenhouse, Lever, Workday and Rippling job on the person's Jobs page (the same
+// Every Ashby, Greenhouse, Lever, Workday, Rippling and Oracle job on the person's Jobs page (the same
 // "related" rule the page uses: job types, AI/rule verdicts, visa
 // eligibility), the best match first and then the newest (jobs first seen in
 // the last two hours go ahead of that), minus every job already applied to (by job id,
@@ -120,7 +120,7 @@ function resumeFileName(fullName, jobTitle) {
 /**
  * The queue: [{ jobId, source, applyUrl, title,
  * companyName, externalId, locationName, postedAt }]; source is "ashby",
- * "greenhouse", "lever", "workday" or "rippling".
+ * "greenhouse", "lever", "workday", "rippling" or "oracle".
  */
 // A job JobWatch first saw this recently is applied to before the backlog.
 const FRESH_MS = 2 * 60 * 60 * 1000;
@@ -380,7 +380,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   const consider = (j, isLate) => {
     if (!j?.id || seen.has(j.id)) return;
     seen.add(j.id);
-    // Ashby, Greenhouse, Lever (back on after its 50-form test, 2026-11-02), Workday and Rippling (2026-12-05).
+    // Ashby, Greenhouse, Lever (back on after its 50-form test, 2026-11-02), Workday, Rippling (2026-12-05) and Oracle (2026-12-11).
     const board = boardOf(j.source);
     if (!board || (boardsOn.size && !boardsOn.has(board))) return;
     if (test && board !== testBoard) return;

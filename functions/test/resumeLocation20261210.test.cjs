@@ -1,9 +1,7 @@
 // The résumé city audit of 2026-12-10: every submitted tailored résumé's city checked against its posting's location.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { chooseResumeLocation, METROS } = require("../lib/resumeLocation.cjs");
-const geo = require("../lib/usGeo.cjs");
-const zipcodes = require("zipcodes");
+const { chooseResumeLocation } = require("../lib/resumeLocation.cjs");
 const pick = (l, d) => chooseResumeLocation({ locationName: l, fullDescription: d });
 
 const CASES = [

@@ -13,7 +13,6 @@
 // dropped answers on longer forms.
 
 const { withDerivedStatus } = require("./derivedStatus.cjs");
-const { savedIndex } = require("./savedAnswers.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { METROS } = require("../resumeLocation.cjs");
 const { candidateYearsOf, buildProfileText } = require("../jobFit.cjs");
@@ -473,8 +472,10 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     education: Array.isArray(resume.education) ? resume.education : [],
     certifications: Array.isArray(resume.certifications) ? resume.certifications : [],
     companyName: job.companyName || "",
-    // The answer bank (savedAnswers.cjs), keyed by normalized question.
-    savedAnswers: savedIndex(user),
+    // Answers learned from pages are not used (one source of truth, 2026-11-09: one per wording of a question,
+    // they piled up as duplicates and one put "5109356846+1" in every phone box). Set empty here so whatever
+    // users/{uid}.savedAnswers still holds never reaches the engine.
+    savedAnswers: {},
     // Remote/hybrid history from the resume's role locations when the person
     // has not said; "Yes, fully remote" / "Yes, hybrid" style answers map by prefix.
     remoteExperience: user.remoteExperience ?? (roles.some((r) => /\bremote\b/i.test(r.location || "")) ? "Yes, fully remote" : roles.some((r) => /\bhybrid\b/i.test(r.location || "")) ? "Yes, hybrid" : undefined),
@@ -561,11 +562,11 @@ function fillsFrom(questions, mapped, fieldKind, { survey = false, smsConsent = 
 // ── Main ────────────────────────────────────────────────────────────────────
 
 /**
- * deps = { db, openai, model, fetch? }.
+ * deps = { db, aiClient, model, fetch? }.
  * opts = { domFields? } fields scraped by the content script (fallback schema).
  */
 async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) {
-  const { db, openai, model } = deps;
+  const { db, aiClient, model } = deps;
   const fetchFn = deps.fetch || DEFAULT_FETCH;
   const { mapForm, aiTrapIn, fieldKind, verifyFourTimes, sanitizeText, sanitizeBlock, STYLE_PROMPT, readability } = await engine();
 
@@ -646,15 +647,15 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   const firstPass = mapForm(questions, profile, null);
   const needAi = firstPass.answers.map((a, i) => ({ a, q: questions[i] })).filter(({ a }) => a.answers.length === 0 && /free-text/i.test(a.note));
   const wantsCover = all.some((q) => /cover letter/i.test(q.label) && (q.ashbyType === "File" || q.ashbyType === "LongText"));
-  const aiDeps = { openai, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
+  const aiDeps = { aiClient, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
   let coverText = "";
-  if (wantsCover && openai) {
+  if (wantsCover && aiClient) {
     const coverMustInclude = coverLetterWords([...all.map((q) => `${q.label} ${q.description || ""}`), ctx.jobDescription]);
     try { coverText = await coverLetter({ ...ctx, coverMustInclude }, aiDeps); } catch (_) { coverText = ""; }
   }
   const cache = new Map();
   const aiNotes = new Map();
-  if (openai) {
+  if (aiClient) {
     await pool(needAi, 4, async ({ q }) => {
       try {
         if (/cover letter/i.test(q.label) && coverText) { cache.set(q.label, coverText); return; }
@@ -701,7 +702,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   //     and resume. Private facts the profile lacks (a salary number,
   //     publications) are not choices and stay for the person.
   const aiPicked = new Set();
-  if (openai) {
+  if (aiClient) {
     const choiceParked = mapped.review.map((r) => ({ r, q: questions[mapped.answers.indexOf(r)] }))
       .filter(({ r, q }) => q && !/^(only you can answer|ai-use disclosure)/i.test(r.note || "") && ["select", "multiselect", "boolean"].includes(fieldKind(q.fields[0])) && (q.fields[0].values || []).length);
     await pool(choiceParked, 4, async ({ r, q }) => {
@@ -720,7 +721,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
 
   // 5e. Required number / short-text boxes no rule knows ("What percentage of
   //     time do you enjoy coding?"): the AI answers in the box's own format.
-  if (openai) {
+  if (aiClient) {
     const openParked = mapped.review.map((r) => ({ r, q: questions[mapped.answers.indexOf(r)] }))
       // Also a required box the first pass left empty (an AI call that failed or
       // declined): one more try, as Greenhouse's step 5a does.

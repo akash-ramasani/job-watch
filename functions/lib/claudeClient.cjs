@@ -11,9 +11,10 @@
 //     fence stripping (Claude 5 models take no prefill);
 //   - temperature/top_p/seed are dropped (Claude 5 models reject non-default
 //     sampling values);
-//   - the fast tier (Haiku) runs with thinking off at low effort; the smart
-//     tier (Opus) thinks adaptively at low or medium effort, with extra
-//     max_tokens so thinking never starves the answer.
+//   - the fast tier (Haiku) runs with thinking off at low effort; a smart-tier
+//     model (Sonnet, Opus: none is configured today, every feature is on Haiku 5.5)
+//     thinks adaptively at low or medium effort, with extra max_tokens so
+//     thinking never starves the answer.
 // The reply comes back as { choices: [{ message: { content, tool_calls },
 // finish_reason }], usage } so callers stay unchanged.
 

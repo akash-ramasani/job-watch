@@ -1,25 +1,33 @@
 /**
- * functions/index.js (Firebase Cloud Functions Gen2, Node 20)
+ * functions/index.js (Firebase Cloud Functions, 2nd gen, Node 22): every deployed function of JobWatch.
  *
- * ✅ 15-minute scheduler:
- * - Runs every 15 minutes
- * - Reads active feeds
- * - Fetches jobs
- * - Filters by locations (US cities/states + Remote-US strings)
- * - ONLY writes jobs updated within last 20 minutes
- * - Sets TTL field: expireAt = sourceUpdatedTs + 3 days
+ * Finding jobs
+ * - syncJobs (every minute) reads the job boards and writes the new jobs. Only that: a run still going makes the
+ *   next one skip. A job is kept until expireAt (sourceUpdatedTs + 3 days; a week-retained job longer), by
+ *   Firestore's TTL on "expireAt" of the collection group "jobs", which must stay enabled.
+ * - scoreQueuedJobs (a new scoreQueue document) scores the jobs a read found, so a slow model call never delays
+ *   the next read; a job at or above the person's minimum moves syncState/applySignal for the extension.
+ * - syncHousekeeping (every 2 minutes) does the slow upkeep; dailyAggregationReconciliation (03:00 Pacific)
+ *   rebuilds the rollups.
+ * - runSyncNow (HTTP, the admin's ID token) forces a run and returns its summary; ?feedIds=a,b&lookbackHours=72
+ *   reads just those feeds. rescoreJobs re-scores stored jobs.
+ * - Each run is summarised in users/{uid}/syncRuns/{runId}. onFeedWritten keeps the feed list rollup.
  *
- * ✅ Manual HTTP trigger:
- * - runSyncNow?userId=... forces a run and returns summary
+ * Applying
+ * - The extension asks for a computed application: prepareGreenhouseApplication, prepareAshbyApplication,
+ *   prepareLeverApplication, prepareGenericApplication (Workday, Oracle, Rippling and every other board), with
+ *   getAutoApplyQueue, tailoredResumeFile (warmed ahead by warmTailoredResume), rescueField, reviewApplication,
+ *   freshJobText and workdayReader. mapFormFields is the first version's Ashby mapping, kept as the fallback.
+ * - recordApplication and saveApplicationRecord keep the ledger (users/{uid}/applications); sweepApplications
+ *   (every 5 minutes) settles the ones that stopped; onApplicationWritten keeps each application's summary
+ *   row (lib/appIndex.cjs); retryApplication and applicationCounts serve the pages.
  *
- * ✅ Run summary saved to Firestore:
- * - users/{uid}/syncRuns/{runId}
- *   includes startedAt, finishedAt, durationMs, feedsCount
+ * The person
+ * - parseResume, generateTailoredResume, compileResumePdf, generateNamePronunciation, askAssistant.
+ * - Sign-in and accounts: registerSession, endSession, checkPhoneRegistered, createExtensionCode,
+ *   exchangeExtensionCode, registerExtensionPush, getAdminUsersList, deleteMyAccount.
  *
- * ✅ Manual admin tool:
- * - deleteSpacexJobs?userId=... deletes all SpaceX jobs for a user
- *
- * ⚠️ Firestore TTL must be enabled on field "expireAt" for collection group "jobs"
+ * The pure rules live in lib/ (lib/apply/ for applications); this file does the reading and writing.
  */
 
 /* eslint-disable max-len */
@@ -52,13 +60,11 @@ const pLimit = pLimitPkg.default ?? pLimitPkg;
 // scores written to their own jobScores subcollection.
 const ADMIN_UID = "7Tojjo8l5PZIYctPmdwncf7PC133";
 
-// OpenAI is the sole AI provider for all AI-powered features
-// (scoring, assistant chat, form-field mapping,
-// name pronunciation, resume parsing).
+// Claude (Anthropic) runs every AI feature: scoring, the assistant, written answers, tailored resumes, resume
+// parsing, name pronunciation. OpenAI is only what is used when no real Anthropic key is set (requireAiClient).
 //
-// The API keys are stored in Google Secret Manager and injected at runtime.
-// Every function that calls a text model must include `secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY]`
-// in its options; every function that scores jobs also needs ANTHROPIC_API_KEY.
+// The API keys are stored in Google Secret Manager and injected at runtime. Every function that calls a text
+// model must include `secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY]` in its options.
 const OpenAI = require("openai");
 const { claudeChatClient } = require("./lib/claudeClient.cjs");
 // Loaded on first use: only the scorer needs it, and it is a heavy module.
@@ -69,15 +75,13 @@ const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 // firebase functions:secrets:set JW_PUSH_VAPID_PRIVATE
 const JW_PUSH_VAPID_PRIVATE = defineSecret("JW_PUSH_VAPID_PRIVATE");
 
-// Models for every text feature, all on Claude (lib/claudeClient.cjs). The
-// names stay from the OpenAI days so the call sites are unchanged. Fast tier:
-// Autofill answers and form mapping; smart tier: tailored resumes and resume
-// parsing; chat: the assistant (multi-step tool use). Override via env.
-const OPENAI_FAST_MODEL = process.env.OPENAI_FAST_MODEL || "claude-haiku-5-5";
-const OPENAI_SMART_MODEL = process.env.OPENAI_SMART_MODEL || "claude-haiku-5-5"; // Haiku 5.5 for everything (cost, 2026-11-10)
-const OPENAI_CHAT_MODEL = process.env.OPENAI_CHAT_MODEL || "claude-haiku-5-5";
-// Tailored resumes run on every auto-applied job: Sonnet (half Opus's price)
-// writes them, and its draft-then-verify pair caches the profile part.
+// Models for every text feature, all on Claude (lib/claudeClient.cjs). Fast: written answers, form mapping,
+// resume parsing, name pronunciation. Chat: the assistant (multi-step tool use). Override via env (the
+// OPENAI_* names are the older ones, still read).
+const FAST_MODEL = process.env.FAST_MODEL || process.env.OPENAI_FAST_MODEL || "claude-haiku-5-5";
+const CHAT_MODEL = process.env.CHAT_MODEL || process.env.OPENAI_CHAT_MODEL || "claude-haiku-5-5";
+// Tailored resumes run on every auto-applied job: Haiku 5.5 writes them (cost, 2026-11-10), and its
+// draft-then-verify pair caches the profile part.
 const RESUME_MODEL = process.env.RESUME_MODEL || "claude-haiku-5-5";
 const ASSISTANT_HISTORY_TURNS = 30; // messages of conversation the model sees
 const ASSISTANT_MESSAGE_MAX_CHARS = 6000;
@@ -89,7 +93,7 @@ const ASSISTANT_TOOL_RESULT_MAX_CHARS = 60000;
  * (lib/claudeClient.cjs); without one it falls back to OpenAI, mapping the
  * Claude model names back to OpenAI's.
  */
-function requireOpenAI() {
+function requireAiClient() {
   const claudeKey = (ANTHROPIC_API_KEY.value() || process.env.ANTHROPIC_API_KEY || "").trim();
   if (/^sk-ant-/.test(claudeKey)) {
     if (!Anthropic) Anthropic = require("@anthropic-ai/sdk");
@@ -106,10 +110,9 @@ function requireOpenAI() {
   return openai;
 }
 
-// Job scoring (jobFit.assessJobFit) runs on Claude Haiku: same price class as
-// gpt-4o-mini, much stronger, and the candidate prefix is prompt-cached. If the
-// Anthropic key isn't configured the scorer falls back to the OpenAI fast model
-// so a missing secret never stops scoring.
+// Job scoring (jobFit.assessJobFit) runs on Claude Haiku, with the candidate prefix prompt-cached. If the
+// Anthropic key isn't configured the scorer falls back to OpenAI (requireAiClient), so a missing secret never
+// stops scoring.
 const SCORER_MODEL = process.env.SCORER_MODEL || "claude-haiku-5-5";
 let warnedNoAnthropic = false;
 function requireScorer() {
@@ -120,8 +123,8 @@ function requireScorer() {
     if (!Anthropic) Anthropic = require("@anthropic-ai/sdk");
     return { client: new Anthropic({ apiKey, maxRetries: 2 }), model: SCORER_MODEL };
   }
-  if (!warnedNoAnthropic) { warnedNoAnthropic = true; logger.warn("ANTHROPIC_API_KEY not set to a real key: scoring with OpenAI " + OPENAI_FAST_MODEL); }
-  return { client: requireOpenAI(), model: OPENAI_FAST_MODEL };
+  if (!warnedNoAnthropic) { warnedNoAnthropic = true; logger.warn("ANTHROPIC_API_KEY not set to a real key: scoring with OpenAI in place of " + FAST_MODEL); }
+  return { client: requireAiClient(), model: FAST_MODEL };
 }
 
 const { normalizeToMapLocation } = require("./lib/locationNormalizer.cjs");
@@ -149,8 +152,7 @@ const REVIEW_MODEL = process.env.REVIEW_MODEL || "claude-haiku-5-5"; // the chec
 const { postingFromUrl } = require("./lib/apply/postingFromUrl.cjs");
 const { sweepApplications: sweepStopped, tabCounts, retryNow: retryApplicationNow } = require("./lib/apply/sweep.cjs");
 const { buildQueue: buildAutoApplyQueue, resumeFileName: autoResumeFileName } = require("./lib/apply/autoApply.cjs");
-const savedAnswers = require("./lib/apply/savedAnswers.cjs");
-const { createAssistantContext, runTool, toolsForOpenAI, buildSystemPrompt } = require("./lib/assistantTools.cjs");
+const { createAssistantContext, runTool, toolsForChat, buildSystemPrompt } = require("./lib/assistantTools.cjs");
 
 
 
@@ -178,7 +180,7 @@ const ghDetailLimiter = pLimit(4);
 // Detail requests for one board in one run. 2026-12-05: 40 a 2-minute run →
 // 20 a one-minute run (the same rate; the rest of a burst waits for the next runs).
 const GH_DETAIL_MAX = 20;
-// The read runs every minute (exports.syncRecentJobsHourly). It reads boards
+// The read runs every minute (exports.syncJobs). It reads boards
 // and writes jobs, nothing else: scoring is handed to exports.scoreQueuedJobs
 // through scoreQueue/{id}, and the slow upkeep runs in exports.syncHousekeeping.
 const READ_CADENCE_MS = 60 * 1000;
@@ -606,7 +608,7 @@ exports.registerSession = onRequest(
         network: network || null,
         ip,
         location: locationStr, // top level
-        deviceInfo,            // nested — read by Profile.jsx
+        deviceInfo,            // nested — read by the Profile page (src/views/Profile.tsx, Login history)
         browser,               // top-level for backwards compat
         os,
         deviceType,
@@ -777,10 +779,10 @@ const NON_US_LOCATION_RE = /\b(afghanistan|albania|algeria|angola|argentina|arme
 
 /**
  * =====================================================================================
- * 1) SCHEDULED: Every 5 minutes sync (a run still going makes the next one skip)
+ * 1) SCHEDULED: the read, every minute (a run still going makes the next one skip)
  * =====================================================================================
  */
-exports.syncRecentJobsHourly = onSchedule(
+exports.syncJobs = onSchedule(
   {
     region: REGION,
     // 2026-11-11: every 5 → every 2 minutes. 2026-12-05: every minute, and the
@@ -804,7 +806,7 @@ exports.syncRecentJobsHourly = onSchedule(
     // One writer of the job lists at a time: a run still going (or "Sync now",
     // or the nightly rebuild) makes this tick skip.
     const token = await acquireSyncLock("schedule", { holdMs: READ_LOCK_MS });
-    if (!token) { logger.info("syncRecentJobsHourly: the previous run is still going; skipping this one"); return; }
+    if (!token) { logger.info("syncJobs: the previous run is still going; skipping this one"); return; }
     try { await syncAllUsersNow(); } finally { await releaseSyncLock(token); }
   }
 );
@@ -864,7 +866,7 @@ async function syncAllUsersNow() {
         {
           ok: true,
           userId,
-          source: "syncRecentJobsHourly",
+          source: "syncJobs",
           expireAt: admin.firestore.Timestamp.fromMillis(Date.now() + SYNC_RUN_TTL_DAYS * 86400000),
           runType: "scheduled",
           status: "RUNNING",
@@ -1126,11 +1128,11 @@ exports.syncHousekeeping = onSchedule(
 
 /**
  * =====================================================================================
- * 2) MANUAL HTTP: Run sync now for one user
+ * 2) MANUAL HTTP: Run sync now (admin only)
  * =====================================================================================
  *
- * Trigger:
- * https://us-central1-<PROJECT_ID>.cloudfunctions.net/runSyncNow?userId=<UID>
+ * Trigger (the admin's ID token in the Authorization header; the run is for the admin's feeds):
+ * https://us-central1-<PROJECT_ID>.cloudfunctions.net/runSyncNow[?feedIds=a,b&lookbackHours=72]
  */
 exports.runSyncNow = onRequest(
   { region: REGION, timeoutSeconds: 540, memory: "1GiB", maxInstances: 3, cors: CORS_ORIGINS, secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY] },
@@ -2154,7 +2156,7 @@ async function listAiEnabledUserIds() {
  * users/{admin}/settings/aiControl { pauseJobScoring: true }.
  * While set, the sync and the backlog still give new jobs the free rule score
  * (flagged aiPending, so the AI picks them up once the pause is lifted) and
- * never call OpenAI for them. Cover letters, tailored resumes, the assistant
+ * never call the AI for them. Cover letters, tailored resumes, the assistant
  * and auto-apply are not affected. Toggle with scripts/ai-scoring-pause.mjs.
  * Cached for a minute per instance (the sync calls this several times a run).
  */
@@ -4140,7 +4142,7 @@ async function fetchJobDescription(source, externalId, feedUrl, descriptionHint,
 async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, force = false, failedIds = null, listedIds = null, screen = true, ignorePause = false, screenOnly = false, dryRun = false, collect = null } = {}) {
   if (!newJobs || newJobs.length === 0) return 0;
   const isAdmin = userId === ADMIN_UID;
-  // Global pause: rule scores only, nothing goes to OpenAI (see aiScoringPaused).
+  // Global pause: rule scores only, nothing goes to the AI (see aiScoringPaused).
   const aiPaused = !ignorePause && await aiScoringPaused();
 
   // Permission gate — non-admin users must have aiAccess === true on their user doc.
@@ -4349,7 +4351,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
     return { jobId: job.jobDocId, score: 0, reason: fit.reason, fit };
   };
 
-  // Out of OpenAI credits: stop calling it at the first such error; jobs keep
+  // Out of AI credits (Anthropic, or OpenAI as the fallback): stop calling it at the first such error; jobs keep
   // their rule score, flagged for the AI once credits return.
   let outOfCredits = false;
   const aiFailed = []; // jobs the AI could not assess through their own fault
@@ -4451,7 +4453,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
     }
   })));
   if (outOfCredits) {
-    logger.error(`scoreNewJobsForUser: OpenAI account is out of credits; jobs keep their rule score for now (userId=${userId})`);
+    logger.error(`scoreNewJobsForUser: the AI account is out of credits; jobs keep their rule score for now (userId=${userId})`);
     await db.collection("users").doc(userId).collection("settings").doc("scoring")
       .set({ aiOutOfCreditsAt: admin.firestore.Timestamp.now() }, { merge: true }).catch(() => {});
   }
@@ -4728,7 +4730,7 @@ async function hasAiAccess(uid) {
   const d = snap?.exists ? snap.data() : null;
   return !!d && d.aiAccess === true && accountLive(d);
 }
-/** Not deactivated, and not past its trial end (App.jsx deactivates such an
+/** Not deactivated, and not past its trial end (the web app, src/components/shell/AccountGate.tsx, deactivates such an
  *  account only when the person opens the web app). */
 function accountLive(d, now = Date.now()) {
   if (!d || d.accountStatus === "deactivated") return false;
@@ -4789,15 +4791,15 @@ exports.askAssistant = onRequest(
 
       const systemPrompt = await buildSystemPrompt(ctx);
       const currentMessages = [{ role: "system", content: systemPrompt }, ...history];
-      const tools = toolsForOpenAI();
-      const client = requireOpenAI();
+      const tools = toolsForChat();
+      const client = requireAiClient();
       let finalResponse = null;
       const toolsUsed = [];
 
       // Tool loop: the model may search several times (e.g. narrow, then widen) before answering.
       for (let iter = 0; iter < 8; iter++) {
         const response = await client.chat.completions.create({
-          model: OPENAI_CHAT_MODEL,
+          model: CHAT_MODEL,
           max_tokens: 2048,
           temperature: 0.4,
           messages: currentMessages,
@@ -4863,7 +4865,7 @@ exports.askAssistant = onRequest(
 
 /**
  * =====================================================================================
- * 📄 RESUME PARSER: Upload a PDF/DOCX/TXT file and extract structured JSON via OpenAI (gpt-4o-mini)
+ * 📄 RESUME PARSER: Upload a PDF/DOCX/TXT file and extract structured JSON with the fast model (Claude Haiku)
  * =====================================================================================
  *
  * POST multipart/form-data with fields:
@@ -5012,17 +5014,17 @@ Rules:
 - If a section has no data, use an empty array [] or empty string "".
 - Dates: preserve whatever format is in the resume; do not invent missing dates.
 - Output ONLY the raw JSON object. No markdown fences, no explanation.`;
-      // Use OpenAI (gpt-4o-mini) for resume parsing — runs regardless of the
+      // The fast model (Claude Haiku) parses the resume — runs regardless of the
       // user's AI-features toggle. jsonrepair stays as a safety net.
-      let openaiClient;
+      let aiClient;
       try {
-        openaiClient = requireOpenAI();
+        aiClient = requireAiClient();
       } catch (e) {
-        logger.error("parseResume: OPENAI_API_KEY is not configured");
+        logger.error("parseResume: no AI key is configured (ANTHROPIC_API_KEY or OPENAI_API_KEY)");
         return res.status(500).json({ error: "Resume parsing is not configured on the server." });
       }
-      const openaiRes = await openaiClient.chat.completions.create({
-        model: OPENAI_FAST_MODEL,
+      const aiRes = await aiClient.chat.completions.create({
+        model: FAST_MODEL,
         max_tokens: 2048,
         temperature: 0,
         response_format: { type: "json_object" },
@@ -5031,7 +5033,7 @@ Rules:
           { role: "user", content: `Resume text:\n\n${truncatedText}\n\nIMPORTANT: Output ONLY a raw JSON object. No markdown fences, no explanation, no text before or after.` },
         ],
       });
-      const rawOutput = openaiRes.choices?.[0]?.message?.content?.trim() || "";
+      const rawOutput = aiRes.choices?.[0]?.message?.content?.trim() || "";
 
       // Strip markdown fences and extract the JSON object robustly
       let jsonStr = rawOutput.replace(/^```(?:json)?\n?/i, "").replace(/\n?```$/i, "").trim();
@@ -5046,7 +5048,7 @@ Rules:
         // Try to auto-repair common JSON issues (unescaped quotes, trailing commas, etc.)
         try {
           parsed = JSON.parse(jsonrepair(jsonStr));
-          logger.warn("parseResume: used jsonrepair to fix OpenAI output");
+          logger.warn("parseResume: used jsonrepair to fix the model's output");
         } catch (repairErr) {
           logger.error("JSON parse failed even after repair. Raw output:", rawOutput.slice(0, 2000));
           return res.status(500).json({ error: "AI returned an unexpected response format. Please try again." });
@@ -5288,7 +5290,7 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
 
     // This resume is being made: a second request for it waits (makeTailoredResume).
     await cacheRef.set({ makingAt: Date.now() }, { merge: true }).catch(() => {});
-    const client = requireOpenAI();
+    const client = requireAiClient();
 
     // The match report is the same assessment that scores the job card, so the
     // two always agree. Reuse it when it's current; otherwise assess now, in
@@ -5614,7 +5616,7 @@ Return ONLY JSON: { "unsupported": [ { "id": "r0:2", "reason": "short reason", "
  * Takes scraped form fields + job context, returns a field_id → answer mapping.
  *
  * System fields (_systemfield_name, _systemfield_email, _systemfield_resume) are
- * mapped deterministically. Unknown UUID fields are handled by OpenAI.
+ * mapped deterministically. Unknown UUID fields are answered by the fast model (Claude Haiku).
  */
 exports.mapFormFields = onCall(
   {
@@ -5908,7 +5910,7 @@ exports.mapFormFields = onCall(
       unknownFields.push(field);
     }
 
-    // ── OpenAI for open-ended / custom fields ───────────────────────────────
+    // ── The AI for open-ended / custom fields ───────────────────────────────
     if (unknownFields.length > 0) {
       const fieldList = unknownFields
         .map((f) => {
@@ -5966,9 +5968,9 @@ Fields:
 ${fieldList}`;
 
       try {
-        const client = requireOpenAI();
+        const client = requireAiClient();
         const completion = await client.chat.completions.create({
-          model: OPENAI_FAST_MODEL,
+          model: FAST_MODEL,
           max_tokens: 500,
           response_format: { type: "json_object" },
           messages: [{ role: "user", content: prompt }],
@@ -5977,7 +5979,7 @@ ${fieldList}`;
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
         if (jsonMatch) Object.assign(result, JSON.parse(jsonMatch[0]));
       } catch (e) {
-        logger.warn("mapFormFields: OpenAI call failed:", e.message);
+        logger.warn("mapFormFields: the AI call failed:", e.message);
       }
     }
 
@@ -5992,7 +5994,7 @@ exports.generateNamePronunciation = onRequest(
   async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
 
-    // Verify Firebase ID token before spending any OpenAI credits.
+    // Verify Firebase ID token before spending any AI credits.
     try {
       const tok = await verifyToken(req);
       if (!(await isMember(tok.uid))) return res.status(403).json({ error: "This account is not active." });
@@ -6008,9 +6010,9 @@ exports.generateNamePronunciation = onRequest(
       return res.status(400).json({ error: "name too long" });
     }
     try {
-      const client = requireOpenAI();
+      const client = requireAiClient();
       const completion = await client.chat.completions.create({
-        model: OPENAI_FAST_MODEL,
+        model: FAST_MODEL,
         max_tokens: 60,
         messages: [{
           role: "user",
@@ -6045,11 +6047,11 @@ exports.prepareGreenhouseApplication = onCall(
     const formKey = ledger.formKeyOf("greenhouse", token, id);
     const dup = await ledger.alreadyApplied(db, uid, formKey);
     if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareGreenhouseApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
-    let openai = null;
-    try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareGreenhouseApplication: no OpenAI client, free text will park:", e.message); }
-    if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
+    let aiClient = null;
+    try { aiClient = requireAiClient(); } catch (e) { logger.warn("prepareGreenhouseApplication: no AI client, free text will park:", e.message); }
+    if (aiClient && !(await hasAiAccess(uid))) aiClient = null; // rules only: AI is off for this account
     const t0 = Date.now();
-    const out = await prepareGreenhouseApplication(uid, String(token), String(id), { db, openai, model: OPENAI_FAST_MODEL, auto: !!auto, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") });
+    const out = await prepareGreenhouseApplication(uid, String(token), String(id), { db, aiClient, model: FAST_MODEL, auto: !!auto, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") });
     if (out.notEligible && auto) { logger.info(`prepareGreenhouseApplication: uid=${uid} ${formKey} not eligible: ${out.notEligible}`); return { ...out, formKey }; }
     logger.info(`prepareGreenhouseApplication: uid=${uid} token=${token} fields=${out.total} answered=${out.answered} ready=${out.ready} review=${out.review.length} ms=${Date.now() - t0}`);
     if (out.parked?.length) logger.info(`prepareGreenhouseApplication parked: ${out.parked.slice(0, 20).join(" | ")}`);
@@ -6070,11 +6072,11 @@ exports.prepareAshbyApplication = onCall(
     const formKey = ledger.formKeyOf("ashby", org, id);
     const dup = await ledger.alreadyApplied(db, uid, formKey);
     if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareAshbyApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
-    let openai = null;
-    try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareAshbyApplication: no OpenAI client, free text will park:", e.message); }
-    if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
+    let aiClient = null;
+    try { aiClient = requireAiClient(); } catch (e) { logger.warn("prepareAshbyApplication: no AI client, free text will park:", e.message); }
+    if (aiClient && !(await hasAiAccess(uid))) aiClient = null; // rules only: AI is off for this account
     const t0 = Date.now();
-    const out = await prepareAshbyApplication(uid, String(org), String(id), { db, openai, model: OPENAI_FAST_MODEL, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") }, {
+    const out = await prepareAshbyApplication(uid, String(org), String(id), { db, aiClient, model: FAST_MODEL, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") }, {
       domFields: Array.isArray(domFields) ? domFields.slice(0, 80) : [], jobTitle, companyName, jobLocationName, auto: !!auto,
     });
     if (out.notEligible && auto) { logger.info(`prepareAshbyApplication: uid=${uid} ${formKey} not eligible: ${out.notEligible}`); return { ...out, formKey }; }
@@ -6098,11 +6100,11 @@ exports.prepareLeverApplication = onCall(
     const formKey = ledger.formKeyOf("lever", site, id);
     const dup = await ledger.alreadyApplied(db, uid, formKey);
     if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareLeverApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
-    let openai = null;
-    try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareLeverApplication: no OpenAI client, free text will park:", e.message); }
-    if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
+    let aiClient = null;
+    try { aiClient = requireAiClient(); } catch (e) { logger.warn("prepareLeverApplication: no AI client, free text will park:", e.message); }
+    if (aiClient && !(await hasAiAccess(uid))) aiClient = null; // rules only: AI is off for this account
     const t0 = Date.now();
-    const out = await prepareLeverApplication(uid, String(site), String(id), { db, openai, model: OPENAI_FAST_MODEL }, {
+    const out = await prepareLeverApplication(uid, String(site), String(id), { db, aiClient, model: FAST_MODEL }, {
       domFields: domFields.slice(0, 120), jobTitle, companyName, jobLocationName, eu: eu === true,
     });
     logger.info(`prepareLeverApplication: uid=${uid} site=${site} fields=${out.total} filled=${out.answered} ready=${out.ready} review=${out.review.length} ms=${Date.now() - t0}`);
@@ -6129,11 +6131,11 @@ exports.prepareGenericApplication = onCall(
       const dup = await ledger.alreadyApplied(db, uid, String(formKey));
       if (dup.alreadyApplied && !forcedByPerson(request.data)) { logger.info(`prepareGenericApplication: uid=${uid} ${formKey} already submitted ${dup.submittedAt}`); return { alreadyApplied: true, submittedAt: dup.submittedAt, formKey }; }
     }
-    let openai = null;
-    try { openai = requireOpenAI(); } catch (e) { logger.warn("prepareGenericApplication: no OpenAI client, free text will park:", e.message); }
-    if (openai && !(await hasAiAccess(uid))) openai = null; // rules only: AI is off for this account
+    let aiClient = null;
+    try { aiClient = requireAiClient(); } catch (e) { logger.warn("prepareGenericApplication: no AI client, free text will park:", e.message); }
+    if (aiClient && !(await hasAiAccess(uid))) aiClient = null; // rules only: AI is off for this account
     const t0 = Date.now();
-    const out = await prepareGenericApplication(uid, { db, openai, model: OPENAI_FAST_MODEL, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") }, {
+    const out = await prepareGenericApplication(uid, { db, aiClient, model: FAST_MODEL, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") }, {
       source: String(source).slice(0, 40), applyUrl: String(applyUrl).slice(0, 2000), externalId: String(externalId).slice(0, 200),
       domFields: domFields.slice(0, 150), jobTitle, companyName, jobLocationName, descriptionText: String(descriptionText).slice(0, 20000),
     });
@@ -6144,7 +6146,7 @@ exports.prepareGenericApplication = onCall(
 );
 
 // ── Unattended auto-apply (extension) ───────────────────────────────────────
-// The queue: every Ashby, Greenhouse, Lever, Workday and Rippling job on this
+// The queue: every Ashby, Greenhouse, Lever, Workday, Rippling and Oracle job on this
 // person's Jobs page not yet applied to (functions/lib/apply/autoApply.cjs).
 /**
  * The queue from the application summaries (lib/appIndex.cjs), once it has proved itself: for its first
@@ -6270,7 +6272,7 @@ async function tailoredResumePdf(uid, { jobId, posting = null, saved = null, tit
   const [userSnap, jobSnap, heldSnap] = await Promise.all([db.collection("users").doc(uid).get(), jobsCol.doc(String(jobId)).get(), pdfRef.get().catch(() => null)]);
   const u = userSnap.exists ? userSnap.data() : {};
   const job = jobSnap.exists ? jobSnap.data() : (posting || {});
-  // Same contact block as the web app's downloads (src/lib/resumeDownloads.js contactFromUser).
+  // Same contact block as the web app's downloads (src/lib/resumeDownloads.ts contactFromUser).
   const contact = { name: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim(), location: u.city || "", phone: u.phone || "", email: u.email || "", github: u.github || "", linkedin: u.linkedin || "" };
   const { buildResumeLatex } = await import("./lib/resumeLatex.mjs");
   const tex = buildResumeLatex(resume, contact);
@@ -6419,18 +6421,6 @@ exports.reviewApplication = onCall(
   }
 );
 
-// The answer bank: what the AI rescue finished, what the person filled by hand
-// and what nobody could answer, reported by the extension
-// (lib/apply/savedAnswers.cjs). The next form asking the same question fills
-// from it without the AI or the person.
-exports.learnAnswers = onCall({ region: REGION, maxInstances: 10 }, async (request) => {
-  const uid = request.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Login required.");
-  const r = await savedAnswers.learn(db, uid, request.data || {}, { FieldValue: admin.firestore.FieldValue });
-  logger.info(`learnAnswers: uid=${uid} saved=${r.saved} missing=${r.missing}`);
-  return r;
-});
-
 // Every part of an application attempt (lib/apply/appRecords.cjs): the
 // extension's journal of the tab and a snapshot of the page, gzipped into
 // applicationRecords/{uid}/ in Storage and linked from the application.
@@ -6573,17 +6563,6 @@ exports.recordApplication = onCall({ ...HOT, region: REGION, maxInstances: 10 },
     // The content scripts put their resume trace in `reasons` ("trace: ..."), which the background forwards.
     const trace = (Array.isArray(d.reasons) ? d.reasons : []).filter((t) => /^trace:/.test(String(t))).slice(0, 12).map((t) => String(t).slice(6, 166).trim());
     logger.info(`recordApplication: uid=${uid} ${event} ${formKey} -> ${r.status}${r.duplicate ? " (duplicate)" : ""} attempts=${r.attempts ?? ""}${d.extensionVersion ? ` ext=${String(d.extensionVersion).slice(0, 12)}` : ""}${needs.length ? ` needs=${JSON.stringify(needs)}` : ""}${trace.length ? ` trace=${JSON.stringify(trace)}` : ""}`);
-    // Every question a stopped application left open goes on the Profile
-    // page's "Needs your answer" list: answered once there, it fills the next
-    // form and the stopped jobs are tried again. Form-level notes, uploads
-    // and the board's own messages are not questions.
-    if (r.status === "needs_attention" && Array.isArray(d.needsAttention) && d.needsAttention.length) {
-      const missing = d.needsAttention
-        .filter((n) => n?.label && !/^(form|resume|cv|resume\/cv|cover letter)$/i.test(String(n.label).trim()) && !/^after submit: (your form needs|ashby replied|missing entry)/i.test(String(n.note || "")))
-        .slice(0, 10)
-        .map((n) => ({ question: String(n.label), why: String(n.note || "").slice(0, 300), companyName: d.companyName || "", jobTitle: d.jobTitle || "" }));
-      if (missing.length) await savedAnswers.learn(db, uid, { missing }, { FieldValue: admin.firestore.FieldValue }).catch((e) => logger.warn("missing answers:", e.message));
-    }
     return r;
   } catch (e) {
     logger.error("recordApplication failed", e);
@@ -6968,9 +6947,9 @@ exports.dailyAggregationReconciliation = onSchedule(
   }
 );
 
-// Internal helpers for local scripts (scripts/harvest-week.mjs, scripts/audit-filters.mjs). Non-enumerable,
-// so Firebase's function discovery never sees it and nothing is deployed for it.
+// Internal helpers for the local scripts (scripts/harvest-week.mjs, check-board.mjs, location-audit.mjs …) and the
+// tests. Non-enumerable, so Firebase's function discovery never sees it and nothing is deployed for it.
 Object.defineProperty(module.exports, "__internals", {
   enumerable: false,
-  value: { nameApplication, fetchWorkdayNewJobs, harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, fetchJobsFromFeed, normalizeJobMinimal, jobMatchesLocationFilter, locationOnlyAbroad, placeOfJob, jobInUS, recheckJobPlaces, titleNamesNonUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, fetchJobDescription, placeIsForeign, accountLive, feedListEntry, errorKey },
+  value: { harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, normalizeJobMinimal, jobMatchesLocationFilter, placeOfJob, jobInUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, placeIsForeign, accountLive, feedListEntry, errorKey },
 });

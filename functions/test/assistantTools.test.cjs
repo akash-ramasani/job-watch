@@ -53,7 +53,7 @@ test("stripHtml keeps list structure and decodes entities", () => {
 test("tool definitions are well-formed for OpenAI and MCP", () => {
   const names = T.TOOL_DEFS.map((t) => t.name);
   assert.deepEqual(names, ["search_jobs", "job_stats", "get_job_details", "get_my_profile", "list_tracked_companies", "get_sync_status", "update_memory"]);
-  for (const t of T.toolsForOpenAI()) assert.equal(t.function.parameters.type, "object");
+  for (const t of T.toolsForChat()) assert.equal(t.function.parameters.type, "object");
   for (const t of T.toolsForMcp()) assert.equal(t.inputSchema.type, "object");
 });
 

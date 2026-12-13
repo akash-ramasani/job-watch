@@ -75,4 +75,4 @@ function install() {
   return installed;
 }
 
-module.exports = { install, add, flush, siteOf, WINDOW_MS, _win: win };
+module.exports = { install, add, flush, siteOf, WINDOW_MS };

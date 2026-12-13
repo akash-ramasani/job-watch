@@ -40,11 +40,8 @@ test("one-box Legal Address gets the whole address; with City/ZIP boxes only the
   assert.equal(engine.mapForm([street], p, null).answers[0].answers[0].value, "1025 Sutter St, San Francisco, CA 94109");
 });
 
-test("a saved Phone answer never overrides the Profile phone, and phone is not learned", () => {
+test("a saved Phone answer never overrides the Profile phone", () => {
   const p = { ...profile, phone: "+15109356846", savedAnswers: { phone: { question: "Phone", answer: "5109356846+1", source: "you" } } };
   const m = engine.mapForm([{ label: "Phone", required: true, fields: [{ name: "phone", type: "input_text" }] }], p, null);
   assert.equal(m.answers[0].answers[0].value, "+15109356846");
-  const { learnable } = require("../lib/apply/savedAnswers.cjs");
-  assert.equal(learnable({ question: "Phone", answer: "5109356846+1" }), false);
-  assert.equal(learnable({ question: "Are you open to relocation?", answer: "Yes" }), true);
 });

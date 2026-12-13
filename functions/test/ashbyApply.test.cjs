@@ -442,7 +442,7 @@ test("AI free text: perspective questions get a second ask, traps are caught, 42
   const st = await import("../lib/apply/style.mjs");
   const calls = [];
   const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); const r = replies.shift(); if (r instanceof Error) throw r; return { choices: [{ message: { content: r } }] }; } } } });
-  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const deps = (aiClient) => ({ aiClient, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
   const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python, AWS", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Software Engineer", companyName: "Halter", jobDescription: "Build things." };
   // 1. "Why" question: the first draft declines, the second answers.
   let r = await answerFreeText({ label: "Why do you want to work at Halter?", ashbyType: "LongText" }, ctx, deps(fake(["NEEDS_REVIEW", "I like building billing systems and Halter does that at scale."])));
@@ -590,9 +590,9 @@ test("cover letter: a posting's 'include the word' instruction reaches the lette
   assert.deepEqual(coverLetterWords(['Please include the word "purple" in the cover letter submitted. ', "Why us?", null]), ["purple"]);
   assert.deepEqual(coverLetterWords(["Include the word 'banana' somewhere"]), []);
   let calls = 0;
-  const openai = { chat: { completions: { create: async (p) => { calls++; return { choices: [{ message: { content: /purple/.test(p.messages[0].content) && calls > 1 ? "I like purple work." : "I like this work." } }] }; } } } };
+  const aiClient = { chat: { completions: { create: async (p) => { calls++; return { choices: [{ message: { content: /purple/.test(p.messages[0].content) && calls > 1 ? "I like purple work." : "I like this work." } }] }; } } } };
   const ctx = { name: "A", roles: [], jobTitle: "Eng", companyName: "Co", coverMustInclude: ["purple"] };
-  const text = await coverLetter(ctx, { openai, sanitizeBlock: (t) => t, STYLE_PROMPT: "" });
+  const text = await coverLetter(ctx, { aiClient, sanitizeBlock: (t) => t, STYLE_PROMPT: "" });
   assert.match(text, /purple/);
 });
 
@@ -657,7 +657,7 @@ test("AI free text: a 'why do you want to work at …' question declined twice i
   const st = await import("../lib/apply/style.mjs");
   const calls = [];
   const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); const r = replies.shift(); return { choices: [{ message: { content: r } }] }; } } } });
-  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const deps = (aiClient) => ({ aiClient, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
   const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Systems Analyst", companyName: "Northwest Mississippi Community College", jobDescription: "Support campus systems." };
   const r = await answerFreeText({ label: "Why do you want to work at NWCC?" }, ctx, deps(fake(["NEEDS_REVIEW", "NEEDS_REVIEW", "Supporting the systems a college runs on fits the backend work I do."])));
   assert.equal(r.answer, "Supporting the systems a college runs on fits the backend work I do.");
@@ -673,7 +673,7 @@ test("AI free text: a 'Diversity Statement' declined twice is asked once more as
   const st = await import("../lib/apply/style.mjs");
   const calls = [];
   const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: replies.shift() } }] }; } } } });
-  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const deps = (aiClient) => ({ aiClient, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
   const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Analyst", companyName: "Messiah University", jobDescription: "Support systems." };
   const r = await answerFreeText({ label: "Diversity Statement" }, ctx, deps(fake(["NEEDS_REVIEW", "I build tools that work for every kind of user."])));
   assert.equal(r.answer, "I build tools that work for every kind of user.");
@@ -684,7 +684,7 @@ test("AI free text: a 'why here' answer that refuses for want of experience is a
   const st = await import("../lib/apply/style.mjs");
   const calls = [];
   const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: replies.shift() } }] }; } } } });
-  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const deps = (aiClient) => ({ aiClient, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
   const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Nursing Instructor", companyName: "Northwest Mississippi Community College", jobDescription: "Teach nursing." };
   const r = await answerFreeText({ label: "Why do you want to work at NWCC?" }, ctx, deps(fake(["Based on my resume, I cannot point to nursing work.", "Based on my resume, I can't point to nursing work, so I will not claim it.", "A college that trains people for work its region needs is a place I want to help, and I bring careful, steady work."])));
   assert.match(String(r.answer), /college that trains people/);
@@ -694,7 +694,7 @@ test("AI free text: experience the person lacks is said plainly instead of left 
   const st = await import("../lib/apply/style.mjs");
   const calls = [];
   const fake = (replies) => ({ chat: { completions: { create: async (req) => { calls.push(req); return { choices: [{ message: { content: replies.shift() } }] }; } } } });
-  const deps = (openai) => ({ openai, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
+  const deps = (aiClient) => ({ aiClient, model: "test", sanitizeText: st.sanitizeText, STYLE_PROMPT: st.STYLE_PROMPT, aiTrapIn: engine.aiTrapIn });
   const ctx = { name: "Ada Lovelace", currentTitle: "Software Engineer", skills: "Python", summary: "", roles: ["Software Engineer at Runn (2024 to present): built billing services."], projects: [], education: [], jobTitle: "Nurse", companyName: "Loma Linda", jobDescription: "Nursing." };
   const r = await answerFreeText({ label: "Please describe your nursing experience in behavioral health, psychiatric nursing, emergency care, or other relevant specialties." }, ctx, deps(fake(["NEEDS_REVIEW", "NEEDS_REVIEW", "NEEDS_REVIEW", "I have not worked in nursing; my work has been in software engineering, where I built billing services at Runn."])));
   assert.match(String(r.answer), /^I have not worked in nursing/);

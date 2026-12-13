@@ -85,7 +85,6 @@ function decodeEntities(s) {
   });
 }
 const textOf = (html) => decodeEntities(String(html || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
-const attr = (tag, name) => { const m = String(tag).match(new RegExp(`\\b${name}=["']([^"']*)["']`, "i")); return m ? decodeEntities(m[1]) : null; };
 
 /** First schema.org JobPosting object embedded in a page as JSON-LD, or null. */
 function ldJobPosting(html) {
@@ -129,7 +128,6 @@ function toIsoDay(v) {
 }
 const usCountry = (c, h) => (c == null || c === "" ? null : h.isUSCountry(c) || /^(US|USA)$/i.test(String(c).trim()));
 
-function originOf(raw) { try { return new URL(raw).origin; } catch { return null; } }
 function urlOf(raw) { try { return new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return null; } }
 
 // ---------------------------------------------------------------- adapters

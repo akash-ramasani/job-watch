@@ -17,11 +17,11 @@
  *      role/level caps and one-line reason the AI score uses.
  *
  * So the two scores are the same formula; only how requirements are read
- * differs. Measured against the AI score in scripts/measure-rule-score.mjs.
+ * differs.
  */
 
 const { scoreAssessment, candidateYearsOf, isSoftwareCandidate, buildProfileText, contentWords } = require("./jobFit.cjs");
-const { classifyTitle, familiesForProfile, ownFamilyForProfile, ADJACENT } = require("./jobFamilies.cjs");
+const { classifyTitle, ownFamilyForProfile, ADJACENT } = require("./jobFamilies.cjs");
 
 const RULE_VERSION = 8; // bump when the rules change, so stored rule scores are redone
 

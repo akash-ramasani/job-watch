@@ -445,8 +445,6 @@ const STATE_BIGGEST_CITY = {
 // ──────────────────────────────────────────────────────
 const REMOTE_ONLY_RE = /^(remote|united states|anywhere in the united states|us|usa|u\.s\.|us remote|remote us|remote usa|remote - usa|us-remote|remote \(usa\)|united states - remote|remote - us: all locations|remote - us: select locations|remote in united states|remote in the us|remote in the usa|in-office|multiple locations|united states, multiple locations, multiple locations)$/i;
 
-const REMOTE_INDICATOR_RE = /\bremote\b/i;
-
 // State-only patterns (no specific city)
 const STATE_ONLY_RE = new RegExp(
   "^(" + Object.keys(STATE_TO_ABBR).join("|") + ")\\s*,?\\s*(united states( of america)?|usa|us)?\\s*$", "i"

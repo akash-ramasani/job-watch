@@ -1,7 +1,7 @@
 // syncPipeline.cjs — the pure rules of the read → score → signal pipeline
 // (functions/index.js does the I/O):
 //
-//   read   every minute: boards are read and jobs written (syncRecentJobsHourly);
+//   read   every minute: boards are read and jobs written (exports.syncJobs);
 //   score  new jobs are handed to a second function through a queue document
 //          (scoreQueue/{id}), so a slow model call never delays the next read;
 //   signal a job scoring at or above the person's auto-apply minimum on a
