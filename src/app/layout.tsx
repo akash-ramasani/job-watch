@@ -100,8 +100,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: RESTORING_SCRIPT }} />
         {/* What a signed-in browser sees until the app's own loading screen takes over: the bar and a page's shape,
             in the server's HTML, so the first paint is the dashboard's frame and not a blank page held back by the
-            cover above for ~3 s (LCP). Hidden unless that cover is up (index.css, signedInHint.ts). */}
-        <div id="jw-restoring-skeleton" aria-hidden className="fixed inset-0 z-[70] overflow-hidden bg-background">
+            cover above for ~3 s (LCP). Hidden unless that cover is up (index.css, signedInHint.ts).
+            Laid over the top of the page, one screen tall, and not fixed to the window: iPhone Safari takes the
+            colour of a full-window fixed layer for the strip under the status bar and kept that solid strip after
+            this cover was gone, until the phone menu was opened and closed (the owner, 2026-12-13). */}
+        <div id="jw-restoring-skeleton" aria-hidden className="absolute inset-x-0 top-0 z-[70] h-lvh overflow-hidden bg-background">
           <SignedInSkeleton home />
         </div>
         {/* #root is styled in index.css (full height, above the page backdrop). */}

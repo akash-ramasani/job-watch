@@ -1,6 +1,6 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-13, 00:00 Pacific. Read this first in a new session.
+Last updated 2026-12-13, 00:08 Pacific. Read this first in a new session.
 
 ## Where things stand
 
@@ -23,6 +23,7 @@ Last updated 2026-12-13, 00:00 Pacific. Read this first in a new session.
 | Profile | Phone number and Country are shown, not typed, as the email is (the phone is the one linked under Settings, Sign-in methods). Availability / start date is a list of standard answers (`src/lib/availability.ts`; the server reads an older typed answer as the nearest one, `functions/lib/apply/availability.cjs`). A school's Start and End boxes are as wide as "Sep 2024", and the line with the school's name is gone. "Connections and past history" is not asked: the same words for everyone (`FIXED_NOTES` in `applicantNotes.cjs`). |
 | Profile | Typed text is written down properly (`src/lib/normalize.ts`): capitals for a name, a city and a street, a state's own name, a ZIP's hyphen, capitals for a school or company typed with none. Applied when the person leaves a box, when a card saves, and to what the record held before (shown that way; `scripts/normalize-profiles.mjs --write` did the two saved boxes that differed). Pay is only tidied: a plain number goes into a pay box as it is. The State box shows the state the typing is heading for in grey, and Tab takes it (`kit/SuggestInput.tsx`). |
 | Applications | On a phone the tabs (Queue, Needs attention, Retrying, Ready, Submitted) are one row that scrolls, with a round button on each side that has more tabs; the tab a person is on is kept in view (`kit/ScrollRow.tsx`). |
+| iPhone status bar | The first-load cover of a signed-in browser (`#jw-restoring-skeleton` in `src/app/layout.tsx`) is no longer a fixed full-window layer: iPhone Safari took its colour for the strip under the status bar and kept the strip solid until the phone menu was opened and closed. **Not tested on an iPhone here (no simulator on this Mac): the owner checks it.** |
 | Extension | 1.12.150: after the extension is updated or reloaded, the JobWatch tabs already open are linked to it again (`rebridgeOpenTabs` in `background.js`). Before, such a tab's sign-in or sign-out never reached the extension until the page was refreshed: on Dec 12 a Log out in Edge left the popup showing the account. |
 | Header | Many links (the admin's six) switch to the menu icon below 1024px, where they ran into the wordmark at 768px. On phones under 360px the three account pills show their icons. |
 | Answers | Yes for everyone, and gone from the Profile: willing to relocate, open to hybrid or in-office work, willing to travel, a valid U.S. driver's license (`FIXED_ANSWERS`). Authorized to work in the US is Yes for anyone with a visa status chosen other than J-1 (`withDerivedStatus`); the Profile asks it only while no status is chosen, or on J-1 (an exchange visitor works only as their program's sponsor authorizes). Sponsorship stays the person's own answer. |
