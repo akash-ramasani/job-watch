@@ -256,3 +256,16 @@ test("a clearance held now with SCI or upgrade eligibility on top is still a cle
   ]) assert.deepEqual(flagsOf(s), [], s);
   assert.deepEqual(flagsOf("Active TS/SCI clearance; willingness to take a polygraph exam"), ["clearance"]);
 });
+
+test("GRVTY: 'not be eligible for consideration' is a refusal, and TS/SCI with a polygraph is a clearance (2026-12-14)", () => {
+  for (const s of [
+    "This position requires an active U.S. Government security clearance, applicants who do not currently hold the required clearance will not be eligible for consideration.",
+    "Active TS/SCI with Polygraph Clearance",
+    "GRVTY is seeking a Web Developer with a TS/SCI + Poly clearance (applicable to this customer) to join one of our top projects in McLean, VA.",
+  ]) assert.deepEqual(flagsOf(s), ["clearance"], s);
+  for (const s of [
+    "Ability to obtain a TS/SCI with polygraph.",
+    "TS/SCI with Polygraph is a plus.",
+    "Candidates must be eligible for a Top Secret clearance.",
+  ]) assert.deepEqual(flagsOf(s), [], s);
+});

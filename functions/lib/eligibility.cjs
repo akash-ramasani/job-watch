@@ -75,7 +75,9 @@ const PHRASES = {
     // "TS/SCI clearance on day one", "Secret clearance at time of hire"
     re(`\\b(?:ts\\/sci|top secret|secret)(?: security)? clearance\\b[^.;]{0,40}\\b(?:on day (?:one|1)|day one|day 1|at (?:the )?(?:time of )?(?:hire|start)|upon hire|to start|at hire|prior to start)\\b`),
     // A requirement line that is nothing but the clearance: "Active TS/SCI with CI poly", "TS/SCI clearance"
-    re(`^(?:[-•*]\\s*)?(?:an? )?(?:active |current )?(?:ts\\/sci|top secret|secret)(?: security)?(?: clearance)?(?: w(?:ith|\\/) (?:a )?(?:ci |fs |full[- ]scope |fsp )?poly(?:graph)?)?\\.?$`),
+    re(`^(?:[-•*]\\s*)?(?:an? )?(?:active |current )?(?:ts\\/sci|top secret|secret)(?: security)?(?: clearance)?(?: w(?:ith|\\/) (?:a )?(?:ci |fs |full[- ]scope |fsp )?poly(?:graph)?(?: clearance)?)?\\.?$`),
+    // A polygraph on top of TS/SCI is only ever a requirement: "a TS/SCI + Poly clearance" (GRVTY, 2026-12-14: applied to).
+    re(`\\b(?:ts\\/sci|top secret)(?: clearance)?\\s*(?:\\+|&|and|w\\/|with)\\s*(?:an? )?(?:ci |fs |fsp |full[- ]scope )?poly(?:graph)?\\b`),
     re(`\\b(?:ts\\/sci|top secret)\\b[^.;]{0,60}\\b(?:required|is a must|mandatory)\\b`),
     re(`\\bmust (?:currently )?(?:have|hold|possess|maintain)(?: an?)? (?:ts\\/sci|top secret|secret)\\b`),
     re(`\\b(?:active|current|existing)\\b[^.;]{0,40}\\b(?:ts\\/sci|top secret|secret|security|dod|doe|q|l)\\b[^.;]{0,20}\\bclearance\\b[^.;]{0,30}\\b(?:required|needed|must)\\b`),
@@ -138,7 +140,7 @@ const SOFT = /\b(preferred|a plus|is a plus|nice to have|desired|desirable|bonus
 const HEDGES = /\b(may|might|could|possibly|(?:for|in|to) certain|certain (?:roles|positions|other|restricted|jobs|assignments|programs|projects)|if required (?:for|by)|work[- ]study|some roles|some positions|positions with|roles with|remote roles|every role|every candidate|all roles|case[- ]by[- ]case|unless|usually|typically|generally|uncleared|are welcome|is welcome)\b/i;
 const SOFT_BY_KIND = {
   citizen: /\bnot (?:be )?required to be (?:a )?(?:us|u\.s\.) citizen\b|\brequired for tenure\b/i,
-  clearance: /\b(ability to obtain|able to obtain|eligib\w* (?:to|for)|obtain and maintain|willing(?:ness)? to (?:obtain|acquire)|fast[- ]tracked|or have the ability|clearance required:?\s*none|public trust)\b/i,
+  clearance: /\b(ability to obtain|able to obtain|eligib\w* (?:to|for)(?! consideration)|obtain and maintain|willing(?:ness)? to (?:obtain|acquire)|fast[- ]tracked|or have the ability|clearance required:?\s*none|public trust)\b/i,
   no_sponsorship: /\b((?:cpt|opt|f-?1)\b[^.;]{0,25}\b(?:is |are )?(?:accepted|welcome|eligible|ok)|no (?:visa |immigration )?sponsorship (?:is )?(?:required|needed) for|we (?:do|can|will|are able to) (?:offer|provide|sponsor|support)|(?<!no (?:visa |immigration )?)sponsorship (?:is )?(?:available|offered|provided)(?! for this)|visa sponsorship: ?yes|open to sponsor|will consider sponsor|sponsored programs?|sponsor(?:ed|s)? (?:events?|programs?|research|projects?|by)|corporate sponsor|executive sponsor)\b/i,
 };
 // Eligibility for SCI or an upgrade on top of a clearance already held is no way in: "Top Secret clearance with SCI
