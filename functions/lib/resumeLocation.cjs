@@ -305,7 +305,7 @@ function parseSegment(seg) {
   const foreign = !usPlaceNamed && (NON_US_STRONG_RE.test(s) || (!hasUsState && NON_US_WEAK_RE.test(s)));
   if (foreign) {
     // A street address names no city ("CAN: Toronto (111 Richmond Street West)" is not Richmond, VA).
-    const rest = s.replace(/\b\d+\s+[A-Za-z][\w .'-]*?\s(street|st|road|rd|avenue|ave|boulevard|blvd|drive|dr|way|lane|ln|place|pl|parkway|pkwy|square|sq)\b\.?(\s+(west|east|north|south|w|e|n|s)\b)?/gi, " ")
+    const rest = s.replace(/\b\d+\s+(?:\d+(?:st|nd|rd|th)|[A-Za-z])[\w .'-]*?\s(street|st|road|rd|avenue|ave|boulevard|blvd|drive|dr|way|lane|ln|place|pl|parkway|pkwy|square|sq)\b\.?(\s+(west|east|north|south|w|e|n|s)\b)?/gi, " ")
       .replace(NON_US_STRONG_RE, " ").replace(hasUsState ? /$^/ : NON_US_WEAK_RE, " ");
     const restLower = rest.toLowerCase();
     let keeps = false;
@@ -315,7 +315,7 @@ function parseSegment(seg) {
   }
   s = s.replace(/^\s*\((?:usa?|us)\)\s*/i, "");                              // "(USA) TX FORT WORTH …"
   // A street address names no city: "300 Richmond Street", "111 Massachusetts Ave 6th Floor".
-  s = s.replace(/\b\d+[A-Za-z]?\s+(?:[NSEW]\.?\s+|north\s+|south\s+|east\s+|west\s+)?[A-Za-z][\w.'-]*(?:\s+[A-Za-z][\w.'-]*){0,3}?\s+(street|st|road|rd|avenue|ave|boulevard|blvd|drive|dr|way|lane|ln|place|pl|parkway|pkwy|square|sq|court|ct|circle|cir|highway|hwy|pike|terrace|trail)\b\.?(\s+(N|S|E|W|NE|NW|SE|SW|north|south|east|west)\b\.?)?/gi, " ");
+  s = s.replace(/\b\d+[A-Za-z]?\s+(?:[NSEW]\.?\s+|north\s+|south\s+|east\s+|west\s+)?(?:\d+(?:st|nd|rd|th)|[A-Za-z][\w.'-]*)(?:\s+[A-Za-z][\w.'-]*){0,3}?\s+(street|st|road|rd|avenue|ave|boulevard|blvd|drive|dr|way|lane|ln|place|pl|parkway|pkwy|square|sq|court|ct|circle|cir|highway|hwy|pike|terrace|trail)\b\.?(\s+(N|S|E|W|NE|NW|SE|SW|north|south|east|west)\b\.?)?/gi, " ");
   s = s.replace(/\b([A-Z][a-zA-Z])\s+(\d{5})(?:-\d{4})?\b/g, (m0, c, z) => `${c.toUpperCase()} ${z}`); // "Va 23455" → "VA 23455"
   s = s.replace(/\b([A-Z]{2})\s+\d{3,5}(?:-\d{4})?\b/g, "$1");                // "NY 12010-8174" → "NY", "NC 2710" (cut short)
   s = s.replace(/\*/g, " ");

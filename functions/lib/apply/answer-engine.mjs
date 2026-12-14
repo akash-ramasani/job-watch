@@ -917,7 +917,7 @@ function classify(label, kind = "") {
   if (!(prose || /\bhybrid (cloud|apps?|mobile|search|architectures?|infrastructure|deployments?|environments? (of|for)|approach|vehicles?|retrieval)\b/.test(l)) && any("hybrid", "in-office", "onsite", "on-site", "office hub", "anchor day") || /days.{0,20}(in|from|at).{0,25}office/.test(l) || /commut(e|ing) to .{0,40}(office|location|hq)/.test(l) || /in.?person,? ?(\d|four|five|three)/.test(l) || /(\d|three|four|five)[-+]? ?(or more )?days (a|per) week/.test(l) || /office .{0,20}(three|four|five|3|4|5) (days|times)/.test(l) || /in.?office attendance/.test(l) || /work from the office/.test(l) || /come into the .{0,30}office/.test(l) || /willing to work (from|in|at).{0,15}office/.test(l) || /work(ing)? in.?person/.test(l)) return "willingToWorkHybrid";
   // Pure acknowledgements (privacy policy, truthfulness certification). Checked
   // LAST so any substantive question above wins over boilerplate phrasing.
-  if (/\bi certify\b|\bi acknowledge\b|\bi have read\b|\bi consent\b|\bi agree\b|\bi understand\b|privacy (policy|notice|statement|acknowledg)|\backnowledge?ment\b|arbitration agreement|^please confirm|^by (submitting|applying)|\bi (willingly )?accept\b|\bi hereby (certify|acknowledge|confirm|agree|attest)\b|\b(check|click|tick|select)( the box)?( here)? to (agree|accept|acknowledge|confirm)\b|accept (the|these|all) terms|must agree to proceed|\bi (authorize|confirm)\b|consider me for other (job |role )?opportunit|other (job |role )?opportunities|future (job |role )?opportunities|talent (pool|community|network)/.test(l)) return "acknowledgement";
+  if (/\bi certify\b|\bi acknowledge\b|\bi have read\b|\bi consent\b|\bi agree\b|\bi understand\b|privacy (policy|notice|statement|acknowledg)|\backnowledge?ment\b|arbitration agreement|^please confirm|^by (submitting|applying)|\bi (willingly )?accept\b|\bi hereby (certify|acknowledge|confirm|agree|attest)\b|\b(check|click|tick|select)( the box)?( here)? to (agree|accept|acknowledge|confirm)\b|accept (the|these|all) terms|must agree to proceed|\bi (authorize|confirm)\b|\bdo you acknowledge and agree\b|consider me for other (job |role )?opportunit|other (job |role )?opportunities|future (job |role )?opportunities|talent (pool|community|network)/.test(l)) return "acknowledgement";
   return null;
 }
 
@@ -2017,6 +2017,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     if (isSelect) {
       const opts = primary.values || primary.options || [];
       const m = matchOption(primary, "Yes") || matchOption(primary, "I agree") || matchOption(primary, "I acknowledge")
+        || matchOption(primary, "I acknowledge and agree")
+        || findOnly(primary, [/^(i )?(acknowledge|agree|accept|confirm|consent)\b/, /^acknowledged?\b/, /^agreed?\b/])
         || (opts.length === 1 ? { value: opts[0].value } : null);
       return m ? out([{ name, value: m.value }], SOURCE.RULE, 0.9, "acknowledgement")
         : unanswered("acknowledgement select has no agree option");
