@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { cn } from "./tokens";
 
 /** The kinds of icon motion (src/index.css, "Icon motion on buttons"). */
-export type IconMotion = "forward" | "back" | "external" | "download" | "upload" | "add" | "refresh" | "copy" | "delete" | "close" | "press";
+export type IconMotion = "forward" | "back" | "external" | "download" | "upload" | "add" | "refresh" | "copy" | "delete" | "close" | "profile" | "settings" | "logout" | "press";
 
 type Variant = "primary" | "secondary" | "danger" | "dangerOutline" | "ghost" | "link";
 

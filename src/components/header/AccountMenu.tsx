@@ -16,9 +16,11 @@ import { HeaderButton } from "./SiteHeader";
 // does: Down or Up from the pill opens it, the arrows, Home and End move through the rows, Escape closes it and
 // gives the pill the keyboard back, Tab leaves and closes it. A click outside or a scroll of the page closes it.
 
+// Each row's icon moves under the pointer or the keyboard (src/index.css, "Icon motion on buttons"): the person lifts,
+// the gear turns, Log out's arrow steps out to the right.
 const ITEMS = [
-  { href: "/profile", label: "Profile", Icon: User },
-  { href: "/settings", label: "Settings", Icon: Settings },
+  { href: "/profile", label: "Profile", Icon: User, motion: "profile" },
+  { href: "/settings", label: "Settings", Icon: Settings, motion: "settings" },
 ] as const;
 
 const rowBase =
@@ -102,19 +104,19 @@ export default function AccountMenu({ name, email, onLogout }: { name?: string; 
               <div aria-hidden className="my-1 h-px bg-hd-fg/10" />
             </>
           )}
-          {ITEMS.map(({ href, label, Icon }) => {
+          {ITEMS.map(({ href, label, Icon, motion }) => {
             const current = pathname === href;
             return (
-              <Link key={href} href={href} role="menuitem" aria-current={current ? "page" : undefined} onClick={() => close()} className={rowCls}>
-                <Icon aria-hidden className="size-4 shrink-0 text-hd-fg/60" />
+              <Link key={href} href={href} role="menuitem" aria-current={current ? "page" : undefined} onClick={() => close()} data-icon-motion={motion} className={rowCls}>
+                <Icon aria-hidden className="motion-icon size-4 shrink-0 text-hd-fg/60" />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {current && <Check aria-hidden className="size-4 shrink-0" />}
               </Link>
             );
           })}
           <div aria-hidden className="my-1 h-px bg-hd-fg/10" />
-          <button type="button" role="menuitem" onClick={() => { close(); onLogout(); }} className={logoutCls}>
-            <LogOut aria-hidden className="size-4 shrink-0 text-hd-fg/60" />
+          <button type="button" role="menuitem" onClick={() => { close(); onLogout(); }} data-icon-motion="logout" className={logoutCls}>
+            <LogOut aria-hidden className="motion-icon size-4 shrink-0 text-hd-fg/60" />
             <span className="min-w-0 flex-1 truncate">Log out</span>
           </button>
         </div>

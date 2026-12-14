@@ -477,6 +477,9 @@ input[type="password"]:not(:placeholder-shown) { font-family: Verdana, "Segoe UI
      copy      two sheets                                                            lifts 2px
      delete    a bin or an archive box                                               tips 12deg
      close     a cross (close a dialog, remove a chip)                               a quarter turn
+     profile   the person (the account menu's Profile)                               lifts 2px
+     settings  the gear (the account menu's Settings)                                a quarter turn
+     logout    the door's arrow (the account menu's Log out)                         4px right, the way it points
      press     the phone menu's icon buttons: no hover on a phone, so the icon sinks to 85% while pressed
    With a mouse the motion plays on hover and on keyboard focus; a disabled button does not move; reduced motion
    keeps every icon still. */
@@ -497,6 +500,9 @@ input[type="password"]:not(:placeholder-shown) { font-family: Verdana, "Segoe UI
 [data-icon-motion="copy"] { --icon-to: translateY(-2px); }
 [data-icon-motion="delete"] { --icon-to: rotate(-12deg); }
 [data-icon-motion="close"] { --icon-to: rotate(90deg); }
+[data-icon-motion="profile"] { --icon-to: translateY(-2px); }
+[data-icon-motion="settings"] { --icon-to: rotate(90deg); }
+[data-icon-motion="logout"] { --icon-to: translateX(4px); }
 [data-icon-motion="press"] { --icon-to: none; }
 [data-icon-motion="press"]:active:not(:disabled) .motion-icon { transform: scale(0.85); }
 
