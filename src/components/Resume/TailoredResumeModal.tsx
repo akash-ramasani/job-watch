@@ -7,8 +7,8 @@
 // and why, how the city was picked) is one click away, not in the way.
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
-import { ActionButton, EmptyState, cardDividerCls, cn } from "../kit";
+import { ArrowRight, ChevronDown, Loader2, RotateCw } from "lucide-react";
+import { ActionButton, Badge, EmptyState, cardDivideCls, cardDividerCls, cn, eyebrowCls, groupTitleCls } from "../kit";
 // (Not part of "../kit": see the note at the top of its index.ts.)
 import { Modal } from "../kit/Modal";
 import { emphasisRuns } from "../../lib/resumeLatex";
@@ -20,7 +20,7 @@ import type { MatchReport, TailoredResumeState } from "../../types/profile";
 export type { MatchReport, TailoredResumeData, TailoredResumeState } from "../../types/profile";
 
 interface Tone {
-  text: string;
+  /** The bar's shade. */
   bar: string;
   word: string;
 }
@@ -44,12 +44,22 @@ function Rich({ text }: { text: unknown }) {
   );
 }
 
+// The same four tiers, words and shades as the score beside each job on the Jobs page (src/views/Jobs.tsx): ink for a
+// strong match, lighter greys below it. No colours (the owner, 2026-12-13): it was green, amber and red.
 function tone(pct: number | null): Tone {
-  if (pct == null) return { text: "text-gray-700", bar: "bg-gray-400", word: "" };
-  if (pct >= 75) return { text: "text-emerald-700", bar: "bg-emerald-500", word: "Strong match" };
-  if (pct >= 50) return { text: "text-amber-700", bar: "bg-amber-500", word: "Partial match" };
-  return { text: "text-red-700", bar: "bg-red-500", word: "Weak match" };
+  if (pct == null) return { bar: "bg-gray-300", word: "" };
+  if (pct >= 80) return { bar: "bg-gray-900", word: "Strong match" };
+  if (pct >= 60) return { bar: "bg-gray-600", word: "Good match" };
+  if (pct >= 40) return { bar: "bg-gray-400", word: "Partial match" };
+  return { bar: "bg-gray-300", word: "Weak match" };
 }
+
+/** A requirement's mark: covered in ink, partly in grey, missing in a light grey; the symbol says it, not a colour. */
+const MARK = {
+  yes: { sym: "✓", cls: "text-gray-900", label: "On your resume" },
+  partial: { sym: "~", cls: "text-gray-500", label: "Partly on your resume" },
+  no: { sym: "✗", cls: "text-gray-400", label: "Not on your resume" },
+} as const;
 
 function listPhrase(items: (string | undefined)[], max = 3): string {
   const shown = items.slice(0, max);
@@ -132,63 +142,85 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
   const leftOut = [...(report?.removedBullets || []), ...(report?.trimmedBullets || [])];
 
   return (
-    // Plain content at the top of the dialog, not a tinted box of its own (nothing inside a card draws another card).
+    // Plain content at the top of the dialog, not a tinted box of its own (nothing inside a card draws another card):
+    // the figure and its word, the bar, three counts, what is missing, and the details one click away.
     <div>
-      <div className="flex items-baseline gap-3 flex-wrap">
-        <span className={`text-3xl font-medium tabular-nums ${t.text}`}>{pct == null ? "—" : `${pct}%`}</span>
-        <span className={`text-sm font-medium ${t.text}`}>{t.word}</span>
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <div>
+          <p className={eyebrowCls}>Match</p>
+          <p className="mt-2 flex items-baseline gap-3">
+            <span className="text-5xl font-normal tracking-tight tabular-nums text-gray-900">{pct == null ? "—" : `${pct}%`}</span>
+            {t.word && <span className="text-sm font-medium text-gray-500">{t.word}</span>}
+          </p>
+        </div>
+        <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+          <div><dt className="text-gray-500">{musts.length ? "Must-haves covered" : "Covered"}</dt><dd className="mt-0.5 font-medium tabular-nums text-gray-900">{yes} of {basis.length}</dd></div>
+          <div><dt className="text-gray-500">Partly</dt><dd className="mt-0.5 font-medium tabular-nums text-gray-900">{partial}</dd></div>
+          <div><dt className="text-gray-500">Missing</dt><dd className="mt-0.5 font-medium tabular-nums text-gray-900">{gaps.length}</dd></div>
+        </dl>
       </div>
-      <div className="mt-2 h-1.5 w-full rounded-full bg-gray-900/10 overflow-hidden">
-        <div className={`h-full ${t.bar}`} style={{ width: `${pct || 0}%` }} />
+      <div className="mt-5 h-1 w-full overflow-hidden rounded-full bg-gray-900/10">
+        <div className={cn("h-full origin-left rounded-full", t.bar)} style={{ width: `${pct || 0}%` }} />
       </div>
-      {report?.capNote && <p className={`mt-3 text-sm font-semibold ${t.text}`}>{report.capNote}.</p>}
-      <p className={`${report?.capNote ? "mt-1" : "mt-3"} text-sm text-gray-800`}>
-        Your resume covers <strong>{yes}</strong>{partial ? <> (and partly <strong>{partial}</strong>)</> : null} of the <strong>{basis.length}</strong> {musts.length ? "must-haves" : "things this job asks for"}.
-      </p>
+      {report?.capNote && <p className="mt-4 text-sm font-medium text-gray-900">{report.capNote}.</p>}
       {gaps.length > 0 && (
-        <p className="mt-1 text-sm text-gray-700">
-          Not on your resume: {listPhrase(gaps)}.
+        <p className={cn(report?.capNote ? "mt-1" : "mt-4", "text-sm text-gray-500")}>
+          Not on your resume: <span className="text-gray-900">{listPhrase(gaps)}</span>.
         </p>
       )}
-      <ActionButton variant="link" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-3 underline">
+      <ActionButton
+        variant="link"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="mt-4"
+        trailingIcon={<ChevronDown aria-hidden className={cn("size-4 transition-transform duration-200 ease-out", open && "rotate-180")} />}
+      >
         {open ? "Hide details" : "See details"}
       </ActionButton>
 
       {open && (
-        <div className="mt-4 space-y-4 text-sm">
-          <ul className="space-y-1.5">
-            {reqs.map((q, i) => (
-              <li key={i} className="flex gap-2">
-                <span className={`flex-shrink-0 w-4 text-center ${q.covered === "yes" ? "text-emerald-600" : q.covered === "partial" ? "text-amber-600" : "text-red-500"}`}>
-                  {q.covered === "yes" ? "✓" : q.covered === "partial" ? "~" : "✗"}
-                </span>
-                <span className="text-gray-800">
-                  {q.requirement}
-                  {q.need === "nice" && <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400">nice to have</span>}
-                  {q.evidence && <span className="block text-xs text-gray-500">“{q.evidence}”</span>}
-                </span>
-              </li>
-            ))}
+        <div className="mt-5 space-y-6 text-sm">
+          {/* Every requirement the job lists, one per line under a hairline: the mark, the requirement, the line of
+              the resume that covers it. */}
+          <ul className={cn("divide-y border-y", cardDivideCls, cardDividerCls)}>
+            {reqs.map((q, i) => {
+              const m = MARK[q.covered === "yes" ? "yes" : q.covered === "partial" ? "partial" : "no"];
+              return (
+                <li key={i} className="flex gap-3 py-3">
+                  <span aria-hidden title={m.label} className={cn("w-4 shrink-0 text-center font-mono", m.cls)}>{m.sym}</span>
+                  <span className="sr-only">{m.label}: </span>
+                  <span className="min-w-0 flex-1 text-gray-900">
+                    {q.requirement}
+                    {q.need === "nice" && <Badge className="ml-2 align-middle">Nice to have</Badge>}
+                    {q.evidence && <span className="mt-0.5 block text-xs text-gray-500">“{q.evidence}”</span>}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
           {report?.location && (
-            <p className="text-xs text-gray-600">
-              <span className="font-semibold">City on this resume:</span> {report.location.display}
-              {report.location.jobLocation ? ` — the job lists "${report.location.jobLocation}"` : ""}
-            </p>
+            <div>
+              <h4 className={groupTitleCls}>City on this resume</h4>
+              <p className="mt-0.5 text-gray-500">
+                {report.location.display}
+                {report.location.jobLocation ? `; the job lists "${report.location.jobLocation}"` : ""}
+              </p>
+            </div>
           )}
           {leftOut.length > 0 && (
-            <div className="text-xs text-gray-600">
-              <p className="font-semibold">Left out because your resume doesn&apos;t say it ({leftOut.length})</p>
-              <ul className="mt-1 space-y-1 list-disc pl-5">
+            <div>
+              <h4 className={groupTitleCls}>Left out because your resume doesn&apos;t say it ({leftOut.length})</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-500">
                 {leftOut.map((b, i) => <li key={i}>{b.reason}</li>)}
               </ul>
-              <p className="mt-1">If any of these are true, add them to your resume on the Profile page and try again.</p>
+              <p className="mt-2 text-gray-500">If any of these are true, add them to your resume on the Profile page and make a new version.</p>
             </div>
           )}
           {report?.restoredPoints && report.restoredPoints.length > 0 && (
-            <p className="text-xs text-gray-600">
-              <span className="font-semibold">Kept in your own words ({report.restoredPoints.length}):</span> points the rewrite couldn&apos;t keep accurately, so they appear as written on your resume.
-            </p>
+            <div>
+              <h4 className={groupTitleCls}>Kept in your own words ({report.restoredPoints.length})</h4>
+              <p className="mt-0.5 text-gray-500">Points the rewrite couldn&apos;t keep accurately, so they appear as written on your resume.</p>
+            </div>
           )}
         </div>
       )}
@@ -213,7 +245,7 @@ export default function TailoredResumeModal({ state, contact, onClose, onRetry, 
       footer={
         ready ? (
           <>
-            <ActionButton variant="ghost" onClick={onRetry} className="-ml-3 mr-auto">
+            <ActionButton variant="ghost" onClick={onRetry} iconMotion="refresh" icon={<RotateCw className="size-4" aria-hidden />} className="-ml-3 mr-auto">
               Make a new version
             </ActionButton>
             <ActionButton variant="secondary" onClick={onClose}>Close</ActionButton>
@@ -235,7 +267,11 @@ export default function TailoredResumeModal({ state, contact, onClose, onRetry, 
           <EmptyState
             title="Add your resume first"
             description="We tailor it to each job, so we need it on your Profile page."
-            action={<Link href="/profile" onClick={onClose} className="btn-primary">Go to Profile</Link>}
+            action={
+              <Link href="/profile" onClick={onClose} data-icon-motion="forward" className="btn-primary">
+                Go to Profile <ArrowRight aria-hidden className="motion-icon size-4" />
+              </Link>
+            }
           />
         ) : (
           <EmptyState
@@ -247,9 +283,11 @@ export default function TailoredResumeModal({ state, contact, onClose, onRetry, 
       ) : data?.resume ? (
         <div>
           <MatchSummary report={data.matchReport} />
-          {/* The resume itself, drawn as a white sheet of paper under a hairline. */}
-          <div className={cn("mt-6 border-t pt-6", cardDividerCls)}>
-            <div className="border border-gray-900/10 bg-white px-6 py-5">
+          {/* The resume itself, drawn as a white sheet of paper under a hairline: it previews the PDF, so it keeps the
+              paper's own type (serif, black on white) rather than the site's. */}
+          <div className={cn("mt-8 border-t pt-8", cardDividerCls)}>
+            <p className={cn(eyebrowCls, "mb-4")}>The resume</p>
+            <div className="border border-gray-900/10 bg-white px-6 py-5 sm:px-10 sm:py-8">
               <ResumePreview resume={data.resume} contact={contact} />
             </div>
           </div>
