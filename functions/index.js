@@ -576,23 +576,30 @@ exports.registerSession = onRequest(
       // out): a login replaces the session of its own kind, and any session of this same device (its stored id or
       // fingerprint), whatever kind it was filed under. activeSession stays the newest, for display.
       const kind = sessionKind(deviceType);
-      const before = (await userRef.get()).data() || {};
-      const current = { ...(before.activeSessions || {}) };
-      const prev = before.activeSession;
-      if (prev?.token && !Object.values(current).some((x) => x?.token === prev.token)) current[sessionKind(prev.deviceType)] ||= prev;
       const sameDevice = (x) => (deviceId && x?.deviceId === deviceId) || (fingerprint && x?.fingerprint === fingerprint);
-      const sessions = {};
-      const replaced = [];
-      for (const [k, x] of Object.entries(current)) {
-        if (!x?.token) continue;
-        if (k === kind || sameDevice(x)) replaced.push(x);
-        else sessions[k] = x;
-      }
-      sessions[kind] = sessionData;
       // lastLogin: where and on what the person last signed in, kept after they sign out (the Users page shows it;
       // the owner, 2026-12-12). lastSeenAt: the page's own heartbeat keeps it current (src/hooks/usePresence.ts).
       const lastLogin = { at: admin.firestore.FieldValue.serverTimestamp(), location: locationStr, network: network || null, label, deviceType };
-      await userRef.set({ activeSession: sessionData, activeSessions: sessions, lastLogin, lastSeenAt: admin.firestore.FieldValue.serverTimestamp() }, { mergeFields: ["activeSession", "activeSessions", "lastLogin", "lastSeenAt"] });
+      // Read and write the session list in one transaction. Signing out and straight back in on one tab runs
+      // endSession and this together; each read the list, changed it and wrote it back, and endSession's later write
+      // put back the list it had read, without this new session: the tab saw its own session gone and showed
+      // "You've been signed out", naming the phone, the only session left (the owner, 2026-12-13).
+      let replaced = [];
+      await db.runTransaction(async (tx) => {
+        const before = (await tx.get(userRef)).data() || {};
+        const current = { ...(before.activeSessions || {}) };
+        const prev = before.activeSession;
+        if (prev?.token && !Object.values(current).some((x) => x?.token === prev.token)) current[sessionKind(prev.deviceType)] ||= prev;
+        const sessions = {};
+        replaced = [];
+        for (const [k, x] of Object.entries(current)) {
+          if (!x?.token) continue;
+          if (k === kind || sameDevice(x)) replaced.push(x);
+          else sessions[k] = x;
+        }
+        sessions[kind] = sessionData;
+        tx.set(userRef, { activeSession: sessionData, activeSessions: sessions, lastLogin, lastSeenAt: admin.firestore.FieldValue.serverTimestamp() }, { mergeFields: ["activeSession", "activeSessions", "lastLogin", "lastSeenAt"] });
+      });
 
       // ── LAYER 5: Audit log ──
       const deviceInfo = { browser, os, deviceType, location: locationStr };
@@ -675,13 +682,18 @@ exports.endSession = onRequest(
       const token = String(body?.sessionToken || "");
       if (!/^[a-f0-9]{64}$/.test(token)) return res.status(400).json({ ok: false, error: "No session." });
       const userRef = db.collection("users").doc(decoded.uid);
-      const data = (await userRef.get()).data() || {};
-      const sessions = { ...(data.activeSessions || {}) };
-      const ended = [data.activeSession, ...Object.values(sessions)].find((x) => x?.token === token) || null;
-      for (const [k, x] of Object.entries(sessions)) if (x?.token === token) delete sessions[k];
-      const newest = Object.values(sessions).filter((x) => x?.token).sort((x, y) => (y.version || 0) - (x.version || 0))[0] || null;
-      const activeSession = data.activeSession?.token === token ? newest : data.activeSession || null;
-      await userRef.set({ activeSessions: sessions, activeSession }, { mergeFields: ["activeSessions", "activeSession"] });
+      // One transaction, as registerSession's: a sign-in on this same tab a moment later must not be written over
+      // by this sign-out's copy of the list (2026-12-13). Only this token leaves; every other session stays.
+      let ended = null;
+      await db.runTransaction(async (tx) => {
+        const data = (await tx.get(userRef)).data() || {};
+        const sessions = { ...(data.activeSessions || {}) };
+        ended = [data.activeSession, ...Object.values(sessions)].find((x) => x?.token === token) || null;
+        for (const [k, x] of Object.entries(sessions)) if (x?.token === token) delete sessions[k];
+        const newest = Object.values(sessions).filter((x) => x?.token).sort((x, y) => (y.version || 0) - (x.version || 0))[0] || null;
+        const activeSession = data.activeSession?.token === token ? newest : data.activeSession || null;
+        tx.set(userRef, { activeSessions: sessions, activeSession }, { mergeFields: ["activeSessions", "activeSession"] });
+      });
       await endHistoryRow(userRef, ended || { token }, { endReason: "signed out" });
       res.json({ ok: true });
     } catch (err) {
