@@ -11,6 +11,9 @@
 // (rebridgeOpenTabs in background.js), and may do so more than once.
 if (!window.__jwBridgeOn) {
 window.__jwBridgeOn = true;
+// The site's header shows this version in the extension dot's tooltip (the DOM is shared with the page; the page's
+// own world cannot read the manifest). Set again after a reload re-injects this file, so it is the running copy's.
+try { document.documentElement.dataset.jwExtVersion = chrome.runtime.getManifest().version; } catch (_) { /* context gone */ }
 window.addEventListener("message", (event) => {
   if (event.source !== window) return;
   if (!chrome.runtime?.id) return;

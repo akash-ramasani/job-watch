@@ -1,6 +1,6 @@
 "use client";
 
-import { RowSkeleton } from "../components/kit";
+import { PageHeader, RowSkeleton } from "../components/kit";
 import { useEffect, useMemo, useState } from "react";
 import { db } from "../firestore";
 import { collection, query, orderBy, limit, onSnapshot, doc } from "firebase/firestore";
@@ -288,10 +288,7 @@ export default function SyncHistory({ user }: { user: AuthUser }) {
   return (
     <div className="page-wrapper">
 
-      <div className="page-header">
-        <h1>Sync History</h1>
-        <p>Detailed activity logs for your background ingestion tasks.</p>
-      </div>
+      <PageHeader heading="Sync History" subheading="Detailed activity logs for your background ingestion tasks." />
 
       {/* ═══ ANALYTICS CHART ═══ */}
       {chartData.length > 1 && <JobsPerSyncChart data={chartData} />}

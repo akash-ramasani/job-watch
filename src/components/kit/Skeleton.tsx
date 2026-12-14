@@ -11,15 +11,16 @@ export function Skeleton({ className, style }: { className?: string; style?: Rea
   return <span aria-hidden style={style} className={cn("block animate-pulse rounded-sm bg-gray-900/[0.06] motion-reduce:animate-none", className)} />;
 }
 
-/** A page's title block (PageHeader): the 40/48px heading line and the 24px line under it, 12px apart. */
+/** A page's title block (PageHeader): the 40/48px heading line and the 24px line under it, 12px apart, top-aligned
+ *  as the real one is, with its actions on the right. */
 export function PageHeaderSkeleton({ actions = false }: { actions?: boolean }) {
   return (
-    <section className="flex min-h-[96px] items-center justify-between gap-6 py-3">
+    <section className="flex flex-col gap-4 py-3 md:flex-row md:items-start md:justify-between md:gap-6">
       <div className="min-w-0 flex-1">
         <Skeleton className="h-10 w-56 lg:h-12" />
         <div className="mt-3 flex h-6 items-center"><Skeleton className="h-4 w-[28rem] max-w-full" /></div>
       </div>
-      {actions && <Skeleton className="h-10 w-36 rounded-full" />}
+      {actions && <div className="flex shrink-0 items-center md:min-h-10 lg:min-h-12"><Skeleton className="h-10 w-36 rounded-full" /></div>}
     </section>
   );
 }

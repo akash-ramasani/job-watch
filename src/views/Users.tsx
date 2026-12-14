@@ -12,7 +12,7 @@ import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "../components/UserAvatar";
 import Presence from "../components/Presence";
-import { ActionButton, Badge, RadioCardGroup, SectionCard, Switch, TextInput, cardDividerCls, cn, hintCls, labelCls } from "../components/kit";
+import { ActionButton, Badge, PageHeader, RadioCardGroup, SectionCard, Switch, TextInput, cardDividerCls, cn, hintCls, labelCls } from "../components/kit";
 import { Clock, CreditCard } from "lucide-react";
 import type { AuthUser } from "../types";
 import {
@@ -569,20 +569,18 @@ export default function Users({ user }: { user: AuthUser }) {
       )}
 
       {/* Header */}
-      <div className="page-header flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1>User Management</h1>
-          <p>Manage users, invite codes, and account access.</p>
-        </div>
-        <div>
+      <PageHeader
+        heading="User Management"
+        subheading="Manage users, invite codes, and account access."
+        actions={
           <button type="button" onClick={() => setShowCreateModal(true)} className="btn-primary">
             <svg className="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
             New Invite
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {loading ? (
         <UsersSkeleton />

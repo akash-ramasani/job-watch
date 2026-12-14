@@ -25,7 +25,7 @@ import { useShownCount } from "../hooks/useShownCount";
 import type { AuthUser, Preferences, UserMeta } from "../types";
 import type { CompanyOption, CompanyStat, JobRow, JobScore, LocationToken, StoredJob } from "../types/jobs";
 import type { TailoredResumeData, TailoredResumeState } from "../types/profile";
-import { SearchInput, labelCls } from "../components/kit";
+import { PageHeader, SearchInput, labelCls } from "../components/kit";
 
 interface JobsProps {
   user: AuthUser;
@@ -609,31 +609,11 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
   return (
     <div className="page-wrapper">
 
-      <div className="page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1>Opportunities</h1>
-          <p>
-            {selectedKeys.length === 0 ? "Viewing all companies" : `Filtering ${selectedKeys.length} company(ies)`}
-          </p>
-          {hiddenCompanies.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Hidden</span>
-              {hiddenCompanies.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => unhideCompany(c)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[11px] font-semibold text-gray-600 hover:bg-neutral-100 hover:text-neutral-600 hover:ring-neutral-200"
-                  title={`Show ${c} jobs again`}
-                >
-                  {c} <span aria-hidden="true">×</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="flex justify-center w-full md:w-auto overflow-hidden">
-          <div className="inline-flex p-1 bg-gray-100 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-0.5">
+      <PageHeader
+        heading="Opportunities"
+        subheading={selectedKeys.length === 0 ? "Viewing all companies" : `Filtering ${selectedKeys.length} company(ies)`}
+        actions={
+          <div className="inline-flex max-w-full p-1 bg-gray-100 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-0.5">
             {["all", "24h", "12h", "6h", "1h"].map((id) => (
               <button
                 key={id}
@@ -645,8 +625,24 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               </button>
             ))}
           </div>
-        </div>
-      </div>
+        }
+      >
+        {hiddenCompanies.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Hidden</span>
+            {hiddenCompanies.map((c) => (
+              <button
+                key={c}
+                onClick={() => unhideCompany(c)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[11px] font-semibold text-gray-600 hover:bg-neutral-100 hover:text-neutral-600 hover:ring-neutral-200"
+                title={`Show ${c} jobs again`}
+              >
+                {c} <span aria-hidden="true">×</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </PageHeader>
 
       <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">

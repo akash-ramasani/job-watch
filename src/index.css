@@ -259,17 +259,7 @@ a[role="button"]:active,
   font-family: var(--font-sans);
 }
 
-.page-header {
-  @apply mb-10;
-}
-
-.page-header h1 {
-  @apply text-4xl font-normal text-gray-900 tracking-tight;
-}
-
-.page-header p {
-  @apply text-base text-gray-500 mt-3;
-}
+/* (.page-header is gone: every page's title block is kit/PageHeader.tsx, 2026-12-13.) */
 
 /* 7. Hero Section: Animated gradient background */
 @keyframes gradient-shift {

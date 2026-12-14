@@ -19,7 +19,7 @@ import { BOARD_SOURCES, BOARD_RULES, parseBoardCareerUrl } from "../lib/jobBoard
 import { ADMIN_UID } from "../lib/constants";
 import { track } from "../lib/analytics";
 import { useShownCount } from "../hooks/useShownCount";
-import { RadioCardGroup, TextInput, labelCls } from "../components/kit";
+import { PageHeader, RadioCardGroup, TextInput, labelCls } from "../components/kit";
 import type { AuthUser, Feed, FirestoreDate } from "../types";
 import {
   errorMessage,
@@ -690,10 +690,10 @@ export default function Feeds({ user }: { user: AuthUser }) {
 
   return (
     <div className="page-wrapper">
-      <div className="page-header">
-        <h1>Feed Management</h1>
-        <p>Connect Greenhouse, AshbyHQ, Workday, Oracle Cloud, Lever, Rippling, Workable, SmartRecruiters and BambooHR job boards, manage your sources, and trigger syncs.</p>
-      </div>
+      <PageHeader
+        heading="Feed Management"
+        subheading="Connect Greenhouse, AshbyHQ, Workday, Oracle Cloud, Lever, Rippling, Workable, SmartRecruiters and BambooHR job boards, manage your sources, and trigger syncs."
+      />
 
       <div className="section-grid">
         <div className="bg-neutral-100/30 p-6 rounded-2xl border border-neutral-200/50">

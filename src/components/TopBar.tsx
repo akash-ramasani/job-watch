@@ -1,11 +1,13 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { LogOut, Settings, User } from "lucide-react";
 import { useToast } from "./Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import SiteHeader, { type HeaderLink } from "./header/SiteHeader";
 import AccountMenu from "./header/AccountMenu";
+import { Tooltip } from "./kit/Tooltip";
 import type { AuthUser, UserMeta } from "../types";
 
 // The signed-in header: the shared site header (header/SiteHeader) with the
@@ -68,24 +70,68 @@ export default function TopBar({ user, userMeta, onLogout, extInstalled }: TopBa
   );
 }
 
-/** A small dot: green when the Chrome extension is on this page, amber (a link to install it) when not. */
+/** A small dot: green with a soft pulse when the extension is on this page, warm grey (a link to install it) when not.
+ *  Hover or keyboard focus opens a tooltip that says which, with the running version when the extension gives it
+ *  (content/jobwatch-bridge.js puts it on <html data-jw-ext-version>, from extension 1.12.154). */
 function ExtensionDot({ installed }: { installed: boolean }) {
-  const dot = <span className={`block size-2 rounded-full ${installed ? "bg-emerald-500" : "bg-amber-600"}`} />;
-  return installed ? (
-    <span title="JobWatch extension is connected" className="hidden items-center min-[992px]:flex">
-      <span className="sr-only">Extension connected</span>
-      {dot}
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    if (!installed) return undefined;
+    const read = () => setVersion(document.documentElement.dataset.jwExtVersion || "");
+    read();
+    // The bridge can arrive after the page: read again once it has had time to.
+    const t = setTimeout(read, 1500);
+    return () => clearTimeout(t);
+  }, [installed]);
+
+  if (installed) {
+    return (
+      <span className="hidden items-center min-[992px]:flex">
+        <Tooltip
+          align="center"
+          content={
+            <>
+              <span className="block font-medium">Extension connected</span>
+              <span className="block text-page/70">{version ? `Version ${version} · ready to auto-apply` : "Ready to auto-apply"}</span>
+            </>
+          }
+        >
+          {(describedBy) => (
+            <span tabIndex={0} aria-describedby={describedBy} className="relative flex size-6 cursor-default items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-hd-fg/40">
+              <span className="sr-only">Extension connected</span>
+              {/* The pulse: a ring that grows out of the dot and fades (stops with reduced motion). */}
+              <span aria-hidden className="presence-pulse absolute size-2 rounded-full bg-emerald-500" />
+              <span aria-hidden className="relative block size-2 rounded-full bg-emerald-500" />
+            </span>
+          )}
+        </Tooltip>
+      </span>
+    );
+  }
+  return (
+    <span className="hidden items-center min-[992px]:flex">
+      <Tooltip
+        align="center"
+        content={
+          <>
+            <span className="block font-medium">Extension not installed</span>
+            <span className="block text-page/70">Install it to auto-apply</span>
+          </>
+        }
+      >
+        {(describedBy) => (
+          <a
+            href="https://github.com/akash-ramasani/job-watch"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-describedby={describedBy}
+            className="flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-hd-fg/40"
+          >
+            <span className="sr-only">Install the extension</span>
+            <span aria-hidden className="block size-2 rounded-full bg-amber-600" />
+          </a>
+        )}
+      </Tooltip>
     </span>
-  ) : (
-    <a
-      href="https://github.com/akash-ramasani/job-watch"
-      target="_blank"
-      rel="noopener noreferrer"
-      title="Install the JobWatch extension to use Auto Apply"
-      className="hidden size-6 items-center justify-center min-[992px]:flex"
-    >
-      <span className="sr-only">Install the extension</span>
-      {dot}
-    </a>
   );
 }
