@@ -1,6 +1,6 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-13, 03:27 Pacific. Read this first in a new session.
+Last updated 2026-12-13, evening Pacific (the "Next up" list). Read this first in a new session.
 
 ## Where things stand
 
@@ -65,6 +65,36 @@ Last updated 2026-12-13, 03:27 Pacific. Read this first in a new session.
 | Push | Server sends a silent web push to the extension when the apply signal moves (`functions/lib/extPush.cjs`, `registerExtensionPush`, secret `JW_PUSH_VAPID_PRIVATE`). **It does not work in Microsoft Edge**, the owner's browser ("Registration failed - permission denied"), so the extension still reads the signal every second. In Chrome it would switch on by itself (subscribe, "hello", then a 10-second net). |
 | Docs | `docs/aws-migration-plan.md`: the full AWS plan (RDS PostgreSQL, Lambda, Cognito, AppSync Events, S3, CDK), phases, cut-over, rollback. |
 | Records | JPMorgan "Lead Software Engineer - Python/Django" (the hand-filled record) set to dismissed at the owner's request. |
+
+## Next up (the owner, Dec 13: "we will work on it today")
+
+Work through this list with the owner, in this order. Items 1 and 2 change answers: start them when the owner says go
+(on Dec 13 they asked for no answer-code changes until they approve), then replay the history before and after.
+
+1. **Answer accuracy for accounts other than the owner** (Riti's local test, `private/riti-local-test/REPORT.md`:
+   91.5% right on the first try with the AI on, 774 of 846; aim for 98%+). Re-run `forms.mjs` / `forms-ai.mjs` there
+   and `node scripts/replay-history.mjs` (+ `--diffs`) before and after each fix.
+   - Location: a remote Greenhouse Location box gets "San Francisco" (`REMOTE_LOCATION_DEFAULT`, step 5b in
+     `functions/lib/apply/prepare.cjs`) and on-site jobs get the job's city; "live near X" / "current location" is
+     answered from the job's place, not the person's (`answer-engine.mjs`). Her own city went in 8 times of 52.
+   - Years in a named field (product management, software, construction) are taken from the whole career.
+   - An empty link box gets a bare `github.com`; empty boxes must stay empty.
+   - The work-authorization sentence lands in a written box (Tailscale); Yes to a pay range below the ask ($75-90k);
+     the name without the date where both are asked; the fixed "software engineering roles" sentence
+     (`answer-engine.mjs` ~1552); the full name in an Ashby First Name box; the old veteran wording "I am not a
+     protected veteran" unmapped.
+   - The AI: claims not on the resume (Python, "built" dashboards, remote work), invented hobbies; the review's false
+     flags (her first name, the Kin address).
+2. **Values a site fills in itself** (Workday, Oracle) checked against the Profile before Submit (Dell veteran, Ford
+   salary, Comcast "Landline").
+3. **Decisions below** (sponsorship 12 months, "no sponsorship" forms, 5 years in this field, Red Hat, 30-day rule,
+   Edge reads, AWS, Oracle cap, two school lists, Comcast pay row, pricing, one-click Gmail).
+4. **Proposed on Dec 13, not started:** prepare each form's answers when a job scores high, before the form opens
+   (about a minute faster per application) and check the busiest boards every 15-20s with conditional requests;
+   a 20-job test of applying from a server (Ashby and Greenhouse only, compare confirmation emails with the
+   extension's); outcome tracking from Gmail; the nightly audit in the cloud; a UX audit of every page (desktop and
+   phone, a new user and the owner); a user's own MCP saving resumes and scores into their account (auto-apply already
+   uses a saved tailored resume first, `tailoredResumeFile`).
 
 ## Decisions waiting on the owner
 
