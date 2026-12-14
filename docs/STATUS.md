@@ -1,6 +1,6 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-13, evening Pacific (the "Next up" list). Read this first in a new session.
+Last updated 2026-12-14 (auto-apply accuracy for every account, deployed untested at the owner's request). Read this first in a new session.
 
 ## Where things stand
 
@@ -14,6 +14,22 @@ Last updated 2026-12-13, evening Pacific (the "Next up" list). Read this first i
 - **Nightly audit** runs at 3:00 AM from a launch agent on the owner's Mac
   (`~/Library/LaunchAgents/com.jobwatch.nightlyaudit.plist`, `scripts/nightly-audit/`). It skips the run if the
   working tree is not clean. Reports: `scripts/.cache/nightly/<date>.md`.
+
+## Done on 2026-12-14: accuracy for every account (live, NOT yet tested)
+
+The owner asked to push first and test later: no replay, no `forms.mjs` run and no `npm test` were done for these.
+**Next: `node scripts/replay-history.mjs` (+ `--diffs`), Riti's `private/riti-local-test/forms.mjs` / `forms-ai.mjs`,
+and both test suites; expect old tests to fail where they held the old answers (how you heard, commas, years).**
+
+| Area | Change (all accounts) |
+|---|---|
+| Years in a field | Only the jobs in that field count (`FIELD_GROUPS`, `fieldYearsFor` in `answer-engine.mjs`): product management, project/program, analysis (BA = DA), software (SSE = backend), DevOps/SRE, data engineering, ML, QA, security, design, sales, marketing, support, consulting. None in the field: 0 / No. Whole career for "years of experience" with no field. The review counts the same way. |
+| How you heard | One answer for everyone, `FIXED_ANSWERS.heardAboutUs`: "Google search, which led me to the job board." Lists: `HEARD_ABOUT_US_PICKS` (Google, Search engine, job board, Indeed, LinkedIn, …, Other); Workday search: `HEARD_ABOUT_US_SEARCH`. The "software engineering roles" sentence is gone. Extension 1.12.155 (Oracle fallback). |
+| Self-ID | Never left for the person: the Profile's option, else the form's decline option, else No for veteran / disability. A military-service question with no veteran answer: decline, else No. |
+| Start date | "How much notice do you need…" is the notice period (it got the employer). A text box naming a format (MM/DD/YYYY, …) gets that format. Date pickers: the Monday on or after 14 days, as before. |
+| Links | A website saved without https:// gets it. No GitHub: bare github.com (as before); required website with none: LinkedIn (as before); the review no longer flags either. |
+| Other rules | Pay range "align with your expectations": Yes (wider wording). "Worked remotely?": from the resume's job locations, else No. Ashby name box labelled First Name: the first name only. Work-authorization words are whole words and never a written question (Tailscale). "Name and the date": both. |
+| AI | Commas allowed (`style.mjs`). Only the resume's skills and verbs; small talk gets a short plain line. The review sees whole answers, flags claims the resume does not show, and no longer flags a two-word first name or a street-only box beside its own city / ZIP boxes. |
 
 ## Done in the session of 2026-12-12, evening (all live)
 

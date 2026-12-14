@@ -16,7 +16,7 @@
 // name", the self-identification date), and the resume's roles, schools and
 // links go back to the content script for Workday's My Experience page.
 
-const { withDerivedStatus } = require("./derivedStatus.cjs");
+const { withDerivedStatus, FIXED_ANSWERS, HEARD_ABOUT_US_PICKS, HEARD_ABOUT_US_SEARCH } = require("./derivedStatus.cjs");
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const eeoLib = require("./eeo.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
@@ -181,9 +181,9 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   // its exact name is searched, so the names come first, then the categories
   // offered, browsed down to the same names (State Street, 2026-11-10).
   if (dom.widget === "typeahead" && /how did you (hear|find|learn)|hear about|referral source|^source$/.test(l)) {
-    const heard = profile.heardAboutUs || "LinkedIn";
+    // The same answer for everyone (FIXED_ANSWERS, the owner 2026-12-14): Google first, then the other names.
+    const [heard, ...boards] = HEARD_ABOUT_US_SEARCH;
     const cats = (dom.options || []).map((o) => o.label);
-    const boards = ["LinkedIn", "Indeed", "Glassdoor", "Company Website", "Careers Website", "Company Careers Site"];
     // Categories to browse: the plain ones first, never a region's own boards ("Online Source - Asia Job Boards").
     const regional = /asia|europe|emea|apac|latam|latin|china|india|japan|poland|canada|uk\b|mexico|brazil|germany|france/i;
     const prefer = [/^(online )?job boards?$|^job sites?$/i, /^online( source)?$|^internet$|^(company )?website$|^web ?site$/i, /^social media$/i, /job board|online|internet|website|web site/i, /social/i, /^other$/i];
@@ -209,10 +209,9 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   if (dom.widget !== "typeahead" && hasOpts && /how did you (hear|find|learn)|hear about|referral source|^source$/.test(l)) {
     const regional = /asia|europe|emea|apac|latam|latin|china|india|japan|poland|canada|mexico|brazil|germany|france/i;
     const opts = (dom.options || []).map((o) => o.label).filter((x) => !regional.test(x));
-    const heard = String(profile.heardAboutUs || "").trim();
-    const wants = [heard && new RegExp(`^${heard.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"), /^linkedin$/i, /^indeed$/i, /^glassdoor$/i, /^linkedin/i,
-      /^(online )?job boards?$|^job sites?$|^career web ?sites?$/i, /job board|job site|career web ?site/i, /internet|online|web ?site/i, /social/i, /^other$/i].filter(Boolean);
-    for (const re of wants) { const hit = opts.find((o) => re.test(o)); if (hit) return { ...base, kind: "select", value: hit }; }
+    // The shared list (derivedStatus.cjs, the owner 2026-12-14): Google or a search engine first, then a job board,
+    // Indeed, LinkedIn, … then Other.
+    for (const re of HEARD_ABOUT_US_PICKS) { const hit = opts.find((o) => re.test(String(o).toLowerCase())); if (hit) return { ...base, kind: "select", value: hit }; }
   }
   // "Have you ever served in the U.S. military?" as Yes / No (CACI): from the
   // Profile's veteran answer; the EEO veteran-status list is the engine's.

@@ -90,7 +90,9 @@ function eeoPick(kind, options, profile, label = "") {
     // "Have you served?" / "Are you a veteran or active member?" (not about protected status): a veteran says Yes.
     const general = label && !/protected/.test(nrm(label));
     if (/^i am a veteran/.test(v)) return only(labels, general ? [/^yes\b/, /\bi (am a|identify as a) veteran\b/] : [protectedNo]);
-    if (/not a protected veteran/.test(v)) return only(labels, [protectedNo]);
+    // An older Profile's "I am not a protected veteran": the not-protected option, and No to a plain "Are you a
+    // veteran?" (the owner, 2026-12-14: any answer is fine, none is left for the person).
+    if (/not a protected veteran/.test(v)) return only(labels, general ? [protectedNo, /^no\b/] : [protectedNo]);
     if (/protected veteran/.test(v)) return only(labels, general ? [/^yes\b/, /identify as (one or more|a protected)|i am a protected veteran/] : [/identify as (one or more|a protected)|i am a protected veteran|^yes\b.{0,40}protected/, /^yes\b/]);
     return null;
   }

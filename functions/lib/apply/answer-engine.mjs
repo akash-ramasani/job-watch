@@ -13,7 +13,7 @@ import { fieldKind } from "./fieldkind.mjs";
 import statusGuard from "./statusGuard.cjs";
 import derivedStatus from "./derivedStatus.cjs";
 import eeoLib from "./eeo.cjs";
-const { STATUSES, statusSentence, sponsorshipSentence, longDateOf, FIXED_ANSWERS } = derivedStatus;
+const { STATUSES, statusSentence, sponsorshipSentence, longDateOf, FIXED_ANSWERS, HEARD_ABOUT_US_PICKS } = derivedStatus;
 /** The Profile's current status by name; from the F-1 flags when the profile predates it. */
 const statusName = (p) => p.currentVisaStatus || (p.visaStatus?.student ? (p.visaStatus.stemOpt === true ? "F-1 STEM OPT" : "F-1 OPT") : "");
 
@@ -543,7 +543,7 @@ function classify(label, kind = "") {
   if (choice && /(working|employed|engaged|contracting) (with|for|by|at) any of the following|any of the following (companies|organizations|competitors)/.test(l)) return "conflictNone";
   if (choice && /full.?time or part.?time|part.?time or full.?time|interested in (a )?(full|part).?time/.test(l)) return "employmentType";
   if (choice && /perform (this|the) work (from|in|within) the (united states|us|u\.s\.)|work from (within )?the (united states|us|u\.s\.)|physically (located|present) in the (united states|us|u\.s\.)/.test(l)) return "worksFromUS";
-  if (choice && /salary range aligned|(comfortable|ok|okay|fine|aligned)\b.{0,25}\bwith the (posted |listed |stated )?(salary|compensation|pay)( range| band)?|within (the|this) (posted |listed )?(salary|compensation|pay) range|range (meets?|aligns? with) your/.test(l)) return "salaryRangeOk";
+  if (choice && /salary range aligned|(comfortable|ok|okay|fine|aligned)\b.{0,25}\bwith the (posted |listed |stated )?(salary|compensation|pay)( range| band)?|within (the|this) (posted |listed )?(salary|compensation|pay) range|range (meets?|aligns? with) your|\b(salary|pay|compensation|base)? ?range\b.{0,45}\b(meets?|aligns?|match(es)?|work(s)?|fits?)\b.{0,20}\b(with )?your (salary |compensation )?(expectations?|requirements?|needs)/.test(l)) return "salaryRangeOk";
   if (choice && /month (you|that you) (will|would|can|could) (be able to )?start|which month .{0,20}start|start month/.test(l)) return "startMonth";
   // "How did you lean about this opportunity?" (Blank Metal's own spelling, nightly audit 2026-12-12).
   if (/how did you (learn|lean|find out|find) about|where did you (hear|learn|find out) about/.test(l)) return "heardAboutUs";
@@ -640,10 +640,12 @@ function classify(label, kind = "") {
   // "If located in the US, in what city and state do you reside?" asks for the place.
   if (text && !asksWholeAddress(l) && /\b(what|which) city\b|city and state|city\/state|city, state/.test(l)) return /\bstate\b/.test(l) ? "cityState" : "city";
   if (/(based|located|residing|reside|living|live) (in|within) the (us|u\.s\.?a?|united states)\b/.test(l) && !/authori|sponsor|work/.test(l)) return "inUS";
-  if (/notice period/.test(l)) return "noticePeriod";
+  // "How much notice do you need to give your current employer?" got the employer's name (read as currentCompany,
+  // 2026-12-14): a question about notice is the notice period.
+  if (/notice period|\bhow (much|long|many (weeks|days))\b.{0,30}\bnotice\b|\bnotice (do|would|will|must) you (need|require|have to|be required to) (give|provide|serve)\b/.test(l)) return "noticePeriod";
   if (/record(ing|ed)\b.{0,60}(consent|interview)|interview recording|notetak|ai note|transcri(be|bing|ption)/.test(l)) return "recordingConsent";
   if (/\bon.?call\b/.test(l)) return "onCall";
-  if (/previously worked in a remote|remote or hybrid environment|worked remotely before/.test(l)) return "remoteExperience";
+  if (/previously worked in a remote|remote or hybrid environment|worked remotely before|have you (ever )?worked (remotely|in a (fully )?remote)|experience working remotely|remote work experience/.test(l)) return "remoteExperience";
   // "Have you worked at a startup?" / "Do you have early-stage experience?"
   if (choice && /\b(worked|work experience|experience|been)\b.{0,30}\b(start-?ups?|early[- ]stage (company|startup)|seed[- ]stage)\b/.test(l) && !/\b(want|would you|interested|open to|why)\b/.test(l)) return "startupExperience";
   // "What was your major/minor?" / "Field of study": the subject, not a sentence.
@@ -750,7 +752,9 @@ function classify(label, kind = "") {
   // "Do you currently hold permanent residence or citizenship in another country?"
   // (Zebra got No for a citizen of India, 2026-12): from the Profile's citizenship.
   if (choice && (/^(do|does) you (currently )?(hold|have)\b.{0,40}\bcitizenship\b.{0,20}\b(in|of) (an)?other country\b|^are you (also )?a citizen of (an)?other country\b/.test(l)) && !/select|which|following|list/.test(l)) return "otherCitizenship";
-  if (!/veteran/.test(l) && (has("authorized", "work") || has("legally", "work") || has("work", "authorization") || has("right", "work") || /eligible to work|eligible for employment|eligible to be employed|authorized and eligible/.test(l))) return "workAuthorized";
+  // Whole words, and never a written question: Tailscale's "Describe a product … network traffic reach the right
+  // destination" held "right" and "work" (in "network") and got the work-authorization sentence (2026-12-13).
+  if (!prose && !/veteran/.test(l) && (/\bauthori[sz]ed\b.{0,40}\bwork\b/.test(l) || /\blegally\b.{0,40}\bwork\b/.test(l) || /\bwork authori[sz]ation\b/.test(l) || /\bright to work\b/.test(l) || /eligible to work|eligible for employment|eligible to be employed|authorized and eligible/.test(l))) return "workAuthorized";
   if (/u\.?s\.? citizen\b|citizen or permanent resident|citizen or green card|^(are|is) (you|the applicant) (also )?an? (u\.?s\.? )?(lawful |legal )?permanent resident\b|\b(hold|have|possess) (a |an )?(u\.?s\.? )?(green card|permanent resident card)|^green card( holder)?\??$|citizen of the (united states|u\.?s\.?a?\b)|united states citizen/.test(l)) return "usCitizen";
   if (any("export control") || has("u.s. person") || has("us person")) return "usPersonExportControl";
   if (any("employment agreement", "non-compete", "noncompete", "post-employment", "restrictive covenant")) return "employmentAgreements";
@@ -1346,6 +1350,58 @@ function monthOf(s, now) {
   const mo = /^\d+$/.test(m[1]) ? Number(m[1]) - 1 : MON[m[1]];
   return mo == null ? null : Number(m[2]) * 12 + mo;
 }
+/**
+ * Years in a line of work, counted from the jobs that are in it (the owner, 2026-12-14). A business analyst asked
+ * for "years of product management" got her whole career (5.3), and so did the owner (5.8): only the jobs whose
+ * title is in the field count, and related titles are the same experience (a Business Analyst has data-analysis
+ * years, a Senior Software Engineer backend years). `work` also counts a job whose description names that work.
+ * A field not listed here (a tool, a language, "relevant", "professional") is left to the other rules.
+ */
+const FIELD_GROUPS = [
+  { name: "product management", ask: /\bproduct (management|manag(er|ers|ing)|owner(ship)?)\b|\b(pm|apm)\b/, title: /\bproduct (manager|management|owner|lead|director)\b|\b(apm|gpm)\b|\bvp,? product\b|\bhead of product\b/ },
+  { name: "project or program management", ask: /\b(project|program|programme|delivery|construction) (management|manag(er|ers|ing))\b|\bscrum master\b|\bpmo\b|\bpmp\b/, title: /\b(project|program|programme|delivery) (manager|management|lead|coordinator|director)\b|\bscrum master\b|\bpmo\b/ },
+  { name: "analysis", ask: /\b(business|data|systems?|product|reporting|bi|operations|marketing) analy(sis|st|sts|tics)\b|\banalytics\b|\bbusiness intelligence\b|\brequirements (gathering|analysis|elicitation)\b|\bdata visuali[sz]ation\b/, title: /\banaly(st|sts|sis|tics)\b|\bbusiness intelligence\b|\bbi (developer|engineer|lead)\b|\breporting (lead|specialist|engineer)\b/ },
+  { name: "software engineering", ask: /\bsoftware\b|\b(backend|back.end|frontend|front.end|full.?stack|fullstack)\b|\bweb (development|engineering|applications?)\b|\bapplication (development|programming|engineering)\b|\b(programming|coding)\b|\b(sde|swe)\b|\bmobile (development|engineering|app)|\b(ios|android) (development|engineering)\b/, title: /\bsoftware\b|\b(backend|back.end|frontend|front.end|full.?stack|fullstack)\b|\bdeveloper\b|\bprogrammer\b|\b(sde|swe|mts)\b|\bmember of (the )?technical staff\b|\b(web|mobile|ios|android|application|platform) engineer\b/ },
+  { name: "DevOps or SRE", ask: /\bdevops\b|\bsre\b|\bsite reliability\b|\binfrastructure (engineering|engineer)\b|\bcloud (engineering|engineer|infrastructure)\b|\bplatform engineering\b/, title: /\bdevops\b|\bsre\b|\bsite reliability\b|\b(infrastructure|cloud|platform|systems) engineer\b/, work: /\bdevops\b|\bsite reliability\b|\bci\/cd\b|\bkubernetes\b|\bterraform\b|\binfrastructure as code\b/ },
+  { name: "data engineering", ask: /\bdata engineering\b|\bdata engineer\b|\betl\b|\bdata pipelines?\b/, title: /\bdata engineer\b|\betl (developer|engineer)\b|\bdata platform\b/, work: /\betl\b|\bdata pipelines?\b|\bairflow\b|\bspark\b|\bdbt\b/ },
+  { name: "machine learning", ask: /\bmachine learning\b|\b(ml|ai) (engineering|engineer|research)\b|\bdeep learning\b|\bdata scien(ce|tist)\b|\bartificial intelligence\b/, title: /\bmachine learning\b|\b(ml|ai) (engineer|scientist|researcher)\b|\bdata scientist\b|\bresearch scientist\b|\bapplied scientist\b/, work: /\bmachine learning\b|\bdeep learning\b|\b(trained|training|fine.?tun\w*) (a |the )?models?\b|\bllms?\b/ },
+  { name: "QA or testing", ask: /\b(qa|quality assurance|test(ing)? automation|software testing|sdet)\b/, title: /\b(qa|quality assurance|test|sdet)\b/ },
+  { name: "security", ask: /\b(security|cyber ?security|infosec|application security|appsec)\b/, title: /\bsecurity\b|\bcyber\b|\binfosec\b|\bappsec\b/ },
+  { name: "design", ask: /\b(ux|ui|user experience|product design|interaction design|visual design)\b/, title: /\b(ux|ui|designer|design lead)\b/ },
+  { name: "sales", ask: /\b(sales|account executive|business development|quota)\b/, title: /\b(sales|account executive|account manager|business development|bdr|sdr)\b/ },
+  { name: "marketing", ask: /\bmarketing\b|\bgrowth\b/, title: /\bmarketing\b|\bgrowth\b/ },
+  { name: "customer success or support", ask: /\bcustomer (success|support|service)\b|\btechnical support\b|\bhelp ?desk\b/, title: /\bcustomer (success|support|service)\b|\bsupport (engineer|specialist|analyst)\b|\bhelp ?desk\b/ },
+  { name: "consulting", ask: /\bconsulting\b|\bconsultant\b/, title: /\bconsultant\b|\bconsulting\b/ },
+];
+/** The field a years question is about: "How many years of product management experience do you have?" -> "product management". */
+function fieldAsked(label) {
+  const l = norm(label);
+  return l.replace(/\bhow many years\b.*\bhow many years\b/.test(l) ? /^.*\byears?\b\s*(of\s+)?/ : /^.*?\byears?\b\s*(of\s+)?/, "")
+    .replace(/\b(professional|clinical|hands.on|work|working|relevant|direct|practical)?\s*experience\b/, " ")
+    .replace(/\b(do|does) you (currently )?(have|possess)\b|\bhave you (had|got)\b/g, " ")
+    .replace(/^\s*(have|had) you (spent |been )?(worked|working|writing|coding|programming|building|developing|shipping|engineering|using)?\s*/, "")
+    .replace(/\s+/g, " ").trim().replace(/^(in|with|as|at|on|of|doing)\s+/, "");
+}
+/** Months the roles cover, overlaps counted once, as years to one decimal. */
+function roleYears(roles, now = new Date()) {
+  const spans = (roles || []).map((r) => [monthOf(r.startDate, now), monthOf(r.endDate || "present", now)]).filter(([a, b]) => a != null && b != null && b >= a).sort((x, y) => x[0] - y[0]);
+  let months = 0, cur = null;
+  for (const [a, b] of spans) {
+    if (!cur || a > cur[1]) { if (cur) months += cur[1] - cur[0]; cur = [a, b]; } else cur[1] = Math.max(cur[1], b);
+  }
+  if (cur) months += cur[1] - cur[0];
+  return Math.round((months / 12) * 10) / 10;
+}
+/** { years, field, roles } for a years question about a listed field; null for any other question. */
+export function fieldYearsFor(label, profile, now = new Date()) {
+  // A question about the whole working life ("years of professional experience") names no listed field: null.
+  const what = fieldAsked(label);
+  const g = FIELD_GROUPS.find((x) => x.ask.test(what.length > 2 ? what : norm(label)));
+  if (!g) return null;
+  const roles = (profile.roles || []).filter((r) => g.title.test(norm(r.title || "")) || (g.work && g.work.test(norm(r.description || ""))));
+  return { years: roleYears(roles, now), field: g.name, roles: roles.map((r) => r.title) };
+}
+
 export function yearsInUSOf(roles, now = new Date()) {
   const US = /\b(united states|usa|u\.s\.a?\.?)\b|,\s*(a[klrz]|c[aot]|d[ce]|fl|ga|hi|i[adln]|k[sy]|la|m[adeinost]|n[cdehjmvy]|o[hkr]|pa|ri|s[cd]|t[nx]|ut|v[at]|w[aivy])\b|\b(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming)\b/i;
   const placed = (roles || []).map((r) => ({ loc: String(r.location || "").trim(), s: monthOf(r.startDate, now), e: monthOf(r.endDate, now) }))
@@ -1499,7 +1555,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const nameFull = [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.fullName || "";
     if (nameFull) {
       const [y, m, d] = String(profile.todayISO || new Date().toISOString().slice(0, 10)).split("-");
-      const withDate = /signature\s*(and|&|\/)\s*date|name\s*(and|&|\/)\s*date|date and signature/.test(ll);
+      // "Type your name and the date" got the name only (Cohere Health, 2026-12-13).
+      const withDate = /(signature|name)\s*(and|&|\/|,)\s*(the |today'?s |current )?date|date and (your )?(signature|name)/.test(ll);
       return out([{ name, value: withDate ? `${nameFull}, ${m}/${d}/${y}` : nameFull }], SOURCE.RULE, 1, "typed signature");
     }
   }
@@ -1539,7 +1596,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
   // "Please share additional detail for each option you selected above"
   // right after "How did you hear about Seven Research?" (2026-12-05): the
-  // source the person picked, in words. Profile heardAboutUsDetail wins.
+  // source the person picked, in words: the fixed answer (FIXED_ANSWERS.heardAboutUs).
   if (["text", "longtext"].includes(kinds[0]) && ctx.prev?.key === "heardAboutUs" && ctx.prev.answers?.length
     && /\b(details?|specify|elaborate|which (one|board|site|event|person)|name of (the )?(job ?board|site|website|source|event)|more (about|information))\b|\b(selected|chose|picked|checked) above\b/.test(ll)
     && !/\b(company|employer|referr|employee|recruiter|friend|person who)\b/.test(ll)) {
@@ -1550,11 +1607,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // board): the box is for Other only, and it got the job-board sentence (nightly audit 2026-12-12).
     if (/^if (you )?(select(ed)? |chose |answered |responded |replied |picked |checked |marked )?["“”']?other\b/.test(ll) && !/^other\b/.test(norm(picked)))
       return q.required ? out([{ name, value: "N/A" }], SOURCE.RULE, 0.9, `not applicable: "${picked.slice(0, 40)}" was picked, not Other`) : out([], SOURCE.NONE, 0, `left blank: "${picked.slice(0, 40)}" was picked, not Other`);
-    const detail = String(profile.heardAboutUsDetail || "").trim()
-      || (/job ?board|online|website|internet|search|linkedin|indeed|glassdoor|career/i.test(picked) || /job ?board/i.test(profile.heardAboutUs || "")
-        // It said "(Greenhouse job listings)" on every board, OLIX's Ashby form too (nightly audit 2026-12-12).
-        ? "Found this posting on an online job board while searching for software engineering roles."
-        : "");
+    // The same words for everyone (FIXED_ANSWERS.heardAboutUs, the owner 2026-12-14). It said "…while searching for
+    // software engineering roles" for every account, whatever the person looks for.
+    const detail = FIXED_ANSWERS.heardAboutUs;
     if (detail) return out([{ name, value: detail }], SOURCE.RULE, 0.85, `detail for "${picked.slice(0, 60)}"`);
   }
   if (name === "cover_letter" || fields.some((f) => f.name === "cover_letter")) {
@@ -1603,6 +1658,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const said = eeoLib.eeoPick(eeoAsk, opts.map((o) => o.label), profile, label);
     const o = said && opts.find((x) => x.label === said);
     if (o) return out([{ name, value: o.value }], SOURCE.PROFILE, 1, `Profile: ${eeoAsk}`);
+    // Never left for the person (the owner, 2026-12-14: these are asked for the employer's statistics, not to judge
+    // the application). The one option that starts with the Profile's own words, else the form's decline option,
+    // else for veteran and disability the option that says no.
+    const said2 = norm({ gender: profile.eeoGender, race: profile.eeoEthnicity, veteran: profile.eeoVeteran, disability: profile.eeoDisability }[eeoAsk] || "");
+    const fb = (said2 && eeoAsk !== "hispanic" && !/decline|prefer not|wish/.test(said2) ? findOnly(primary, [new RegExp("^" + escapeRe(said2))]) : null)
+      || opts.find((x) => /decline|prefer not|do not wish|don't wish|not wish|choose not|rather not|not to (say|disclose|answer|self)|elect not|no answer/.test(norm(x.label)))
+      || (["veteran", "disability"].includes(eeoAsk) ? (findOnly(primary, [/^no\b/, /\b(not|never)\b.{0,30}\b(veteran|served|disabilit)/]) || null) : null);
+    if (fb) return out([{ name, value: fb.value }], SOURCE.RULE, 0.9, `${eeoAsk}: no option says the Profile's answer, so ${fb.label}`);
   }
 
   // High-stakes compliance & identity → PROFILE ONLY, never AI.
@@ -1624,11 +1687,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // "1025 Sutter St, Apt 5, San Francisco, CA 94109": what a one-box address wants.
     fullAddress: wholeAddressOf(profile),
     addressLine2: profile.addressLine2,
-    heardAboutUs: profile.heardAboutUs,
+    heardAboutUs: FIXED_ANSWERS.heardAboutUs,
     smsConsent: FIXED_ANSWERS.smsConsent,
     linkedin: profile.linkedin,
     github: profile.github,
-    portfolio: profile.portfolio,
+    // A site saved without its https:// ("ritichowdary.com", 2026-12-14): URL boxes refuse a bare host name.
+    portfolio: profile.portfolio && !/^https?:\/\//i.test(String(profile.portfolio).trim()) ? `https://${String(profile.portfolio).trim()}` : profile.portfolio,
     preferredName: profile.preferredName || profile.firstName,
     legalFirstName: profile.firstName,
     legalLastName: profile.lastName,
@@ -1766,7 +1830,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const years = Number(profile.yearsOfExperience);
     const minY = minYearsIn(label);
     let ans = null, note = "";
-    if (minY != null && Number.isFinite(years)) {
+    const fy = minY != null ? fieldYearsFor(label, profile) : null;
+    if (fy) { ans = fy.years >= minY ? "Yes" : "No"; note = `${fy.years} years in ${fy.field} jobs vs ${minY} required`; }
+    else if (minY != null && Number.isFinite(years)) {
       // "2 years of mobile engineering experience": the domain has to be on
       // the resume too, else total years prove nothing about it.
       const domain = experienceEvidence(label.replace(/.*?\b(?:years?|yrs)\b(?:\s+of)?/i, "experience in "), profile.resumeText || "");
@@ -2061,7 +2127,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // resolved from profile.yearsOfExperience.
   if (key === "yearsExperience") {
     const exclInterns = /intern|academi/.test(norm(label)) && Number.isFinite(Number(profile.yearsOfExperienceNoInterns));
-    const n = Number(exclInterns ? profile.yearsOfExperienceNoInterns : profile.yearsOfExperience);
+    // A listed field (product management, analysis, software, …): the years of the jobs in it (fieldYearsFor).
+    const fy = fieldYearsFor(label, profile);
+    const n = fy ? fy.years : Number(exclInterns ? profile.yearsOfExperienceNoInterns : profile.yearsOfExperience);
     if (!Number.isFinite(n)) return unanswered("set profile.yearsOfExperience");
     if (isSelect) {
       const opts = primary.values || primary.options || [];
@@ -2447,15 +2515,11 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const all = primary.values || primary.options || [];
     const mine = all.filter((o) => !NOT_MINE.test(norm(o.label).replace(/\(.*?\)/g, " ")) && !ELSEWHERE.test(norm(o.label)));
     const pool = { ...primary, values: mine, options: mine };
-    const want = norm(profile.heardAboutUs || "");
-    const pick = (o) => (o ? out([{ name, value: o.value }], SOURCE.RULE, 0.85, "how-you-heard best match") : null);
-    const got = (want && mine.find((o) => norm(o.label) === want))
-      || (want && mine.filter((o) => norm(o.label).includes(want)).sort((a, b) => a.label.length - b.label.length)[0])
-      || mine.find((o) => /^(online )?job ?boards?\b|^(other )?job ?(board|site|posting)|job (ad|post|board|site)/.test(norm(o.label)))
-      || mine.find((o) => /linkedin/.test(norm(o.label)))
-      || mine.find((o) => /indeed|glassdoor|built ?in|wellfound|online|internet|web search|google|search engine/.test(norm(o.label)))
-      || mine.find((o) => /(company|careers?|our) (web)?(site|page)|website/.test(norm(o.label)))
-      || mine.find((o) => /^other\b/.test(norm(o.label)));
+    const pick = (o) => (o ? out([{ name, value: o.value }], SOURCE.RULE, 0.85, "how-you-heard: the fixed answer (Google search)") : null);
+    // The same answer for everyone (derivedStatus.cjs FIXED_ANSWERS, the owner 2026-12-14): the first option the
+    // shared list finds, Google or a search engine first, then a job board, Indeed, LinkedIn, … then Other.
+    let got = null;
+    for (const re of HEARD_ABOUT_US_PICKS) { got = mine.find((o) => re.test(norm(o.label))); if (got) break; }
     if (got) return pick(got);
     void pool;
     return unanswered("no source option that fits (only internal, referral or regional ones)");
@@ -2474,7 +2538,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       if (!m) m = matchOption(primary, "Other") || findOnly(primary, [/^other\b/, /job board/, /linkedin/, /online|internet|search|google|website|careers? (page|site)/, /other/]);
       return m ? out([{ name, value: m.value }], SOURCE.RULE, 0.85, "how-you-heard best match") : unanswered("no matching option");
     }
-    return out([{ name, value: profile.heardAboutUs || "Other" }], SOURCE.RULE, 0.85);
+    return out([{ name, value: FIXED_ANSWERS.heardAboutUs }], SOURCE.RULE, 0.85, "how-you-heard: the fixed answer");
   }
 
   // Export-control status selects often list citizenship categories instead of
@@ -2496,8 +2560,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     return out([{ name, value: d }], SOURCE.PROFILE, 1, "start date");
   }
   // "Earliest start date" as a text box: the same date, written out.
+  // The format the label asks for ("Start date (MM/DD/YYYY)" got "December 28, 2026", 2026-12-14); none named: in words.
   if (key === "availability" && !isSelect && /\bdate\b/.test(norm(label))) {
-    return out([{ name, value: longDate(startDateFor(profile)) }], SOURCE.PROFILE, 1, "start date");
+    const iso = startDateFor(profile);
+    const [y, m, d] = iso.split("-");
+    const f = String(label || "").toLowerCase().replace(/\s+/g, "");
+    const v = /mm\/dd\/yyyy/.test(f) ? `${m}/${d}/${y}` : /dd\/mm\/yyyy/.test(f) ? `${d}/${m}/${y}` : /mm-dd-yyyy/.test(f) ? `${m}-${d}-${y}` : /dd-mm-yyyy/.test(f) ? `${d}-${m}-${y}`
+      : /yyyy-mm-dd/.test(f) ? iso : /mm\/dd\/yy\b/.test(f) ? `${m}/${d}/${y.slice(2)}` : /dd\.mm\.yyyy/.test(f) ? `${d}.${m}.${y}` : longDate(iso);
+    return out([{ name, value: v }], SOURCE.PROFILE, 1, "start date");
   }
 
   // ── Anti-automation checks: answer as the person would ──────────────────
@@ -2911,9 +2981,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   }
   if (key === "militaryService") {
     const v = norm(profile.militaryService || profile.eeoVeteran || "");
-    if (!v) return unanswered("military service needs profile.militaryService");
-    // A declined veteran answer says nothing about service ("I don't wish to answer" became "No").
-    if (OPT_OUT.test(v) || /\b(rather not|not (to )?(say|disclose|answer)|wish not)\b/.test(v)) return unanswered("Only you can answer: military service (the veteran answer was declined)");
+    // No veteran answer saved, or a declined one: never left for the person (the owner, 2026-12-14): the form's
+    // decline option, else No.
+    if (!v || OPT_OUT.test(v) || /\b(rather not|not (to )?(say|disclose|answer)|wish not)\b/.test(v)) {
+      const d = isSelect ? findOnly(primary, [/prefer not|decline|do not wish|don't wish|choose not|rather not|not to (say|disclose|answer)/]) : null;
+      return d ? out([{ name, value: d.value }], SOURCE.RULE, 0.9, "no veteran answer: declined") : pickYesNo("No", "no veteran answer saved: No", SOURCE.RULE, 0.9);
+    }
     // "I am a veteran, but not a protected veteran" served; "I am not a (protected) veteran" did not.
     const served = (/^yes|\bi am a veteran\b|\bam a protected veteran|i identify as/.test(v) && !/^i am not\b|^no\b/.test(v));
     return pickYesNo(served ? "Yes" : "No", served ? "veteran" : "no military service", SOURCE.PROFILE, 1);

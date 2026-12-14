@@ -68,7 +68,25 @@ const FIXED_ANSWERS = Object.freeze({
   employmentAgreements: "No", priorGovernmentEmployment: "No", outsideActivities: "No", everTerminated: "No", criminalHistory: "No",
   otherNames: "No", namePronunciation: "",
   willingToRelocate: "Yes", willingToWorkHybrid: "Yes", willingToTravel: "Yes", driversLicense: "Yes",
+  // How the person heard about the job: the same for everyone who uses JobWatch (the owner, 2026-12-14). A text box
+  // gets these words; a list gets the first option HEARD_ABOUT_US_PICKS finds.
+  heardAboutUs: "Google search, which led me to the job board.",
 });
+
+/**
+ * The options a "How did you hear about us?" list may be answered with, best first (the owner, 2026-12-14: Google,
+ * Google Search, Search engine, Indeed, LinkedIn and the like; any of them is fine). Tested on the option's label in
+ * lower case. Options only an employee, a student of one school or another country's applicant could mean are left
+ * out by the caller.
+ */
+const HEARD_ABOUT_US_PICKS = Object.freeze([
+  /^google( search)?$/, /\bgoogle\b/, /\bsearch engines?\b|\b(internet|web|online) search\b/,
+  /^(online )?job ?boards?\b|^(other )?job ?(board|site|posting)s?\b|\bjob (ad|post|board|site)s?\b/,
+  /\bindeed\b/, /\blinkedin\b/, /\bglassdoor\b|\bziprecruiter\b|\bbuilt ?in\b|\bwellfound\b|\bdice\b|\bmonster\b/,
+  /\b(online|internet|web)\b/, /(company|careers?|our) (web)?(site|page)|\bwebsite\b/, /\bsocial media\b/, /^other\b/,
+]);
+/** Names to type into a search-style "How did you hear" box (Workday), best first. */
+const HEARD_ABOUT_US_SEARCH = Object.freeze(["Google", "Google Search", "Search Engine", "Internet Search", "Job Board", "Indeed", "LinkedIn", "Glassdoor", "Company Website", "Careers Website", "Online", "Social Media", "Other"]);
 
 function withDerivedStatus(user) {
   const u = { ...(user || {}), ...FIXED_ANSWERS };
@@ -152,4 +170,4 @@ function sponsorshipSentence(p) {
     : `${base} I will need ${visa} sponsorship to keep working in the U.S. after that.`;
 }
 
-module.exports = { FIXED_ANSWERS, isUsCitizen, withDerivedStatus, statusOf, statusSentence, sponsorshipSentence, stemEndOf, longDateOf, STATUSES };
+module.exports = { FIXED_ANSWERS, HEARD_ABOUT_US_PICKS, HEARD_ABOUT_US_SEARCH, isUsCitizen, withDerivedStatus, statusOf, statusSentence, sponsorshipSentence, stemEndOf, longDateOf, STATUSES };

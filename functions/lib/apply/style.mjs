@@ -2,9 +2,9 @@
 //
 // Enforces the applicant's writing style on EVERY generated word (tailored
 // resume bullets, cover letter, free-text answers):
-//   - the period is the only punctuation mark (no commas, dashes, semicolons,
-//     colons, exclamation or question marks, parentheses, brackets, quotes,
-//     ellipses, bullets)
+//   - the period and the comma are the only punctuation marks (no dashes,
+//     semicolons, colons, exclamation or question marks, parentheses, brackets,
+//     quotes, ellipses, bullets; commas allowed since 2026-12-14)
 //   - short sentences, one idea each, the words a ten year old knows
 //   - plain, human wording, no polished "AI" phrasing
 //   - small grammatical imperfections are fine (do not over-correct)
@@ -69,9 +69,7 @@ function maskTokens(text, kept, tag) {
  *  Keeps letters, numbers, spaces, the period, links, email addresses,
  *  "C++" / "C#" / "F#" / ".NET" / "ASP.NET", and the apostrophe inside
  *  contractions (removing it turns "don't" into "dont", which reads as broken
- *  rather than casual). A comma between two real clauses becomes a period; a
- *  comma inside a list or a date is simply dropped. Everything else becomes a
- *  period or nothing. */
+ *  rather than casual), and commas. Everything else becomes a period or nothing. */
 export function sanitizeText(input) {
   if (!input) return "";
   const kept = [];
@@ -110,24 +108,10 @@ export function sanitizeText(input) {
     .replace(/[&+/\\|~^#@%$*_=`]/g, (m) => (m === "&" ? " and " : m === "%" ? " percent" : m === "$" ? "" : m === "/" ? " or " : " "))
     .replace(/(\d),(?=\d)/g, "$1"); // 10,000 -> 10000
 
-  // Commas: a period between two real clauses, dropped inside lists and dates.
-  s = s.replace(/\s*,\s*/g, (m, i, str) => {
-    const before = str.slice(0, i).split(/[.\n]/).pop().trim().split(/\s+/).filter(Boolean);
-    const after = str.slice(i + m.length).split(/[.\n]/)[0].trim().split(/\s+/).filter(Boolean);
-    // "and"/"but"/"so" start a new sentence only before a subject ("and I
-    // liked it"); ", and an MCP server" in a list stays in it (xAI, 2026-11-10).
-    const SUBJ = /^(i|we|you|they|it|he|she|this|that|my|our)$/i;
-    // An opening phrase is not a clause: "At Compass Group, I used…" and "Before that at Compass Group, I led…" read
-    // "At Compass Group. I used…" in 6 letters and answers (nightly audit 2026-12-11).
-    const LEAD = /^(at|in|on|before|after|during|since|for|from|with|by|over|across|within|throughout|outside|unlike|like|as|when|while|until|once|today|now|recently|currently|previously|earlier|later|then|also|still|beyond|besides|through|right|most|more|in)$/i;
-    // A clause that hangs on the next one ("If that changes, I will tell you early") is not a sentence either, with
-    // its own subject or not: 1Password's answer read "If that changes. I will tell you early." (nightly audit
-    // 2026-12-12).
-    const HANGS = /^(if|unless|although|though|whenever|whether|because|when|while|once|after|before|since|until|as)$/i;
-    const opener = HANGS.test(before[0] || "") || (LEAD.test(before[0] || "") && !before.some((w) => /^(i|we|you|they|he|she)$/i.test(w)));
-    const clause = !opener && before.length >= 3 && after.length >= 3 && (SUBJ.test(after[0] || "") || (/^(so|but|and|then)$/i.test(after[0] || "") && SUBJ.test(after[1] || "")));
-    return clause ? ". " : " ";
-  });
+  // Commas are kept (the owner, 2026-12-14): without them a list ran together ("I gather requirements from
+  // stakeholders write user stories with acceptance criteria map the AS-IS and TO-BE process"). One space after
+  // each, none before, never two in a row or one before a period.
+  s = s.replace(/\s*,[\s,]*/g, ", ").replace(/,\s*(?=\.|$)/g, "").replace(/^\s*,\s*/, "");
 
   s = s
     .replace(/\s+\./g, ".") // no space before a period
@@ -187,8 +171,8 @@ export const STYLE_PROMPT = [
   "Write like a normal person, not like a machine.",
   "Use the words a ten year old knows. Short sentences. One idea in each sentence.",
   "Say things in a simple way so anyone can understand them.",
-  "The period is the only punctuation mark you may use. End every sentence with a period.",
-  "Do not use commas, dashes, semicolons, colons, exclamation marks, question marks, parentheses, quotes, bullets, or symbols. Join list items with the word and.",
+  "Use only periods and commas. End every sentence with a period. Use commas to separate the items of a list.",
+  "Do not use dashes, semicolons, colons, exclamation marks, question marks, parentheses, quotes, bullets, or symbols.",
   "Do not use big words like leverage, robust, seamless, delve, furthermore, utilize, implement, optimize, facilitate, or phrases like I am excited to or passionate about.",
   "It is fine if the grammar is not perfect. Sound like a person typing in their own words.",
   "Be specific and honest. Do not invent facts that are not in the resume or profile.",

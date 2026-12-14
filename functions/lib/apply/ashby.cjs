@@ -12,7 +12,7 @@
 // call for every unknown field (compliance included), which truncated and
 // dropped answers on longer forms.
 
-const { withDerivedStatus } = require("./derivedStatus.cjs");
+const { withDerivedStatus, FIXED_ANSWERS } = require("./derivedStatus.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
 const { METROS } = require("../resumeLocation.cjs");
 const { candidateYearsOf, buildProfileText } = require("../jobFit.cjs");
@@ -478,7 +478,8 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     savedAnswers: {},
     // Remote/hybrid history from the resume's role locations when the person
     // has not said; "Yes, fully remote" / "Yes, hybrid" style answers map by prefix.
-    remoteExperience: user.remoteExperience ?? (roles.some((r) => /\bremote\b/i.test(r.location || "")) ? "Yes, fully remote" : roles.some((r) => /\bhybrid\b/i.test(r.location || "")) ? "Yes, hybrid" : undefined),
+    // No job marked Remote or Hybrid: No (the owner, 2026-12-14; the AI wrote "hybrid at CVS Health" from nothing).
+    remoteExperience: user.remoteExperience ?? (roles.some((r) => /\bremote\b/i.test(r.location || "")) ? "Yes, fully remote" : roles.some((r) => /\bhybrid\b/i.test(r.location || "")) ? "Yes, hybrid" : "No"),
     // The posting's own pay range ("$114.5K – $148K"), for number-only salary boxes.
     jobSalaryRange: salaryRangeIn(`${job.compensationTierSummary || ""} ${stripHtml(job.descriptionHtml || "")}`),
     jobLocationName: job.locationName || "",
@@ -488,7 +489,7 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
     // city is used everywhere (locationStrategy "profile") or the posting names no city.
     presentedCity: user.locationStrategy === "profile" ? "" : (jobPlaceOf(job.locationName || "", user.city || user.remoteLocation || REMOTE_LOCATION_DEFAULT, job.companyName || "")?.city || ""),
     country: user.country || "United States",
-    heardAboutUs: user.heardAboutUs || "LinkedIn",
+    heardAboutUs: FIXED_ANSWERS.heardAboutUs,
     salaryExpectation: user.salaryExpectation || "Open to discussion",
     availability: user.availability || "Immediately",
     // Start dates default to the next Monday after the application date, so
@@ -613,7 +614,9 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   const questions = all.filter((q) => !SYSTEM.has(q.path) && q.ashbyType !== "Location");
   const fills = [];
   for (const q of all) {
-    if (q.path === "_systemfield_name") fills.push({ path: q.path, kind: "text", label: q.label, value: profile.fullName, source: "profile" });
+    // Ashby's name box is the full name, unless the form labels it First Name (Neara, with its own Last Name box, got
+    // the full name there, 2026-12-13): then the Profile's first name as saved, nothing else (the owner, 2026-12-14).
+    if (q.path === "_systemfield_name") fills.push({ path: q.path, kind: "text", label: q.label, value: /^\s*(legal\s+)?(first|given)\s+name\b/i.test(q.label || "") ? (profile.firstName || profile.fullName) : profile.fullName, source: "profile" });
     if (q.path === "_systemfield_email") fills.push({ path: q.path, kind: "text", label: q.label, value: user.email || "", source: "profile" });
     if (q.path === "_systemfield_resume") fills.push({ path: q.path, kind: "file", label: q.label, file: "resume", source: "profile" });
     if (q.path === "_systemfield_location" || q.ashbyType === "Location") {
