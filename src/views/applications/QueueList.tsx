@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../../firestore";
 import type { ApplicationRow } from "../../types/jobs";
-import { Badge, eyebrowCls, cn } from "../../components/kit";
+import { Badge, EmptyState, eyebrowCls, cn } from "../../components/kit";
 import { BOARD_NAME } from "./shared";
 
 export interface QueueItem {
@@ -121,10 +121,11 @@ export function QueueList({ rows, savedAt, needle }: { rows: QueueRow[]; savedAt
         {at && !Number.isNaN(at.getTime()) && <> Queue as the extension last fetched it, {at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
       </div>
       {shown.length === 0 ? (
-        <div className="px-6 py-24 text-center">
-          <p className="text-sm font-medium text-gray-900">Nothing in the queue</p>
-          <p className="mt-1 text-sm text-gray-500">{needle ? "No queued job matches your search." : "A new matching job joins the queue within a minute of being scored."}</p>
-        </div>
+        <EmptyState
+          spacious
+          title="Nothing in the queue"
+          description={needle ? "No queued job matches your search." : "A new matching job joins the queue within a minute of being scored."}
+        />
       ) : (
         <ol className="mt-4 border-t border-gray-900/10">
           {shown.map((r) => {

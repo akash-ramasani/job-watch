@@ -5,21 +5,25 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { ChartTooltipProps, SyncChartPoint } from "../../types/admin";
 import { DarkArea, DarkPanel } from "../../components/charts/DarkPanel";
 
+// The ink tooltip on the light card. Each reason's shade is a dot beside its name, not the colour of its number: the
+// darkest shade is the tooltip's own ink and did not show.
 function CustomTooltip({ active, payload, label }: ChartTooltipProps) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-lg bg-gray-900 px-3 py-2 shadow-lg">
-      <p className="text-[10px] font-bold text-gray-400 mb-1">{label}</p>
+      <p className="mb-1 text-[11px] text-white/50">{label}</p>
       {payload.map((p) => (
-        <p key={p.name} className="text-xs font-semibold text-white">
-          {p.name}: <span style={{ color: p.color }}>{p.value}</span>
+        <p key={p.name} className="flex items-center gap-1.5 text-xs text-white">
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full ring-1 ring-white/30" style={{ backgroundColor: p.color }} />
+          {p.name}: <span className="font-medium tabular-nums">{p.value}</span>
         </p>
       ))}
     </div>
   );
 }
 
-const AXIS = { fontSize: 10, fill: "#9ca3af" };
+// The warm greys of the site's palette (src/index.css: gray-400 for the ticks).
+const AXIS = { fontSize: 10, fill: "#a8a4a1" };
 
 /**
  * Jobs written by each sync run, in the Dashboard's dark panel (the owner, 2026-12-11): the total, the runs, the
@@ -41,7 +45,8 @@ export function JobsPerSyncChart({ data }: { data: SyncChartPoint[] }) {
   );
 }
 
-const SHADES = ["#1a1919", "#3f3f46", "#71717a", "#a1a1aa", "#d4d4d8", "#e4e4e7"];
+// Ink to the light warm grey, one per reason (gray-900, 700, 500, 400, 300, 200 in src/index.css).
+const SHADES = ["#1a1919", "#3f3c3a", "#6e6a68", "#a8a4a1", "#d2cecb", "#e9e5e2"];
 
 /** Jobs kept out of the feed per day, stacked by reason. `series`: [data key, its name], in order. */
 export function DropsChart({ data, series }: { data: Record<string, string | number>[]; series: [string, string][] }) {

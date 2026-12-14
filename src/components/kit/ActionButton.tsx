@@ -1,6 +1,6 @@
 "use client";
 
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "./tokens";
 
@@ -32,6 +32,7 @@ export function ActionButton({
   className,
   children,
   type = "button",
+  ref,
   ...props
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   variant?: Variant;
@@ -40,10 +41,13 @@ export function ActionButton({
   icon?: ReactNode;
   loading?: boolean;
   loadingLabel?: ReactNode;
+  /** For a dialog's initialFocus. */
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
   return (
     <button
+      ref={ref}
       type={type}
       {...props}
       disabled={disabled || loading}

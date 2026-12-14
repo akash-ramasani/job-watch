@@ -14,11 +14,13 @@ import { useToast } from "../components/Toast/ToastProvider";
 import { Copy, Monitor, Puzzle, Smartphone, Tablet } from "lucide-react";
 import {
   ActionButton,
-  PageHeader,
+  EmptyState,
+  Page,
   PhoneInput,
   SectionCard,
   TextInput,
   VerificationCodeInput,
+  cardDivideCls,
   cardDividerCls,
   cn,
   groupDescriptionCls,
@@ -211,11 +213,10 @@ export default function Settings({ user, userMeta }: SettingsProps) {
   if (!userMeta) return <SettingsSkeleton />;
 
   return (
-    <div className="page-wrapper">
-      <PageHeader
-        heading="Settings"
-        subheading="Notifications, AI features, the jobs you see, and how you sign in."
-      />
+    <Page
+      heading="Settings"
+      subheading="Notifications, AI features, the jobs you see, and how you sign in."
+    >
 
       <div className="space-y-6">
         {/* ═══ NOTIFICATIONS ═══ */}
@@ -379,11 +380,11 @@ export default function Settings({ user, userMeta }: SettingsProps) {
             }
           >
             {!sessionsLoaded ? (
-              <div className={cn("-my-4 divide-y", cardDividerCls)}>{[0, 1, 2].map((i) => <RowSkeleton key={i} tile="size-10" right={1} className="py-4" />)}</div>
+              <div className={cn("-my-4 divide-y", cardDivideCls)}>{[0, 1, 2].map((i) => <RowSkeleton key={i} tile="size-10" right={1} className="py-4" />)}</div>
             ) : sessions.length === 0 ? (
-              <p className="text-sm/6 text-gray-500">No session history available.</p>
+              <EmptyState compact className="-my-4" title="No sign-ins yet" description="Each device that signs in to your account will be listed here." />
             ) : (
-              <ul className={cn("-my-4 divide-y", cardDividerCls)}>
+              <ul className={cn("-my-4 divide-y", cardDivideCls)}>
                 {/* Signed-in devices first (this one, then the other), then the rest newest first: five rows in all. */}
                 {[...new Map([...liveSessions, ...sessions].map((r) => [r.id, r])).values()].sort((x, y) => {
                   const rank = (r: SessionRecord) => { const st = sessionState(r, userMeta, localSessionToken); return st === "this" ? 0 : st === "active" ? 1 : 2; };
@@ -447,7 +448,7 @@ export default function Settings({ user, userMeta }: SettingsProps) {
       </div>
 
       <div id="link-recaptcha-container"></div>
-    </div>
+    </Page>
   );
 }
 

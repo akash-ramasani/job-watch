@@ -25,7 +25,7 @@ import { useRef, useState, type ChangeEventHandler, type KeyboardEventHandler, t
 import { looksLikeLatexResume, parseLatexResume } from "../../lib/latexResume";
 import DownloadMenu from "./DownloadMenu";
 import { ChevronDown, ChevronUp, Info, Loader2, Plus, Upload, X } from "lucide-react";
-import { ActionButton, Badge, FormField, GroupHeader, SectionCard, TextInput, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls, hintCls, labelCls } from "../kit";
+import { ActionButton, Badge, FormField, GroupHeader, IconButton, SectionCard, TextInput, Textarea, cardDividerCls, cn, groupDescriptionCls, groupTitleCls, hintCls, labelCls } from "../kit";
 // (Not part of "../kit": see the note at the top of its index.ts.)
 import { ConfirmDialog } from "../kit/ConfirmDialog";
 import { MonthField } from "../kit/MonthField";
@@ -135,9 +135,6 @@ function restoreBold(data: SavedResume, index: Map<string, string>): SavedResume
 }
 
 // ─── Small building blocks ───────────────────────────────────────────────────
-// The round, quiet button of a row: the Education card's arrows. Ink on hover, never red.
-const roundBtnCls =
-  "flex size-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-900/5 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50 disabled:pointer-events-none disabled:opacity-30";
 /** The field grid inside a block, as a school's on the Education card. */
 const blockGridCls = "mt-5 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-12";
 const countCls = "text-sm/6 tabular-nums text-gray-500";
@@ -220,9 +217,7 @@ function BulletList({ value, onChange, label, addLabel = "Add a bullet", placeho
                 }
               }}
             />
-            <button type="button" onClick={() => emit(list.length > 1 ? list.filter((_, j) => j !== i) : [""])} className={cn(roundBtnCls, "mt-[7px]")} aria-label={`Remove bullet ${i + 1}`} title="Remove bullet">
-              <X className="size-4" aria-hidden />
-            </button>
+            <IconButton size="sm" onClick={() => emit(list.length > 1 ? list.filter((_, j) => j !== i) : [""])} className="mt-[7px]" label={`Remove bullet ${i + 1}`} title="Remove bullet" icon={<X aria-hidden />} />
           </div>
         ))}
       </div>
@@ -266,12 +261,8 @@ function Block({ id, tag, extra, name, noun, blank, canMove, first, last, onMove
         <div className="-my-1 flex shrink-0 items-center gap-1">
           {canMove && !blank && (
             <>
-              <button type="button" id={`${id}-up`} className={roundBtnCls} aria-label={`Move ${called} up`} title="Move up" disabled={first} onClick={() => onMove(-1)}>
-                <ChevronUp className="size-4" aria-hidden />
-              </button>
-              <button type="button" id={`${id}-down`} className={roundBtnCls} aria-label={`Move ${called} down`} title="Move down" disabled={last} onClick={() => onMove(1)}>
-                <ChevronDown className="size-4" aria-hidden />
-              </button>
+              <IconButton size="sm" id={`${id}-up`} label={`Move ${called} up`} title="Move up" disabled={first} onClick={() => onMove(-1)} icon={<ChevronUp aria-hidden />} />
+              <IconButton size="sm" id={`${id}-down`} label={`Move ${called} down`} title="Move down" disabled={last} onClick={() => onMove(1)} icon={<ChevronDown aria-hidden />} />
             </>
           )}
           <ActionButton variant="ghost" size="sm" aria-label={`Remove ${called}`} title="Remove" icon={<X className="size-4 shrink-0" aria-hidden />} className="max-sm:px-2" onClick={onRemove}>
@@ -553,9 +544,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
                       value={g.text ?? g.skills.join(", ")}
                       onChange={(e) => setGroups(groups.map((x, i) => (i === gi ? { ...x, text: e.target.value, skills: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) } : x)))}
                     />
-                    <button type="button" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} className={roundBtnCls} aria-label={`Remove ${g.label || `group ${gi + 1}`}`} title="Remove group">
-                      <X className="size-4" aria-hidden />
-                    </button>
+                    <IconButton size="sm" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} label={`Remove ${g.label || `group ${gi + 1}`}`} title="Remove group" icon={<X aria-hidden />} />
                   </div>
                 </div>
               ))}

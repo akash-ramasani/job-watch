@@ -12,7 +12,7 @@ import { CheckCircle2, Globe } from "lucide-react";
 import {
   FormCard,
   FormField,
-  PageHeader,
+  Page,
   SubmitButton,
   SuggestInput,
   TextInput,
@@ -305,11 +305,10 @@ export default function Profile({ user, userMeta }: ProfileProps) {
   if (!userMeta) return <ProfileSkeleton />;
 
   return (
-    <div className="page-wrapper">
-      <PageHeader
-        heading="Profile"
-        subheading="What your applications are filled with: your details, your answers and your resume."
-      />
+    <Page
+      heading="Profile"
+      subheading="What your applications are filled with: your details, your answers and your resume."
+    >
 
       {/* Leaving a typed box writes it down properly (lib/normalize.ts, by the box's name): capitals for a name and
           a city, a state's own name, a ZIP's hyphen. The same rules run again when the card saves. */}
@@ -578,7 +577,7 @@ export default function Profile({ user, userMeta }: ProfileProps) {
 
       </div>
 
-    </div>
+    </Page>
   );
 }
 

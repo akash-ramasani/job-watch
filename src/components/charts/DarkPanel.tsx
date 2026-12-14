@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { LiveDot } from "./ChartKit";
+import { DarkCard } from "./DarkCard";
 
 // The Dashboard's dark panel ("How fast you apply", SpeedCard), for the charts of other pages (the owner,
 // 2026-12-11: Applications submitted per day and Jobs Added per Sync in the Dashboard's look): the ink card with its
@@ -30,10 +31,8 @@ export function DarkPanel({ label, value, unit, stats, footer, children, live = 
   live?: boolean;
 }) {
   return (
-    <div className="font-ramp relative overflow-hidden rounded-3xl bg-[#1a1919] p-7 text-white sm:p-10">
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.14)_1px,transparent_1px)] [background-size:12px_12px] [mask-image:linear-gradient(110deg,transparent_25%,#000_90%)]" />
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-amber-500/25 blur-3xl" />
-      <div className="relative">
+    <DarkCard>
+      <div>
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
           <div>
             <div className="flex items-center gap-3">
@@ -56,7 +55,7 @@ export function DarkPanel({ label, value, unit, stats, footer, children, live = 
         <div className="mt-8">{children}</div>
         {footer && <div className="mt-8 border-t border-white/10 pt-7">{footer}</div>}
       </div>
-    </div>
+    </DarkCard>
   );
 }
 

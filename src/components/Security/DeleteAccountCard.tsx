@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { signOut } from "firebase/auth";
 import { httpsCallable } from "firebase/functions";
-import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
 import { auth, functions } from "../../firebase";
 import { useToast } from "../Toast/ToastProvider";
 import { ADMIN_UID } from "../../lib/constants";
 import { ActionButton, SectionCard } from "../kit";
 import { inputCls, labelCls } from "../kit/tokens";
+// (Not part of "../kit": see the note at the top of its index.ts.)
+import { Modal } from "../kit/Modal";
 
 // Deleting the account (the owner, 2026-12-11: like app.runnsmart.com's Danger zone, but deleted right away).
 //
@@ -16,6 +17,10 @@ import { inputCls, labelCls } from "../kit/tokens";
 // own email to unlock the button, which also makes plain WHICH account is going. The copy says what goes and that
 // it cannot be undone. The server (functions deleteMyAccount, lib/accountDeletion.cjs) checks the typed text again,
 // removes every record and file of the account, then the account itself.
+//
+// The dialog's buttons sit on its footer strip, outside the form, so they join it by its id: Enter in the field
+// still submits, and only once the typed text matches (the submit button is disabled until then).
+const FORM_ID = "delete-account-form";
 
 export default function DeleteAccountCard() {
   const { showToast } = useToast();
@@ -65,51 +70,42 @@ export default function DeleteAccountCard() {
         </p>
       </SectionCard>
 
-      <Dialog open={open} onClose={close} className="relative z-50">
-        <DialogBackdrop
-          transition
-          className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity ease-out data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200"
-        />
-        <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-          <div className="flex min-h-full items-end justify-center p-4 sm:items-center sm:p-0">
-            <DialogPanel
-              transition
-              className="relative w-full transform overflow-hidden rounded-2xl bg-page text-left shadow-2xl ring-1 ring-gray-900/10 transition-[opacity,translate,scale] ease-out data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200 sm:my-8 sm:max-w-md data-closed:sm:translate-y-0 data-closed:sm:scale-95"
-            >
-              <form onSubmit={(e) => { e.preventDefault(); void remove(); }}>
-                <div className="space-y-4 px-6 py-6 sm:px-8">
-                  <DialogTitle as="h2" className="text-lg/7 font-medium text-gray-900">Delete your JobWatch account?</DialogTitle>
-                  <div className="space-y-3 text-sm/6 text-gray-600">
-                    <p>Your profile, resumes, jobs, applications, saved answers and settings are deleted, and auto-apply stops.</p>
-                    <p><span className="font-semibold text-gray-900">This happens right away and cannot be undone.</span> Applications already sent to companies stay with them.</p>
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="delete-confirm" className={labelCls}>
-                      Type <span className="select-none font-semibold">{confirmText}</span> to confirm
-                    </label>
-                    <input
-                      id="delete-confirm"
-                      className={inputCls}
-                      value={typed}
-                      onChange={(e) => setTyped(e.target.value)}
-                      autoComplete="off"
-                      autoCapitalize="off"
-                      spellCheck={false}
-                      disabled={busy}
-                      autoFocus
-                    />
-                  </div>
-                  {error && <p className="text-sm/6 text-red-700" role="alert">{error}</p>}
-                </div>
-                <div className="flex items-center justify-end gap-3 border-t border-gray-900/10 bg-gray-900/[0.02] px-6 py-4 sm:px-8">
-                  <ActionButton type="button" variant="secondary" onClick={close} disabled={busy}>Keep my account</ActionButton>
-                  <ActionButton type="submit" variant="danger" disabled={!unlocked} loading={busy}>Delete my account</ActionButton>
-                </div>
-              </form>
-            </DialogPanel>
+      <Modal
+        open={open}
+        onClose={close}
+        title="Delete your JobWatch account?"
+        size="sm"
+        footer={
+          <>
+            <ActionButton type="button" variant="secondary" onClick={close} disabled={busy}>Keep my account</ActionButton>
+            <ActionButton type="submit" form={FORM_ID} variant="danger" disabled={!unlocked} loading={busy}>Delete my account</ActionButton>
+          </>
+        }
+      >
+        <form id={FORM_ID} onSubmit={(e) => { e.preventDefault(); void remove(); }} className="space-y-4">
+          <div className="space-y-3 text-sm/6 text-gray-600">
+            <p>Your profile, resumes, jobs, applications, saved answers and settings are deleted, and auto-apply stops.</p>
+            <p><span className="font-semibold text-gray-900">This happens right away and cannot be undone.</span> Applications already sent to companies stay with them.</p>
           </div>
-        </div>
-      </Dialog>
+          <div className="space-y-2">
+            <label htmlFor="delete-confirm" className={labelCls}>
+              Type <span className="select-none font-semibold">{confirmText}</span> to confirm
+            </label>
+            <input
+              id="delete-confirm"
+              className={inputCls}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              disabled={busy}
+              autoFocus
+            />
+          </div>
+          {error && <p className="text-sm/6 text-red-700" role="alert">{error}</p>}
+        </form>
+      </Modal>
     </>
   );
 }

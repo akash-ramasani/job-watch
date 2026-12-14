@@ -1,8 +1,8 @@
 // The form and container kit, after RunnSmart's (runnsmart-app src/components/kit).
 //
-// Three of its parts are not listed here, because each brings a library with it and whatever imports this file gets
-// everything in it: Dropdown and ConfirmDialog (Headless UI) and Reveal (Framer Motion). Import them from their own
-// files ("./Dropdown", "./ConfirmDialog", "./Reveal"), as the Profile page does; listed here, they were part of every
+// Four of its parts are not listed here, because each brings a library with it and whatever imports this file gets
+// everything in it: Dropdown, Modal and ConfirmDialog (Headless UI) and Reveal (Framer Motion). Import them from their
+// own files ("./Dropdown", "./Modal", "./ConfirmDialog", "./Reveal"), as the Profile page does; listed here, they were part of every
 // page, the landing page and the sign-in form included (about 80 KB compressed).
 export * from "./tokens";
 export { ActionButton, SubmitButton } from "./ActionButton";
@@ -22,6 +22,11 @@ export { FormCard } from "./FormCard";
 export { FormField } from "./FormField";
 export { GroupHeader } from "./GroupHeader";
 export { PageHeader } from "./PageHeader";
+export { Page } from "./Page";
+export { IconButton } from "./IconButton";
+export { SegmentedControl, type SegmentedOption } from "./SegmentedControl";
+export { EmptyState } from "./EmptyState";
+export { ListCard, ListRow } from "./ListCard";
 export { SectionCard } from "./SectionCard";
 export { DateField } from "./DateField";
 export { YesNoList, type YesNoItem } from "./YesNoList";

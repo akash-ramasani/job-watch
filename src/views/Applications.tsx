@@ -6,7 +6,7 @@
 // recordApplication function); the only writes here are the manual
 // resolutions: mark submitted, dismiss, reopen.
 //
-// Layout follows the Profile page: PageHeader, then cards on the one card
+// Layout follows the Profile page: Page, then cards on the one card
 // surface. An opened row is a single column: when, the actions, and the form
 // top to bottom with what still needs the person in red.
 import React, { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -23,7 +23,7 @@ import { functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
 import type { AnswerLogEntry, AuthUser, FirestoreDate } from "../types";
 import type { ApplicationRow, ApplicationStatus } from "../types/jobs";
-import { ActionButton, Badge, JobRowSkeleton, PageHeader, ScrollRow, SearchInput, cardSurfaceCls, cn, eyebrowCls } from "../components/kit";
+import { ActionButton, Badge, EmptyState, JobRowSkeleton, Page, ScrollRow, SearchInput, cardSurfaceCls, cn, eyebrowCls } from "../components/kit";
 import { useApplicationIndexState } from "../hooks/useApplicationIndex";
 import { cachedRecord, readAhead, rememberRecord } from "../lib/liveStore";
 import { BOARD_NAME, DAILY_FROM, type DayCount } from "./applications/shared";
@@ -595,16 +595,15 @@ export default function Applications({ user }: { user: AuthUser }) {
   });
 
   return (
-    <div className="page-wrapper">
-      <PageHeader
-        heading="Applications"
-        subheading={
-          <>
-            Every form the extension filled, in the form&apos;s own order, with what still needs you.
-            {since > 0 && <> Showing activity since {new Date(since).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
-          </>
-        }
-      />
+    <Page
+      heading="Applications"
+      subheading={
+        <>
+          Every form the extension filled, in the form&apos;s own order, with what still needs you.
+          {since > 0 && <> Showing activity since {new Date(since).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
+        </>
+      }
+    >
 
       <div className="space-y-6">
         {complete ? <SubmittedPerDay daily={daily} /> : <div className="h-[560px] rounded-3xl bg-[#1a1919]" aria-hidden />}
@@ -638,10 +637,11 @@ export default function Applications({ user }: { user: AuthUser }) {
               {Array.from({ length: 6 }).map((_, i) => <JobRowSkeleton key={i} right={0} />)}
             </div>
           ) : list.length === 0 ? (
-            <div className="px-6 py-24 text-center">
-              <p className="text-sm font-medium text-gray-900">Nothing here</p>
-              <p className="mt-1 text-sm text-gray-500">{q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}</p>
-            </div>
+            <EmptyState
+              spacious
+              title="Nothing here"
+              description={q.trim() ? "No applications match your search." : "Open a job form with the extension and it will show up here."}
+            />
           ) : (
             <ul ref={listRef} className="relative" style={{ height: virtual.getTotalSize() }}>
               {virtual.getVirtualItems().map((v) => {
@@ -678,7 +678,7 @@ export default function Applications({ user }: { user: AuthUser }) {
           )}
         </section>
       </div>
-    </div>
+    </Page>
   );
 }
 

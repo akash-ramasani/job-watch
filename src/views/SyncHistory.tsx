@@ -1,7 +1,10 @@
 "use client";
 
-import { PageHeader, RowSkeleton } from "../components/kit";
-import { useEffect, useMemo, useState } from "react";
+import { EmptyState, ListCard, Page, RowSkeleton, SectionCard, cardDividerCls, cn, eyebrowCls } from "../components/kit";
+// (Not part of "../components/kit": see the note at the top of its index.ts.)
+import { Reveal } from "../components/kit/Reveal";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, History } from "lucide-react";
 import { db } from "../firestore";
 import { collection, query, orderBy, limit, onSnapshot, doc } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
@@ -137,61 +140,53 @@ export default function SyncHistory({ user }: { user: AuthUser }) {
     const durationMs = Number(r.durationMs ?? 0);
     const recentCutoffIso = r.recentCutoffIso ? new Date(r.recentCutoffIso) : null;
     const droppedHere = DROP_ORDER.filter((k) => Number(r.dropped?.[k] || 0) > 0);
+    const detailsId = `sync-run-${r.id}`;
 
+    // A plain row (not the kit's ListRow): its heading is the button that opens it, and the details open under it.
+    // The row carries the card's hairline colour, which the list's divide-y draws in. A button holds only phrasing
+    // content, so the heading's lines are spans.
     return (
-      <li
-        key={r.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-colors duration-120 ease-out border-l-4 border-transparent hover:border-neutral-900 cursor-pointer"
-        onClick={() => setOpenId(isOpen ? null : r.id)}
-      >
-
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-amber-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 mb-1.5">
-              <span
-                className={`text-[10px] font-black uppercase tracking-tight ${isManual ? "text-neutral-900" : "text-gray-400"
-                  }`}
-              >
-                {isManual ? "Manual Run" : "Scheduled Sync"}
+      <li key={r.id} className={cardDividerCls}>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={detailsId}
+          onClick={() => setOpenId(isOpen ? null : r.id)}
+          className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors duration-120 ease-out hover:bg-gray-900/[0.02] focus-visible:bg-gray-900/[0.03] focus-visible:outline-none sm:px-8"
+        >
+          <span className="block min-w-0 flex-1">
+            <span className={cn(eyebrowCls, "flex flex-wrap items-center gap-x-2 gap-y-1")}>
+              <span className={isManual ? "text-gray-900" : undefined}>{isManual ? "Manual Run" : "Scheduled Sync"}</span>
+              <span aria-hidden className="text-gray-900/20">|</span>
+              <span className={hasError ? "text-red-600" : "text-emerald-700"}>{hasError ? "Failed" : "OK"}</span>
+              <span aria-hidden className="text-gray-900/20">|</span>
+              <span>
+                Jobs Added <span className="text-gray-900">{written.toLocaleString()}</span>
               </span>
-              <span className="text-gray-300">|</span>
-              <span className={`text-[10px] font-black uppercase ${hasError ? "text-red-500" : "text-emerald-500"}`}>
-                {hasError ? "Failed" : "OK"}
-              </span>
+            </span>
 
-              <span className="text-gray-300">|</span>
-              <span className="text-[10px] font-black uppercase text-gray-400 tracking-tight">
-                Jobs Added{" "}
-                <span className="text-gray-900">{written.toLocaleString()}</span>
-              </span>
-            </div>
+            <span className="mt-1.5 block text-base/6 font-medium text-gray-900">Executed {fmtSince(r.ranAt)}</span>
 
-            <h3 className="text-base font-bold text-gray-900 group-hover:text-neutral-900 transition-colors">
-              Executed {fmtSince(r.ranAt)}
-            </h3>
+            <span className="mt-0.5 block text-xs/5 text-gray-500">
+              Ran At: <span className="text-gray-700">{fmtDateTimeFull(r.ranAt)}</span>
+            </span>
+          </span>
 
-            <div className="mt-1 text-[11px] text-gray-400 font-medium">
-              Ran At: <span className="text-gray-600 font-semibold">{fmtDateTimeFull(r.ranAt)}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center flex-shrink-0">
-            <div
-              className={`p-1.5 rounded-lg transition-[color,background-color,rotate] duration-200 ease-out ${isOpen ? "bg-neutral-100 text-neutral-900 rotate-180" : "text-gray-300"
-                }`}
-            >
-              <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-              </svg>
-            </div>
-          </div>
-        </div>
+          <span
+            aria-hidden
+            className={cn(
+              "flex size-7 shrink-0 items-center justify-center transition-[color,rotate] duration-200 ease-out",
+              isOpen ? "rotate-180 text-gray-900" : "text-gray-400",
+            )}
+          >
+            <ChevronDown className="size-5" />
+          </span>
+        </button>
 
         <AnimatePresence>
           {isOpen && (
             <motion.div
+              id={detailsId}
               // Fades in and settles 4px (transform and opacity only: the height is not animated, so the page below moves
               // at once); leaves quicker than it came.
               initial={{ opacity: 0, y: -4 }}
@@ -199,80 +194,36 @@ export default function SyncHistory({ user }: { user: AuthUser }) {
               exit={{ opacity: 0, transition: menuOut }}
               className="overflow-hidden"
             >
-              <div className="mt-5 pt-5 border-t border-gray-100 space-y-5">
-
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700 bg-gray-50/50 p-4 rounded-xl ring-1 ring-inset ring-gray-100">
-
-                  <div>
-                    <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest mr-1.5">
-                      Duration
-                    </span>
-                    <span className="font-bold">{fmtDuration(durationMs)}</span>
-                  </div>
-
-                  <span className="text-gray-300">•</span>
-
-                  <div>
-                    <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest mr-1.5">
-                      Boards checked
-                    </span>
-                    <span className="font-bold">{scanned.toLocaleString()}</span>
-                  </div>
-
-                  <span className="text-gray-300">•</span>
-
-                  <div>
-                    <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest mr-1.5">
-                      Postings read
-                    </span>
-                    <span className="font-bold">{fetched.toLocaleString()}</span>
-                  </div>
-
-                  <span className="text-gray-300">•</span>
-
-                  <div>
-                    <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest mr-1.5">
-                      Kept Recent
-                    </span>
-                    <span className="font-bold">{keptRecent.toLocaleString()}</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="bg-white p-4 rounded-xl ring-1 ring-inset ring-gray-200 shadow-sm">
-                    <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
-                      Ran At (Precise)
-                    </div>
-                    <div className="text-sm font-bold text-gray-800">{fmtDateTimeFull(r.ranAt)}</div>
-                  </div>
-
-                  <div className="bg-white p-4 rounded-xl ring-1 ring-inset ring-gray-200 shadow-sm">
-                    <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">
-                      Recent Cutoff
-                    </div>
-                    <div className="text-sm font-bold text-gray-800">
-                      {recentCutoffIso ? fmtDateTimeFull(recentCutoffIso) : "N/A"}
-                    </div>
-                  </div>
-                </div>
+              {/* The details are groups under the row's heading, divided by hairlines, never boxes (kit/tokens.ts). */}
+              <div className="space-y-6 px-4 pb-6 sm:px-8">
+                <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-5 border-t pt-6 sm:grid-cols-4", cardDividerCls)}>
+                  <Figure label="Duration">{fmtDuration(durationMs)}</Figure>
+                  <Figure label="Boards checked">{scanned.toLocaleString()}</Figure>
+                  <Figure label="Postings read">{fetched.toLocaleString()}</Figure>
+                  <Figure label="Kept Recent">{keptRecent.toLocaleString()}</Figure>
+                  <Figure label="Ran At (Precise)" className="col-span-2">{fmtDateTimeFull(r.ranAt)}</Figure>
+                  <Figure label="Recent Cutoff" className="col-span-2">{recentCutoffIso ? fmtDateTimeFull(recentCutoffIso) : "N/A"}</Figure>
+                </dl>
 
                 {droppedHere.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-700 bg-gray-50/50 p-4 rounded-xl ring-1 ring-inset ring-gray-100">
-                    <span className="text-gray-400 font-black uppercase text-[9px] tracking-widest">Kept out</span>
-                    {droppedHere.map((k) => (
-                      <span key={k}>
-                        {DROP_LABEL[k]} <span className="font-bold">{Number(r.dropped?.[k] || 0).toLocaleString()}</span>
-                      </span>
-                    ))}
+                  <div className={cn("border-t pt-6", cardDividerCls)}>
+                    <p className={eyebrowCls}>Kept out</p>
+                    <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm/6 text-gray-500">
+                      {droppedHere.map((k) => (
+                        <li key={k}>
+                          {DROP_LABEL[k]} <span className="font-medium tabular-nums text-gray-900">{Number(r.dropped?.[k] || 0).toLocaleString()}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
                 {hasError && (
-                  <div className="p-4 rounded-xl bg-red-50 border border-red-100">
-                    <span className="text-[10px] font-black uppercase text-red-700 tracking-widest block mb-2">
-                      Error
-                    </span>
-                    <p className="text-[11px] font-mono text-red-800 leading-relaxed break-all whitespace-pre-wrap">
+                  <div className={cn("border-t pt-6", cardDividerCls)}>
+                    <p className={eyebrowCls}>
+                      <span className="text-red-700">Error</span>
+                    </p>
+                    <p className="mt-2 whitespace-pre-wrap break-all font-mono text-xs/5 text-red-700">
                       {r.error || "Failure recorded. Check ingestion function logs for details."}
                     </p>
                   </div>
@@ -286,61 +237,71 @@ export default function SyncHistory({ user }: { user: AuthUser }) {
   };
 
   return (
-    <div className="page-wrapper">
-
-      <PageHeader heading="Sync History" subheading="Detailed activity logs for your background ingestion tasks." />
-
+    <Page heading="Sync History" subheading="Detailed activity logs for your background ingestion tasks.">
       {/* ═══ ANALYTICS CHART ═══ */}
       {chartData.length > 1 && <JobsPerSyncChart data={chartData} />}
 
-      {/* ═══ KEPT OUT OF THE FEED ═══ */}
-      {dropWeek.days.length > 0 && (
-        <div className="bg-white rounded-2xl ring-1 ring-gray-200 shadow-sm p-6">
-          <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400">Jobs kept out, last {dropWeek.days.length} day{dropWeek.days.length === 1 ? "" : "s"}</h3>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{dropWeek.sum.toLocaleString()}</p>
-          <ul className="mt-4 divide-y divide-gray-100">
-            {DROP_ORDER.map((k) => (
-              <li key={k} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-gray-600">{DROP_LABEL[k]}</span>
-                <span className="font-semibold tabular-nums text-gray-900">{dropWeek.totals[k].toLocaleString()}</span>
-              </li>
-            ))}
-          </ul>
-          <DropsChart
-            data={dropWeek.days.map((d) => ({ label: d.slice(5), ...Object.fromEntries(DROP_ORDER.map((k) => [k, Number(dropDays[d]?.[k] || 0)])) }))}
-            series={DROP_ORDER.map((k) => [k, DROP_LABEL[k]])}
-          />
-        </div>
-      )}
-
-      <div className="bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl overflow-hidden flex flex-col min-h-[500px]">
-
-        <div className="px-6 py-4 border-b border-gray-100 bg-gray-50/30 flex items-center justify-between">
-          <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Activity Log</h3>
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Live Listening</span>
-          </div>
-        </div>
-
-        {!runsLoaded ? (
-          <div className="divide-y divide-gray-900/10">{Array.from({ length: 6 }, (_, i) => <RowSkeleton key={i} tile="size-10" right={1} />)}</div>
-        ) : runs.length === 0 ? (
-          <div className="flex-grow flex flex-col items-center justify-center py-32 text-center">
-            <p className="text-sm font-bold text-gray-400 uppercase tracking-widest">No sync records found</p>
-            <p className="text-xs text-gray-300 mt-2">Waiting for first execution...</p>
-          </div>
-        ) : (
-          <ul className="divide-y divide-gray-100">{runs.map((r) => renderRunItem(r))}</ul>
+      <div className="space-y-6">
+        {/* ═══ KEPT OUT OF THE FEED ═══ */}
+        {dropWeek.days.length > 0 && (
+          <Reveal index={0}>
+            <SectionCard
+              title={`Jobs kept out, last ${dropWeek.days.length} day${dropWeek.days.length === 1 ? "" : "s"}`}
+              action={<p className="text-2xl/7 font-medium tabular-nums text-gray-900">{dropWeek.sum.toLocaleString()}</p>}
+            >
+              <ul className="-my-2 divide-y divide-gray-900/10">
+                {DROP_ORDER.map((k) => (
+                  <li key={k} className="flex items-center justify-between py-2 text-sm/6">
+                    <span className="text-gray-500">{DROP_LABEL[k]}</span>
+                    <span className="font-medium tabular-nums text-gray-900">{dropWeek.totals[k].toLocaleString()}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className={cn("mt-6 border-t pt-4", cardDividerCls)}>
+                <DropsChart
+                  data={dropWeek.days.map((d) => ({ label: d.slice(5), ...Object.fromEntries(DROP_ORDER.map((k) => [k, Number(dropDays[d]?.[k] || 0)])) }))}
+                  series={DROP_ORDER.map((k) => [k, DROP_LABEL[k]])}
+                />
+              </div>
+            </SectionCard>
+          </Reveal>
         )}
 
-        <div className="bg-gray-50/50 py-8 border-t border-gray-100 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-[10px] font-black text-gray-300 uppercase tracking-[0.3em]">End of History</span>
-            <span className="text-[9px] font-bold text-gray-300 uppercase tracking-widest">Showing last 60 events</span>
-          </div>
-        </div>
+        {/* ═══ ACTIVITY LOG ═══ */}
+        <Reveal index={1}>
+          <ListCard
+            title="Activity log"
+            description="Showing the last 60 events."
+            action={
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+                Live listening
+              </span>
+            }
+            empty={
+              !runsLoaded ? (
+                <div role="status" aria-label="Loading sync history" className="divide-y divide-gray-900/10">
+                  {Array.from({ length: 6 }, (_, i) => <RowSkeleton key={i} tile="size-10" right={1} className="px-4 py-4 sm:px-8" />)}
+                </div>
+              ) : (
+                <EmptyState icon={<History />} title="No sync records found" description="Waiting for first execution..." />
+              )
+            }
+          >
+            {runsLoaded && runs.map((r) => renderRunItem(r))}
+          </ListCard>
+        </Reveal>
       </div>
+    </Page>
+  );
+}
+
+/** One figure of a run's details: its label above, the value under it. */
+function Figure({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={className}>
+      <dt className={eyebrowCls}>{label}</dt>
+      <dd className="mt-1 text-sm/6 font-medium tabular-nums text-gray-900">{children}</dd>
     </div>
   );
 }

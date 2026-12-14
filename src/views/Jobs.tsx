@@ -1,12 +1,12 @@
 "use client";
 
-import { JobRowSkeleton } from "../components/kit";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc, type Unsubscribe } from "firebase/firestore";
 import { AnimatePresence, motion } from "framer-motion";
-import { menuIn, menuOut } from "../lib/motion";
+import { X } from "lucide-react";
+import { panelIn, panelOut } from "../lib/motion";
 import { httpsCallable, type HttpsCallableOptions } from "firebase/functions";
 import { functions } from "../firebase";
 import { db } from "../firestore";
@@ -25,7 +25,37 @@ import { useShownCount } from "../hooks/useShownCount";
 import type { AuthUser, Preferences, UserMeta } from "../types";
 import type { CompanyOption, CompanyStat, JobRow, JobScore, LocationToken, StoredJob } from "../types/jobs";
 import type { TailoredResumeData, TailoredResumeState } from "../types/profile";
-import { PageHeader, SearchInput, labelCls } from "../components/kit";
+import {
+  ActionButton,
+  Badge,
+  EmptyState,
+  IconButton,
+  JobRowSkeleton,
+  ListCard,
+  ListRow,
+  Page,
+  ScrollRow,
+  SearchInput,
+  SegmentedControl,
+  ToggleChip,
+  Tooltip,
+  cardDivideCls,
+  cardDividerCls,
+  cardSurfaceCls,
+  cn,
+  eyebrowCls,
+  labelCls,
+  type SegmentedOption,
+} from "../components/kit";
+
+/** The time windows beside the heading ("t" in the URL). */
+const TIMEFRAMES: SegmentedOption<string>[] = [
+  { value: "all", label: "All Jobs" },
+  { value: "24h", label: "Last 24h" },
+  { value: "12h", label: "Last 12h" },
+  { value: "6h", label: "Last 6h" },
+  { value: "1h", label: "Last 1h" },
+];
 
 interface JobsProps {
   user: AuthUser;
@@ -499,154 +529,131 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
     // No score compares false against every tier below, like the -1 here.
     const tierScore = hasScore ? score : -1;
 
-    // Tier determines the score chip color only — no background floods
+    // The tier sets the shade of the score's dot and of its label only, in ink and greys: no background floods, no
+    // colours.
     const tier =
-      tierScore >= 80 ? { dot: "bg-navy", label: "Strong Match", textCls: "text-neutral-900" }
-        : tierScore >= 60 ? { dot: "bg-glacier", label: "Good Match", textCls: "text-neutral-900" }
+      tierScore >= 80 ? { dot: "bg-gray-900", label: "Strong Match", textCls: "text-gray-900" }
+        : tierScore >= 60 ? { dot: "bg-gray-600", label: "Good Match", textCls: "text-gray-900" }
           : tierScore >= 40 ? { dot: "bg-gray-400", label: "Partial Match", textCls: "text-gray-500" }
             : { dot: "bg-gray-300", label: "Weak Match", textCls: "text-gray-400" };
 
-    const scoreBadge = (hasScore && preferences?.aiScoringEnabled && userMeta?.aiAccess !== false) ? (
-      <span className="relative group/score inline-flex items-center gap-1.5 cursor-help">
-        {/* Score chip */}
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[10px] font-bold font-mono text-gray-700 transition-colors group-hover/score:bg-neutral-100 group-hover/score:ring-neutral-200 group-hover/score:text-neutral-900">
-          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${tier.dot}`} />
+    const scoreChip = (describedBy?: string) => (
+      <span aria-describedby={describedBy} className={cn("inline-flex items-center gap-1.5", job.scoreReason && "cursor-help")}>
+        {/* Score chip: square, a hairline, the figure in mono (as the kit's Badge). */}
+        <span className="inline-flex items-center gap-1 border border-gray-900/10 px-1.5 py-0.5 font-mono text-xs text-gray-900 transition-colors duration-120 ease-out group-hover/tip:border-gray-900/30">
+          <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tier.dot)} />
           {score}
         </span>
         {/* Label */}
-        <span className={`text-[10px] font-bold uppercase tracking-widest ${tier.textCls}`}>
-          {tier.label}
-        </span>
+        <span className={cn("font-mono text-xs uppercase tracking-widest", tier.textCls)}>{tier.label}</span>
         {/* Asks a few more years than the resume shows (2-4): shown, labelled. */}
-        {job.stretch && (
-          <span className="text-[10px] font-bold uppercase tracking-widest text-amber-600">Stretch</span>
-        )}
-
-        {/* AI reason tooltip — shows on hover */}
-        {job.scoreReason && (
-          <span className="pointer-events-none absolute bottom-full left-0 mb-2 z-50 w-56 opacity-0 group-hover/score:opacity-100 transition-opacity duration-120 ease-out">
-            <span className="block rounded-lg bg-gray-900 px-3 py-2 text-[11px] leading-relaxed text-white shadow-xl ring-1 ring-white/10">
-              <span className="block text-[9px] font-black uppercase tracking-widest text-gray-400 mb-1">{job.scoreMethod === "rule" ? "Quick estimate" : "AI Analysis"}</span>
-              {job.scoreReason}
-            </span>
-            {/* Arrow */}
-            <span className="block w-2 h-2 bg-gray-900 rotate-45 ml-3 -mt-1" />
-          </span>
-        )}
+        {job.stretch && <span className="font-mono text-xs uppercase tracking-widest text-gray-900">Stretch</span>}
       </span>
+    );
+
+    const scoreBadge = (hasScore && preferences?.aiScoringEnabled && userMeta?.aiAccess !== false) ? (
+      job.scoreReason ? (
+        // The reason for the score opens above it on hover.
+        <Tooltip
+          side="top"
+          align="start"
+          content={
+            <>
+              <span className="mb-1 block font-mono text-xs uppercase tracking-widest text-page/60">{job.scoreMethod === "rule" ? "Quick estimate" : "AI Analysis"}</span>
+              {job.scoreReason}
+            </>
+          }
+        >
+          {(id) => scoreChip(id)}
+        </Tooltip>
+      ) : scoreChip()
     ) : null;
 
     return (
-      <li
-        key={job.id}
-        className="group relative px-6 py-5 hover:bg-gray-50/80 transition-colors duration-120 ease-out border-l-4 border-transparent hover:border-neutral-900"
-      >
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-amber-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+      // Plain row (no onClick): it holds its own link and buttons, which a row-wide button cannot.
+      <ListRow key={job.id} className="transition-colors duration-120 ease-out hover:bg-gray-900/[0.02]">
+        <a
+          href={job.absolute_url || "#"}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => track("job_opened", { source: job.source, company: job.companyName, has_score: job.relevanceScore != null })}
+          className="min-w-0 flex-1"
+        >
+          <div className="mb-1.5 flex min-w-0 items-center gap-2">
+            <span className={cn(eyebrowCls, "shrink-0")}>{job.companyName || "Unknown"}</span>
+            <span aria-hidden className="text-gray-300">·</span>
+            <span className="min-w-0 truncate text-xs text-gray-500">
+              {job.locationName || "Location not listed"}
+              {job.isRemote && !/remote/i.test(job.locationName || "") && <span className="ml-1 text-gray-900">(Remote)</span>}
+            </span>
+          </div>
 
-        <div className="flex items-center justify-between gap-4">
-          <a
-            href={job.absolute_url || "#"}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => track("job_opened", { source: job.source, company: job.companyName, has_score: job.relevanceScore != null })}
-            className="min-w-0 flex-1"
+          <h3 className="truncate text-base/6 font-medium text-gray-900">{titleCase(job.title)}</h3>
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-xs/5 text-gray-500">Discovered {timeAgoFromFirestore(job.firstSeenAt)}</span>
+            {scoreBadge}
+          </div>
+        </a>
+
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {/* Hiding a company takes its jobs off this page and out of auto-apply: red on hover, as a destructive action. */}
+          <button
+            type="button"
+            onClick={(e) => hideCompany(e, job.companyName)}
+            className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-full border border-gray-900/15 px-4 text-sm font-medium text-gray-900/70 transition-[color,background-color,border-color] duration-120 ease-out hover:border-red-600/30 hover:bg-red-600/5 hover:text-red-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50"
+            title={`Hide all ${job.companyName || "this company's"} jobs, here and in auto-apply`}
           >
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="text-xs font-bold text-neutral-900 uppercase tracking-tight">
-                {job.companyName || "Unknown"}
-              </span>
-              <span className="text-gray-300">|</span>
-              <span className="text-xs text-gray-500 font-medium truncate">
-                {job.locationName || "Location not listed"}
-                {job.isRemote && !/remote/i.test(job.locationName || "") && <span className="ml-1 text-glacier font-bold">(Remote)</span>}
-              </span>
-            </div>
-
-            <h3 className="text-base font-semibold text-gray-900 group-hover:text-neutral-900 transition-colors truncate">
-              {titleCase(job.title)}
-            </h3>
-
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 overflow-visible">
-              <span className="text-xs text-gray-400">Discovered {timeAgoFromFirestore(job.firstSeenAt)}</span>
-              {scoreBadge}
-            </div>
-          </a>
-
-          <div className="flex items-center gap-4 flex-shrink-0 z-10">
-            <button
-              onClick={(e) => hideCompany(e, job.companyName)}
-              className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-500 bg-white ring-1 ring-gray-200 hover:text-red-600 hover:ring-red-200 hover:bg-red-50 transition-colors"
-              title={`Hide all ${job.companyName || "this company's"} jobs, here and in auto-apply`}
-            >
-              Hide
-            </button>
-            {preferences?.aiScoringEnabled && userMeta?.aiAccess !== false && (
-              <>
-                <button
-                  onClick={(e) => handleGenerateResume(e, job)}
-                  className="px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest text-white bg-neutral-900 hover:bg-neutral-700 shadow-sm transition-colors"
-                  title="Make a version of your resume for this job"
-                >
-                  Resume
-                </button>
-              </>
-            )}
-            <div className="hidden sm:flex flex-col items-end min-w-[70px]">
-              <span className="text-[10px] font-black text-gray-300 group-hover:text-neutral-200 uppercase tracking-tighter transition-colors">
-                Updated
-              </span>
-              <span className="text-sm font-bold text-gray-900">{updatedShort}</span>
-            </div>
+            Hide
+          </button>
+          {preferences?.aiScoringEnabled && userMeta?.aiAccess !== false && (
+            <ActionButton size="sm" onClick={(e) => handleGenerateResume(e, job)} title="Make a version of your resume for this job">
+              Resume
+            </ActionButton>
+          )}
+          <div className="hidden min-w-[70px] flex-col items-end sm:flex">
+            <span className={eyebrowCls}>Updated</span>
+            <span className="text-sm/5 font-medium text-gray-900">{updatedShort}</span>
           </div>
         </div>
-      </li>
+      </ListRow>
     );
   };
 
-  // A row as renderJobItem draws it (company line, title, tags; the buttons on the right).
-  const renderSkeleton = () => <div className="border-b border-gray-100"><JobRowSkeleton right={1} /></div>;
+  // Rows as renderJobItem draws them (company line, title, tags; the buttons on the right), while the list loads.
+  const skeletonRows = Array.from({ length: 6 }, (_, i) => <li key={i}><JobRowSkeleton right={1} list /></li>);
+
+  const scoredCount = filteredJobs.filter((j) => typeof j.relevanceScore === "number").length;
+  const feedEnded = !loading && jobs.length > 0 && !moreRows;
 
   return (
-    <div className="page-wrapper">
-
-      <PageHeader
-        heading="Opportunities"
-        subheading={selectedKeys.length === 0 ? "Viewing all companies" : `Filtering ${selectedKeys.length} company(ies)`}
-        actions={
-          <div className="inline-flex max-w-full p-1 bg-gray-100 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-0.5">
-            {["all", "24h", "12h", "6h", "1h"].map((id) => (
-              <button
-                key={id}
-                onClick={() => setTimeframe(id)}
-                className={`px-4 py-1.5 text-[11px] font-bold rounded-lg transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap min-w-fit ${timeframe === id ? "bg-white text-neutral-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
-                  }`}
-              >
-                {id === "all" ? "All Jobs" : `Last ${id}`}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        {hiddenCompanies.length > 0 && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Hidden</span>
+    <Page
+      heading="Opportunities"
+      subheading={selectedKeys.length === 0 ? "Viewing all companies" : `Filtering ${selectedKeys.length} company(ies)`}
+      actions={<SegmentedControl label="Posted within" size="sm" value={timeframe} onChange={setTimeframe} options={TIMEFRAMES} />}
+      intro={
+        hiddenCompanies.length > 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className={eyebrowCls}>Hidden</span>
             {hiddenCompanies.map((c) => (
               <button
                 key={c}
+                type="button"
                 onClick={() => unhideCompany(c)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gray-100 ring-1 ring-gray-200 text-[11px] font-semibold text-gray-600 hover:bg-neutral-100 hover:text-neutral-600 hover:ring-neutral-200"
+                className="inline-flex items-center gap-1 border border-gray-900/10 px-2 py-0.5 font-mono text-xs text-gray-900/70 transition-colors duration-120 ease-out hover:border-gray-900/30 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
                 title={`Show ${c} jobs again`}
               >
-                {c} <span aria-hidden="true">×</span>
+                {c} <X aria-hidden className="size-3" />
               </button>
             ))}
           </div>
-        )}
-      </PageHeader>
-
-      <div className="p-4 mb-6 bg-white rounded-xl ring-1 ring-gray-200 shadow-sm flex flex-col gap-4">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
-          <div className="flex-1 w-full">
+        ) : null
+      }
+    >
+      {/* The filters: one card, the search fields on top, the state and company pickers under a hairline when open. */}
+      <section aria-label="Filters" className={cn(cardSurfaceCls, "p-4 sm:p-6")}>
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-end">
+          <div className="w-full flex-1">
             <label htmlFor="jobs-title-search" className={`${labelCls} mb-2`}>
               Job title
             </label>
@@ -658,7 +665,7 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
             />
           </div>
 
-          <div className="flex-1 w-full">
+          <div className="w-full flex-1">
             <label htmlFor="jobs-company-search" className={`${labelCls} mb-2`}>
               Company
             </label>
@@ -680,24 +687,26 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
             />
           </div>
 
-          <div className="flex items-center gap-2 mt-2 sm:mt-0 w-full sm:w-auto">
-            <button
-              onClick={() => setIsFilterExpanded(!isFilterExpanded)}
-              className={`size-[38px] flex-shrink-0 flex items-center justify-center rounded-xl border transition-colors duration-120 ease-out ${isFilterExpanded
-                ? "bg-neutral-100 border-neutral-200 text-neutral-900 shadow-inner"
-                : "bg-white border-gray-200 text-gray-400 hover:bg-gray-50"
-                }`}
-              aria-label={isFilterExpanded ? "Hide filters" : "Show filters"}
-            >
-              <svg viewBox="0 0 20 20" fill="currentColor" className="size-5 transition-transform duration-200 ease-out">
+          <IconButton
+            label={isFilterExpanded ? "Hide filters" : "Show filters"}
+            size="lg"
+            variant="outline"
+            active={isFilterExpanded}
+            aria-expanded={isFilterExpanded}
+            aria-controls="jobs-filters"
+            onClick={() => setIsFilterExpanded(!isFilterExpanded)}
+            className="mt-2 sm:mt-0"
+            icon={
+              <svg aria-hidden viewBox="0 0 20 20" fill="currentColor">
                 <path d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 0 1 .628.74v2.288a2.25 2.25 0 0 1-.659 1.59l-4.682 4.683a2.25 2.25 0 0 0-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 0 1 8 18.25v-5.757a2.25 2.25 0 0 0-.659-1.591L2.659 6.22A2.25 2.25 0 0 1 2 4.629V2.34a.75.75 0 0 1 .628-.74Z" />
               </svg>
-            </button>
-          </div>
+            }
+          />
         </div>
 
-        <div className="flex justify-start sm:justify-end border-t border-gray-100 sm:border-0 pt-3 sm:pt-0">
-          <button
+        <div className={cn("mt-4 flex justify-start border-t pt-3 sm:mt-3 sm:justify-end sm:border-0 sm:pt-0", cardDividerCls)}>
+          <ActionButton
+            variant="link"
             onClick={() => {
               setTitleSearch("");
               setCompanySearch("");
@@ -705,195 +714,137 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
               setTimeframe("1h");
               setSelectedKeys([]);
             }}
-            className="text-xs font-bold text-gray-400 hover:text-neutral-900 py-1"
           >
             Reset All Filters
-          </button>
+          </ActionButton>
         </div>
-      </div>
 
-      <AnimatePresence>
-        {isFilterExpanded && (
-          <motion.div
-            // Fades in and settles 4px (transform and opacity only: the height is not animated, so the page below moves
-            // at once); leaves quicker than it came.
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0, transition: menuIn }}
-            exit={{ opacity: 0, transition: menuOut }}
-            className="overflow-hidden mb-8"
-          >
-            <div className="space-y-8 py-4 px-1">
-
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 px-1">
-                  <label className="caps-label text-gray-400 uppercase tracking-widest text-[10px] font-black">
-                    Filter by State
-                  </label>
-                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-md">
-                    {US_STATES.length}
-                  </span>
+        <AnimatePresence>
+          {isFilterExpanded && (
+            <motion.div
+              id="jobs-filters"
+              // A panel: fades in and settles 4px over 280ms (transform and opacity only: the height is not animated,
+              // so the page below moves at once); leaves quicker than it came.
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0, transition: panelIn }}
+              exit={{ opacity: 0, transition: panelOut }}
+              className={cn("mt-4 divide-y border-t sm:mt-6", cardDivideCls, cardDividerCls)}
+            >
+              <div className="space-y-3 py-6">
+                <div className="flex items-center gap-2">
+                  <p id="jobs-state-label" className={eyebrowCls}>Filter by State</p>
+                  <Badge>{US_STATES.length}</Badge>
                 </div>
 
-                <div className="flex w-full overflow-hidden">
-                  <div className="inline-flex p-1 bg-gray-50 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-1">
-                    <button
+                {/* One row that scrolls sideways; the chosen state is kept in view. */}
+                <div role="group" aria-labelledby="jobs-state-label">
+                  <ScrollRow rowClassName="gap-2" current={stateFilter || "all"}>
+                    <ToggleChip
+                      pressed={stateFilter === ""}
+                      aria-current={stateFilter === "" ? "true" : undefined}
                       onClick={() => setStateFilter("")}
-                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${stateFilter === ""
-                        ? "bg-white text-neutral-900 shadow-sm ring-1 ring-gray-200"
-                        : "text-gray-500 hover:text-gray-700"
-                        }`}
+                      className="whitespace-nowrap"
                     >
                       All States
-                    </button>
-
+                    </ToggleChip>
                     {US_STATES.map((s) => (
-                      <button
+                      <ToggleChip
                         key={s.code}
+                        pressed={stateFilter === s.code}
+                        aria-current={stateFilter === s.code ? "true" : undefined}
                         onClick={() => setStateFilter(s.code)}
-                        className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${stateFilter === s.code
-                          ? "bg-neutral-900 text-white shadow-md shadow-neutral-200"
-                          : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
-                          }`}
+                        className="whitespace-nowrap"
                       >
                         {s.code} - {s.name}
-                      </button>
+                      </ToggleChip>
                     ))}
-                  </div>
+                  </ScrollRow>
                 </div>
               </div>
 
-              <div className="space-y-4">
-                <div className="flex items-center gap-2 px-1">
-                  <label className="caps-label text-gray-400 uppercase tracking-widest text-[10px] font-black">
-                    Companies with open jobs (A-Z)
-                  </label>
-                  <span className="bg-gray-100 text-gray-500 text-[10px] font-bold px-1.5 py-0.5 rounded-md">
-                    {companies.length}
-                  </span>
-                  {companySearch && (
-                    <span className="bg-neutral-100 text-neutral-900 text-[10px] font-bold px-1.5 py-0.5 rounded-md">
-                      {filteredCompanies.length} matches
-                    </span>
-                  )}
+              <div className="space-y-3 pt-6">
+                <div className="flex items-center gap-2">
+                  <p id="jobs-companies-label" className={eyebrowCls}>Companies with open jobs (A-Z)</p>
+                  <Badge>{companies.length}</Badge>
+                  {companySearch && <Badge>{filteredCompanies.length} matches</Badge>}
                 </div>
 
                 {selectedKeys.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 px-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     {selectedKeys.map((key) => {
                       const comp = companies.find((c) => c.id === key);
                       const label = comp?.companyName || key;
                       return (
-                        <button
-                          key={key}
-                          onClick={() => toggleCompany(key)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
-                        >
+                        <ToggleChip key={key} pressed onClick={() => toggleCompany(key)} className="gap-2 whitespace-nowrap">
                           {label}
-                          <svg className="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
-                            <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
-                          </svg>
-                        </button>
+                          <X aria-hidden className="size-3.5" />
+                        </ToggleChip>
                       );
                     })}
-                    <button
-                      onClick={() => setSelectedKeys([])}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-gray-400 hover:text-red-500 transition-colors"
-                    >
+                    <ActionButton variant="ghost" size="sm" onClick={() => setSelectedKeys([])}>
                       Clear all
-                    </button>
+                    </ActionButton>
                   </div>
                 )}
 
-                <div className="flex w-full overflow-hidden">
-                  <div className="inline-flex p-1 bg-gray-50 rounded-xl overflow-x-auto no-scrollbar scroll-smooth gap-1">
-                    <button
+                <div role="group" aria-labelledby="jobs-companies-label">
+                  <ScrollRow rowClassName="gap-2">
+                    <ToggleChip
+                      pressed={selectedKeys.length === 0 && !companySearch}
                       onClick={() => { setSelectedKeys([]); setCompanySearch(""); }}
-                      className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${selectedKeys.length === 0 && !companySearch
-                        ? "bg-white text-neutral-900 shadow-sm ring-1 ring-gray-200"
-                        : "text-gray-500 hover:text-gray-700"
-                        }`}
+                      className="whitespace-nowrap"
                     >
                       All Companies
-                    </button>
-
-                    {filteredCompanies.map((c) => {
-                      const label = c.companyName || "Unknown";
-                      return (
-                        <button
-                          key={c.id}
-                          onClick={() => toggleCompany(c.id)}
-                          className={`px-5 py-2.5 rounded-lg text-xs font-bold transition-[color,background-color,box-shadow] duration-120 ease-out whitespace-nowrap ${selectedKeys.includes(c.id)
-                            ? "bg-neutral-900 text-white shadow-md shadow-neutral-200"
-                            : "bg-white text-gray-500 ring-1 ring-inset ring-gray-200 hover:bg-gray-50"
-                            }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    </ToggleChip>
+                    {filteredCompanies.map((c) => (
+                      <ToggleChip key={c.id} pressed={selectedKeys.includes(c.id)} onClick={() => toggleCompany(c.id)} className="whitespace-nowrap">
+                        {c.companyName || "Unknown"}
+                      </ToggleChip>
+                    ))}
+                  </ScrollRow>
                 </div>
 
-                {selectedKeys.length > 10 && (
-                  <div className="px-2 text-xs text-amber-600 font-semibold">
-                    Firestore &quot;in&quot; filter supports max 10 companies at a time. Only first 10 are applied.
-                  </div>
-                )}
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
 
-      <div className="bg-white shadow-sm ring-1 ring-gray-200 rounded-2xl overflow-hidden flex flex-col min-h-[500px]">
-        <div className="px-6 py-4 border-b bg-gray-50/50 border-gray-100 flex items-center justify-between">
-          <div>
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-600">
-              Matched Roles{" "}
-              {listLoading ? (
-                ""
-              ) : (
-                <span className="ml-1 text-gray-400">
-                  ({filteredJobs.filter((j) => typeof j.relevanceScore === "number").length} scored / {filteredJobs.length} total)
+      <div>
+        <ListCard
+          title={
+            <>
+              Matched Roles
+              {!listLoading && (
+                <span className="ml-2 font-normal text-gray-500">
+                  ({scoredCount} scored / {filteredJobs.length} total)
                 </span>
               )}
-            </h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Live Feed</span>
-          </div>
-        </div>
-        {!listLoading && aiOn && hasResume === false && (
-          <div className="px-6 py-3 border-b border-gray-100 bg-neutral-100/60 text-sm text-gray-700">
-            Add your resume to see how well each job fits you.{" "}
-            <Link href="/profile" className="font-semibold text-neutral-900 hover:text-neutral-600">Go to Profile</Link>
-          </div>
-        )}
-        {listLoading ? (
-          <div className="flex-grow divide-y divide-gray-100">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <React.Fragment key={i}>{renderSkeleton()}</React.Fragment>
-            ))}
-          </div>
-        ) : filteredJobs.length === 0 ? (
-          <div className="flex-grow flex flex-col items-center justify-center py-32 text-center bg-gray-50/10">
-            <p className="text-sm font-semibold text-gray-900 tracking-tight">No positions found</p>
-            <p className="text-xs text-gray-400 mt-1 max-w-[200px] leading-relaxed">Adjust filters to see more roles.</p>
-          </div>
-        ) : (
-          <div className="flex-grow">
-            <ul className="divide-y divide-gray-100">{filteredJobs.slice(0, shownCount).map((job) => renderJobItem(job))}</ul>
-            {/* Under the last row drawn: the next rows are added when this comes near the window. */}
-            {moreRows && <div ref={moreRowsMarker} aria-hidden className="h-px" />}
-          </div>
-        )}
-
-        <div className="h-12 flex items-center justify-center border-t border-gray-50">
-          {!loading && jobs.length > 0 && !moreRows && (
-            <span className="text-[10px] font-black text-gray-200 uppercase tracking-widest">End of Feed</span>
-          )}
-        </div>
+            </>
+          }
+          description={
+            !listLoading && aiOn && hasResume === false ? (
+              <>
+                Add your resume to see how well each job fits you.{" "}
+                <Link href="/profile" className="font-medium text-gray-900 underline-offset-4 hover:underline">Go to Profile</Link>
+              </>
+            ) : undefined
+          }
+          action={
+            <span className="flex h-7 items-center gap-2">
+              <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+              <span className={eyebrowCls}>Live Feed</span>
+            </span>
+          }
+          empty={<EmptyState className="min-h-96" title="No positions found" description="Adjust filters to see more roles." />}
+          // The strip is always there (the same height, empty until the whole list is drawn), so the card does not
+          // change height when the last rows arrive.
+          footer={!listLoading && filteredJobs.length > 0 ? <span className={cn(eyebrowCls, "block h-4 w-full text-center")}>{feedEnded ? "End of Feed" : null}</span> : undefined}
+        >
+          {listLoading ? skeletonRows : filteredJobs.length === 0 ? null : filteredJobs.slice(0, shownCount).map((job) => renderJobItem(job))}
+        </ListCard>
+        {/* Under the card, so under the last row drawn: the next rows are added when this comes near the window. */}
+        {!listLoading && moreRows && <div ref={moreRowsMarker} aria-hidden className="h-px" />}
       </div>
 
       {/* Tailored Resume Modal */}
@@ -905,6 +856,6 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
         onDownloadPdf={() => handleDownloadResume("pdf")}
         onDownloadTex={() => handleDownloadResume("tex")}
       />
-    </div>
+    </Page>
   );
 }

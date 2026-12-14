@@ -182,27 +182,6 @@ export function UsersSkeleton() {
   );
 }
 
-/** Feeds: the grid of company cards as drawn (four across from 1280px): a 48px logo, the name (up to two lines) and
- *  the board's domain, then its tags at the foot. */
-export function FeedsSkeleton({ cards = 8 }: { cards?: number }) {
-  return (
-    <div role="status" aria-label="Loading feeds" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {Array.from({ length: cards }, (_, i) => (
-        <div key={i} className={cn("flex h-full flex-col p-5", cardSurfaceCls)}>
-          <div className="flex items-start gap-3.5 pr-14">
-            <Skeleton className="size-12 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="flex h-5 items-center"><Skeleton className="h-4 w-32" /></div>
-              <div className="mt-0.5 flex h-4 items-center"><Skeleton className="h-3 w-24" /></div>
-            </div>
-          </div>
-          <div className="mt-auto flex items-center gap-1.5 pt-4"><Skeleton className="h-5 w-20" /><Skeleton className="h-5 w-16" /></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** A route still loading its code: a page title and a card. */
 export function GenericPageSkeleton() {
   return (

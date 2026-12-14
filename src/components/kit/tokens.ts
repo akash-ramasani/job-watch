@@ -18,6 +18,10 @@ export const cardSurfaceCls = "bg-page border border-gray-900/10 transition-colo
 /** The hairline between a card's header, body, groups and footer. */
 export const cardDividerCls = "border-gray-900/10";
 
+/** The same hairline between a list's rows, with divide-y. In Tailwind 4 the divider takes each row's own border
+ *  colour, which is the ink unless set: a border colour on the list itself (cardDividerCls) does not reach it. */
+export const cardDivideCls = "divide-gray-900/10";
+
 /** The tinted strip a card's actions sit on. */
 export const cardFooterCls = cn("border-t bg-gray-900/[0.02]", cardDividerCls);
 

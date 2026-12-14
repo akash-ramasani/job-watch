@@ -23,7 +23,7 @@
 // and so does the resume editor.
 import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
-import { ActionButton, Badge, FormCard, FormField, GroupHeader, SubmitButton, TextInput, Textarea, cn, hintCls } from "./kit";
+import { ActionButton, Badge, FormCard, FormField, GroupHeader, IconButton, SubmitButton, TextInput, Textarea, cn, hintCls } from "./kit";
 // (Not part of "./kit": see the note at the top of its index.ts.)
 import { ConfirmDialog } from "./kit/ConfirmDialog";
 import { Dropdown, type DropdownOption } from "./kit/Dropdown";
@@ -36,8 +36,6 @@ const HS_RANKS: DropdownOption[] = [
   "Top 20% at school", "Top 50% at school", "Not a strength",
 ].map((value) => ({ value }));
 
-const arrowCls =
-  "flex size-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-900/5 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-gray-900/50 disabled:pointer-events-none disabled:opacity-30";
 
 export default function EducationCard({
   form,
@@ -158,12 +156,8 @@ export default function EducationCard({
                 <div className="-my-1 flex shrink-0 items-center gap-1">
                   {!blank && filled > 1 && (
                     <>
-                      <button type="button" id={id("up")} className={arrowCls} aria-label={`Move ${name || "this school"} up`} title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
-                        <ChevronUp className="size-4" aria-hidden />
-                      </button>
-                      <button type="button" id={id("down")} className={arrowCls} aria-label={`Move ${name || "this school"} down`} title="Move down" disabled={i >= schools.length - 1 || isBlankSchool(schools[i + 1])} onClick={() => move(i, 1)}>
-                        <ChevronDown className="size-4" aria-hidden />
-                      </button>
+                      <IconButton size="sm" id={id("up")} label={`Move ${name || "this school"} up`} title="Move up" disabled={i === 0} onClick={() => move(i, -1)} icon={<ChevronUp aria-hidden />} />
+                      <IconButton size="sm" id={id("down")} label={`Move ${name || "this school"} down`} title="Move down" disabled={i >= schools.length - 1 || isBlankSchool(schools[i + 1])} onClick={() => move(i, 1)} icon={<ChevronDown aria-hidden />} />
                     </>
                   )}
                   <ActionButton

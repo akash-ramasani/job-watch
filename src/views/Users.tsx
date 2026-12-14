@@ -2,8 +2,6 @@
 
 import { UsersSkeleton } from "../components/skeletons/PageSkeletons";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
-import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from "@headlessui/react";
-import { CheckIcon, ClipboardDocumentIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { collection, getDocs, doc, onSnapshot, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "../firebase";
@@ -12,8 +10,11 @@ import { useToast } from "../components/Toast/ToastProvider";
 import { ADMIN_UID } from "../lib/constants";
 import UserAvatar from "../components/UserAvatar";
 import Presence from "../components/Presence";
-import { ActionButton, Badge, PageHeader, RadioCardGroup, SectionCard, Switch, TextInput, cardDividerCls, cn, hintCls, labelCls } from "../components/kit";
-import { Clock, CreditCard } from "lucide-react";
+import { ActionButton, Badge, EmptyState, IconButton, ListCard, ListRow, Page, RadioCardGroup, Switch, TextInput, cardDividerCls, cn, eyebrowCls, hintCls, labelCls, readOnlyInputCls } from "../components/kit";
+// (Not part of "../components/kit": see the note at the top of its index.ts.)
+import { ConfirmDialog } from "../components/kit/ConfirmDialog";
+import { Modal } from "../components/kit/Modal";
+import { Check, Clock, Copy, CreditCard, Plus, Ticket, Trash2, UserRound } from "lucide-react";
 import type { AuthUser } from "../types";
 import {
   errorMessage,
@@ -103,8 +104,9 @@ function AccountStatusBadge({ status }: { status: string }) {
   return <Badge tone={tone}>{label}</Badge>;
 }
 
-// ── Create Invite Modal ────────────────────────────────────────────────────────
-// ── Delete invite confirmation modal ──────────────────────────────────────────
+// ── Delete invite confirmation ────────────────────────────────────────────────
+// The one confirm dialog. It stays mounted and shows the invite it was opened for while it fades out, so the code and
+// the line under it do not blank before it is gone.
 interface DeleteInviteModalProps {
   invite: Invite | null;
   busy: boolean;
@@ -113,71 +115,37 @@ interface DeleteInviteModalProps {
 }
 
 function DeleteInviteModal({ invite, busy, onCancel, onConfirm }: DeleteInviteModalProps) {
-  const used = invite?.used;
+  const [shown, setShown] = useState(invite);
+  if (invite && invite !== shown) setShown(invite);
+  const used = shown?.used;
   return (
-    <Dialog open={true} onClose={onCancel} className="relative z-50">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity ease-out data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200"
-      />
-      <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-        <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-          <DialogPanel
-            transition
-            className="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl shadow-red-500/10 ring-1 ring-gray-200 transition-[opacity,translate,scale] ease-out data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200 sm:my-8 sm:w-full sm:max-w-md data-closed:sm:translate-y-0 data-closed:sm:scale-95"
-          >
-            <div className="px-6 py-5 sm:px-8">
-              <div className="flex items-start gap-4">
-                <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 ring-1 ring-red-100">
-                  <TrashIcon className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <DialogTitle as="h2" className="text-base font-semibold text-gray-900">
-                    Delete invite code?
-                  </DialogTitle>
-                  <p className="text-sm text-gray-600 mt-1">
-                    <span className="font-mono font-bold tracking-wider text-gray-900">{invite?.id}</span>
-                  </p>
-                  <p className="text-sm text-gray-500 mt-3">
-                    {used
-                      ? "This invite was already used, so deleting it is just record cleanup. The user account stays active."
-                      : "Anyone holding this code will no longer be able to sign up. This cannot be undone."}
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="px-6 py-4 sm:px-8 border-t border-gray-100 bg-gray-50/50 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={onCancel}
-                disabled={busy}
-                className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={onConfirm}
-                disabled={busy}
-                className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                {busy ? "Deleting…" : "Delete invite"}
-              </button>
-            </div>
-          </DialogPanel>
-        </div>
-      </div>
-    </Dialog>
+    <ConfirmDialog
+      open={!!invite}
+      title="Delete invite code?"
+      confirmLabel={busy ? "Deleting…" : "Delete invite"}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+      busy={busy}
+    >
+      <p className="font-mono font-medium tracking-wider text-gray-900">{shown?.id}</p>
+      <p>
+        {used
+          ? "This invite was already used, so deleting it is just record cleanup. The user account stays active."
+          : "Anyone holding this code will no longer be able to sign up. This cannot be undone."}
+      </p>
+    </ConfirmDialog>
   );
 }
 
+// ── Create Invite Modal ────────────────────────────────────────────────────────
 interface CreateInviteModalProps {
+  open: boolean;
   onClose: () => void;
   onCreated?: (code: string) => void;
   adminUid: string;
 }
 
-function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalProps) {
+function CreateInviteModal({ open, onClose, onCreated, adminUid }: CreateInviteModalProps) {
   const [accountType, setAccountType] = useState<InviteAccountType>("trial");
   // A number until the field is typed in, then the field's text.
   const [trialDays, setTrialDays] = useState<number | string>(7);
@@ -185,6 +153,20 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
   const [createdCode, setCreatedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const { showToast } = useToast();
+
+  // The dialog stays mounted so it can fade out with the new link still showing; each time it opens it starts over
+  // from a fresh form, as it did when it was mounted on opening.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setAccountType("trial");
+      setTrialDays(7);
+      setBusy(false);
+      setCreatedCode(null);
+      setCopied(false);
+    }
+  }
 
   // Switching the account type resets the duration to that type's default.
   function chooseAccountType(next: InviteAccountType) {
@@ -232,165 +214,88 @@ function CreateInviteModal({ onClose, onCreated, adminUid }: CreateInviteModalPr
 
   const link = createdCode ? inviteSignupLink(createdCode) : "";
 
+  // The actions sit on the dialog's footer strip, outside the form, so Generate Link joins it by its id (Enter in the
+  // duration field still submits).
+  const formId = "create-invite-form";
+
   return (
-    <Dialog open={true} onClose={onClose} className="relative z-50">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm transition-opacity ease-out data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200"
-      />
+    <Modal
+      open={open}
+      onClose={onClose}
+      size="md"
+      icon={createdCode ? <Check /> : undefined}
+      title={createdCode ? "Invite Link Ready" : "Create Invite Link"}
+      description={createdCode ? "Single-use · expires in 24 hours" : "Single-use signup link, expires in 24 hours."}
+      footer={
+        createdCode ? (
+          <ActionButton onClick={onClose}>Done</ActionButton>
+        ) : (
+          <>
+            <ActionButton variant="secondary" onClick={onClose}>Cancel</ActionButton>
+            <ActionButton type="submit" form={formId} loading={busy} loadingLabel="Creating…">Generate Link</ActionButton>
+          </>
+        )
+      }
+    >
+      {!createdCode ? (
+        <form id={formId} onSubmit={handleCreate} className="space-y-6">
+          {/* Account Type */}
+          <RadioCardGroup<InviteAccountType>
+            legend="Account type"
+            legendVisible
+            name="invite-account-type"
+            value={accountType}
+            onChange={chooseAccountType}
+            columns="grid-cols-2"
+            options={[
+              { id: "trial", title: "Trial", description: "Auto-expires after X days", icon: Clock },
+              { id: "paid", title: "Paid", description: "Locked until you activate", icon: CreditCard },
+            ]}
+          />
 
-      <div className="fixed inset-0 z-10 w-screen overflow-y-auto">
-        <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-          <DialogPanel
-            transition
-            className="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl shadow-neutral-900/10 ring-1 ring-gray-200 transition-[opacity,translate,scale] ease-out data-closed:translate-y-4 data-closed:opacity-0 data-enter:duration-280 data-leave:duration-200 sm:my-8 sm:w-full sm:max-w-lg data-closed:sm:translate-y-0 data-closed:sm:scale-95"
-          >
-            {!createdCode ? (
-              <form onSubmit={handleCreate}>
-                {/* Header strip — matches Users section cards */}
-                <div className="px-6 py-5 sm:px-8 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <DialogTitle as="h2" className="text-base font-semibold text-gray-900">
-                      Create Invite Link
-                    </DialogTitle>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      Single-use signup link, expires in 24 hours.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="flex-shrink-0 text-gray-400 hover:text-gray-600 transition-colors"
-                    aria-label="Close"
-                  >
-                    <XMarkIcon className="h-5 w-5" />
-                  </button>
-                </div>
+          {/* Duration */}
+          <div>
+            <label htmlFor="invite-days" className={labelCls}>
+              {accountType === "trial" ? "Trial duration" : "Access duration"} (days)
+            </label>
+            <TextInput
+              id="invite-days"
+              type="number" min={1} max={365} required
+              value={trialDays}
+              onChange={e => setTrialDays(e.target.value)}
+              className="mt-2 tabular-nums"
+            />
+            <p className={hintCls}>
+              Account starts its timer on sign-up and auto-deactivates after these days.
+              {accountType === "trial" && " AI features are disabled during trial."}
+            </p>
+          </div>
+        </form>
+      ) : (
+        <div>
+          <div>
+            <label htmlFor="invite-link" className={cn(eyebrowCls, "block")}>Signup Link</label>
+            <div className="mt-2 flex items-center gap-2">
+              <input id="invite-link" value={link} readOnly className={cn(readOnlyInputCls, "min-w-0 flex-1 font-mono text-xs")} />
+              <ActionButton
+                variant={copied ? "secondary" : "primary"}
+                className="h-[38px] shrink-0"
+                icon={copied ? <Check className="size-4 shrink-0" aria-hidden /> : <Copy className="size-4 shrink-0" aria-hidden />}
+                onClick={copyLink}
+              >
+                {copied ? "Copied" : "Copy"}
+              </ActionButton>
+            </div>
+          </div>
 
-                {/* Body */}
-                <div className="px-6 py-6 sm:px-8 sm:py-8 space-y-6">
-                  {/* Account Type */}
-                  <RadioCardGroup<InviteAccountType>
-                    legend="Account type"
-                    legendVisible
-                    name="invite-account-type"
-                    value={accountType}
-                    onChange={chooseAccountType}
-                    columns="grid-cols-2"
-                    options={[
-                      { id: "trial", title: "Trial", description: "Auto-expires after X days", icon: Clock },
-                      { id: "paid", title: "Paid", description: "Locked until you activate", icon: CreditCard },
-                    ]}
-                  />
-
-                  {/* Duration */}
-                  <div>
-                    <label htmlFor="invite-days" className={labelCls}>
-                      {accountType === "trial" ? "Trial duration" : "Access duration"} (days)
-                    </label>
-                    <TextInput
-                      id="invite-days"
-                      type="number" min={1} max={365} required
-                      value={trialDays}
-                      onChange={e => setTrialDays(e.target.value)}
-                      className="mt-2 tabular-nums"
-                    />
-                    <p className={hintCls}>
-                      Account starts its timer on sign-up and auto-deactivates after these days.
-                      {accountType === "trial" && " AI features are disabled during trial."}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-x-3 border-t border-gray-900/10 bg-gray-50 px-6 py-4 sm:px-8 sm:rounded-b-2xl">
-                  <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-                  <button type="submit" disabled={busy} className="btn-primary">
-                    {busy ? "Creating…" : "Generate Link"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div>
-                {/* Header strip */}
-                <div className="px-6 py-5 sm:px-8 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-emerald-100 ring-1 ring-emerald-200">
-                      <CheckIcon aria-hidden="true" className="h-5 w-5 text-emerald-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <DialogTitle as="h2" className="text-base font-semibold text-gray-900">
-                        Invite Link Ready
-                      </DialogTitle>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        Single-use · expires in 24 hours
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="flex-shrink-0 text-gray-400 hover:text-gray-600 transition-colors"
-                    aria-label="Close"
-                  >
-                    <XMarkIcon className="h-5 w-5" />
-                  </button>
-                </div>
-
-                {/* Body */}
-                <div className="px-6 py-6 sm:px-8 sm:py-8 space-y-4">
-                  <div>
-                    <label className="caps-label block mb-2">Signup Link</label>
-                    <div className="flex items-stretch gap-2">
-                      <div className="flex-1 rounded-sm bg-gray-50 ring-1 ring-gray-200 px-3 py-2 text-xs font-mono text-gray-700 truncate flex items-center">
-                        {link}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={copyLink}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                          copied
-                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                            : "bg-neutral-900 text-white hover:bg-neutral-700"
-                        }`}
-                      >
-                        {copied ? (
-                          <>
-                            <CheckIcon className="h-4 w-4" />
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <ClipboardDocumentIcon className="h-4 w-4" />
-                            Copy
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2 ring-1 ring-gray-100">
-                    <span className="caps-label">Invite Code</span>
-                    <span className="text-xs font-mono font-bold tracking-wider text-gray-900">{createdCode}</span>
-                  </div>
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-x-3 border-t border-gray-900/10 bg-gray-50 px-6 py-4 sm:px-8 sm:rounded-b-2xl">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="btn-primary"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </DialogPanel>
+          {/* The code under a hairline, not in a box of its own (nothing inside a card draws another card). */}
+          <div className={cn("mt-6 flex items-center justify-between border-t pt-6", cardDividerCls)}>
+            <span className={eyebrowCls}>Invite Code</span>
+            <span className="font-mono text-sm font-medium tracking-wider text-gray-900">{createdCode}</span>
+          </div>
         </div>
-      </div>
-    </Dialog>
+      )}
+    </Modal>
   );
 }
 
@@ -549,37 +454,27 @@ export default function Users({ user }: { user: AuthUser }) {
   }
 
   return (
-    <div className="page-wrapper">
+    <Page
+      heading="User Management"
+      subheading="Manage users, invite codes, and account access."
+      actions={
+        <ActionButton icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={() => setShowCreateModal(true)}>
+          New Invite
+        </ActionButton>
+      }
+    >
+      <CreateInviteModal
+        open={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onCreated={() => fetchData()}
+        adminUid={user.uid}
+      />
 
-      {showCreateModal && (
-        <CreateInviteModal
-          onClose={() => setShowCreateModal(false)}
-          onCreated={() => fetchData()}
-          adminUid={user.uid}
-        />
-      )}
-
-      {inviteToDelete && (
-        <DeleteInviteModal
-          invite={inviteToDelete}
-          busy={deletingInvite}
-          onCancel={() => !deletingInvite && setInviteToDelete(null)}
-          onConfirm={() => deleteInvite(inviteToDelete)}
-        />
-      )}
-
-      {/* Header */}
-      <PageHeader
-        heading="User Management"
-        subheading="Manage users, invite codes, and account access."
-        actions={
-          <button type="button" onClick={() => setShowCreateModal(true)} className="btn-primary">
-            <svg className="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-            </svg>
-            New Invite
-          </button>
-        }
+      <DeleteInviteModal
+        invite={inviteToDelete}
+        busy={deletingInvite}
+        onCancel={() => !deletingInvite && setInviteToDelete(null)}
+        onConfirm={() => deleteInvite(inviteToDelete)}
       />
 
       {loading ? (
@@ -588,135 +483,122 @@ export default function Users({ user }: { user: AuthUser }) {
         <div className="space-y-8">
 
           {/* ── Invite Codes ── */}
-          <SectionCard
+          <ListCard
             title="Invite codes"
             description="Codes for new people to sign up with."
             action={<Badge>{invitesList.length} total</Badge>}
-            bodyClassName="mt-6"
+            empty={<EmptyState icon={<Ticket />} title="No invites yet." />}
           >
-            <ul className={cn("-mb-4 divide-y border-t", cardDividerCls)}>
-              {invitesList.length === 0 ? (
-                <li className="py-10 text-center text-sm text-gray-500">No invites yet.</li>
-              ) : invitesList.map((invite) => {
-                const expiresAt = hasToDate(invite.expiresAt) ? invite.expiresAt.toDate() : null;
-                const isExpired = expiresAt && new Date() > expiresAt && !invite.used;
-                const invStatus = invite.used ? "used" : isExpired ? "expired" : "active";
-                const isPaid = invite.accountType === "paid";
+            {invitesList.map((invite) => {
+              const expiresAt = hasToDate(invite.expiresAt) ? invite.expiresAt.toDate() : null;
+              const isExpired = expiresAt && new Date() > expiresAt && !invite.used;
+              const invStatus = invite.used ? "used" : isExpired ? "expired" : "active";
+              const isPaid = invite.accountType === "paid";
 
-                return (
-                  <li key={invite.id} className="flex items-center justify-between gap-4 py-5">
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl ring-1 ring-gray-900/10 ${invStatus === "active" ? "text-gray-900" : "text-gray-400"}`}>
-                        {isPaid ? (
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
-                          </svg>
-                        ) : (
-                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="text-sm font-bold font-mono tracking-wider text-gray-900">{invite.id}</p>
-                          <Badge tone={isPaid ? "dark" : "neutral"}>{isPaid ? "Paid" : `Trial · ${invite.trialDays}d`}</Badge>
-                        </div>
-                        <p className="mt-0.5 truncate text-sm/6 text-gray-500">
-                          {expiresAt ? `Expires ${expiresAt.toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : "N/A"}
-                        </p>
-                      </div>
+              return (
+                <ListRow key={invite.id}>
+                  <div className="flex min-w-0 flex-1 items-center gap-4">
+                    <div className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-gray-900/10 [&_svg]:size-5", invStatus === "active" ? "text-gray-900" : "text-gray-400")}>
+                      {isPaid ? <CreditCard aria-hidden strokeWidth={1.5} /> : <Clock aria-hidden strokeWidth={1.5} />}
                     </div>
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      <Badge tone={invStatus === "active" ? "positive" : "neutral"}>{invStatus === "active" ? "Active" : invStatus === "used" ? "Used" : "Expired"}</Badge>
-                      {invStatus === "active" && (
-                        <ActionButton size="sm" variant="secondary" onClick={() => copyInvite(invite)}>
-                          {copiedId === invite.id ? "Copied" : "Copy invite"}
-                        </ActionButton>
-                      )}
-                      <button
-                        onClick={() => setInviteToDelete(invite)}
-                        title="Delete invite"
-                        aria-label={`Delete invite ${invite.id}`}
-                        className="flex size-8 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-red-600/5 hover:text-red-700"
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-medium font-mono tracking-wider text-gray-900">{invite.id}</p>
+                        <Badge tone={isPaid ? "dark" : "neutral"}>{isPaid ? "Paid" : `Trial · ${invite.trialDays}d`}</Badge>
+                      </div>
+                      <p className="mt-0.5 truncate text-sm/6 text-gray-500">
+                        {expiresAt ? `Expires ${expiresAt.toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : "N/A"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <Badge tone={invStatus === "active" ? "positive" : "neutral"}>{invStatus === "active" ? "Active" : invStatus === "used" ? "Used" : "Expired"}</Badge>
+                    {invStatus === "active" && (
+                      <ActionButton
+                        size="sm"
+                        variant="secondary"
+                        icon={copiedId === invite.id ? <Check className="size-4 shrink-0" aria-hidden /> : <Copy className="size-4 shrink-0" aria-hidden />}
+                        onClick={() => copyInvite(invite)}
                       >
-                        <TrashIcon className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </SectionCard>
+                        {copiedId === invite.id ? "Copied" : "Copy invite"}
+                      </ActionButton>
+                    )}
+                    <IconButton
+                      label={`Delete invite ${invite.id}`}
+                      title="Delete invite"
+                      icon={<Trash2 />}
+                      onClick={() => setInviteToDelete(invite)}
+                    />
+                  </div>
+                </ListRow>
+              );
+            })}
+          </ListCard>
 
           {/* ── Registered Users ── */}
-          {/* In the site's card (the owner, 2026-12-11: Last active and Deactivate moved from row to row). Every row has
-              the same four columns: the person, who is around (Online with its green dot, or "Active 3h ago", and
+          {/* In the site's list card (the owner, 2026-12-11: Last active and Deactivate moved from row to row). Every row
+              has the same four columns: the person, who is around (Online with its green dot, or "Active 3h ago", and
               where they last signed in: the owner, 2026-12-12), the account action, AI access. A row with no action
               keeps its column empty, so nothing shifts. */}
-          <SectionCard
+          <ListCard
             title="Registered users"
             description="Every account with access to JobWatch."
             action={<Badge>{usersList.length} {usersList.length === 1 ? "user" : "users"}</Badge>}
-            bodyClassName="mt-6"
+            empty={<EmptyState icon={<UserRound />} title="No users yet." />}
           >
-            {usersList.length === 0 ? (
-              <p className="py-10 text-center text-sm text-gray-500">No users yet.</p>
-            ) : (
-              <ul className={cn("-mb-4 divide-y border-t", cardDividerCls)}>
-                {usersList.map((u) => {
-                  const isOwner = u.id === ADMIN_UID;
-                  const hasAccess = isOwner || u.aiAccess === true;
-                  const status = u.accountStatus || "active";
-                  // Until the live documents arrive (or for an account with no record of its own): Auth's last sign-in.
-                  const live = presence[u.id];
-                  const seen: UserPresence = { lastSeenAt: live?.lastSeenAt ?? u.lastSignInTime ?? null, hasLiveSession: live?.hasLiveSession ?? false, location: live?.location ?? null };
-                  return (
-                    <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 py-5 sm:grid-cols-[minmax(0,1fr)_12rem_8rem_5.5rem]">
-                      <div className="flex min-w-0 items-center gap-4">
-                        <UserAvatar uid={u.id} avatarUrl={u.avatarUrl} name={u.fullName} email={u.email} size="md" className="rounded-xl ring-1 ring-gray-900/10" />
-                        <div className="min-w-0">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <p className="truncate text-sm/6 font-medium text-gray-900">{u.fullName || "Unnamed user"}</p>
-                            <AccountStatusBadge status={status} />
-                            {isOwner && <Badge>Owner</Badge>}
-                          </div>
-                          <p className="truncate text-sm/6 text-gray-500">{u.email || "No email"}</p>
-                          <Presence presence={seen} nowMs={nowMs} className="mt-1 sm:hidden" />
+            {usersList.map((u) => {
+              const isOwner = u.id === ADMIN_UID;
+              const hasAccess = isOwner || u.aiAccess === true;
+              const status = u.accountStatus || "active";
+              // Until the live documents arrive (or for an account with no record of its own): Auth's last sign-in.
+              const live = presence[u.id];
+              const seen: UserPresence = { lastSeenAt: live?.lastSeenAt ?? u.lastSignInTime ?? null, hasLiveSession: live?.hasLiveSession ?? false, location: live?.location ?? null };
+              return (
+                <ListRow key={u.id}>
+                  <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_12rem_8rem_5.5rem]">
+                    <div className="flex min-w-0 items-center gap-4">
+                      <UserAvatar uid={u.id} avatarUrl={u.avatarUrl} name={u.fullName} email={u.email} size="md" className="rounded-xl ring-1 ring-gray-900/10" />
+                      <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <p className="truncate text-sm/6 font-medium text-gray-900">{u.fullName || "Unnamed user"}</p>
+                          <AccountStatusBadge status={status} />
+                          {isOwner && <Badge>Owner</Badge>}
                         </div>
+                        <p className="truncate text-sm/6 text-gray-500">{u.email || "No email"}</p>
+                        <Presence presence={seen} nowMs={nowMs} className="mt-1 sm:hidden" />
                       </div>
+                    </div>
 
-                      <Presence presence={seen} nowMs={nowMs} className="hidden sm:block" />
+                    <Presence presence={seen} nowMs={nowMs} className="hidden sm:block" />
 
-                      <div className="col-start-2 row-start-1 flex justify-end sm:col-start-auto sm:row-start-auto">
-                        {(status === "pending" || status === "deactivated") ? (
-                          <ActionButton size="sm" variant="secondary" onClick={() => activateUser(u.id)}>Activate</ActionButton>
-                        ) : status === "active" && !isOwner ? (
-                          <ActionButton size="sm" variant="dangerOutline" onClick={() => deactivateUser(u.id)}>Deactivate</ActionButton>
-                        ) : null}
-                      </div>
+                    <div className="col-start-2 row-start-1 flex justify-end sm:col-start-auto sm:row-start-auto">
+                      {(status === "pending" || status === "deactivated") ? (
+                        <ActionButton size="sm" variant="secondary" onClick={() => activateUser(u.id)}>Activate</ActionButton>
+                      ) : status === "active" && !isOwner ? (
+                        <ActionButton size="sm" variant="dangerOutline" onClick={() => deactivateUser(u.id)}>Deactivate</ActionButton>
+                      ) : null}
+                    </div>
 
-                      <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:flex-col sm:items-end sm:justify-center sm:gap-1.5">
-                        <span className={cn("font-mono text-[11px] uppercase tracking-widest sm:order-2", hasAccess ? "text-gray-900" : "text-gray-400")}>
-                          {isOwner ? "Always on" : hasAccess ? "AI on" : "AI off"}
-                        </span>
-                        <Switch
-                          checked={hasAccess}
-                          onChange={() => toggleAiAccess(u.id, u.aiAccess)}
-                          disabled={isOwner}
-                          label={`AI access for ${u.email || u.id}`}
-                          title={isOwner ? "AI is always on for the owner's account" : undefined}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </SectionCard>
+                    <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:flex-col sm:items-end sm:justify-center sm:gap-1.5">
+                      <span className={cn("font-mono text-[11px] uppercase tracking-widest sm:order-2", hasAccess ? "text-gray-900" : "text-gray-400")}>
+                        {isOwner ? "Always on" : hasAccess ? "AI on" : "AI off"}
+                      </span>
+                      <Switch
+                        checked={hasAccess}
+                        onChange={() => toggleAiAccess(u.id, u.aiAccess)}
+                        disabled={isOwner}
+                        label={`AI access for ${u.email || u.id}`}
+                        title={isOwner ? "AI is always on for the owner's account" : undefined}
+                      />
+                    </div>
+                  </div>
+                </ListRow>
+              );
+            })}
+          </ListCard>
 
         </div>
       )}
-    </div>
+    </Page>
   );
 }

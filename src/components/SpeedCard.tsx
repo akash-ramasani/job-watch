@@ -6,6 +6,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "../firestore";
 import type { FirestoreDate } from "../types";
 import { LiveDot } from "./charts/ChartKit";
+import { DarkCard } from "./charts/DarkCard";
 
 // The stage clock (functions/lib/stageClock.cjs): minutes from a job being
 // published to the application being submitted, by stage, per board.
@@ -199,12 +200,8 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
     return () => { ro.disconnect(); anim?.cancel(); };
   }, [pace]);
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-[#1a1919] p-7 text-white sm:p-10">
-      {/* the hero's dot grid, faint, fading out to the left */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.14)_1px,transparent_1px)] [background-size:12px_12px] [mask-image:linear-gradient(110deg,transparent_25%,#000_90%)]" />
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-amber-500/25 blur-3xl" />
-
-      <div className="relative grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <DarkCard>
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div>
           <div className="flex items-center gap-3">
             <p className={`${eyebrow} text-white/50`}>Posted to submitted, typically</p>
@@ -290,7 +287,7 @@ function Journey({ all, week, dayKeys }: { all: BoardStats; week: (number | null
           </ol>
         </div>
       )}
-    </div>
+    </DarkCard>
   );
 }
 

@@ -7,8 +7,10 @@
 // and why, how the city was picked) is one click away, not in the way.
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
-import { panelIn, panelOut } from "../../lib/motion";
+import { Loader2 } from "lucide-react";
+import { ActionButton, EmptyState, cardDividerCls, cn } from "../kit";
+// (Not part of "../kit": see the note at the top of its index.ts.)
+import { Modal } from "../kit/Modal";
 import { emphasisRuns } from "../../lib/resumeLatex";
 import DownloadMenu from "./DownloadMenu";
 import { titleCase } from "../../lib/titleCase";
@@ -20,7 +22,6 @@ export type { MatchReport, TailoredResumeData, TailoredResumeState } from "../..
 interface Tone {
   text: string;
   bar: string;
-  bg: string;
   word: string;
 }
 
@@ -44,10 +45,10 @@ function Rich({ text }: { text: unknown }) {
 }
 
 function tone(pct: number | null): Tone {
-  if (pct == null) return { text: "text-gray-700", bar: "bg-gray-400", bg: "bg-gray-50", word: "" };
-  if (pct >= 75) return { text: "text-emerald-700", bar: "bg-emerald-500", bg: "bg-emerald-50", word: "Strong match" };
-  if (pct >= 50) return { text: "text-amber-700", bar: "bg-amber-500", bg: "bg-amber-50", word: "Partial match" };
-  return { text: "text-red-700", bar: "bg-red-500", bg: "bg-red-50", word: "Weak match" };
+  if (pct == null) return { text: "text-gray-700", bar: "bg-gray-400", word: "" };
+  if (pct >= 75) return { text: "text-emerald-700", bar: "bg-emerald-500", word: "Strong match" };
+  if (pct >= 50) return { text: "text-amber-700", bar: "bg-amber-500", word: "Partial match" };
+  return { text: "text-red-700", bar: "bg-red-500", word: "Weak match" };
 }
 
 function listPhrase(items: (string | undefined)[], max = 3): string {
@@ -131,12 +132,13 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
   const leftOut = [...(report?.removedBullets || []), ...(report?.trimmedBullets || [])];
 
   return (
-    <div className={`rounded-2xl ${t.bg} p-5`}>
+    // Plain content at the top of the dialog, not a tinted box of its own (nothing inside a card draws another card).
+    <div>
       <div className="flex items-baseline gap-3 flex-wrap">
-        <span className={`text-3xl font-black ${t.text}`}>{pct == null ? "—" : `${pct}%`}</span>
-        <span className={`text-sm font-bold ${t.text}`}>{t.word}</span>
+        <span className={`text-3xl font-medium tabular-nums ${t.text}`}>{pct == null ? "—" : `${pct}%`}</span>
+        <span className={`text-sm font-medium ${t.text}`}>{t.word}</span>
       </div>
-      <div className="mt-2 h-1.5 w-full rounded-full bg-white/70 overflow-hidden">
+      <div className="mt-2 h-1.5 w-full rounded-full bg-gray-900/10 overflow-hidden">
         <div className={`h-full ${t.bar}`} style={{ width: `${pct || 0}%` }} />
       </div>
       {report?.capNote && <p className={`mt-3 text-sm font-semibold ${t.text}`}>{report.capNote}.</p>}
@@ -148,9 +150,9 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
           Not on your resume: {listPhrase(gaps)}.
         </p>
       )}
-      <button type="button" onClick={() => setOpen((v) => !v)} className="mt-3 text-xs font-bold text-gray-700 hover:text-gray-900 underline underline-offset-2">
+      <ActionButton variant="link" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-3 underline">
         {open ? "Hide details" : "See details"}
-      </button>
+      </ActionButton>
 
       {open && (
         <div className="mt-4 space-y-4 text-sm">
@@ -199,86 +201,60 @@ export default function TailoredResumeModal({ state, contact, onClose, onRetry, 
   const { isOpen, job, loading, data, error }: Partial<TailoredResumeState> = state || {};
   const needsProfile = /no resume profile|no work experience/i.test(error || "");
 
+  const ready = !loading && !error && !!data?.resume;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: panelIn }}
-          exit={{ opacity: 0, transition: panelOut }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ scale: 0.96, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1, transition: panelIn }}
-            exit={{ scale: 0.96, opacity: 0, transition: panelOut }}
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Resume for ${job?.companyName || "this job"}`}
-            className="bg-white rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]"
-          >
-            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-gray-100">
-              <div className="min-w-0">
-                <h3 className="text-base font-bold text-gray-900 truncate">Your resume for {job?.companyName}</h3>
-                <p className="text-xs text-gray-500 truncate">{titleCase(job?.title)}</p>
-              </div>
-              <button type="button" onClick={onClose} className="p-1.5 -mr-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg" aria-label="Close">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+    <Modal
+      open={!!isOpen}
+      onClose={onClose}
+      size="xl"
+      title={<span className="block truncate">Your resume for {job?.companyName}</span>}
+      description={job?.title ? <span className="block truncate">{titleCase(job.title)}</span> : undefined}
+      footer={
+        ready ? (
+          <>
+            <ActionButton variant="ghost" onClick={onRetry} className="-ml-3 mr-auto">
+              Make a new version
+            </ActionButton>
+            <ActionButton variant="secondary" onClick={onClose}>Close</ActionButton>
+            <DownloadMenu primary up onPdf={onDownloadPdf} onTex={onDownloadTex} />
+          </>
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <div role="status">
+          <EmptyState
+            icon={<Loader2 className="animate-spin" />}
+            title="Tailoring your resume for this job…"
+            description="Takes about 15 seconds. Only things already on your resume are used."
+          />
+        </div>
+      ) : error ? (
+        needsProfile ? (
+          <EmptyState
+            title="Add your resume first"
+            description="We tailor it to each job, so we need it on your Profile page."
+            action={<Link href="/profile" onClick={onClose} className="btn-primary">Go to Profile</Link>}
+          />
+        ) : (
+          <EmptyState
+            title="Something went wrong"
+            description={error}
+            action={<ActionButton onClick={onRetry}>Try again</ActionButton>}
+          />
+        )
+      ) : data?.resume ? (
+        <div>
+          <MatchSummary report={data.matchReport} />
+          {/* The resume itself, drawn as a white sheet of paper under a hairline. */}
+          <div className={cn("mt-6 border-t pt-6", cardDividerCls)}>
+            <div className="border border-gray-900/10 bg-white px-6 py-5">
+              <ResumePreview resume={data.resume} contact={contact} />
             </div>
-
-            <div className="flex-1 overflow-y-auto px-6 py-5">
-              {loading ? (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <svg className="w-8 h-8 animate-spin text-neutral-900 mb-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
-                    <path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" fill="currentColor" className="opacity-75" />
-                  </svg>
-                  <p className="text-sm font-semibold text-gray-900">Tailoring your resume for this job…</p>
-                  <p className="text-xs text-gray-500 mt-1">Takes about 15 seconds. Only things already on your resume are used.</p>
-                </div>
-              ) : error ? (
-                <div className="py-10 text-center">
-                  {needsProfile ? (
-                    <>
-                      <p className="text-sm font-semibold text-gray-900">Add your resume first</p>
-                      <p className="text-sm text-gray-500 mt-1">We tailor it to each job, so we need it on your Profile page.</p>
-                      <Link href="/profile" onClick={onClose} className="btn-primary inline-block mt-4">Go to Profile</Link>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm font-semibold text-gray-900">Something went wrong</p>
-                      <p className="text-sm text-gray-500 mt-1">{error}</p>
-                      <button type="button" onClick={onRetry} className="btn-primary mt-4">Try again</button>
-                    </>
-                  )}
-                </div>
-              ) : data?.resume ? (
-                <div className="space-y-5">
-                  <MatchSummary report={data.matchReport} />
-                  <div className="rounded-xl ring-1 ring-gray-200 bg-white px-6 py-5 shadow-sm">
-                    <ResumePreview resume={data.resume} contact={contact} />
-                  </div>
-                </div>
-              ) : null}
-            </div>
-
-            {!loading && !error && data?.resume && (
-              <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-3">
-                <button type="button" onClick={onRetry} className="text-xs font-semibold text-gray-500 hover:text-gray-800">
-                  Make a new version
-                </button>
-                <div className="flex items-center gap-3">
-                  <button type="button" onClick={onClose} className="btn-secondary">Close</button>
-                  <DownloadMenu primary up onPdf={onDownloadPdf} onTex={onDownloadTex} />
-                </div>
-              </div>
-            )}
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+        </div>
+      ) : null}
+    </Modal>
   );
 }

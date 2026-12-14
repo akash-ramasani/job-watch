@@ -114,9 +114,9 @@ export function RowSkeleton({ tile = "size-11", right = 2, className = "px-6 py-
 
 /** A Jobs or Applications list row: px-6 py-5 with the 4px left accent, the company line (16px), the title (24px),
  *  the tags line (20px), and the buttons on the right (`right`: how many). */
-export function JobRowSkeleton({ right = 1 }: { right?: number }) {
+export function JobRowSkeleton({ right = 1, list = false }: { right?: number; /** In a ListCard: a ListRow's padding. */ list?: boolean }) {
   return (
-    <div className="border-l-4 border-transparent px-6 py-5">
+    <div className={list ? "px-4 py-4 sm:px-8" : "border-l-4 border-transparent px-6 py-5"}>
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex h-4 items-center gap-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-3 w-36" /></div>
