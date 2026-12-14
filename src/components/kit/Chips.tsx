@@ -42,9 +42,10 @@ export function RemovableChip({ children, onRemove, removeLabel, className }: { 
         aria-label={removeLabel}
         title={removeLabel}
         onClick={onRemove}
+        data-icon-motion="close"
         className="inline-flex size-4 shrink-0 items-center justify-center rounded text-gray-400 transition-colors hover:bg-gray-900/10 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-neutral-900"
       >
-        <X className="size-3.5" aria-hidden />
+        <X className="motion-icon size-3.5" aria-hidden />
       </button>
     </span>
   );

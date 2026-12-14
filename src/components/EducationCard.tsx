@@ -160,7 +160,7 @@ export default function EducationCard({
                       <IconButton size="sm" id={id("down")} label={`Move ${name || "this school"} down`} title="Move down" disabled={i >= schools.length - 1 || isBlankSchool(schools[i + 1])} onClick={() => move(i, 1)} icon={<ChevronDown aria-hidden />} />
                     </>
                   )}
-                  <ActionButton
+                  <ActionButton iconMotion="close"
                     variant="ghost"
                     size="sm"
                     aria-label={`Remove ${name || "this school"}`}
@@ -204,7 +204,7 @@ export default function EducationCard({
           );
         })}
         <div ref={addRef} className="col-span-full -mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <ActionButton variant="secondary" size="sm" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={addSchool}>
+          <ActionButton iconMotion="add" variant="secondary" size="sm" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={addSchool}>
             {filled ? "Add another school" : "Add school"}
           </ActionButton>
           {!schools.length && <p className={cn(hintCls, "mt-0")}>No schools yet.</p>}

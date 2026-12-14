@@ -73,7 +73,7 @@ export function Modal({
                 <DialogTitle as="h2" className={cardTitleCls}>{title}</DialogTitle>
                 {description && <Description className={cardDescriptionCls}>{description}</Description>}
               </div>
-              {dismissible && <IconButton label="Close" icon={<X />} size="sm" onClick={onClose} className="-mr-2 -mt-1" />}
+              {dismissible && <IconButton label="Close" icon={<X />} motion="close" size="sm" onClick={onClose} className="-mr-2 -mt-1" />}
             </div>
             <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 pb-6 sm:px-8", children ? "pt-4" : "pt-2", bodyClassName)}>
               {children}

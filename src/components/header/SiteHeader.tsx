@@ -199,12 +199,13 @@ export default function SiteHeader({
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}
+              data-icon-motion="press"
               aria-label="Toggle menu"
               aria-expanded={open}
               aria-controls="site-menu"
               className={`p-2 ${at.hidden}`}
             >
-              {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+              {open ? <X className="motion-icon h-6 w-6" /> : <Menu className="motion-icon h-6 w-6" />}
             </button>
           </div>
         </nav>
@@ -248,14 +249,14 @@ export default function SiteHeader({
                 // shows its icon there, the one the account menu uses, and keeps its name for screen readers.
                 const inner = b.icon ? (
                   <>
-                    <span aria-hidden className="hidden max-[360px]:inline-flex">{b.icon}</span>
+                    <span aria-hidden className="hidden max-[360px]:inline-flex"><span className="motion-icon">{b.icon}</span></span>
                     <span className="max-[360px]:sr-only">{b.label}</span>
                   </>
                 ) : b.label;
                 return b.href ? (
-                  <Link key={b.label} href={b.href} onClick={close} title={b.label} className={cls}>{inner}</Link>
+                  <Link key={b.label} href={b.href} onClick={close} title={b.label} data-icon-motion="press" className={cls}>{inner}</Link>
                 ) : (
-                  <button key={b.label} type="button" onClick={() => { b.onClick?.(); close(); }} title={b.label} className={cls}>{inner}</button>
+                  <button key={b.label} type="button" onClick={() => { b.onClick?.(); close(); }} title={b.label} data-icon-motion="press" className={cls}>{inner}</button>
                 );
               })}
             </div>

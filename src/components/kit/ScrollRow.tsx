@@ -76,10 +76,11 @@ export function ScrollRow({ children, className, rowClassName, current }: {
         type="button"
         tabIndex={-1}
         data-scroll={dir < 0 ? "left" : "right"}
+        data-icon-motion={dir < 0 ? "back" : "forward"}
         onClick={() => move(dir)}
         className="pointer-events-auto flex size-8 items-center justify-center rounded-full border border-gray-900/15 bg-page text-gray-900 shadow-sm transition-colors hover:border-gray-900/30 hover:bg-gray-900/5 active:bg-gray-900/10"
       >
-        {dir < 0 ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}
+        {dir < 0 ? <ChevronLeft className="motion-icon size-4" /> : <ChevronRight className="motion-icon size-4" />}
       </button>
     </div>
   );

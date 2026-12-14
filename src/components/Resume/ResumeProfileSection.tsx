@@ -217,11 +217,11 @@ function BulletList({ value, onChange, label, addLabel = "Add a bullet", placeho
                 }
               }}
             />
-            <IconButton size="sm" onClick={() => emit(list.length > 1 ? list.filter((_, j) => j !== i) : [""])} className="mt-[7px]" label={`Remove bullet ${i + 1}`} title="Remove bullet" icon={<X aria-hidden />} />
+            <IconButton motion="close" size="sm" onClick={() => emit(list.length > 1 ? list.filter((_, j) => j !== i) : [""])} className="mt-[7px]" label={`Remove bullet ${i + 1}`} title="Remove bullet" icon={<X aria-hidden />} />
           </div>
         ))}
       </div>
-      <ActionButton variant="ghost" size="sm" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={() => { emit([...list, ""]); focusAt(list.length); }} className="mt-2">
+      <ActionButton iconMotion="add" variant="ghost" size="sm" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={() => { emit([...list, ""]); focusAt(list.length); }} className="mt-2">
         {addLabel}
       </ActionButton>
     </div>
@@ -265,7 +265,7 @@ function Block({ id, tag, extra, name, noun, blank, canMove, first, last, onMove
               <IconButton size="sm" id={`${id}-down`} label={`Move ${called} down`} title="Move down" disabled={last} onClick={() => onMove(1)} icon={<ChevronDown aria-hidden />} />
             </>
           )}
-          <ActionButton variant="ghost" size="sm" aria-label={`Remove ${called}`} title="Remove" icon={<X className="size-4 shrink-0" aria-hidden />} className="max-sm:px-2" onClick={onRemove}>
+          <ActionButton iconMotion="close" variant="ghost" size="sm" aria-label={`Remove ${called}`} title="Remove" icon={<X className="size-4 shrink-0" aria-hidden />} className="max-sm:px-2" onClick={onRemove}>
             <span className="max-sm:sr-only">Remove</span>
           </ActionButton>
         </div>
@@ -280,7 +280,7 @@ function Block({ id, tag, extra, name, noun, blank, canMove, first, last, onMove
 function AddRow({ onClick, children, empty }: { onClick: () => void; children: ReactNode; empty?: string }) {
   return (
     <div className="col-span-full -mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-      <ActionButton variant="secondary" size="sm" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={onClick}>{children}</ActionButton>
+      <ActionButton iconMotion="add" variant="secondary" size="sm" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={onClick}>{children}</ActionButton>
       {empty && <p className={cn(hintCls, "mt-0")}>{empty}</p>}
     </div>
   );
@@ -544,7 +544,7 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
                       value={g.text ?? g.skills.join(", ")}
                       onChange={(e) => setGroups(groups.map((x, i) => (i === gi ? { ...x, text: e.target.value, skills: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) } : x)))}
                     />
-                    <IconButton size="sm" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} label={`Remove ${g.label || `group ${gi + 1}`}`} title="Remove group" icon={<X aria-hidden />} />
+                    <IconButton motion="close" size="sm" onClick={() => setGroups(groups.filter((_, i) => i !== gi))} label={`Remove ${g.label || `group ${gi + 1}`}`} title="Remove group" icon={<X aria-hidden />} />
                   </div>
                 </div>
               ))}
@@ -644,10 +644,11 @@ export default function ResumeProfileSection({ saved, contact = {}, onReadFile, 
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); importFile(e.dataTransfer.files?.[0]); }}
           onClick={() => fileRef.current?.click()}
+          data-icon-motion="upload"
           className="cursor-pointer rounded-sm border border-dashed border-gray-900/25 px-6 py-10 text-center transition-colors hover:border-gray-900/50 hover:bg-gray-900/[0.02]"
         >
           <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full border border-gray-900/15 text-gray-900">
-            <Upload className="size-5" aria-hidden />
+            <Upload className="motion-icon size-5" aria-hidden />
           </div>
           <p className={groupTitleCls}>Add your resume</p>
           <p className={groupDescriptionCls}>Drop a PDF or Word file here, or click to choose one</p>

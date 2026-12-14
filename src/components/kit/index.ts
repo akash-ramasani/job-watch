@@ -5,7 +5,7 @@
 // own files ("./Dropdown", "./Modal", "./ConfirmDialog", "./Reveal"), as the Profile page does; listed here, they were part of every
 // page, the landing page and the sign-in form included (about 80 KB compressed).
 export * from "./tokens";
-export { ActionButton, SubmitButton } from "./ActionButton";
+export { ActionButton, SubmitButton, type IconMotion } from "./ActionButton";
 export { TextInput, Textarea } from "./fields";
 export { SuggestInput, type Suggestion } from "./SuggestInput";
 export { Checkbox } from "./Checkbox";

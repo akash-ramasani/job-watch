@@ -4,6 +4,9 @@ import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "./tokens";
 
+/** The kinds of icon motion (src/index.css, "Icon motion on buttons"). */
+export type IconMotion = "forward" | "back" | "external" | "download" | "upload" | "add" | "refresh" | "copy" | "delete" | "close" | "press";
+
 type Variant = "primary" | "secondary" | "danger" | "dangerOutline" | "ghost" | "link";
 
 const base =
@@ -33,6 +36,8 @@ export function ActionButton({
   children,
   type = "button",
   ref,
+  iconMotion,
+  trailingIcon,
   ...props
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   variant?: Variant;
@@ -43,19 +48,25 @@ export function ActionButton({
   loadingLabel?: ReactNode;
   /** For a dialog's initialFocus. */
   ref?: Ref<HTMLButtonElement>;
+  /** How the icon moves on hover (src/index.css, "Icon motion on buttons"): forward, external, download, add... */
+  iconMotion?: IconMotion;
+  /** An icon after the label (an arrow for forward or external). */
+  trailingIcon?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <button
       ref={ref}
+      data-icon-motion={iconMotion}
       type={type}
       {...props}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(base, variantCls[variant], variant !== "link" && sizeCls[size], className)}
     >
-      {loading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden /> : icon}
+      {loading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden /> : icon ? <span className="motion-icon inline-flex">{icon}</span> : null}
       {loading ? (loadingLabel ?? children) : children}
+      {trailingIcon && !loading ? <span className="motion-icon inline-flex">{trailingIcon}</span> : null}
     </button>
   );
 }

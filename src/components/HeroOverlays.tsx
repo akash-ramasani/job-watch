@@ -92,8 +92,8 @@ export default function HeroOverlays({ user, userMeta }: HeroOverlaysProps) {
                 transition={{ ...panelIn, delay: 0.12 }}
                 className="pointer-events-auto border border-foreground/10 bg-background/80 backdrop-blur-xl px-4 py-2 font-mono text-sm text-foreground flex items-center gap-2"
               >
-                <Link href="/feeds" className="hover:underline underline-offset-4">
-                  Add your first company in 30 seconds →
+                <Link href="/feeds" data-icon-motion="forward" className="hover:underline underline-offset-4">
+                  Add your first company in 30 seconds <span aria-hidden className="motion-icon">→</span>
                 </Link>
               </motion.div>
             )}

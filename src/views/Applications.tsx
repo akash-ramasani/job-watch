@@ -223,7 +223,7 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
         </div>
       </button>
       {canRetry && (
-        <ActionButton variant="secondary" size="sm" className="shrink-0" icon={<RotateCw className="size-3.5" aria-hidden />} loading={retrying} loadingLabel="Retrying…" onClick={() => onRetry(a)}>Retry</ActionButton>
+        <ActionButton iconMotion="refresh" variant="secondary" size="sm" className="shrink-0" icon={<RotateCw className="size-3.5" aria-hidden />} loading={retrying} loadingLabel="Retrying…" onClick={() => onRetry(a)}>Retry</ActionButton>
       )}
       <button type="button" tabIndex={-1} aria-hidden onClick={() => onToggle(a.id, isOpen)} className="flex shrink-0 items-center self-stretch py-5 pl-4 pr-6">
         <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-gray-400 transition-transform", isOpen && "rotate-180 text-gray-900")} />
@@ -261,17 +261,17 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
 
               <div className="flex flex-wrap items-center gap-3">
                 {rec.jobUrl && (
-                  <a href={rec.jobUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-gray-900 px-6 text-sm font-medium text-page hover:bg-gray-900/90">
-                    Open application <ArrowUpRight className="size-4" aria-hidden />
+                  <a href={rec.jobUrl} target="_blank" rel="noopener noreferrer" data-icon-motion="external" className="inline-flex h-10 items-center gap-2 rounded-full bg-gray-900 px-6 text-sm font-medium text-page hover:bg-gray-900/90">
+                    Open application <ArrowUpRight className="motion-icon size-4" aria-hidden />
                   </a>
                 )}
-                <ActionButton variant="secondary" icon={<FileText className="size-4" aria-hidden />} loading={downloading} loadingLabel="Opening resume…" onClick={() => onDownload(rec)}>
+                <ActionButton iconMotion="external" variant="secondary" icon={<FileText className="size-4" aria-hidden />} loading={downloading} loadingLabel="Opening resume…" onClick={() => onDownload(rec)}>
                   Open resume
                 </ActionButton>
-                <ActionButton variant="secondary" icon={<Copy className="size-4" aria-hidden />} loading={copying} loadingLabel="Copying…" onClick={() => onCopy(rec)}>
+                <ActionButton iconMotion="copy" variant="secondary" icon={<Copy className="size-4" aria-hidden />} loading={copying} loadingLabel="Copying…" onClick={() => onCopy(rec)}>
                   Copy job description
                 </ActionButton>
-                {canRetry && <ActionButton variant="secondary" icon={<RotateCw className="size-4" aria-hidden />} loading={retrying} loadingLabel="Retrying…" onClick={() => onRetry(a)}>Retry</ActionButton>}
+                {canRetry && <ActionButton iconMotion="refresh" variant="secondary" icon={<RotateCw className="size-4" aria-hidden />} loading={retrying} loadingLabel="Retrying…" onClick={() => onRetry(a)}>Retry</ActionButton>}
                 {canResolve && <ActionButton variant="secondary" onClick={() => onStatus(target, "submitted")}>Mark submitted</ActionButton>}
                 {canResolve && <ActionButton variant="ghost" onClick={() => onStatus(target, "dismissed")}>{second ? "Drop this try" : "Dismiss"}</ActionButton>}
               </div>
@@ -306,8 +306,8 @@ const AppRow = memo(function AppRow({ a: row, full: whole, isOpen, showBadge, do
                               {x.note && <span className="mt-0.5 block text-red-600">{x.note}</span>}
                             </p>
                           ) : x.type === "file" && /resume|cv/i.test(x.label) ? (
-                            <button type="button" onClick={() => onDownload(rec)} disabled={downloading} className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
-                              {x.answer || "Resume"} <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
+                            <button type="button" onClick={() => onDownload(rec)} disabled={downloading} data-icon-motion="external" className="inline-flex items-center gap-1.5 break-all text-left text-gray-900 underline decoration-gray-900/30 underline-offset-4 hover:decoration-gray-900 disabled:opacity-50">
+                              {x.answer || "Resume"} <ArrowUpRight className="motion-icon size-3.5 shrink-0" aria-hidden />
                             </button>
                           ) : (
                             <>

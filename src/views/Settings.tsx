@@ -292,7 +292,7 @@ export default function Settings({ user, userMeta }: SettingsProps) {
                 readOnlyStyle
                 className="min-w-0 flex-1 font-mono"
               />
-              <ActionButton
+              <ActionButton iconMotion="copy"
                 variant="secondary"
                 className="h-[38px] shrink-0"
                 icon={<Copy className="size-4 shrink-0" aria-hidden />}

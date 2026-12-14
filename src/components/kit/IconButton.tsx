@@ -1,6 +1,7 @@
 "use client";
 
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import type { IconMotion } from "./ActionButton";
 import { cn } from "./tokens";
 
 // A round button that is only an icon: close, filter, copy, refresh, more. Its name is required, because the icon
@@ -35,6 +36,7 @@ export function IconButton({
   title,
   type = "button",
   ref,
+  motion,
   ...props
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   /** What the button does ("Close", "Show filters"). */
@@ -45,17 +47,20 @@ export function IconButton({
   /** Pressed or open (a filter panel that is showing): drawn in ink. */
   active?: boolean;
   ref?: Ref<HTMLButtonElement>;
+  /** How the icon moves on hover (src/index.css, "Icon motion on buttons"). */
+  motion?: IconMotion;
 }) {
   return (
     <button
       ref={ref}
       type={type}
       aria-label={label}
+      data-icon-motion={motion}
       title={title ?? label}
       className={cn(base, sizeCls[size], active ? "border border-gray-900 bg-gray-900 text-page hover:bg-gray-900/90" : variantCls[variant], className)}
       {...props}
     >
-      {icon}
+      <span className="motion-icon inline-flex">{icon}</span>
     </button>
   );
 }

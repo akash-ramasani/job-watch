@@ -640,10 +640,11 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                 key={c}
                 type="button"
                 onClick={() => unhideCompany(c)}
+                data-icon-motion="close"
                 className="inline-flex items-center gap-1 border border-gray-900/10 px-2 py-0.5 font-mono text-xs text-gray-900/70 transition-colors duration-120 ease-out hover:border-gray-900/30 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
                 title={`Show ${c} jobs again`}
               >
-                {c} <X aria-hidden className="size-3" />
+                {c} <X aria-hidden className="motion-icon size-3" />
               </button>
             ))}
           </div>
@@ -775,9 +776,9 @@ export default function Jobs({ user, userMeta, preferences }: JobsProps) {
                       const comp = companies.find((c) => c.id === key);
                       const label = comp?.companyName || key;
                       return (
-                        <ToggleChip key={key} pressed onClick={() => toggleCompany(key)} className="gap-2 whitespace-nowrap">
+                        <ToggleChip key={key} pressed onClick={() => toggleCompany(key)} data-icon-motion="close" className="gap-2 whitespace-nowrap">
                           {label}
-                          <X aria-hidden className="size-3.5" />
+                          <X aria-hidden className="motion-icon size-3.5" />
                         </ToggleChip>
                       );
                     })}

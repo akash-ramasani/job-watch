@@ -40,10 +40,11 @@ export default function DownloadMenu({ onPdf, onTex, disabled = false, primary =
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
+        data-icon-motion="download"
         className={`${primary ? "btn-primary" : "btn-secondary"} inline-flex items-center gap-1.5 disabled:opacity-50`}
       >
         {label}
-        <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+        <svg className="motion-icon h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clipRule="evenodd" />
         </svg>
       </button>

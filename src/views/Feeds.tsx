@@ -913,8 +913,8 @@ export default function Feeds({ user }: { user: AuthUser }) {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-0.5">
-                    <IconButton size="sm" label="Copy feed URL" icon={<Copy aria-hidden />} onClick={() => copyToClipboard(feed.url)} />
-                    <IconButton
+                    <IconButton motion="copy" size="sm" label="Copy feed URL" icon={<Copy aria-hidden />} onClick={() => copyToClipboard(feed.url)} />
+                    <IconButton motion="delete"
                       size="sm"
                       label="Archive feed"
                       icon={<Archive aria-hidden />}

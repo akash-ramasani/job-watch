@@ -229,8 +229,9 @@ a[role="button"]:active,
   @apply transition-transform duration-120 ease-out group-hover:scale-110;
 }
 
+/* (Older helper: arrows now use data-icon-motion="forward" and .motion-icon, below.) */
 .icon-slide {
-  @apply transition-transform duration-120 ease-out group-hover:translate-x-0.5;
+  @apply transition-transform duration-150 ease-[cubic-bezier(0.25,1,0.5,1)] group-hover:translate-x-1;
 }
 
 /* 5. Custom Utilities: For horizontal scrollable company filters */
@@ -461,6 +462,44 @@ input[type="password"]:not(:placeholder-shown) { font-family: Verdana, "Segoe UI
 .grow-x { transform-origin: left center; animation: grow-x var(--dur-3) var(--ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .grow-x { animation-name: fade-in; } }
 
+/* ── Icon motion on buttons (the owner, 2026-12-13) ──
+   Only the icon moves, never the label, and the button keeps its size: the icon is translated or turned (transform
+   only), over 150ms on cubic-bezier(0.25, 1, 0.5, 1), and comes back the same way when the pointer leaves. The
+   button says which motion with data-icon-motion; the icon that moves carries .motion-icon. One motion per kind of
+   button, so similar buttons move alike:
+     forward   an arrow to the right (calls to action, "Add your first company")      4px right
+     back      a chevron to the left (a tab row's scroll button)                     4px left
+     external  an arrow up and to the right (opens another site or a file)           4px up and right
+     download  an arrow or chevron down (Download)                                   4px down
+     upload    an arrow up (upload a resume)                                         4px up
+     add       a plus                                                                a quarter turn
+     refresh   a circular arrow (Retry, Make a new version)                          a half turn
+     copy      two sheets                                                            lifts 2px
+     delete    a bin or an archive box                                               tips 12deg
+     close     a cross (close a dialog, remove a chip)                               a quarter turn
+     press     the phone menu's icon buttons: no hover on a phone, so the icon sinks to 85% while pressed
+   With a mouse the motion plays on hover and on keyboard focus; a disabled button does not move; reduced motion
+   keeps every icon still. */
+:root { --icon-motion: 150ms cubic-bezier(0.25, 1, 0.5, 1); }
+[data-icon-motion] .motion-icon { transition: transform var(--icon-motion); }
+[data-icon-motion] span.motion-icon { display: inline-flex; }
+@media (hover: hover) {
+  [data-icon-motion]:is(:hover, :focus-visible):not(:disabled):not([aria-disabled="true"]) .motion-icon { transform: var(--icon-to); }
+}
+[data-icon-motion]:focus-visible:not(:disabled) .motion-icon { transform: var(--icon-to); }
+[data-icon-motion="forward"] { --icon-to: translateX(4px); }
+[data-icon-motion="back"] { --icon-to: translateX(-4px); }
+[data-icon-motion="external"] { --icon-to: translate(2.83px, -2.83px); }
+[data-icon-motion="download"] { --icon-to: translateY(4px); }
+[data-icon-motion="upload"] { --icon-to: translateY(-4px); }
+[data-icon-motion="add"] { --icon-to: rotate(90deg); }
+[data-icon-motion="refresh"] { --icon-to: rotate(180deg); }
+[data-icon-motion="copy"] { --icon-to: translateY(-2px); }
+[data-icon-motion="delete"] { --icon-to: rotate(-12deg); }
+[data-icon-motion="close"] { --icon-to: rotate(90deg); }
+[data-icon-motion="press"] { --icon-to: none; }
+[data-icon-motion="press"]:active:not(:disabled) .motion-icon { transform: scale(0.85); }
+
 /* ── Reduced motion, everywhere (rule 4): the fade stays, the travel goes ──
    Transitions keep their opacity and colour changes and drop transform, so a menu, a dialog or a toast still fades
    in but no longer slides or grows. Endless decorative loops stop (the moving gradient, the bouncing and pinging
@@ -472,4 +511,5 @@ input[type="password"]:not(:placeholder-shown) { font-family: Verdana, "Segoe UI
   }
   html { scroll-behavior: auto !important; }
   .animate-bounce, .animate-ping, .hero-gradient, .animate-marquee, .animate-marquee-reverse, .animate-wave { animation: none !important; }
+  [data-icon-motion] .motion-icon { transform: none !important; }
 }

@@ -277,7 +277,7 @@ function CreateInviteModal({ open, onClose, onCreated, adminUid }: CreateInviteM
             <label htmlFor="invite-link" className={cn(eyebrowCls, "block")}>Signup Link</label>
             <div className="mt-2 flex items-center gap-2">
               <input id="invite-link" value={link} readOnly className={cn(readOnlyInputCls, "min-w-0 flex-1 font-mono text-xs")} />
-              <ActionButton
+              <ActionButton iconMotion="copy"
                 variant={copied ? "secondary" : "primary"}
                 className="h-[38px] shrink-0"
                 icon={copied ? <Check className="size-4 shrink-0" aria-hidden /> : <Copy className="size-4 shrink-0" aria-hidden />}
@@ -458,7 +458,7 @@ export default function Users({ user }: { user: AuthUser }) {
       heading="User Management"
       subheading="Manage users, invite codes, and account access."
       actions={
-        <ActionButton icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={() => setShowCreateModal(true)}>
+        <ActionButton iconMotion="add" icon={<Plus className="size-4 shrink-0" aria-hidden />} onClick={() => setShowCreateModal(true)}>
           New Invite
         </ActionButton>
       }
@@ -514,7 +514,7 @@ export default function Users({ user }: { user: AuthUser }) {
                   <div className="flex shrink-0 items-center gap-3">
                     <Badge tone={invStatus === "active" ? "positive" : "neutral"}>{invStatus === "active" ? "Active" : invStatus === "used" ? "Used" : "Expired"}</Badge>
                     {invStatus === "active" && (
-                      <ActionButton
+                      <ActionButton iconMotion="copy"
                         size="sm"
                         variant="secondary"
                         icon={copiedId === invite.id ? <Check className="size-4 shrink-0" aria-hidden /> : <Copy className="size-4 shrink-0" aria-hidden />}
@@ -523,7 +523,7 @@ export default function Users({ user }: { user: AuthUser }) {
                         {copiedId === invite.id ? "Copied" : "Copy invite"}
                       </ActionButton>
                     )}
-                    <IconButton
+                    <IconButton motion="delete"
                       label={`Delete invite ${invite.id}`}
                       title="Delete invite"
                       icon={<Trash2 />}
