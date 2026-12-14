@@ -6,7 +6,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).
-  Fixed in `lib/eligibility.cjs`; 27 saved jobs flagged; no other of them was applied to. `npm test` has 26 failures
+  Fixed in `lib/eligibility.cjs`; 27 saved jobs flagged; no other of them was applied to. Same day, GRVTY's AI/ML
+  Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
+  (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 13 at 03:17 PT (nightly
   audit), and the extension is **1.12.151** (reload it).
