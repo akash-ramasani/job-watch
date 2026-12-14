@@ -230,3 +230,29 @@ test("form questions: DACA among the US statuses still leaves no answer for a vi
   assert.deepEqual(formEligibility(q(list)), ["citizen"]);
   assert.deepEqual(formEligibility(q([...list, "None of the above"])), []);
 });
+
+test("a clearance held now with SCI or upgrade eligibility on top is still a clearance (Onebrief, 2026-12-14)", () => {
+  for (const s of [
+    " - Top Secret clearance with SCI eligibility. ",
+    "- Active Top Secret clearance with SCI eligibility.",
+    "Required: Top Secret clearance with eligibility for SCI",
+    "Required: Secret clearance with eligibility for TS upgrade",
+    "- You hold a current Top Secret clearance with eligibility for SCI and have the ability to access DOD facilities and installations.",
+    "- Current Top Secret clearance with eligibility for SCI, ability to access DoD facilities, and readiness to travel.",
+    "- You hold a current Secret clearance with eligibility for upgrade to Top Secret and have the ability to access DOD facilities.",
+    "An active Top Secret clearance is required, with the ability to obtain SCI eligibility.",
+    "- Active Top Secret clearance, with the ability to obtain SCI eligibility.",
+    "- Active Secret security clearance.",
+  ]) assert.deepEqual(flagsOf(s), ["clearance"], s);
+  for (const s of [
+    "- Ability to obtain a SECRET clearance",
+    "Ability to obtain a TS clearance with SCI eligibility.",
+    "Candidates must be eligible for a Top Secret clearance.",
+    "Current Top Secret clearance with SCI eligibility is a plus.",
+    "An active Secret clearance is preferred.",
+    "We support customers who hold a current Top Secret clearance.",
+    "Current TS/SCI clearance, or willingness to acquire one.",
+    "Active TS/SCI clearance, or ability to be fast-tracked for one",
+  ]) assert.deepEqual(flagsOf(s), [], s);
+  assert.deepEqual(flagsOf("Active TS/SCI clearance; willingness to take a polygraph exam"), ["clearance"]);
+});

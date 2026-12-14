@@ -100,6 +100,10 @@ const PHRASES = {
     // "…-Federal, Security Clearance", "…, Networking w/ active TS/SCI", "… - Must have active Secret clearance".
     re(`,\\s*(?:active |current )?(?:security clearance|ts\\/{1,2}sci|top secret)(?: required)?\\s*\\.?$`),
     re(`\\bw(?:ith|\\/)\\s*(?:an? )?(?:active|current) (?:ts\\/{1,2}sci|top secret|secret)(?:\\s+clearance)?\\s*(?=$|[-–—|,(.)])`),
+    // Onebrief, 2026-12-14: "Required: Top Secret clearance", "You hold a current Top Secret clearance",
+    // "Current Top Secret clearance, ability to access DoD facilities".
+    re(`\\brequired:\\s*(?:an? )?(?:active |current )?(?:us |u\\.s\\. )?(?:ts\\/sci|top secret|secret)(?: security)? clearance\\b`),
+    re(`^(?:[-•*]\\s*)?(?:you (?:must )?(?:hold|have|possess) )?(?:an? )?(?:active|current) (?:us |u\\.s\\. )?(?:ts\\/sci|top secret|secret)(?: security)? clearance\\b`),
   ],
   no_sponsorship: [
     re(`\\b(?:unable|not able|cannot|can ?not|can't|won't|will not|do not|does not|don't|doesn't|is not|are not|aren't|isn't|must not|should not)\\b[^.;]{0,70}\\bsponsor(?:ships?|ing|ed)?\\b`),
@@ -134,9 +138,13 @@ const SOFT = /\b(preferred|a plus|is a plus|nice to have|desired|desirable|bonus
 const HEDGES = /\b(may|might|could|possibly|(?:for|in|to) certain|certain (?:roles|positions|other|restricted|jobs|assignments|programs|projects)|if required (?:for|by)|work[- ]study|some roles|some positions|positions with|roles with|remote roles|every role|every candidate|all roles|case[- ]by[- ]case|unless|usually|typically|generally|uncleared|are welcome|is welcome)\b/i;
 const SOFT_BY_KIND = {
   citizen: /\bnot (?:be )?required to be (?:a )?(?:us|u\.s\.) citizen\b|\brequired for tenure\b/i,
-  clearance: /\b(ability to obtain|able to obtain|eligib\w* (?:to|for)|obtain and maintain|willing(?:ness)? to obtain|or have the ability|clearance required:?\s*none|public trust)\b/i,
+  clearance: /\b(ability to obtain|able to obtain|eligib\w* (?:to|for)|obtain and maintain|willing(?:ness)? to (?:obtain|acquire)|fast[- ]tracked|or have the ability|clearance required:?\s*none|public trust)\b/i,
   no_sponsorship: /\b((?:cpt|opt|f-?1)\b[^.;]{0,25}\b(?:is |are )?(?:accepted|welcome|eligible|ok)|no (?:visa |immigration )?sponsorship (?:is )?(?:required|needed) for|we (?:do|can|will|are able to) (?:offer|provide|sponsor|support)|(?<!no (?:visa |immigration )?)sponsorship (?:is )?(?:available|offered|provided)(?! for this)|visa sponsorship: ?yes|open to sponsor|will consider sponsor|sponsored programs?|sponsor(?:ed|s)? (?:events?|programs?|research|projects?|by)|corporate sponsor|executive sponsor)\b/i,
 };
+// Eligibility for SCI or an upgrade on top of a clearance already held is no way in: "Top Secret clearance with SCI
+// eligibility" still requires the Top Secret (Onebrief, 2026-12-14: applied to). Removed before a clearance line
+// is read, so "eligib… for" softens only a clearance still to be obtained.
+const HELD_PLUS_ELIGIBILITY = /,?\s*\bwith (?:the )?(?:ability to obtain )?(?:(?:sci|ts|top secret) eligibility|eligibility for (?:an? )?(?:(?:sci|ts|top secret)(?: upgrade| access)?|upgrade(?: to (?:sci|ts|top secret))?))\b/gi;
 // A citizenship line that also accepts visa holders doesn't rule them out.
 // "Or be eligible to obtain the required authorizations from the U.S. Department of State" (an export licence) is
 // NOT a way in: employers do not get one to hire someone on a visa, and SpaceX's 3,373 postings all carry that
@@ -182,7 +190,8 @@ function eligibilityOf(description) {
     }
     if (SOFT.test(sentence) || HEDGES.test(sentence)) continue;
     for (const [flag, patterns] of Object.entries(PHRASES)) {
-      if (evidence[flag] || SOFT_BY_KIND[flag].test(sentence) || !patterns.some((p) => p.test(sentence))) continue;
+      const s = flag === "clearance" ? sentence.replace(HELD_PLUS_ELIGIBILITY, "") : sentence;
+      if (evidence[flag] || SOFT_BY_KIND[flag].test(s) || !patterns.some((p) => p.test(s))) continue;
       if (flag === "citizen" && otherWayIn(sentence)) continue;
       // Green-card sponsorship not offered still leaves a work visa (Nebraska:
       // "not eligible for employment-based permanent residency sponsorship").
