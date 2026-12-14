@@ -4,6 +4,10 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
+  Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).
+  Fixed in `lib/eligibility.cjs`; 27 saved jobs flagged; no other of them was applied to. `npm test` has 26 failures
+  that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 13 at 03:17 PT (nightly
   audit), and the extension is **1.12.151** (reload it).
 - **Auto-apply** submitted 6 applications in the 24 hours to the Dec 13 audit (3 automatic, 3 started by hand), all on
