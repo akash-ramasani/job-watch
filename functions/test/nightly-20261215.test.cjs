@@ -89,3 +89,13 @@ test("Supabase: 'Passport Country' is the country of citizenship", async () => {
   assert.equal((await eng()).classifyQuestion(q), "citizenshipCountry");
   assert.deepEqual(await vals(q), ["India"]);
 });
+
+// Thermo Fisher (Workday): the countries only in the options, ticked from the Profile's citizenship.
+test("Thermo Fisher: 'which, if any, where you are a citizen' with country boxes is answered from the Profile", async () => {
+  const opts = ["Cuba", "Syria", "North Korea", "Iran", "Sudan", "None of these"];
+  const q = sel("Please indicate which, if any, where you are a citizen.", opts, "multi_value_multi_select");
+  assert.equal((await eng()).classifyQuestion(q), "sanctionedCountry");
+  assert.deepEqual(await vals(q), ["None of these"]);
+  assert.deepEqual(await vals(q, { ...P, citizenshipCountry: "Cuba" }), ["Cuba"]);
+  assert.deepEqual(await vals({ ...q, fields: [{ ...q.fields[0], values: q.fields[0].values.slice(0, 5) }] }), []);
+});

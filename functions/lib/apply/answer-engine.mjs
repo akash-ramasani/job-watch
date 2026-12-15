@@ -1312,6 +1312,10 @@ export function classifyQuestion(q) {
   // box is. Race options in a box read as gender went out as "I do not wish to answer" (2026-12-09 Workday audit).
   const optText = (primary.values || primary.options || []).map((o) => norm(o.label)).join(" | ");
   if (key === "eeoGender" && /\b(asian|white|black|hispanic|latino|pacific islander|alaska native)\b/.test(optText) && !/\b(male|female|man|woman)\b/.test(optText)) key = "eeoEthnicity";
+  // The countries only in the options: "Please indicate which, if any, where you are a citizen." with Cuba, Syria,
+  // North Korea, Iran, Sudan, None of these (Thermo Fisher on Workday, 2026-12-15: left for the person).
+  if ((primary.values || primary.options || []).filter((o) => SANCTIONED.test(norm(o.label))).length >= 2
+    && /\b(citizen|national|resid|located|live|country|countries)/.test(norm(q.label || ""))) key = "sanctionedCountry";
   // "Why Scale AI?", "Why do you want to join us?": a motivation question,
   // written by the AI; its hint text ("we'd love to hear about why...") is
   // never read for a profile field.
@@ -3368,7 +3372,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const asksCitizen = /citizen|national/.test(lc);
     const place = norm(asksCitizen ? profile.citizenshipCountry || "" : profile.country || "");
     if (!place) return unanswered(asksCitizen ? "citizenship needs profile.citizenshipCountry (Profile page: Citizenship)" : "no country in profile");
-    const inList = SANCTIONED.test(place) || (/korea/.test(place) && /north|dprk|democratic/.test(place));
+    // The options are the countries: the person's own if listed, else the "none" option.
+    const countryOpts = (primary.values || primary.options || []);
+    if (countryOpts.filter((o) => SANCTIONED.test(norm(o.label))).length >= 2) {
+      const own = countryOpts.find((o) => norm(o.label) === place);
+      const m = own || findOnly(primary, [/^none\b|none of (the above|these)|^neither\b|not applicable|^n\/?a$|^no\b/]);
+      return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, `${asksCitizen ? "citizenship" : "country"}: ${place}`) : unanswered("no option for a country not listed");
+    }
+    const inList =SANCTIONED.test(place) || (/korea/.test(place) && /north|dprk|democratic/.test(place));
     const yn = inList ? "Yes" : "No";
     if (isSelect) {
       const m = matchOption(primary, yn) || findOnly(primary, [new RegExp("^" + yn.toLowerCase() + "\\b")]);
