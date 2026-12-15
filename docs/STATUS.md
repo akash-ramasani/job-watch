@@ -10,6 +10,13 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 15 (c381adc, deployed)** (`scripts/.cache/nightly/2026-12-15.md`): 106 submitted in 24 h.
+  Fixed by rule: Vercel's "authorization to work in the country where you live" (the rescue AI had clicked "do not
+  need a company to sponsor"; the rescue now checks options it clicks against the Profile's status), StockX's "within
+  35 miles of Detroit" and ENFOS's "relative to our Durham office" (against the Location box), Chalk's "if you're a
+  human, leave this blank" bot trap, "State Job Board", Bowery's "$180k–$200k ... fit your expectations?" (went out
+  no), "Passport Country". Feed: Berlin DE / Hilversum NH / Georgia-the-country abroad, a mixed US+abroad comma list
+  kept. The same 26 old test failures remain.
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 13 at 03:17 PT (nightly
   audit), and the extension is **1.12.151** (reload it).
 - **Auto-apply** submitted 6 applications in the 24 hours to the Dec 13 audit (3 automatic, 3 started by hand), all on
