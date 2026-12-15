@@ -305,3 +305,25 @@ test("1,000 Census places across every state: the place itself with its own ZIP,
   assert.ok(n > 1000, `sampled ${n}`);
   assert.deepEqual(bad, []);
 });
+
+// Nightly location audit 2026-12-15: each read as its state's main city (or the wrong state from a site code before
+// the address): the city and ZIP of the address, a base's own town, Washington DC.
+test("full addresses, unit numbers, site codes and bases name their own town", () => {
+  const cases = {
+    "CAM29: SC Washing, 1599 Cabin Branch Road, Landover, MD, 20785 USA": ["Washington", "DC"],
+    "CAF43: AL Florida (MCO), 7305 Greenbriar Parkway, Orlando, FL, 32819 USA": ["Orlando", "FL"],
+    "3001 Northern Cross Blvd #361 Fort Worth, TX 76137": ["Dallas", "TX"],
+    "4695 N Oracle Rd #117 Tucson, AZ": ["Tucson", "AZ"],
+    "Washington DC Remote Work": ["Washington", "DC"],
+    "Macdill AFB, FL, US": ["Tampa", "FL"],
+    "Shaw AFB, SC": ["Sumter", "SC"],
+    "USA - JB Andrews, MD": ["Washington", "DC"],
+    "Castleton NY": ["Albany", "NY"],
+    "Southhaven, Mississippi, United States": ["Memphis", "TN"],
+  };
+  for (const [l, [city, st]] of Object.entries(cases)) {
+    const r = pick(l);
+    assert.equal(`${r.city}, ${r.state}`, `${city}, ${st}`, l);
+    assert.ok(r.zip, l);
+  }
+});

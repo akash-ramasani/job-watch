@@ -206,6 +206,12 @@ const SITE_ALIASES = [
   // Nightly location audit 2026-12-13: "Store5208 Lake Nona FL" (a part of Orlando the Census does not name) read as
   // Miami, the state's main city; UNC Charlotte's buildings, written with no town, read as San Francisco.
   [/\blake\s+nona\b/i, "Orlando", "FL"], [/\b(barnhardt\s+student\s+activity|gage\s+undergraduate\s+admissions)\s+center\b/i, "Charlotte", "NC"],
+  // Nightly location audit 2026-12-15: bases and towns read as the state's main city (MacDill as Miami, Shaw as
+  // Charleston, JB Andrews as Baltimore, Castleton as New York, "Southhaven" as Jackson) and "Washington DC Remote
+  // Work" as Seattle.
+  [/\bmacdill\s+(afb|air\s+force\s+base)\b/i, "Tampa", "FL"], [/\bshaw\s+(afb|air\s+force\s+base)\b/i, "Sumter", "SC"],
+  [/\b(jb|joint\s+base)\s+andrews\b/i, "Camp Springs", "MD"], [/\bcastleton\b(?=.*\b(ny|new york)\b)/i, "Castleton-on-Hudson", "NY"],
+  [/\bsouth\s?haven\b(?=.*\b(ms|mississippi)\b)/i, "Southaven", "MS"], [/^\s*washington,?\s+d\.?\s?c\.?(\s+(remote|work|hybrid|office|area|metro)\b.*)?\s*$/i, "Washington", "DC"] /* alone */,
 ];
 // Hyphenated city names that must survive dash splitting.
 const HYPHENATED = ["winston-salem", "wilkes-barre", "fuquay-varina", "sedro-woolley", "wright-patterson"];
@@ -216,7 +222,7 @@ function expandAbbr(name) {
 }
 
 // Cities outside the US that show up with US-looking codes ("IL - Tel Aviv", "CA-Toronto", "London, New York").
-const NON_US_STRONG_RE = /\b(bangalore|bengaluru|hyderabad|pune|chennai|mumbai|new delhi|gurgaon|gurugram|noida|singapore|tel aviv|toronto|montr[eé]al|calgary|ottawa|krak[oó]w|munich|zurich|stockholm|sydney|tokyo|seoul|shanghai|beijing|hong kong|taipei|manila|mexico city|guadalajara|monterrey|s[aã]o paulo|buenos aires|bogot[aá]|cairo|nairobi|johannesburg|cape town|jaipur|kolkata|ahmedabad|kochi|coimbatore|indore|chandigarh|lucknow|trivandrum|thiruvananthapuram|nagpur|mysore|mysuru|visakhapatnam|vizag|bhubaneswar|karnataka|tamil nadu|maharashtra|telangana|kerala|rajasthan|gujarat|quebec|british columbia|alberta|lucan|co\. dublin|united kingdom|england|scotland|canada|israel|ireland|germany|france|ciudad de m[eé]xico|cdmx|brazil|australia|japan|colombia|argentina|costa rica|uruguay|ecuador|guatemala|t[uü]rkiye|istanbul|netherlands|spain|italy|portugal|switzerland|austria|belgium|czech|czechia|hungary|romania|ukraine|philippines|vietnam|indonesia|malaysia|thailand|pakistan|bangladesh|sri lanka|nepal|nigeria|kenya|south africa|egypt|uae|dubai|abu dhabi|saudi arabia|qatar|new zealand|emea|apac|latam)\b/i;
+const NON_US_STRONG_RE = /\b(hilversum|haarlem|bangalore|bengaluru|hyderabad|pune|chennai|mumbai|new delhi|gurgaon|gurugram|noida|singapore|tel aviv|toronto|montr[eé]al|calgary|ottawa|krak[oó]w|munich|zurich|stockholm|sydney|tokyo|seoul|shanghai|beijing|hong kong|taipei|manila|mexico city|guadalajara|monterrey|s[aã]o paulo|buenos aires|bogot[aá]|cairo|nairobi|johannesburg|cape town|jaipur|kolkata|ahmedabad|kochi|coimbatore|indore|chandigarh|lucknow|trivandrum|thiruvananthapuram|nagpur|mysore|mysuru|visakhapatnam|vizag|bhubaneswar|karnataka|tamil nadu|maharashtra|telangana|kerala|rajasthan|gujarat|quebec|british columbia|alberta|lucan|co\. dublin|united kingdom|england|scotland|canada|israel|ireland|germany|france|ciudad de m[eé]xico|cdmx|brazil|australia|japan|colombia|argentina|costa rica|uruguay|ecuador|guatemala|t[uü]rkiye|istanbul|netherlands|spain|italy|portugal|switzerland|austria|belgium|czech|czechia|hungary|romania|ukraine|philippines|vietnam|indonesia|malaysia|thailand|pakistan|bangladesh|sri lanka|nepal|nigeria|kenya|south africa|egypt|uae|dubai|abu dhabi|saudi arabia|qatar|new zealand|emea|apac|latam)\b/i;
 // Countries, UK nations, Canadian provinces and world regions, and the ISO codes of countries that are no US state.
 const COUNTRY_NAMES = /\b(united kingdom|uk|u\.k\.|great britain|britain|(?<!new )england|scotland|(?<!north )wales|northern ireland|ireland|canada|(?<!new )mexico|costa rica|brazil|argentina|colombia|chile|peru|india|china|japan|south korea|korea|singapore|philippines|vietnam|indonesia|malaysia|thailand|australia|new zealand|germany|france|spain|portugal|italy|netherlands|belgium|switzerland|austria|poland|czechia|czech republic|hungary|romania|bulgaria|greece|t[uü]rkiye|israel|egypt|nigeria|kenya|south africa|united arab emirates|uae|saudi arabia|qatar|sweden|norway|denmark|finland|ukraine|pakistan|bangladesh|sri lanka|nepal|ontario|quebec|qu[eé]bec|british columbia|alberta|manitoba|saskatchewan|nova scotia|newfoundland|europe|emea|apac|latam|latin america|asia)\b/i;
 // Two-letter codes only at the end of a place ("San Jose, CR"); three-letter ISO codes anywhere ("GBR - Remote").
@@ -283,6 +289,28 @@ function parseSegment(seg) {
   s = s.replace(/\b([A-Za-z][A-Za-z ]*?)\s+county\b/gi, (m0, x) => (stateName(x) ? `${x} State` : m0));
   // Known military / federal sites anywhere in the segment
   for (const [re, city, st] of SITE_ALIASES) if (re.test(s)) return [{ city, state: st }];
+  // "City, ST ZIP" in a full address is the place, whatever site code comes first: "CAM29: SC Washing, 1599 Cabin
+  // Branch Road, Landover, MD, 20785 USA" read as South Carolina, "CAF43: AL Florida (MCO), …, Orlando, FL, 32819 USA"
+  // as Alabama, and "3001 Northern Cross Blvd #361 Fort Worth, TX 76137" as Austin (nightly location audit 2026-12-15).
+  {
+    const t = s.replace(/#\s*\d+[A-Za-z]?\b/g, " ");
+    for (const m of t.matchAll(/([A-Za-z][A-Za-z .'-]*?)\s*,\s*([A-Z]{2})\s*,?\s*\d{5}(?:-\d{4})?\b/g)) {
+      const st = stateCode(m[2]);
+      const words = m[1].trim().split(/\s+/);
+      if (!st) continue;
+      for (let k = Math.min(4, words.length); k >= 1; k--) {
+        const c = words.slice(-k).join(" ");
+        if (isRealCity(c, st)) return [{ city: placeOf(c, st).name || c, state: st }];
+      }
+    }
+  }
+  s = s.replace(/#\s*\d+[A-Za-z]?\b/g, " ");                                // "Oracle Rd #117 Tucson, AZ": a unit number
+  // "Berlin, DE", "Amsterdam, NH" (Noord-Holland): a foreign city beside a state code that has no town of that name
+  // (CuspAI's Berlin as Wilmington, DE; Lucid's Dutch offices as Manchester, NH; nightly location audit 2026-12-15).
+  {
+    const cs = s.match(/^\s*([A-Za-z][A-Za-z .']*?)\s*,\s*([A-Z]{2})\s*$/);
+    if (cs && stateCode(cs[2]) && (NON_US_WEAK_RE.test(cs[1]) || NON_US_STRONG_RE.test(cs[1])) && !isRealCity(cs[1].trim(), stateCode(cs[2])) && !resolveCity(cs[1].trim(), stateCode(cs[2]))) return [];
+  }
   // "DE-Berlin-Das Center" (Snowflake's code for Germany; nightly location audit 2026-12-12): a country code that is
   // also a state's, before a city that state does not have and another country does. It read as Delaware, and the job
   // stayed in the feed with Wilmington on the resume. "MD-Berlin", "OH-Dublin" and "IN-Warsaw" are real towns and stay.
@@ -545,7 +573,12 @@ function chooseResumeLocation(job) {
   const candidates = [];
   // Other state codes listed beside "LA" make it Louisiana ("TX, United States; LA, United States; OK, …").
   const codesBeside = new Set((text.match(/\b[A-Z]{2}\b/g) || []).filter((c) => c !== "LA" && stateCode(c)));
-  for (let seg of splitSegments(text)) {
+  const segs = splitSegments(text);
+  for (let seg of segs) {
+    // "Serbia; Moldova; …; Bosnia; Georgia": Georgia the country among countries, not the state (Ruby Labs read as
+    // Atlanta, nightly location audit 2026-12-15).
+    if (/^\s*georgia\s*$/i.test(seg) && segs.filter((x) => x !== seg && (COUNTRY_RE.test(x) || NON_US_STRONG_RE.test(x) || NON_US_WEAK_RE.test(x) || /\b(serbia|moldova|macedonia|kazakhstan|montenegro|bosnia|armenia|azerbaijan|european union|europe)\b/i.test(x))).length >= 2
+      && !segs.some((x) => x !== seg && (stateCode(x.trim()) || STATE_NAMES_BY_LENGTH.some((n) => new RegExp(`\\b${n}\\b`, "i").test(x))))) continue;
     // "Washington, United States", "Remote - Washington", "Washington (Any City); Oregon": the state, not D.C.
     if (/\bwashington\b/i.test(seg) && !/\bwashington\s*(,\s*)?(d\.?\s?c\.?|district|university|parish|county|heights|square)\b|\bd\.c\.?\b|\bdc\b|district of columbia/i.test(seg)
       && (REMOTE_RE.test(seg) || /united states|\busa?\b|any city|all cities/i.test(seg) || STATE_NAMES_BY_LENGTH.some((n) => n !== "washington" && new RegExp(`\\b${n}\\b`, "i").test(text)))) {

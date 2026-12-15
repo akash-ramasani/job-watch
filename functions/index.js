@@ -3865,6 +3865,16 @@ function placeIsForeign(place) {
   if (US_SIGNAL_RE.test(text)) return false;
   // Store numbers and ZIP codes aside: "West Des Moines, IA (10178)", "North Wales,PA 19454-1833".
   const clean = String(place).replace(/\([^)]*\)/g, " ").replace(/\b\d{5}(?:-\d{4})?\b/g, " ").replace(/\s+/g, " ").trim();
+  // A comma list with a US "Town, ST" in it and foreign cities after: "Mountain View, CA, NYC, NY, London, Zurich" was
+  // kept out as abroad (nightly location audit 2026-12-15). Only with a later piece, so "Bengaluru, IN" keeps its rule.
+  {
+    const pieces = clean.split(/\s*,\s*/);
+    for (let i = 0; i + 2 < pieces.length; i++) {
+      const town = pieces[i], code = pieces[i + 1];
+      if (!/^[A-Z]{2}$/.test(code) || !ALL_STATE_CODES.has(code) || FOREIGN_CITY_RE.test(town)) continue;
+      try { if (require("./lib/usGeo.cjs").place(town, code)) return false; } catch { /* no data */ }
+    }
+  }
   // "Town, ST", "Town ST": a US town, even one named after a country or a
   // foreign city ("Lebanon, NH", "Peru, IN", "Panama City FL", "Vienna,
   // VA"). Not when the code is also the country code of the foreign city
