@@ -255,7 +255,10 @@ function wordToNumber(s) {
 /** Minimum years a question demands ("a minimum of 7 years", "more than three
  *  years", "5+ years"), or null when it states none. */
 export function minYearsIn(label) {
-  const l = norm(label);
+  // "at least two (2) years": the number in brackets after its word. Fashion Nova's ten "two (2) years of hands-on
+  // experience with …" questions read as no number and were counted by words: "Microsoft Fabric and Power BI" went
+  // out Yes with neither on the resume (nightly audit 2026-12-16).
+  const l = norm(label).replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\s*\(\s*(\d+)\s*\)/g, "$2");
   const m = l.match(/(?:minimum of|at least|more than|over|\bmin\.?)\s*(\d+(?:\.\d+)?|[a-z]+)\+?\s*(?:years?|yrs)/)
     // "5 or greater years", "5 or more years", "5 years or more", "5+ years" (Appian's "5 or greater years" read as
     // no number and got No for 5.8 years, 2026-12-08).
@@ -690,6 +693,11 @@ function classify(label, kind = "") {
   // "Are you a CURRENT / FORMER U.S. federal government civilian or military employee?" (RTX).
   if (choice && /\b(current|former)\b.{0,40}government.{0,60}employee/.test(l)) return "priorGovernment";
   if (choice && /prior government employment|previously (worked|employed) (for|by|with|at) (a |the )?(federal |state |us |u\.s\. )?government|government employee|ever (worked|been employed) .{0,20}government/.test(l)) return "priorGovernment";
+  // "Are you currently or have you within the last five years been directly employed by any US Federal, State, or
+  // Local Government; any Multi-Lateral or Quasi Governmental organization; or any Foreign Government?" (Guidehouse
+  // on Workday): went to the AI, and the review then turned it to Yes for ICAR (nightly audit 2026-12-16). Not a
+  // relative's or household member's employment.
+  if (choice && /\b(are|have) you\b.{0,80}\b(been |currently )?(directly )?(employed|worked) (by|for) (any|a|the)\b.{0,60}\bgovernment/.test(l) && !/\b(relative|family|spouse|household|parent|sibling|child)/.test(l)) return "priorGovernment";
   if (/current job level|^what is your (current )?level\b|seniority level/.test(l)) return "jobLevel";
   if (/^are you (familiar with|open to|comfortable).{0,40}\bai\b/.test(l)) return "openToAiTools";
   if (/current location or preference|hiring in our hubs/.test(l)) return "citiesAvailable";
@@ -1044,6 +1052,8 @@ const TECH = [
   ["aws", "aws", "amazon web services"], ["gcp", "gcp", "google cloud"], ["azure"], ["docker"], ["kubernetes", "kubernetes", "k8s"], ["terraform"], ["pulumi"], ["cloudformation"], ["ansible"],
   ["linux"], ["git", "git", "github", "gitlab"], ["ci/cd", "ci/cd", "cicd"], ["jenkins"], ["github actions"], ["prometheus"], ["grafana"], ["datadog"],
   ["llm", "llm", "llms", "large language model", "large language models"], ["rag"], ["openai"], ["anthropic"], ["pytorch"], ["tensorflow"], ["langchain"],
+  // BI tools (Fashion Nova's "Microsoft Fabric and Power BI", nightly audit 2026-12-16).
+  ["power bi", "power bi", "powerbi"], ["microsoft fabric", "microsoft fabric"], ["tableau"], ["looker"], ["dbt"],
 ];
 const TECH_SEEN = { json: ["rest", "restful", "api", "apis", "json"], rest: ["rest", "restful", "rest api", "apis"], sql: ["sql", "postgres", "postgresql", "mysql"], git: ["git", "github", "gitlab", "bitbucket"] };
 function namedTech(label) {
@@ -1075,6 +1085,20 @@ function techEvidence(label, rt) {
   }
   if (named.length >= 2 && on.length === named.length) return true;
   return null;
+}
+
+/**
+ * The tools an option of a choice question claims that the resume does not name. Examples in brackets or after
+ * "such as / e.g. / including" are left out: "Deploying Spark within cloud ecosystems (AWS, Azure, or GCP)" claims
+ * Spark, not Azure. Databricks' "Which core Spark concepts have you implemented?" got that option from the AI picker
+ * while its own note said "no Spark work" (nightly audit 2026-12-16).
+ */
+export function techMissingFromResume(option, resumeText) {
+  const rt = norm(resumeText);
+  // "No Spark experience", "None", "Beginner with Kafka" claim nothing.
+  if (!rt || /\b(no|not|never|none|without|haven'?t|have not|limited|beginner|basic|learning|familiar|0)\b/i.test(String(option || ""))) return [];
+  const main = String(option || "").replace(/\([^)]*\)/g, " ").replace(/\b(such as|e\.?g\.?|for example|including|like)\b.*$/i, " ");
+  return namedTech(main).filter((t) => !techOnResume(rt, t));
 }
 
 export function experienceEvidence(label, resumeText) {
@@ -1758,6 +1782,16 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     if (v) return out([{ name, value: String(v) }], SOURCE.PROFILE, 1);
     return q.required ? unanswered(`no ${platform} link in the profile`) : out([], SOURCE.NONE, 0, `left blank: no ${platform} link on file`);
   }
+  // 'If "other" above, please specify city and state.' right after a question answered with a named option (Impiricus:
+  // "New York City metropolitan area"): it does not apply, so it is not filled with the person's own city, which would
+  // contradict the option (nightly audit 2026-12-16). After "Other" it is answered as before.
+  if (/^if\s*["“'‘]?other\b/.test(norm(label).replace(/^["“'‘]/, "")) && ctx.prev?.answers?.length && ["text", "longtext"].includes(kinds[0])) {
+    const opts = ctx.prevQ?.fields?.[0]?.values || ctx.prevQ?.fields?.[0]?.options || [];
+    const picked = ctx.prev.answers.map((a) => { const o = opts.find((x) => String(x.value) === String(a.value)); return norm(o ? o.label : a.value); });
+    if (!picked.some((p) => /\bother\b|\boutside\b|not listed|elsewhere|none of/.test(p))) {
+      return q.required ? out([{ name, value: "N/A" }], SOURCE.RULE, 0.9, "follow-up to Other: not applicable") : out([], SOURCE.NONE, 0, "left blank: follow-up to Other, not applicable");
+    }
+  }
   // "If yes, where?" right after an experience gate we answered Yes from the
   // resume: name the employers whose role shows that experience. After a No
   // the box stays blank on purpose.
@@ -1873,7 +1907,18 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     else if (minY != null && Number.isFinite(years)) {
       // "2 years of mobile engineering experience": the domain has to be on
       // the resume too, else total years prove nothing about it.
-      const domain = experienceEvidence(label.replace(/.*?\b(?:years?|yrs)\b(?:\s+of)?/i, "experience in "), profile.resumeText || "");
+      // "hands-on / practical / professional experience with Airflow" is experience with Airflow: the extra words hid
+      // the tool and Fashion Nova's Airflow question went out Yes on career years (nightly audit 2026-12-16).
+      const domain = experienceEvidence(label.replace(/.*?\b(?:years?|yrs)\b(?:\s+of)?/i, "experience in ")
+        .replace(/^experience in\s+(?:(?:hands-on|hands on|practical|professional|direct|solid|strong|proven|demonstrated|relevant|real-world|working)\s+)+experience\b/i, "experience"), profile.resumeText || "");
+      // Named tools are required ones unless offered as examples: every one of "Microsoft Fabric and Power BI" or
+      // "AWS and GCP" has to be on the resume, at least one of "Java, Python or Go" (Fashion Nova got Yes to both
+      // with no Fabric, Power BI or GCP on the resume, nightly audit 2026-12-16).
+      // Tools in brackets are members of a kind ("a JVM language (Java, Kotlin, Scala)"), not each required.
+      const req = !examplesOnly ? namedTech(label.replace(/\([^)]*\)/g, " ")) : [];
+      const reqOn = req.filter((n) => (TECH.find((t) => t[0] === n) || [n]).some((w) => hasSkill(rtn, w)) || techOnResume(rtn, n));
+      const allNeeded = !/\bor\b|\bany\b|\bone of\b|\beither\b/.test(norm(label));
+      const toolMissing = req.length > 0 && (allNeeded ? reqOn.length < req.length : reqOn.length === 0);
       // The resume names none of the terms at all: No is the honest answer.
       // Mixed evidence (null) still parks for the person.
       // "At least 1 year of … application programming, software development, or internship" (Humana got No from a
@@ -1888,6 +1933,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       const thisField = /\b(in|within) (this|the|your|a related|this related) (field|area|domain|industry|role|position|space|discipline|line of work)\b/.test(norm(label))
         && !/\b(software|engineering|analy|product|design|sales|marketing|data|security|devops|mobile|machine learning|[a-z]+\.js|python|java|aws)\b/.test(norm(label));
       if (thisField) { ans = years >= minY ? "Yes" : "No"; note = `${years} years of career vs ${minY} required ("this field")`; }
+      else if (toolMissing) { ans = "No"; note = `the resume does not name ${req.filter((n) => !reqOn.includes(n)).join(", ")}`; }
       else if (domain === false && softwareWork) { ans = years >= minY ? "Yes" : "No"; note = `${years} years of software work vs ${minY} required`; }
       else if (domain === false) { ans = "No"; note = "resume shows none of that kind of experience"; }
       else { ans = years >= minY ? "Yes" : "No"; note = `${years} years vs ${minY} required`; }
@@ -3288,6 +3334,21 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const shown = norm(profile.presentedCity || "");
     const mine = [...new Set([...(nearby ? [...home, ...(profile.metroCities || []).map((c) => norm(c))] : home), ...(shown ? [shown] : [])])];
     const SHORT = { sf: "san francisco", nyc: "new york", la: "los angeles", dc: "washington", "bay area": "san francisco bay area" };
+    // A list of states it hires in: "Are you currently based in an approved hiring location for this role (AZ, CA, DC,
+    // FL, …, WI)?" is the person's own state in that list. Aircall went out No for California, read as "the location
+    // for this role" against the job's city (nightly audit 2026-12-16).
+    const stateList = (String(label).match(/\(([^)]*)\)|:\s*([^?]*)/g) || []).map((part) => part.replace(/^[(:\s]+|[)\s]+$/g, "").split(/\s*(?:,|;|\/|\bor\b|\band\b)\s*/).map((x) => x.trim()).filter(Boolean))
+      .find((items) => items.length >= 3 && items.every((x) => (/^[A-Z]{2}$/.test(x) && STATE_CODES.has(x.toLowerCase())) || US_STATES[norm(x)]));
+    const myState = regionVariants(profile.region || profile.state || "").map((v) => US_STATES[v] || v).find((v) => STATE_CODES.has(v));
+    if (stateList && myState && norm(profile.country || "united states") === "united states") {
+      // The form's Location box and the resume give the job's city (profile.presentedCity): its state counts too.
+      const codes = stateList.map((x) => US_STATES[norm(x)] || x.toLowerCase());
+      const jl = String(profile.jobLocationName || "");
+      const shownThere = !!profile.presentedCity && codes.some((c) => new RegExp(`,\\s*${c}\\b`, "i").test(jl) || new RegExp(`\\b${escapeRe(Object.keys(US_STATES).find((k) => US_STATES[k] === c) || "#")}\\b`, "i").test(jl));
+      const a = codes.includes(myState) || shownThere ? "Yes" : "No";
+      if (isSelect) { const m = matchOption(primary, a) || findOnly(primary, [new RegExp("^" + a.toLowerCase() + "\\b")]); if (m) return out([{ name, value: m.value }], SOURCE.PROFILE, 0.95, `${myState.toUpperCase()} ${a === "Yes" ? "is" : "is not"} on the form's list of states`); }
+      else return out([{ name, value: a }], SOURCE.PROFILE, 0.95, `${myState.toUpperCase()} ${a === "Yes" ? "is" : "is not"} on the form's list of states`);
+    }
     // "Do you reside in the location specified for this role?" names no place: the job's own location is the place.
     if (!body.includes(":") && !/relocat/.test(body) && /\b(location|office|city|area)\b.{0,25}\b(specified|listed|posted|advertised)\b|\b(location|office)\b (for|of) (this|the) (job|role|position)|\bthe office location\b|\b(this|the) (job|role|position)('s)? location\b/.test(body)) {
       const jl = norm(profile.jobLocationName || "");
@@ -3374,6 +3435,15 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
         ? opts.find((o) => !neg(o) && /\b(in|near|within|local|close)\b.{0,30}\b(office|commut|area)|no relocation (is )?needed|\bcommutable\b/.test(norm(o.label)))
         : opts.find((o) => !neg(o) && /\b(willing|open|able|plan(ning)?|intend) to relocate\b/.test(norm(o.label)));
       if (m) return out([{ name, value: m.value }], SOURCE.PROFILE, 0.9, near ? "lives near the job's office" : "willing to relocate");
+    }
+    // The city the form's Location box and the resume give (profile.presentedCity) is where this application says the
+    // person is. Impiricus ("Atlanta, GA, New York, NY, or Remote, USA"): Location "New York", then "Where are you
+    // based?" went out "Other US city (specify below)" + "San Francisco, California" from the AI (nightly audit
+    // 2026-12-16). The one option naming that city or its metro wins.
+    const shownCity = norm(String(profile.presentedCity || "").split(",")[0]);
+    if (shownCity) {
+      const hits = opts.filter((o) => placeHit(norm(o.label), shownCity) && !/^no\b|\bnot\b|\bneither\b|\bnor\b|relocat|outside/.test(norm(o.label)));
+      if (hits.length === 1) return out([{ name, value: hits[0].value }], SOURCE.RULE, 0.9, `based in ${profile.presentedCity}, as the form's location and the resume say`);
     }
     const inState = profile.region ? opts.filter((o) => new RegExp(`\\b${escapeRe(norm(profile.region))}\\b`).test(norm(o.label))) : [];
     const cityOf = (o) => norm(String(o.label).split(",")[0]);

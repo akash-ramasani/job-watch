@@ -350,3 +350,15 @@ test("Puerto Rico and 'City, County, United States' listings", () => {
     assert.ok(r.zip, l);
   }
 });
+
+// Nightly location audit 2026-12-16: a zero-width space before the city, a Marine air station, an Air Force base, a
+// Charlotte suburb, store and shop names around a town, and a misspelt San Antonio, each read as the state's main city.
+table("nightly 2026-12-16: hidden characters, bases, suburbs and a misspelling", [
+  ["1111 Metropolitan Avenue, Suite 250, ​Charlotte, North Carolina 28204", "Charlotte, NC"],
+  ["USA - MCAS Miramar, CA", "San Diego, CA"],
+  ["USA - Maxwell AFB, AL", "Montgomery, AL"],
+  ["SC - Indian Land", "Fort Mill, SC"],
+  ["Store5205 Southern Pines NC", "Southern Pines, NC"],
+  ["NC-Pisgah Church Car Care Plus", "Greensboro, NC"],
+  [" San Antiono, Texas", "San Antonio, TX"],
+]);

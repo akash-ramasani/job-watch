@@ -168,8 +168,9 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
     const v = pickOption(q, [/^mobile$/i, /^cell/i, /mobile/i, /cell/i, /personal/i]);
     return v ? { ...base, kind: "select", value: v } : null;
   }
-  // "Country Phone Code": the country the number belongs to.
-  if (/country (phone )?code|phone country|country\/region phone code|dialing code/.test(l)) {
+  // "Country Phone Code": the country the number belongs to. Labcorp's "Country / Territory Phone Code" missed this and
+  // the AI picked India (+91) for a US number (nightly audit 2026-12-16).
+  if (/country (phone )?code|phone country|(country|territory|region)\s*\/?\s*(territory|region)?\s*phone code|dialing code/.test(l)) {
     const country = profile.country || "United States";
     const us = /^(us|usa|united states( of america)?)$/i.test(country);
     if (hasOpts) {

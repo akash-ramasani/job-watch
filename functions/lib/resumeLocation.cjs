@@ -244,6 +244,13 @@ const SITE_ALIASES = [
   // Work" as Seattle.
   [/\bmacdill\s+(afb|air\s+force\s+base)\b/i, "Tampa", "FL"], [/\bshaw\s+(afb|air\s+force\s+base)\b/i, "Sumter", "SC"],
   [/\b(jb|joint\s+base)\s+andrews\b/i, "Camp Springs", "MD"], [/\bcastleton\b(?=.*\b(ny|new york)\b)/i, "Castleton-on-Hudson", "NY"],
+  // Nightly location audit 2026-12-16: a Marine air station read as San Francisco, an Air Force base as Huntsville, Indian
+  // Land (a Charlotte suburb) as Charleston, "Store5205 Southern Pines NC" and "NC-Pisgah Church" (Greensboro) as
+  // Raleigh, and a misspelt San Antonio as Austin.
+  [/\bmcas\s+miramar\b|\bmiramar\b(?=.*\b(ca|california)\b)/i, "San Diego", "CA"], [/\bmaxwell\s+(afb|air\s+force\s+base)\b/i, "Montgomery", "AL"],
+  [/\bindian\s+land\b(?=.*\b(sc|south carolina)\b)|\b(sc|south carolina)\b.*\bindian\s+land\b/i, "Fort Mill", "SC"],
+  [/\bsouthern\s+pines\b(?=.*\b(nc|north carolina)\b)/i, "Southern Pines", "NC"], [/\bpisgah\s+church\b(?=.*\b(nc|north carolina)\b)|\b(nc|north carolina)\b.*\bpisgah\s+church\b/i, "Greensboro", "NC"],
+  [/\bsan\s+antiono\b/i, "San Antonio", "TX"],
   [/\bsouth\s?haven\b(?=.*\b(ms|mississippi)\b)/i, "Southaven", "MS"], [/^\s*washington,?\s+d\.?\s?c\.?(\s+(remote|work|hybrid|office|area|metro)\b.*)?\s*$/i, "Washington", "DC"] /* alone */,
 ];
 // Hyphenated city names that must survive dash splitting.
@@ -601,7 +608,9 @@ function withZip(display, zip) {
  * @returns { display, displayWithZip, zip, city, state, tier, reason, candidates }
  */
 function chooseResumeLocation(job) {
-  const text = String(job?.locationName || "");
+  // Zero-width spaces are no letters: "Suite 250, \u200bCharlotte, North Carolina 28204" read as Raleigh, the state's
+  // main city (BGE, nightly location audit 2026-12-16).
+  const text = String(job?.locationName || "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "");
   const foreignText = NON_US_STRONG_RE.test(text) || NON_US_WEAK_RE.test(text);
   const candidates = [];
   // Other state codes listed beside "LA" make it Louisiana ("TX, United States; LA, United States; OK, …").
