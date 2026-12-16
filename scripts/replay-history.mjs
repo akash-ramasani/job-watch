@@ -93,6 +93,23 @@ const nowAnswer = (label, type, answer) => {
   try { const r = E.answerQuestion(asQuestion(label, type, answer), P, null); const v = r.answers?.[0]?.value; return v == null ? null : String(v); } catch { return null; }
 };
 
+// Hits under today's rules that were read and found right (2026-12-15): the check's words match, the answer is true.
+// Each entry is one question and one answer, so a new wording still counts. [check, question start, answer]
+const REVIEWED = [
+  ["usPerson", /^Will you now or in the future require employment visa sponsorship \(e\.g\., H-1B/, /^Yes$/], // needs sponsorship: true
+  ["usPerson", /^U\.S\. Export Control laws require that access to certain technical information/, /^Yes\. I am legally authorized to work/], // authorized, not a U.S. person claim (Muon Space)
+  ["usPerson", /^Are you authorized to work in the United States\? NOTE: If hired, proof of US persons/, /^Yes$/], // authorized on OPT: true
+  ["unrestricted", /^This position is not eligible for employment-based visa sponsorship\. Applicants must possess unrestricted/, /^Yes$/], // the question is "will you require sponsorship" (DigiCert)
+  ["sponsorNo", /^Are you a U\.S\. Person \(U\.S\. Citizen, National, Lawful Permanent Resident, Refugee, or Asylee\)/, /^No$/], // not a U.S. person: true
+  ["sponsorNo", /^Will you require any sponsorship to relocate to/, /^No$/], // relocation help, not a visa (the owner: relocation assistance No)
+  ["sponsorNo", /^You must reside in the United States and be legally authorized for permanent employment/, /^No$/], // not authorized permanently: true
+  ["yearsNo", /^Do you have 7 or greater years of experience\?/, /^No$/], // 5.8 years
+  ["currentLocation", /^Where are you currently located\? \(State\)/, /^California$/], // San Francisco, California
+  ["ackNo", /^All Capital One associates must follow the Code of Conduct/, /^No$/], // saved label cut at 300 characters; the live form gets Yes
+  ["ackNo", /^Have you worked at Wiley previously\?/, /^No$/], // never worked there: true
+];
+const reviewed = (id, label, answer) => REVIEWED.some(([c, q, a]) => c === id && q.test(label.replace(/\s+/g, " ").trim()) && a.test(answer));
+
 const tally = Object.fromEntries(Object.keys(CHECKS).map((k) => [k, { was: new Set(), wasAnswers: 0, last: "", today: 0, todayEx: new Map() }]));
 const replay = { compared: 0, differ: [], byClass: {} };
 const seenLabel = new Map(); // label|type|yn -> today's answer (the rules are deterministic)
@@ -111,7 +128,7 @@ for (const r of rows) {
     for (const [id, [, test]] of Object.entries(CHECKS)) {
       let hit = false; try { hit = test(label, answer); } catch { hit = false; }
       if (hit) { const t = tally[id]; t.was.add(r.id); t.wasAnswers++; const at = String(r.submittedAt || r.appliedAt || ""); if (at > t.last) t.last = at; }
-      if (now != null) { let h2 = false; try { h2 = test(label, now); } catch { h2 = false; } if (h2) { tally[id].today++; const k = `${label.replace(/\s+/g, " ").slice(0, 110)} => ${now.slice(0, 70)}`; tally[id].todayEx.set(k, (tally[id].todayEx.get(k) || 0) + 1); } }
+      if (now != null) { let h2 = false; try { h2 = test(label, now); } catch { h2 = false; } if (h2 && !reviewed(id, label, now)) { tally[id].today++; const k = `${label.replace(/\s+/g, " ").slice(0, 110)} => ${now.slice(0, 70)}`; tally[id].todayEx.set(k, (tally[id].todayEx.get(k) || 0) + 1); } }
     }
     if (/^(yes|no)$/i.test(answer) && ["select", "boolean", "radio", ""].includes(type) && now != null) {
       replay.compared++;

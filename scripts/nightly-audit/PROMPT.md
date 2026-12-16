@@ -16,6 +16,9 @@ the report under "Needs the owner".
   `lastError`, `status`, `submittedAt`, `attempts`, `source` = board) and then replays every submitted answer
   through today's rules: the "today's rules" column of its checks must stay 0.
 - `node scripts/replay-history.mjs --diffs` lists Yes/No answers today's rules would answer differently.
+- Every check under "today's rules" reads 0 (2026-12-15). A hit there is either a rule to fix or an answer you read
+  and found right: only then add that one question and answer to `REVIEWED` in `scripts/replay-history.mjs`, with a
+  comment saying why it is right. Never a pattern that would hide other questions.
 - `node scripts/app-record.mjs <company>` / `--all` reads the step-by-step record of an attempt (what the page
   asked, what was filled, review issues, rescues, the result).
 - The Profile and resume: `worker/lib/firestore.mjs` (`getProfile`, `getResume`); `functions/lib/apply/derivedStatus.cjs`
@@ -57,6 +60,15 @@ Look at applications whose `updatedAt` or `submittedAt` is in the last 24 hours.
    Every wording found that today's rules still get wrong is fixed at the rule, with a test.
 7. Failures: applications that stopped (`needs_attention`, `error`, many `attempts`): why, and whether a rule could
    have answered the question that stopped them.
+8. Eligibility (the owner, 2026-12-15, after Onebrief and GRVTY: both required a clearance, were applied to, and the
+   audit passed them): `node scripts/eligibility-recheck.mjs` runs today's rules (`functions/lib/eligibility.cjs`:
+   clearance, citizenship, U.S. person, no sponsorship) over every application submitted in the last 24 hours. Each
+   line it prints is an application the person could not take. For each: read the posting's line, and if the rule is
+   right, find why auto-apply sent it anyway (the flags saved on the job, the check in `prepare.cjs` / `ashby.cjs` /
+   `generic.cjs`, or the run was a manual Autofill: the record's `GET_*_FILL_DATA` shows `"auto": false`). A wording
+   the rules missed at apply time is fixed in `eligibility.cjs` with a test in `functions/test/eligibility.test.cjs`,
+   and the saved jobs it matches get the flag (as the 2026-12-14 fixes did). Every line goes in the report under
+   "Not eligible" with company, title, the posting's line, and the cause.
 
 ## Fixing
 
@@ -64,6 +76,9 @@ Look at applications whose `updatedAt` or `submittedAt` is in the last 24 hours.
   (`ai-text.cjs`, `review.cjs`, `rescue.cjs`, `statusGuard.cjs`, `style.mjs`), the board code (`prepare.cjs`,
   `ashby.cjs`, `lever.cjs`, `generic.cjs`) or the extension (`extension/`).
 - Every fix gets a test with the real question wording in `functions/test/nightly-<YYYYMMDD>.test.cjs`.
+- Before you change anything, run `cd functions && npm test`. If any test already fails, that is the first item under
+  "Needs the owner" (name each failing test and what it expected), and nothing ships tonight: a failing suite hides
+  new breaks (2026-12-14: 26 tests failed for two nights and an audit shipped on top of them).
 - `cd functions && npm test`: everything passes. Then `node scripts/replay-history.mjs` again: no check under
   "today's rules" above 0 that was 0 before, and `--diffs` shows no new difference that is not the intended fix.
 - Comments in code say what was found and when (as the existing comments do).
@@ -116,7 +131,7 @@ summaries yet.
   service.
 - The style of the owner's code: plain words, short comments that say why.
 
-## Shipping (only when you changed code and every test passes)
+## Shipping (only when you changed code and every test passes; a single failing test means nothing ships)
 
 1. `git add` only the files you changed; commit to `main` with a message that says what was wrong and what now.
    The message never names Claude: no "Co-Authored-By" or session lines, no mention of Claude anywhere.
@@ -131,6 +146,9 @@ If anything fails, stop shipping and say so in the report.
 Write `scripts/.cache/nightly/<YYYY-MM-DD>.md` (create the folder):
 - Applications in the last 24 hours: submitted, needs you, errors, dismissed; first-try rate; by board.
 - Wrong answers found (company, question, what went out, what is right, source) and whether each is fixed now.
+- Not eligible: the lines from `eligibility-recheck.mjs` and the cause of each (or "none").
+- Replay: every difference `--diffs` lists that was not in last night's report is read and named; never written off
+  as "expected" in bulk.
 - Failures and why.
 - What you changed, the commit, and what was deployed.
 - Needs the owner: anything you did not fix, with your reason.
