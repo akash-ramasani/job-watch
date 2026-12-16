@@ -10,6 +10,11 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 16 (1694f68, deployed)** (`scripts/.cache/nightly/2026-12-16.md`): 100 submitted in 24 h,
+  `npm test` all green (887). Fixed: BillionToOne's code answer stripped of its symbols, Guidehouse's government
+  question turned to Yes by the review (ICAR), Databricks' Spark option, Labcorp's +91 phone code, Impiricus "Where are
+  you based?" against the Location box, Fashion Nova's "two (2) years" with Fabric/Power BI/GCP not on the resume,
+  Aircall's state list. Waiting on the owner: "2 years in AI/ML product sectors" now Yes (3.6 years of ML jobs).
 - **Nightly audit of Dec 15 (c381adc, deployed)** (`scripts/.cache/nightly/2026-12-15.md`): 106 submitted in 24 h.
   Fixed by rule: Vercel's "authorization to work in the country where you live" (the rescue AI had clicked "do not
   need a company to sponsor"; the rescue now checks options it clicks against the Profile's status), StockX's "within
