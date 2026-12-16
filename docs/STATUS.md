@@ -17,6 +17,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   human, leave this blank" bot trap, "State Job Board", Bowery's "$180k–$200k ... fit your expectations?" (went out
   no), "Passport Country". Feed: Berlin DE / Hilversum NH / Georgia-the-country abroad, a mixed US+abroad comma list
   kept. The same 26 old test failures remain.
+- **Oracle lists, Dec 15 (fbefbd8, extension 1.12.156, reload it):** a list read while Oracle redraws a section
+  keeps the options it showed before (Emerson: "5.8" and AI text wiped 5-10 Years and Master's Degree); "highest level
+  of completed education" is the education level. The list part has no automated test: watch the next Oracle runs.
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 13 at 03:17 PT (nightly
   audit), and the extension is **1.12.151** (reload it).
 - **Auto-apply** submitted 6 applications in the 24 hours to the Dec 13 audit (3 automatic, 3 started by hand), all on
