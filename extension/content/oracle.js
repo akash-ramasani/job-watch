@@ -334,6 +334,11 @@
         } catch (_) { /* read as a closed list */ }
         await closeAndWait(c);
         await sleep(150);
+        // A list that opened on an earlier read keeps its options: one read while Oracle redraws the section shows
+        // none, and as a search list it was typed "5.8" and wiped "5-10 Years" (Emerson, 2026-12-15).
+        const mem = `${f.section}|${f.label}`;
+        if (f.options.length) optionMemory.set(mem, f.options);
+        else if (optionMemory.has(mem)) f.options = optionMemory.get(mem);
         // A list that shows nothing until typed into (a search list): asked for as a typed answer, then picked.
         if (!f.options.length) { f.type = "typeahead"; f.searchList = true; }
       }
@@ -341,6 +346,7 @@
     return fields;
   }
   const rowOf = (id) => document.querySelector(`[${ID_ATTR}="${CSS.escape(id)}"]`);
+  const optionMemory = new Map(); // "section|label" -> the options a list showed when it opened
   function stateOf(row, type) {
     if (type === "file") {
       const names = [...row.querySelectorAll(".file-upload__filename, .attachment-list-item__name, [class*='file-name'], [class*='filename'], .document-types-attachment-list-item")].map(textOf).filter(Boolean);

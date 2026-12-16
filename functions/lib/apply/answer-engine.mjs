@@ -570,7 +570,7 @@ function classify(label, kind = "") {
   // answer already says it.
   if (choice && /\bmilitary affiliation\b/.test(l) && !/protected veteran/.test(l)) return "militaryAffiliation";
   // "Highest degree attained?" (Comcast, 25 times), "What is the highest degree you have obtained?" (WGU): the AI answered.
-  if (choice && /highest (level|degree) of education|highest education|level of education (you have )?(completed|attained)|education level|highest (academic )?degree|highest level of (academic|school)/.test(l)) return "educationLevel";
+  if (choice && /highest (level|degree) of (completed |attained |finished )?education|highest education|level of education (you have )?(completed|attained)|education level|highest (academic )?degree|highest level of (academic|school)/.test(l)) return "educationLevel";
   if (choice && /(comfortable|willing|able|open|flexible)( to| with| for)? ?(work|working|collaborat\w+|meet\w*|calls?|join\w*|tak\w+|be available|hours|schedules?)?.{0,60}(early|late|evenings?|weekends?|nights?|holidays?|off.?hours|outside (of )?(standard|normal|regular|core|business) (hours|business|working)|different time ?zones?|time ?zones?|asia|europe|india|\bshifts?\b|on.?call|24\/7)/.test(l)) return "scheduleFlexibility";
   if (choice && /reside in the country (where |in which )?(this|the) (role|job|position) is (listed|located|based)|located in the country (of )?(this|the) (role|job)/.test(l)) return "livesInJobCountry";
   // "Which of the following best describes your 'U.S. person' status?" (Snowflake, 2026-12-07): a status question

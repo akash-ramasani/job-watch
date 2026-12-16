@@ -99,3 +99,9 @@ test("Thermo Fisher: 'which, if any, where you are a citizen' with country boxes
   assert.deepEqual(await vals(q, { ...P, citizenshipCountry: "Cuba" }), ["Cuba"]);
   assert.deepEqual(await vals({ ...q, fields: [{ ...q.fields[0], values: q.fields[0].values.slice(0, 5) }] }), []);
 });
+
+// Emerson (Oracle): "highest level of completed education" was not read as the education level.
+test("Emerson: 'What is your highest level of completed education?' is the education level", async () => {
+  const q = sel("What is your highest level of completed education?", ["Master's Degree", "High School (Secondary Education)", "Trade School or Professional Certification", "Associate's Degree", "Bachelor's Degree", "PhD or Doctorate Degree", "N/A"]);
+  assert.equal((await eng()).classifyQuestion(q), "educationLevel");
+});
