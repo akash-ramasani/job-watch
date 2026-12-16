@@ -111,7 +111,7 @@ const CASES = [
   ["United States", "San Francisco, CA"],
   ["Hybrid, US", "San Francisco, CA"],
   ["San Francisco - remote first in US", "San Francisco, CA"],
-  ["Humacao, Puerto Rico, United States of America", "San Francisco, CA"],
+  ["Humacao, Puerto Rico, United States of America", "Humacao, PR"], // Puerto Rico gets its town (the owner, 2026-12-15)
   ["Birmingham, United Kingdom", "San Francisco, CA"],
   ["Montréal, Canada", "San Francisco, CA"],
   ["Bangalore, Karnataka, India", "San Francisco, CA"],

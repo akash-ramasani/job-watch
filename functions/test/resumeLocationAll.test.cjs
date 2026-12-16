@@ -327,3 +327,26 @@ test("full addresses, unit numbers, site codes and bases name their own town", (
     assert.ok(r.zip, l);
   }
 });
+
+// The owner, 2026-12-15: Puerto Rico gets its town (else San Juan); "City, County, United States" is read when one
+// state fits; a town with no state, or a city and county that fit two states, stays San Francisco.
+test("Puerto Rico and 'City, County, United States' listings", () => {
+  const cases = {
+    "Guaynabo, Puerto Rico, United States of America": ["Guaynabo", "PR"],
+    "San Juan, PR": ["San Juan", "PR"],
+    "Puerto Rico": ["San Juan", "PR"],
+    "Remote Puerto Rico": ["San Juan", "PR"],
+    "United States - Remote; Puerto Rico - Remote": ["San Francisco", "CA"],
+    "Norwalk, Fairfield, United States": ["New York", "NY"],
+    "Danbury, Fairfield, United States": ["Danbury", "CT"],
+    "Fishkill, Dutchess, United States": ["Fishkill", "NY"],
+    "Springfield, Greene, United States": ["San Francisco", "CA"],
+    "Bentonville | United States": ["San Francisco", "CA"],
+    "Twinsburg": ["San Francisco", "CA"],
+  };
+  for (const [l, [city, st]] of Object.entries(cases)) {
+    const r = pick(l);
+    assert.equal(`${r.city}, ${r.state}`, `${city}, ${st}`, l);
+    assert.ok(r.zip, l);
+  }
+});

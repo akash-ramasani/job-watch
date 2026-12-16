@@ -141,6 +141,39 @@ for (const m of METROS) {
 // → San Francisco), and one farther away as itself (Reno is not Las Vegas,
 // Wilmington, NC is not Philadelphia).
 const geo = require("./usGeo.cjs");
+const COUNTIES = require("./data/usCounties.json"); // scripts/geo/build-counties.mjs
+const COUNTY_MILES = 40;
+/**
+ * Two kinds of listing the parser reads no city from (the owner, 2026-12-15):
+ *  - Puerto Rico ("Guaynabo, Puerto Rico, United States of America"): the town when the Census knows it, else San Juan;
+ *  - "City, County, United States" ("Norwalk, Fairfield, United States"): the city, when exactly one state has a place
+ *    of that name within 40 miles of a county of that name (Norwalk, OH is 100 miles from Fairfield County, OH).
+ * A town with no state at all stays San Francisco: a name alone can be in several states.
+ */
+function territoryOrCountyPlace(text) {
+  const parts = String(text).split(/[,;|]/).map((x) => x.trim()).filter((x) => x && !/^(united states( of america)?|usa?|u\.s\.a?\.?)$/i.test(x));
+  // "United States - Remote; Puerto Rico - Remote" is the whole country: San Francisco, as for any US-wide job.
+  const usWide = String(text).split(/[;|]/).some((x) => !/puerto rico|\bPR\b/i.test(x) && /united states|\busa?\b|\bu\.s\./i.test(x));
+  if (!usWide && (/\bpuerto rico\b/i.test(text) || /,\s*PR\b/.test(text))) {
+    const town = parts.filter((x) => !/^(puerto rico|pr)$/i.test(x)).map((x) => geo.place(x.toLowerCase(), "PR", () => 0)).find(Boolean);
+    const p = town || geo.place("san juan", "PR", () => 0);
+    return { display: `${p.name}, PR`, city: p.name, state: "PR", zip: geo.nearestZip(p, "PR"), tier: 4, reason: town ? "Puerto Rico town" : "Puerto Rico → San Juan" };
+  }
+  if (parts.length !== 2) return null;
+  const county = parts[1].toLowerCase().replace(/\s+(county|parish)$/, "");
+  if (STATES[county]) return null;
+  const hits = [];
+  for (const [st, list] of Object.entries(COUNTIES)) {
+    const c = list[county];
+    const p = c && geo.place(parts[0].toLowerCase(), st, () => 0);
+    if (p && geo.miles(p, { lat: c[0], lon: c[1] }) <= COUNTY_MILES) hits.push(p);
+  }
+  if (hits.length !== 1) return null;
+  const p = hits[0];
+  const metro = metroFor(p.name, p.state);
+  if (metro) return { display: metro.display, city: metro.display.split(",")[0], state: metro.state, zip: metro.zip, tier: metro.tier, reason: "city and county → its metro" };
+  return { display: `${p.name}, ${p.state}`, city: p.name, state: p.state, zip: geo.nearestZip(p, p.state), tier: 4, reason: "city and county" };
+}
 const CITY_ABBR = [[/^st\.?\s+/i, "Saint "], [/^mt\.?\s+/i, "Mount "], [/^ft\.?\s+/i, "Fort "], [/^n\.\s+/i, "North "], [/^s\.\s+/i, "South "], [/^e\.\s+/i, "East "], [/^w\.\s+/i, "West "]];
 const METRO_MILES = 40;
 const INDEX_MILES = 45; // a suburb the metro index names may be this far out (Boca Raton → Miami); Fort Collins (57) is not Denver
@@ -607,6 +640,8 @@ function chooseResumeLocation(job) {
   // A city guessed from part of a phrase ("Sylvester Deerfield" → Deerfield, IL) gives way to the places named outright.
   if (candidates.some((c) => !c.loose)) for (let i = candidates.length - 1; i >= 0; i--) if (candidates[i].loose) candidates.splice(i, 1);
   if (candidates.length === 0) {
+    const tc = territoryOrCountyPlace(text);
+    if (tc) return { ...tc, displayWithZip: withZip(tc.display, tc.zip), candidates: [tc.display] };
     const remote = REMOTE_RE.test(text) || job?.isRemote === true || /remote/i.test(job?.workplaceType || "");
     // "In-Office", "Hybrid", "HQ": an office with no city named. The posting usually names it ("our New York
     // office", "based in Austin, TX"): the best US city it names, never for a remote or country-wide job.

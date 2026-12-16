@@ -20,6 +20,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 - **Oracle lists, Dec 15 (fbefbd8, extension 1.12.156, reload it):** a list read while Oracle redraws a section
   keeps the options it showed before (Emerson: "5.8" and AI text wiped 5-10 Years and Master's Degree); "highest level
   of completed education" is the education level. The list part has no automated test: watch the next Oracle runs.
+- **Audit follow-through, Dec 15 (deployed):** the 26 failing tests are fixed (4 real bugs: years for "analysis, ...,
+  software development" lists, a named language not on the resume, mobile counted as software, Oracle search lists
+  typing the how-heard sentence; the rest updated to the Dec 14 decisions). The nightly audit now runs
+  `scripts/eligibility-recheck.mjs` (found Onebrief, GRVTY, and Pinwheel "no sponsorship", a manual Autofill), ships
+  nothing while a test fails, and the replay checks read 0 (`REVIEWED` in replay-history.mjs). Locations (owner's call):
+  Puerto Rico gets its town or San Juan; "City, County, United States" is read (`data/usCounties.json`); a town with no
+  state stays San Francisco. **Owner to do:** `claude setup-token`, save it to `~/.config/jobwatch/claude-token`
+  (chmod 600) before Dec 21, or the nightly audit stops.
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 13 at 03:17 PT (nightly
   audit), and the extension is **1.12.151** (reload it).
 - **Auto-apply** submitted 6 applications in the 24 hours to the Dec 13 audit (3 automatic, 3 started by hand), all on
