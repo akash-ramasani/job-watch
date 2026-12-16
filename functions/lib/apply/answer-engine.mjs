@@ -282,7 +282,7 @@ function classify(label, kind = "") {
   // place question ("Are you able to work in the US without sponsorship?").
   // "…and will you NOT require sponsorship": the question is turned round, so it is not a plain sponsorship question.
   const notRequire = /\bnot (require|need)\b/.test(l);
-  const asksSponsorship = !notRequire && /\b(will|would|do) you\b.{0,60}\b(require|need)\b.{0,60}\bsponsor/.test(l);
+  const asksSponsorship = !notRequire && /\b(will|would|do) you\b.{0,60}\b(require|need)\b.{0,60}\bsponsor/.test(l) || !notRequire && /\b(will|would|do) you\b.{0,40}\b(require|need)\b.{0,30}\b(employer|company|employment)? ?(support|assistance|help)\b.{0,30}\b(obtain|maintain|get|keep)\b.{0,40}\b(work )?(authori[sz]ation|permit|visa)\b/.test(l); // "employer support to obtain or maintain authorization … (work permit)" (NVIDIA, Workday, 2026-12-15)
   const statusWords = /sponsor|\bvisa\b|citizen|authori[sz]|restrict|permanent|indefinite|\bitar\b|export|clearance|\bcleared\b|\bu\.?s\.? persons?\b|any employer|green card|immigration|\bh-?1b\b|\bopt\b/.test(l);
   // "Please provide the website or professional publication through which you heard about this position" (Memphis):
   // where the posting was seen, not a portfolio or publications box.

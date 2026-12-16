@@ -117,3 +117,11 @@ test("years: fields listed with 'or' count together, a required language must be
   assert.deepEqual(await vals(sel("Do you have a minimum of 2 years of mobile engineering experience?", ["Yes", "No"]), p), ["No"]);
   assert.equal(e.fieldYearsFor("How many years of software engineering experience?", { roles: [] }), null);
 });
+
+// NVIDIA (Workday): "employer support … work permit" is the sponsorship question, answered from the Profile.
+test("NVIDIA: 'Will you require employer support to obtain or maintain authorization to work…' is sponsorship", async () => {
+  const q = sel("Will you require employer support to obtain or maintain authorization to work in that country? e.g. (work permit)", ["Yes", "No"]);
+  assert.equal((await eng()).classifyQuestion(q), "requiresSponsorship");
+  assert.deepEqual(await vals(q), ["Yes"]);
+  assert.deepEqual(await vals(q, { ...P, requiresSponsorship: "No" }), ["No"]);
+});
