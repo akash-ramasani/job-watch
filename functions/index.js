@@ -2103,6 +2103,11 @@ exports.onApplicationWritten = onDocumentWritten(
     if (before && after && appIndex.dayOf(before) === appIndex.dayOf(after) && JSON.stringify(appIndex.rowOf(before)) === JSON.stringify(appIndex.rowOf(after))) return;
     try { await appIndex.sync(db, event.params.uid, event.params.appId, { wasDay: before ? appIndex.dayOf(before) : null }); }
     catch (err) { logger.error(`onApplicationWritten ${event.params.uid}/${event.params.appId}: ${err?.message || err}; the nightly audit repairs it`); }
+    // The public count per day (lib/dailyApplied.cjs): dates and counts only, the owner's account only.
+    if (event.params.uid === ADMIN_UID) {
+      try { await require("./lib/dailyApplied.cjs").note(db, ADMIN_UID, before, after); }
+      catch (err) { logger.warn(`appliedPerDay: ${err?.message || err}; the nightly rebuild repairs it`); }
+    }
   }
 );
 
@@ -6919,6 +6924,7 @@ exports.dailyAggregationReconciliation = onSchedule(
         await u.ref.collection("syncState").doc("appIndexAudit").set({ ...r, at: admin.firestore.Timestamp.now() });
         logger.info(`appIndex audit ${u.id}: ${r.applications} applications on ${r.pages} pages; missing ${r.missing}, stale ${r.stale}, extra ${r.extra}${r.built ? " (built)" : ""}`);
       } catch (err) { logger.error(`appIndex audit failed for ${u.id}: ${err?.message || err}`); }
+      if (u.id === ADMIN_UID) await require("./lib/dailyApplied.cjs").rebuild(db, u.id).catch((err) => logger.warn(`appliedPerDay rebuild failed: ${err?.message || err}`));
       // Dismissed applications: deleted, or cut down to a marker that still stops a second application (lib/appCleanup.cjs).
       try {
         const r = await require("./lib/appCleanup.cjs").run(db, u.id);

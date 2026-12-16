@@ -31,6 +31,13 @@ service cloud.firestore {
         allow read: if userId == "7Tojjo8l5PZIYctPmdwncf7PC133";
       }
 
+      // Public read for the admin's applications-per-day counts only: the owner's
+      // phone widget, which cannot sign in. Dates and counts, nothing else
+      // (functions/lib/dailyApplied.cjs).
+      match /aggregations/appliedPerDay {
+        allow get: if userId == "7Tojjo8l5PZIYctPmdwncf7PC133";
+      }
+
       // 2. Owner access to all of their own subcollections (recursive).
       // This is the ONLY rule that exposes personal collections such as
       // sessions, sessionHistory, settings, and resume — restricted to the
