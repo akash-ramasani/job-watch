@@ -518,6 +518,9 @@ function classify(label, kind = "") {
   // "Are you authorized to work in Canada / the UK / Germany?" (the profile's
   // work authorization is for the US only).
   // Not "will you require sponsorship of your right to work in Singapore?": that asks about sponsorship (it got No).
+  // "Do you hold any work authorization outside of your current location?" (Red Hat): the country of citizenship, from
+  // the Profile (the owner, 2026-12-16: Yes for a citizen of India working in the US).
+  if (choice && !/sponsor/.test(l) && /\b(work )?(authori[sz]ation|authori[sz]ed|eligible|permitted|right) (to work )?\b.{0,40}\boutside (of )?(your|the) current (location|country)\b/.test(l)) return "authOutsideCurrent";
   if (!/veteran/.test(l) && !/\b(require|need)\b.{0,30}\bsponsor/.test(l) && /(authori[sz]ed|eligible|permitted|entitled|right|legally able)\b.{0,40}\b(work|employ)/.test(l) && NON_US_COUNTRY_RE.test(l) && !/united states|\bu\.?s\.?a?\b|america\b/.test(l)) return "workAuthorizedOtherCountry";
   // "Authorized to work in the US and Canada?" asks about both: the Profile's
   // authorization is for the US only, so No ("US or Canada" stays a US question).
@@ -1880,7 +1883,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       const softwareWork = /\b(software development|software engineering|application programming|application development)\b/.test(norm(label))
         && !/\blanguages?\b|\bmentor\w*|\bleadership\b|\bmanag\w*|\(|\b(with|using|in) [a-z0-9+#.]+ (and|or|,)/.test(norm(label))
         && /\b(engineer|developer|programmer|sde|swe)\b/.test(norm(`${profile.currentTitle || ""} ${profile.resumeText || ""}`));
-      if (domain === false && softwareWork) { ans = years >= minY ? "Yes" : "No"; note = `${years} years of software work vs ${minY} required`; }
+      // "5 years of practical career experience in this field" names no field: the whole career (the owner, 2026-12-16;
+      // Pronto and Atoms went out No with 5.8 years).
+      const thisField = /\b(in|within) (this|the|your|a related|this related) (field|area|domain|industry|role|position|space|discipline|line of work)\b/.test(norm(label))
+        && !/\b(software|engineering|analy|product|design|sales|marketing|data|security|devops|mobile|machine learning|[a-z]+\.js|python|java|aws)\b/.test(norm(label));
+      if (thisField) { ans = years >= minY ? "Yes" : "No"; note = `${years} years of career vs ${minY} required ("this field")`; }
+      else if (domain === false && softwareWork) { ans = years >= minY ? "Yes" : "No"; note = `${years} years of software work vs ${minY} required`; }
       else if (domain === false) { ans = "No"; note = "resume shows none of that kind of experience"; }
       else { ans = years >= minY ? "Yes" : "No"; note = `${years} years vs ${minY} required`; }
     } else if (minY == null) {
@@ -2393,6 +2401,13 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     return out([{ name, value: ans }], SOURCE.PROFILE, 1);
   }
 
+  if (key === "authOutsideCurrent") {
+    const cc = String(profile.citizenshipCountry || "").trim();
+    if (!cc) return unanswered("Only you can answer: citizenship (Profile page: Citizenship)");
+    const ans = derivedStatus.isUsCitizen(cc) ? "No" : "Yes";
+    const m = matchOption(primary, ans) || findOnly(primary, [new RegExp("^" + ans.toLowerCase() + "\\b")]);
+    return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 1, `citizen of ${cc}`) : unanswered(`no "${ans}" option`);
+  }
   if (key === "workAuthorizedOtherCountry") {
     if (!isSelect) return out([{ name, value: "No" }], SOURCE.PROFILE, 1);
     const m = matchOption(primary, "No") || findOnly(primary, [/^no\b/]);

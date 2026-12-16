@@ -125,3 +125,17 @@ test("NVIDIA: 'Will you require employer support to obtain or maintain authoriza
   assert.deepEqual(await vals(q), ["Yes"]);
   assert.deepEqual(await vals(q, { ...P, requiresSponsorship: "No" }), ["No"]);
 });
+
+// The owner's decisions of 2026-12-16 (STATUS.md "Decisions waiting on the owner" 1, 3, 4).
+test("owner decisions: sponsorship within 12 months Yes; 'at least 5 years in this field' is the career; authorization outside the current location from citizenship", async () => {
+  const roles = [{ title: "Senior Software Engineer", startDate: "Jan 2021", endDate: "Present" }];
+  const p = { ...P, roles, yearsOfExperience: 5.8, resumeText: "Senior Software Engineer TypeScript Node.js" };
+  assert.deepEqual(await vals(sel("Will you require Citi sponsorship (for visa / work permit / right to work purposes or equivalent) before joining or within 12 months of joining?", ["Yes", "No"]), p), ["Yes"]);
+  assert.deepEqual(await vals(sel("Do you have at least 5 years of practical career experience in this field?", ["Yes", "No"]), p), ["Yes"]);
+  assert.deepEqual(await vals(sel("Do you have at least 7 years of practical career experience in this field?", ["Yes", "No"]), p), ["No"]);
+  const outside = sel("Do you hold any work authorization outside of your current location?", ["Yes", "No"]);
+  assert.equal((await eng()).classifyQuestion(outside), "authOutsideCurrent");
+  assert.deepEqual(await vals(outside, p), ["Yes"]); // a citizen of India
+  assert.deepEqual(await vals(outside, { ...p, citizenshipCountry: "United States" }), ["No"]);
+  assert.deepEqual(await vals(outside, { ...p, citizenshipCountry: "" }), []); // never guessed
+});

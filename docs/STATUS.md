@@ -141,6 +141,11 @@ Work through this list with the owner, in this order. Items 1 and 2 change answe
 
 These change answers or behavior; do not guess them.
 
+**Decided 2026-12-16 (live):** sponsorship "now / within 12 months" is Yes (as it already answered); "at least N years in
+this field / role / area" counts the whole career (Pronto and Atoms had gone out No); "any work authorization outside
+your current location" is Yes for a citizen of another country, No for a U.S. citizen, from the Profile's citizenship
+(Red Hat). Items 1, 3 and 4 below are settled.
+
 1. **Sponsorship "now / within 12 months"** (Citi, Fanatics). Today it answers Yes; under the owner's OPT rule the
    near-term answer would be No. Legal-status answer: owner decides.
 2. **Forms that say "no sponsorship" in a question** (1Password, Rainforest; about 20 past applications such as
