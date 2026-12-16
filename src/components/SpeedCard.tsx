@@ -541,7 +541,8 @@ export function SpeedSection({ data, nowMs }: SpeedProps) {
   const updated = toDate(data?.updatedAt);
   const late = all?.late || 0;
   const dayKeys = lastSevenDays(nowMs);
-  const week = dayKeys.map((k) => { const t = data?.days?.[k]?.all?.total; return known(t) ? t.p50 : null; });
+  // A day's typical time needs as many applications as a board's (Wednesday read "32 min" from one application, 2026-12-16).
+  const week = dayKeys.map((k) => { const t = data?.days?.[k]?.all?.total; return known(t) && (t.n ?? 0) >= MIN_FOR_TYPICAL ? t.p50 : null; });
   return (
     <div className="font-ramp">
       <div className="mb-6">
