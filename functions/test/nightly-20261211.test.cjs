@@ -78,11 +78,11 @@ test("the rescue and the review see the resume's projects and certifications (Gi
 
 test("AI text: an opening phrase keeps its sentence, a dash inside a title is not a period (6 letters, AMP)", async () => {
   const { sanitizeText } = await import("../lib/apply/style.mjs");
-  assert.equal(sanitizeText("At Compass Group, I used the OpenAI API and MCP tools to replace manual work."), "At Compass Group I used the OpenAI API and MCP tools to replace manual work.");
-  assert.equal(sanitizeText("Before that at Compass Group, I led the move from DB2 to PostgreSQL."), "Before that at Compass Group I led the move from DB2 to PostgreSQL.");
+  assert.equal(sanitizeText("At Compass Group, I used the OpenAI API and MCP tools to replace manual work."), "At Compass Group, I used the OpenAI API and MCP tools to replace manual work."); // commas kept (the owner, 2026-12-14)
+  assert.equal(sanitizeText("Before that at Compass Group, I led the move from DB2 to PostgreSQL."), "Before that at Compass Group, I led the move from DB2 to PostgreSQL.");
   assert.equal(sanitizeText("I am applying for the Software Engineer - Cloud job at AMP."), "I am applying for the Software Engineer Cloud job at AMP.");
   // Two real clauses still split; a dash between thoughts is still a period.
-  assert.equal(sanitizeText("I liked the team a lot, and I want more of that."), "I liked the team a lot. And I want more of that.");
+  assert.equal(sanitizeText("I liked the team a lot, and I want more of that."), "I liked the team a lot, and I want more of that.");
   assert.equal(sanitizeText("I built it - it was hard."), "I built it. It was hard.");
 });
 

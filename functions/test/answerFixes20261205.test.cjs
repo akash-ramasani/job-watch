@@ -148,9 +148,10 @@ test("'authorized to work in the US and Canada' is not a blanket Yes; 'US or Can
   assert.equal(val(yn("Are you authorized to work in the United States?")), "Yes");
 });
 
-test("military service is not answered from a declined veteran answer", () => {
+// The owner, 2026-12-14: veteran questions are never left for the person, and a blank Profile box means none.
+test("military service with a blank Profile box is No, whatever the veteran answer", () => {
   const declined = { ...P, militaryService: "", eeoVeteran: "I don't wish to answer" };
-  assert.equal(ans(yn("Have you served in the military?"), declined).answers.length, 0);
+  assert.equal(val(yn("Have you served in the military?"), declined), "No");
   const notVet = { ...P, militaryService: "", eeoVeteran: "I am not a protected veteran" };
   assert.equal(val(yn("Have you served in the military?"), notVet), "No");
 });
@@ -169,7 +170,7 @@ test("written-answer cleanup keeps C++, C#, F#, .NET, URLs and emails", () => {
   assert.equal(clean("I write C++ and C# daily."), "I write C++ and C# daily.");
   assert.equal(clean("I built it with .NET and F#."), "I built it with .NET and F#.");
   assert.equal(clean("See https://github.com/akash/proj"), "See https://github.com/akash/proj.");
-  assert.equal(clean("Email me at a@b.com, thanks"), "Email me at a@b.com thanks.");
+  assert.equal(clean("Email me at a@b.com, thanks"), "Email me at a@b.com, thanks.");
   // Idempotent, and the rest is still cleaned.
   const once = clean("I use C++; see https://x.io/a!");
   assert.equal(clean(once), once);

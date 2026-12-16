@@ -212,11 +212,11 @@ test("'Citizen Status' (US Citizen | US Permanent Resident | Other) is answered 
   assert.equal(eng.answerQuestion(q, { ...P, usPersonExportControl: "", citizenshipStatus: "US Citizen" }, null).answers?.[0]?.value, "US Citizen");
 });
 
-test("'Other Source Explain' is the Profile's own source (Seton Hill on Oracle: the source list had no LinkedIn)", async () => {
+test("'Other Source Explain' gets the fixed sentence (Seton Hill on Oracle; the owner, 2026-12-14)", async () => {
   const eng = await import("../lib/apply/answer-engine.mjs");
   const Q = { ...P, heardAboutUs: "LinkedIn" };
-  assert.equal(eng.answerQuestion(txt("Other Source Explain"), Q, null).answers?.[0]?.value, "LinkedIn");
-  assert.equal(eng.answerQuestion(txt("If other, please specify where you heard about us"), Q, null).answers?.[0]?.value, "LinkedIn");
+  assert.equal(eng.answerQuestion(txt("Other Source Explain"), Q, null).answers?.[0]?.value, "Google search, which led me to the job board.");
+  assert.equal(eng.answerQuestion(txt("If other, please specify where you heard about us"), Q, null).answers?.[0]?.value, "Google search, which led me to the job board."); // the follow-up box: always the sentence
   assert.equal(eng.classifyQuestion(txt("If other, please explain")), "conditionalFollowup");
 });
 

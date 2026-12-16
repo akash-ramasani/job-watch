@@ -132,7 +132,7 @@ test("a box for 'Other' stays empty when a named source was picked (Box: LinkedI
   const heard = sel("How did you hear about this job/Box?", ["Box careers site", "Referral", "LinkedIn", "Indeed", "Glassdoor", "Other"]);
   const other = (required) => ({ label: 'If you select "Other," please provide details below.', required, fields: [{ name: "o", type: "input_text" }] });
   const m = eng.mapForm([heard, other(false)], { ...P, heardAboutUs: "LinkedIn" }, null);
-  assert.deepEqual(byLabel(m, heard.label), ["LinkedIn"]);
+  assert.deepEqual(byLabel(m, heard.label), ["Indeed"]); // the owner, 2026-12-14: any listed board; the point is the Other box below
   assert.deepEqual(byLabel(m, other(false).label), []);
   assert.deepEqual(byLabel(eng.mapForm([heard, other(true)], { ...P, heardAboutUs: "LinkedIn" }, null), other(true).label), ["N/A"]);
   // "If you responded "yes" to the question above…" is a follow-up, left empty when optional (1Password: the AI wrote "No").
@@ -142,12 +142,12 @@ test("a box for 'Other' stays empty when a named source was picked (Box: LinkedI
 
 test("AI text: 'U.S. Now.', 'If that changes. I will…' and letter headings (1Password, Yobi, Pronto)", async () => {
   const { sanitizeText } = await import("../lib/apply/style.mjs");
-  assert.equal(sanitizeText("I am on F-1 OPT, and I am authorized to work in the U.S. now. I will need sponsorship later."), "I am on F-1 OPT. And I am authorized to work in the U.S. now. I will need sponsorship later.");
-  assert.equal(sanitizeText("If that changes, I will tell you early."), "If that changes I will tell you early.");
-  assert.equal(sanitizeText("When I joined, I rebuilt the API."), "When I joined I rebuilt the API.");
+  assert.equal(sanitizeText("I am on F-1 OPT, and I am authorized to work in the U.S. now. I will need sponsorship later."), "I am on F-1 OPT, and I am authorized to work in the U.S. now. I will need sponsorship later."); // commas kept (the owner, 2026-12-14)
+  assert.equal(sanitizeText("If that changes, I will tell you early."), "If that changes, I will tell you early.");
+  assert.equal(sanitizeText("When I joined, I rebuilt the API."), "When I joined, I rebuilt the API.");
   // A real sentence after the abbreviation keeps its capital, and two real clauses still split.
   assert.equal(sanitizeText("I work in the U.S. Engineers there use it."), "I work in the U.S. Engineers there use it.");
-  assert.equal(sanitizeText("I liked the team a lot, and I want more of that."), "I liked the team a lot. And I want more of that.");
+  assert.equal(sanitizeText("I liked the team a lot, and I want more of that."), "I liked the team a lot, and I want more of that.");
   const { tidyCoverLetter, LEAK } = require("../lib/apply/ai-text.cjs");
   const letter = tidyCoverLetter("Why I want this job. I like testing work that is hard and new.\n\nWhat I have done that fits. At Runn Technologies I am the sole engineer.\n\nI would like to bring that work to Pronto. I can start soon.", P);
   assert.equal(letter, "I like testing work that is hard and new.\n\nAt Runn Technologies I am the sole engineer.\n\nI would like to bring that work to Pronto. I can start soon.");

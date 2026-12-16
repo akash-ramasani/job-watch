@@ -105,3 +105,15 @@ test("Emerson: 'What is your highest level of completed education?' is the educa
   const q = sel("What is your highest level of completed education?", ["Master's Degree", "High School (Secondary Education)", "Trade School or Professional Certification", "Associate's Degree", "Bachelor's Degree", "PhD or Doctorate Degree", "N/A"]);
   assert.equal((await eng()).classifyQuestion(q), "educationLevel");
 });
+
+// The years rules (2026-12-15): any field the question lists counts; a named language is required unless it is an example.
+test("years: fields listed with 'or' count together, a required language must be on the resume, examples are not required", async () => {
+  const e = await eng();
+  const roles = [{ title: "Senior Software Engineer", startDate: "Jan 2021", endDate: "Present" }];
+  const p = { ...P, roles, resumeText: "Senior Software Engineer TypeScript Node.js React Python AWS" };
+  assert.deepEqual(await vals(sel("Do you have at least 1 year of experience in systems analysis, application programming, software development, or relevant internship/co-op experience?", ["Yes", "No"]), p), ["Yes"]);
+  assert.deepEqual(await vals(sel("Do you possess 1 year of experience in Ruby programming language?", ["Yes", "No"]), p), ["No"]);
+  assert.deepEqual(await vals(sel("Do you have at least 3 years of professional experience writing production code, including experience in Ruby on Rails or a comparable backend framework?", ["Yes", "No"]), p), ["Yes"]);
+  assert.deepEqual(await vals(sel("Do you have a minimum of 2 years of mobile engineering experience?", ["Yes", "No"]), p), ["No"]);
+  assert.equal(e.fieldYearsFor("How many years of software engineering experience?", { roles: [] }), null);
+});

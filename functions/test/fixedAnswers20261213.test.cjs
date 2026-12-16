@@ -10,6 +10,8 @@ const EVERYONE = {
   employmentAgreements: "No", priorGovernmentEmployment: "No", outsideActivities: "No", everTerminated: "No", criminalHistory: "No",
   otherNames: "No", namePronunciation: "",
   willingToRelocate: "Yes", willingToWorkHybrid: "Yes", willingToTravel: "Yes", driversLicense: "Yes",
+  // "How did you hear about us?" is one answer for every JobWatch user (the owner, 2026-12-14).
+  heardAboutUs: "Google search, which led me to the job board.",
 };
 
 test("the answers that are the same for everyone, and their values", () => {

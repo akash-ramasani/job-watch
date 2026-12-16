@@ -11,17 +11,17 @@ test.before(async () => {
   engine = await import("../lib/apply/answer-engine.mjs");
 });
 
-test("sanitizeText: the period is the only punctuation left", () => {
+test("sanitizeText: periods and commas are the only punctuation left (commas kept: the owner, 2026-12-14)", () => {
   assert.equal(st.sanitizeText("I built billing services in Python, AWS and Terraform — and I liked it; it was fun!"),
-    "I built billing services in Python AWS and Terraform. And I liked it. It was fun.");
-  assert.equal(st.sanitizeText("Yes, I am a person applying myself."), "Yes I am a person applying myself.");
+    "I built billing services in Python, AWS and Terraform. And I liked it. It was fun.");
+  assert.equal(st.sanitizeText("Yes, I am a person applying myself."), "Yes, I am a person applying myself.");
   assert.equal(st.sanitizeText("I leverage robust tools (like Kubernetes) to optimize: speed & cost, which is 10,000% better."),
-    "I use strong tools like Kubernetes to improve. Speed and cost which is 10000 percent better.");
+    "I use strong tools like Kubernetes to improve. Speed and cost, which is 10000 percent better.");
   assert.equal(st.sanitizeText("- First point\n- Second point"), "First point. Second point.");
-  assert.equal(st.sanitizeText("I use Node.js and Python 3.5, which is nice."), "I use Node.js and Python 3.5 which is nice.");
+  assert.equal(st.sanitizeText("I use Node.js and Python 3.5, which is nice."), "I use Node.js and Python 3.5, which is nice.");
   assert.equal(st.sanitizeText("I'm \"really\" good... at this?"), "I'm really good. At this.");
-  assert.equal(st.sanitizeText("October 13, 2026"), "October 13 2026.");
-  for (const bad of ["—", "–", ";", ":", "!", "?", "(", ")", "\"", ",", "&", "/", "*"]) {
+  assert.equal(st.sanitizeText("October 13, 2026"), "October 13, 2026.");
+  for (const bad of ["—", "–", ";", ":", "!", "?", "(", ")", "\"", "&", "/", "*"]) {
     assert.ok(!st.sanitizeText(`a ${bad} b, c — d; e: f!`).includes(bad), `still contains ${bad}`);
   }
   // Idempotent.
@@ -37,10 +37,10 @@ test("readability: short plain sentences pass, long wordy ones do not", () => {
   assert.equal(st.readability("").simple, true);
 });
 
-test("STYLE_PROMPT asks for period-only kid-simple English", () => {
+test("STYLE_PROMPT asks for kid-simple English with periods and commas only", () => {
   assert.match(st.STYLE_PROMPT, /ten year old/);
-  assert.match(st.STYLE_PROMPT, /period is the only punctuation/);
-  assert.match(st.STYLE_PROMPT, /Do not use commas/);
+  assert.match(st.STYLE_PROMPT, /Use only periods and commas/); // commas allowed (the owner, 2026-12-14)
+  assert.match(st.STYLE_PROMPT, /Use commas to separate the items of a list/);
 });
 
 test("answerFreeText asks again for simpler words when the draft reads too hard", async () => {
@@ -68,7 +68,7 @@ test("answers speak as the person, never about 'the resume' (Partiful)", async (
   assert.doesNotMatch(out, /resume/i);
   assert.doesNotMatch(out, /\. Which /);
   assert.doesNotMatch(out, /\. \./);
-  assert.match(out, /^I have not worked in a formal product manager role\. At Compass Group I partnered with product which meant/);
+  assert.match(out, /^I have not worked in a formal product manager role\. At Compass Group I partnered with product, which meant/);
   assert.match(out, /I also wrote product requirements\.$/);
 });
 

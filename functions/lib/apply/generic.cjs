@@ -146,6 +146,8 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   const l = nrm(q.label);
   const base = { path: q.path, label: q.label, source: "rule" };
   const hasOpts = (dom.options || []).length > 0;
+  // A search list arrives as widget "typeahead" (Workday) or type "typeahead" (Oracle): either way it gets names, not a sentence.
+  const searchList = dom.widget === "typeahead" || dom.type === "typeahead";
   // Rippling's Pronouns list has "He/him/his" next to "He/him/his, they/them/
   // theirs": the engine's lead-word match finds two and leaves the box empty
   // (2026-12-05). The one single set that is the profile's ("He/Him").
@@ -180,7 +182,7 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   // Source" > LinkedIn / Indeed / Glassdoor). Workday picks a board the moment
   // its exact name is searched, so the names come first, then the categories
   // offered, browsed down to the same names (State Street, 2026-11-10).
-  if (dom.widget === "typeahead" && /how did you (hear|find|learn)|hear about|referral source|^source$/.test(l)) {
+  if (searchList && /how did you (hear|find|learn)|hear about|referral source|^source$/.test(l)) {
     // The same answer for everyone (FIXED_ANSWERS, the owner 2026-12-14): Google first, then the other names.
     const [heard, ...boards] = HEARD_ABOUT_US_SEARCH;
     const cats = (dom.options || []).map((o) => o.label);
@@ -193,7 +195,7 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   // Workday "Type to Add Skills" (required on My Experience): a search that
   // lists matches without picking one. The resume's short, standard skill
   // names, each searched and picked only on an exact match (State Street).
-  if (dom.widget === "typeahead" && /^(type to add )?skills?$|^add skills$/.test(l)) {
+  if (searchList && /^(type to add )?skills?$|^add skills$/.test(l)) {
     const skills = (profile.skills || []).map((x) => String(x || "").trim())
       .filter((x) => x && x.length <= 24 && !/[(),/]/.test(x) && x.split(/\s+/).length <= 3);
     // Up to 20 (it was the resume's first 10 whatever the job), the ones the posting names first: each is a search of
@@ -206,7 +208,7 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   }
   // "How did you hear" as a plain list (Chewy, CACI, Travelers): the person's
   // answer, else a job board by name, else the closest plain category.
-  if (dom.widget !== "typeahead" && hasOpts && /how did you (hear|find|learn)|hear about|referral source|^source$/.test(l)) {
+  if (!searchList && hasOpts && /how did you (hear|find|learn)|hear about|referral source|^source$/.test(l)) {
     const regional = /asia|europe|emea|apac|latam|latin|china|india|japan|poland|canada|mexico|brazil|germany|france/i;
     const opts = (dom.options || []).map((o) => o.label).filter((x) => !regional.test(x));
     // The shared list (derivedStatus.cjs, the owner 2026-12-14): Google or a search engine first, then a job board,

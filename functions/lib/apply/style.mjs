@@ -126,7 +126,7 @@ export function sanitizeText(input) {
   // profile" leaks its instructions ("The resume shows the parts of this I have
   // done", Partiful, 2026-11-10). "As my resume shows" is dropped from a
   // sentence; a sentence still about the resume is dropped whole.
-  s = s.split(/(?<=\.)\s+/).map((x) => x.replace(/\b(as|like) (the|my) (resume|cv|profile) (shows|says|lists|notes)\b\s*/gi, "").replace(/^\s*([a-z])/, (m, c) => c.toUpperCase()))
+  s = s.split(/(?<=\.)\s+/).map((x) => x.replace(/\b(as|like) (the|my) (resume|cv|profile) (shows|says|lists|notes)\b,?\s*/gi, "").replace(/^\s*([a-z])/, (m, c) => c.toUpperCase()))
     .filter((x) => /[a-z0-9]/i.test(x) && !/\b(the|my|your|this) (resume|cv|profile|job description)\b|\bresume (shows|says|lists)\b|\b(the|this) (job )?posting (says|mentions|lists|does not|doesn't)\b|\bin my notes\b|\bin front of me\b/i.test(x)).join(" ").trim();
   // "Which meant ..." left alone as a sentence joins the one before it.
   s = s.replace(/\.\s+(Which|Because) /g, (m, w) => ` ${w.toLowerCase()} `);

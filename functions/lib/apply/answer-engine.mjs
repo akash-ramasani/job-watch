@@ -1381,7 +1381,9 @@ const FIELD_GROUPS = [
   { name: "product management", ask: /\bproduct (management|manag(er|ers|ing)|owner(ship)?)\b|\b(pm|apm)\b/, title: /\bproduct (manager|management|owner|lead|director)\b|\b(apm|gpm)\b|\bvp,? product\b|\bhead of product\b/ },
   { name: "project or program management", ask: /\b(project|program|programme|delivery|construction) (management|manag(er|ers|ing))\b|\bscrum master\b|\bpmo\b|\bpmp\b/, title: /\b(project|program|programme|delivery) (manager|management|lead|coordinator|director)\b|\bscrum master\b|\bpmo\b/ },
   { name: "analysis", ask: /\b(business|data|systems?|product|reporting|bi|operations|marketing) analy(sis|st|sts|tics)\b|\banalytics\b|\bbusiness intelligence\b|\brequirements (gathering|analysis|elicitation)\b|\bdata visuali[sz]ation\b/, title: /\banaly(st|sts|sis|tics)\b|\bbusiness intelligence\b|\bbi (developer|engineer|lead)\b|\breporting (lead|specialist|engineer)\b/ },
-  { name: "software engineering", ask: /\bsoftware\b|\b(backend|back.end|frontend|front.end|full.?stack|fullstack)\b|\bweb (development|engineering|applications?)\b|\bapplication (development|programming|engineering)\b|\b(programming|coding)\b|\b(sde|swe)\b|\bmobile (development|engineering|app)|\b(ios|android) (development|engineering)\b/, title: /\bsoftware\b|\b(backend|back.end|frontend|front.end|full.?stack|fullstack)\b|\bdeveloper\b|\bprogrammer\b|\b(sde|swe|mts)\b|\bmember of (the )?technical staff\b|\b(web|mobile|ios|android|application|platform) engineer\b/ },
+  { name: "software engineering", ask: /\bsoftware\b|\b(backend|back.end|frontend|front.end|full.?stack|fullstack)\b|\bweb (development|engineering|applications?)\b|\bapplication (development|programming|engineering)\b|\b(programming|coding)\b|\b(sde|swe)\b/, title: /\bsoftware\b|\b(backend|back.end|frontend|front.end|full.?stack|fullstack)\b|\bdeveloper\b|\bprogrammer\b|\b(sde|swe|mts)\b|\bmember of (the )?technical staff\b|\b(web|application|platform) engineer\b/ },
+  // Mobile is its own field: software years do not show mobile work (2026-12-15).
+  { name: "mobile development", ask: /\bmobile (development|engineering|engineer|apps?|application)\b|\b(ios|android) (development|engineering|engineer|apps?)\b|\breact native\b|\bflutter\b/, title: /\b(mobile|ios|android)\b/, work: /\b(ios|android|swiftui|react native|flutter|mobile apps?)\b/ },
   { name: "DevOps or SRE", ask: /\bdevops\b|\bsre\b|\bsite reliability\b|\binfrastructure (engineering|engineer)\b|\bcloud (engineering|engineer|infrastructure)\b|\bplatform engineering\b/, title: /\bdevops\b|\bsre\b|\bsite reliability\b|\b(infrastructure|cloud|platform|systems) engineer\b/, work: /\bdevops\b|\bsite reliability\b|\bci\/cd\b|\bkubernetes\b|\bterraform\b|\binfrastructure as code\b/ },
   { name: "data engineering", ask: /\bdata engineering\b|\bdata engineer\b|\betl\b|\bdata pipelines?\b/, title: /\bdata engineer\b|\betl (developer|engineer)\b|\bdata platform\b/, work: /\betl\b|\bdata pipelines?\b|\bairflow\b|\bspark\b|\bdbt\b/ },
   { name: "machine learning", ask: /\bmachine learning\b|\b(ml|ai) (engineering|engineer|research)\b|\bdeep learning\b|\bdata scien(ce|tist)\b|\bartificial intelligence\b/, title: /\bmachine learning\b|\b(ml|ai) (engineer|scientist|researcher)\b|\bdata scientist\b|\bresearch scientist\b|\bapplied scientist\b/, work: /\bmachine learning\b|\bdeep learning\b|\b(trained|training|fine.?tun\w*) (a |the )?models?\b|\bllms?\b/ },
@@ -1416,10 +1418,15 @@ function roleYears(roles, now = new Date()) {
 export function fieldYearsFor(label, profile, now = new Date()) {
   // A question about the whole working life ("years of professional experience") names no listed field: null.
   const what = fieldAsked(label);
-  const g = FIELD_GROUPS.find((x) => x.ask.test(what.length > 2 ? what : norm(label)));
-  if (!g) return null;
-  const roles = (profile.roles || []).filter((r) => g.title.test(norm(r.title || "")) || (g.work && g.work.test(norm(r.description || ""))));
-  return { years: roleYears(roles, now), field: g.name, roles: roles.map((r) => r.title) };
+  const text = what.length > 2 ? what : norm(label);
+  // Every field the question names: "systems analysis, application programming, software development, or relevant
+  // internship" takes years in any of them (2026-12-15: a software engineer was answered No from analysis alone).
+  const groups = FIELD_GROUPS.filter((x) => x.ask.test(text));
+  if (!groups.length) return null;
+  // No jobs on the profile: which field the years were in is unknown, so the career's years answer (other rules).
+  if (!(profile.roles || []).length) return null;
+  const roles = (profile.roles || []).filter((r) => groups.some((g) => g.title.test(norm(r.title || "")) || (g.work && g.work.test(norm(r.description || "")))));
+  return { years: roleYears(roles, now), field: groups.map((g) => g.name).join(" or "), roles: roles.map((r) => r.title) };
 }
 
 export function yearsInUSOf(roles, now = new Date()) {
@@ -1851,7 +1858,15 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const minY = minYearsIn(label);
     let ans = null, note = "";
     const fy = minY != null ? fieldYearsFor(label, profile) : null;
-    if (fy) { ans = fy.years >= minY ? "Yes" : "No"; note = `${fy.years} years in ${fy.field} jobs vs ${minY} required`; }
+    // A named language or tool has to be on the resume: "1 year of experience in Ruby programming language" is not
+    // answered from software years (2026-12-15).
+    // Only when the tool is required: "Ruby on Rails or a comparable backend framework", "such as", "e.g." name examples.
+    const examplesOnly = /\bor (an? |any |another |other )?(comparable|similar|equivalent|related|other)\b|\bor equivalent\b|\bsuch as\b|\be\.?g\.?\b|\bfor example\b|\blike\b/i.test(label);
+    const named = fy && !examplesOnly ? namedTech(label) : [];
+    const rtn = norm(profile.resumeText || "");
+    const namedMissing = named.length > 0 && !named.some((n) => (TECH.find((t) => t[0] === n) || [n]).some((w) => hasSkill(rtn, w)));
+    if (fy && namedMissing) { ans = "No"; note = `the resume names none of ${named.join(", ")}`; }
+    else if (fy) { ans = fy.years >= minY ? "Yes" : "No"; note = `${fy.years} years in ${fy.field} jobs vs ${minY} required`; }
     else if (minY != null && Number.isFinite(years)) {
       // "2 years of mobile engineering experience": the domain has to be on
       // the resume too, else total years prove nothing about it.

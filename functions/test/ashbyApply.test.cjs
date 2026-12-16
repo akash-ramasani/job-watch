@@ -74,7 +74,7 @@ test("profile: years from resume dates, defaults for low-stakes, none for compli
   assert.ok(p.yearsOfExperience > 4 && p.yearsOfExperience < 4.6, `years ${p.yearsOfExperience}`);
   assert.equal(p.currentCompany, "Runn Technologies");
   assert.equal(p.university, "California State University, East Bay");
-  assert.equal(p.heardAboutUs, "LinkedIn");
+  assert.equal(p.heardAboutUs, "Google search, which led me to the job board."); // FIXED_ANSWERS, the owner 2026-12-14
   assert.equal(p.noticePeriod, "None, available immediately");
   assert.equal(p.noticePeriodExplicit, false);
   assert.equal(p.todayISO, "2026-10-08"); // 2026-10-09T00:00Z is still Oct 8 on the US west coast
@@ -263,7 +263,7 @@ test("live-form sweep (2026-10-12, 800 Ashby + Greenhouse forms): required field
   assert.equal(answer(F("Khmer Proficiency", "ValueSelect", { options: ["Native", "Fluent", "Basic", "None"] })), "None");
   assert.deepEqual(answer(F("Please indicate any languages in which you are fluent.", "MultiValueSelect", { options: ["English", "French", "Spanish"] })), ["English"]);
   assert.equal(answer(F("Please select the month you will be able to start your internship.", "ValueSelect", { options: ["October", "November", "December", "January"] })), "October"); // next Monday after 2026-10-08
-  assert.equal(answer(F("How did you learn about this job?", "ValueSelect", { options: ["LinkedIn", "Indeed", "Referral", "Other"] })), "LinkedIn");
+  assert.equal(answer(F("How did you learn about this job?", "ValueSelect", { options: ["LinkedIn", "Indeed", "Referral", "Other"] })), "Indeed"); // the owner, 2026-12-14: one fixed answer, a list takes Indeed
   assert.equal(answer(F("I confirm that my application materials and interview responses reflect my own work.", "ValueSelect", YN)), "Yes"); // the person's standing answer
   assert.equal(answer(F("Middle Name", "String")), "N/A");
   // Gates with gerunds, "personally", short language names, and alternatives.
@@ -386,7 +386,7 @@ test("consents, disclosures and low-stakes yeses", () => {
 
 test("how did you hear: LinkedIn, preferring the job-ad flavour", () => {
   assert.equal(answer(F("How did you hear about this role/Halter?", "ValueSelect", { options: ["LinkedIn job ad", "LinkedIn post or someone's profile", "SEEK", "Indeed", "Halter website or careers page", "A Halter employee referred"] })), "LinkedIn job ad");
-  assert.equal(answer(F("How did you hear about Decagon?", "String")), "LinkedIn");
+  assert.equal(answer(F("How did you hear about Decagon?", "String")), "Google search, which led me to the job board."); // a text box: the fixed sentence
   assert.deepEqual(answer(F("How did you hear about this opportunity? (select all that apply)", "MultiValueSelect", { required: false, options: ["LinkedIn", "Glassdoor", "Notion Blog"] })), ["LinkedIn"]);
 });
 
@@ -539,7 +539,7 @@ test("office hubs listed in the details or the options; which job board brought 
   assert.deepEqual(val(sel(hubs, ["Yes, New York", "Yes, San Francisco", "No"])), ["Yes, San Francisco"]);
   assert.deepEqual(val(sel(hubs, ["Yes", "No"])), [], "hubs nowhere on the form: no guess");
   const board = { label: "Please specify which job board brought you to Horizon3.", required: true, fields: [{ name: "t", type: "input_text" }] };
-  assert.deepEqual(val(board), ["LinkedIn"]);
+  assert.deepEqual(val(board), ["Google search, which led me to the job board."]);
 });
 
 test("an office named after its city is that city (TypeSafe AI 'San Francisco Office')", () => {

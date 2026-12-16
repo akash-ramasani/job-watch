@@ -126,7 +126,7 @@ test("lever: scraped form end to end on the shared engine", async () => {
   // Pronouns from the profile, matched to the offered spelling.
   assert.deepEqual(by.pronouns.values, ["She/her"]);
   // Rules and compliance from the profile only.
-  assert.equal(by["cards[c1][field0]"].value, "LinkedIn - Job Posting");
+  assert.equal(by["cards[c1][field0]"].value, "Indeed"); // the owner, 2026-12-14: any of Google, Indeed, LinkedIn…
   assert.equal(by["cards[c2][field0]"].value, "Yes");
   assert.equal(by["cards[c2][field1]"].value, "Yes");
   assert.equal(by["eeo[gender]"].value, "Female");

@@ -40,6 +40,8 @@ test("the review does not hold a true No, tells the reviewer the count, and stil
   assert.deepEqual(out.issues.map((i) => i.question), ["Signature"]);
   assert.match(sent, /Experience by the resume's dates: 5\.9 years\./);
   assert.match(sent, /never round up/);
-  const seven = await reviewForm({ anthropic, model: "m" }, { items, jobTitle: "T", companyName: "C" }, { yearsOfExperience: 7 }, resume);
-  assert.equal(seven.issues.length, 2); // "No" with 7 years really is wrong
+  // Years in the field are the full-stack jobs' years (the owner, 2026-12-14): 8+ of them make the No wrong.
+  const fullStack = { roles: [{ title: "Full Stack Engineer", company: "A", startDate: "Jan 2018", endDate: "Present" }] };
+  const seven = await reviewForm({ anthropic, model: "m" }, { items, jobTitle: "T", companyName: "C" }, { yearsOfExperience: 7 }, fullStack);
+  assert.equal(seven.issues.length, 2); // "No" with 8 years of full-stack jobs really is wrong
 });

@@ -126,7 +126,7 @@ test("workday: scanned form end to end on the shared engine", async () => {
   assert.equal(by["phone-number:tel#1"].value, "4155550100");
   assert.equal(by["phone-extension:text#1"], undefined);
   assert.equal(by["how-did-you-hear:typeahead#1"].kind, "typeahead");
-  assert.match(by["how-did-you-hear:typeahead#1"].value, /linkedin/i);
+  assert.equal(by["how-did-you-hear:typeahead#1"].value, "Google"); // a search list: the names, Google first (the owner, 2026-12-14)
   assert.equal(by["previously-worked:radio#1"].value, "No");
   assert.equal(by["authorized:select#1"].value, "Yes");
   assert.equal(by["sponsorship:select#1"].value, "Yes");

@@ -11,8 +11,8 @@ test.before(async () => { st = await import("../lib/apply/style.mjs"); });
 
 test("sanitizeText keeps C++, C#, F#, .NET and ASP.NET", () => {
   assert.equal(st.sanitizeText("I write C++ and C# daily."), "I write C++ and C# daily.");
-  assert.equal(st.sanitizeText("I built it with .NET, ASP.NET and F#"), "I built it with .NET ASP.NET and F#.");
-  assert.equal(st.sanitizeText("c++, c# and .net"), "C++ C# and .NET.");
+  assert.equal(st.sanitizeText("I built it with .NET, ASP.NET and F#"), "I built it with .NET, ASP.NET and F#.");
+  assert.equal(st.sanitizeText("c++, c# and .net"), "C++, C# and .NET.");
   assert.equal(st.sanitizeText("Five years of C++ (mostly C++17); some C#!"), "Five years of C++ mostly C++17. Some C#.");
   // A sentence that ends on one still gets its period, and the next starts with a capital.
   assert.equal(st.sanitizeText("I know C++. it is fast"), "I know C++. It is fast.");
@@ -20,7 +20,7 @@ test("sanitizeText keeps C++, C#, F#, .NET and ASP.NET", () => {
 
 test("sanitizeText keeps links and email addresses whole", () => {
   assert.equal(st.sanitizeText("See https://github.com/akash/proj"), "See https://github.com/akash/proj.");
-  assert.equal(st.sanitizeText("My site is www.example.com/work?id=1&x=2, have a look!"), "My site is www.example.com/work?id=1&x=2 have a look.");
+  assert.equal(st.sanitizeText("My site is www.example.com/work?id=1&x=2, have a look!"), "My site is www.example.com/work?id=1&x=2, have a look.");
   assert.equal(st.sanitizeText("Email me at first.last+jobs@mail.example.co.uk; thanks"), "Email me at first.last+jobs@mail.example.co.uk. Thanks.");
   // A style word inside a link is part of the link.
   assert.equal(st.sanitizeText("Code: https://github.com/me/robust-leverage."), "Code. https://github.com/me/robust-leverage.");
@@ -37,12 +37,12 @@ test("the rest of the cleanup is unchanged", () => {
   // A lone symbol is still dropped or spelled out.
   assert.equal(st.sanitizeText("a + b # c"), "A b c.");
   assert.equal(st.sanitizeText("Python / Go & Rust @ 100%"), "Python or Go and Rust 100 percent.");
-  assert.equal(st.sanitizeText("I use Node.js, CI/CD and N/A"), "I use Node.js CI/CD and N/A.");
+  assert.equal(st.sanitizeText("I use Node.js, CI/CD and N/A"), "I use Node.js, CI/CD and N/A.");
   // "C" followed by other symbols, and words that only look like the kept ones.
   assert.equal(st.sanitizeText("Vitamin C+ and abc# and dotnet"), "Vitamin C and abc and dotnet.");
   assert.equal(st.sanitizeText("I leverage robust tools!"), "I use strong tools.");
   // Text that happens to hold a placeholder-like word loses nothing.
-  assert.equal(st.sanitizeText("STYLEKEEP0Q is a word, C++ is a language"), "STYLEKEEP0Q is a word C++ is a language.");
+  assert.equal(st.sanitizeText("STYLEKEEP0Q is a word, C++ is a language"), "STYLEKEEP0Q is a word, C++ is a language.");
 });
 
 test("idempotent, and the same under ai-text's keepTokens wrapper", () => {
