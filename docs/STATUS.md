@@ -10,6 +10,13 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 17 (03fc70e, deployed, extension 1.12.157)** (`scripts/.cache/nightly/2026-12-17.md`): 79
+  submitted in 24 h, `npm test` all green (899). Fixed: Partly's London job posted at an Austin address (applied to;
+  title + "📍 Location London, UK" now abroad), Agave "1-6 years … If 6+", Akuna "Kubernetes experience in a
+  professional production environment", Next Insurance commute to Waltham with Location Boston, Re:Build manufacturing
+  years, Trimble's "Yes, with restrictions and/or for a fixed time period", hyphenated "export-controlled" lists,
+  Goldman Sachs' old Oracle street and "Name of Latest Employer", NVIDIA's "Google Cloud Next 2026" how-heard.
+  Waiting on the owner: plain "authorized to work for any employer" answered both ways; student-loan default question.
 - **Nightly audit of Dec 16 (1694f68, deployed)** (`scripts/.cache/nightly/2026-12-16.md`): 100 submitted in 24 h,
   `npm test` all green (887). Fixed: BillionToOne's code answer stripped of its symbols, Guidehouse's government
   question turned to Yes by the review (ICAR), Databricks' Spark option, Labcorp's +91 phone code, Impiricus "Where are
