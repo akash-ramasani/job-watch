@@ -519,6 +519,10 @@ function buildProfileForJob(user, resume, job, { appliedBefore = null, now = new
   // Every city of the person's metro ("sunnyvale" for San Francisco): an
   // office list without their own city picks one in the same metro.
   p.metroCities = metroOf(p.city)?.cities || [];
+  // The cities of the metro the application gives as the person's (the job's own, presentedCity): "Do you currently live
+  // within a commutable distance to Waltham, MA?" went out No with Location Boston (Next Insurance, nightly audit
+  // 2026-12-17).
+  p.presentedMetroCities = p.presentedCity ? (metroOf(String(p.presentedCity).split(",")[0].trim())?.cities || []) : [];
   // The visa status, from the Profile page's Yes/No answers when the account
   // has no structured one (only the admin's was set by hand; Riti, 2026-11-13).
   if (!user.visaStatus && (user.onStudentVisa || user.currentlyH1B)) {

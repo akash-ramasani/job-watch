@@ -151,6 +151,13 @@ const COUNTY_MILES = 40;
  * A town with no state at all stays San Francisco: a name alone can be in several states.
  */
 function territoryOrCountyPlace(text) {
+  // RTX's "US-PR-SANTA ISABEL-B1 ~ …": Puerto Rico's code after "US", read as US-wide, so San Francisco (nightly
+  // location audit 2026-12-17).
+  const prSite = String(text).match(/^\s*USA?[-.\s]+PR[-.\s]+([A-Za-z][A-Za-z .']*?)\s*(?:-|~|,|$)/i);
+  if (prSite) {
+    const p = geo.place(prSite[1].trim().toLowerCase(), "PR", () => 0) || geo.place("san juan", "PR", () => 0);
+    return { display: `${p.name}, PR`, city: p.name, state: "PR", zip: geo.nearestZip(p, "PR"), tier: 4, reason: "Puerto Rico town" };
+  }
   const parts = String(text).split(/[,;|]/).map((x) => x.trim()).filter((x) => x && !/^(united states( of america)?|usa?|u\.s\.a?\.?)$/i.test(x));
   // "United States - Remote; Puerto Rico - Remote" is the whole country: San Francisco, as for any US-wide job.
   const usWide = String(text).split(/[;|]/).some((x) => !/puerto rico|\bPR\b/i.test(x) && /united states|\busa?\b|\bu\.s\./i.test(x));
@@ -251,6 +258,10 @@ const SITE_ALIASES = [
   [/\bindian\s+land\b(?=.*\b(sc|south carolina)\b)|\b(sc|south carolina)\b.*\bindian\s+land\b/i, "Fort Mill", "SC"],
   [/\bsouthern\s+pines\b(?=.*\b(nc|north carolina)\b)/i, "Southern Pines", "NC"], [/\bpisgah\s+church\b(?=.*\b(nc|north carolina)\b)|\b(nc|north carolina)\b.*\bpisgah\s+church\b/i, "Greensboro", "NC"],
   [/\bsan\s+antiono\b/i, "San Antonio", "TX"],
+  // Nightly location audit 2026-12-17: Langley AFB read as Richmond (70 miles), a misspelt Corpus Christi as Austin,
+  // the Florida Keys as Miami (130 miles), and Edgewood, NY (a Long Island hamlet the Census file lacks) as New York.
+  [/\blangley\s*[- ]\s*(afb|air\s+force\s+base)\b/i, "Hampton", "VA"], [/\bcorpous\s+christi\b/i, "Corpus Christi", "TX"],
+  [/\blower\s+keys\b(?=.*\b(fl|florida)\b)/i, "Big Pine Key", "FL"], [/\bedgewood\b(?=.*\b(ny|new york)\b)/i, "Brentwood", "NY"],
   [/\bsouth\s?haven\b(?=.*\b(ms|mississippi)\b)/i, "Southaven", "MS"], [/^\s*washington,?\s+d\.?\s?c\.?(\s+(remote|work|hybrid|office|area|metro)\b.*)?\s*$/i, "Washington", "DC"] /* alone */,
 ];
 // Hyphenated city names that must survive dash splitting.
@@ -269,7 +280,9 @@ const COUNTRY_NAMES = /\b(united kingdom|uk|u\.k\.|great britain|britain|(?<!new
 const COUNTRY_CODES = /\b(AU|NZ|UK|GB|IE|NL|SG|HK|MX|BR|JP|KR|CN|PH|ZA|AE|PL|FR|CR|ON|BC|QC|AB)\b(?=\W*$|\W*[;|/)-])|\b(GBR|CAN|MEX|BRA|IND|DEU|FRA|ESP|NLD|IRL|POL|PRT|AUS|NZL|SGP|JPN|CHN|ISR|ARG|COL|CHL|PER|CRI|PHL|ZAF|ROU|UKR|TUR|SWE|NOR|DNK|FIN|CHE|AUT|BEL|CZE|HUN|GRC|ITA|ARE|SAU|EGY|NGA|KEN|PAK|VNM|IDN|MYS|THA|KOR|TWN|HKG)\b/; // upper case only: "in", "or" are words
 const COUNTRY_RE = { test: (t) => COUNTRY_NAMES.test(String(t)) || COUNTRY_CODES.test(String(t)) };
 // Names that are also US places (Paris, TX; Panama City, FL; Mexico, MO; Delhi, NY): foreign only with no US state.
-const NON_US_WEAK_RE = /\b(london|dublin|paris|berlin|warsaw|melbourne|vancouver|lima|santiago|madrid|milan|birmingham|ontario|amsterdam|richmond hill|cambridge uk|uk|wales|india|china|(?<!new )mexico|panama|peru|chile|turkey|poland|sweden|norway|denmark|finland|greece|delhi)\b/i;
+// German cities beside "DE" (Germany's code, also Delaware's): "Darmstadt, DE; Berlin, DE" (Focused) kept a job in
+// Germany in the feed with Wilmington, DE on the resume (nightly location audit 2026-12-17).
+const NON_US_WEAK_RE = /\b(london|dublin|paris|berlin|darmstadt|frankfurt|hamburg|stuttgart|cologne|k[oö]ln|d[uü]sseldorf|leipzig|heidelberg|karlsruhe|warsaw|melbourne|vancouver|lima|santiago|madrid|milan|birmingham|ontario|amsterdam|richmond hill|cambridge uk|uk|wales|india|china|(?<!new )mexico|panama|peru|chile|turkey|poland|sweden|norway|denmark|finland|greece|delhi)\b/i;
 
 const REMOTE_RE = /\b(remote|work from home|work at home|work-at-home|wfh|telecommute|telework|virtual|home[- ]?based|offsite\/home|anywhere|field worker|field based|regional)\b/i;
 // Words that never name a place; removed before parsing.
@@ -297,13 +310,16 @@ STATE_DEFAULT.set("NJ", METROS.find((m) => m.display === "New York, NY"));
 
 /** Split a location string into independent place segments. */
 function splitSegments(text) {
+  // "Town and Country, Missouri" is one town (St. Louis County), not "Town" and "Country, Missouri" (read as Kansas
+  // City, 250 miles away; nightly location audit 2026-12-17).
   return String(text || "")
+    .replace(/\btown and country\b/gi, (m) => m.replace(/ /g, "\u0001"))
     .replace(/_/g, ", ")                                  // "Palo Alto_CA"
     .replace(/\s*[>:]\s*/g, " - ")
     .replace(/\s+(?:or|and)\s+/g, " ; ").replace(/\s*[&+]\s*/g, " ; ")            // "NY or SF", "Chicago and NYC", "Austin & Sunnyvale"
     .replace(/\s*\/\s*/g, " ; ")                          // "Elk Grove, IL / Plano, TX", "NYC / Austin"
     .split(/\s*[;|•·]\s*/)
-    .map((s) => s.trim())
+    .map((s) => s.replace(/\u0001/g, " ").trim())
     .filter(Boolean);
 }
 
@@ -320,7 +336,8 @@ function parseSegment(seg) {
     .replace(/\bd\.c\.\b/gi, "DC")
     // "Erie, Pa": a state code written in title case at the end (read as no place, so San Francisco; location audit
     // 2026-12-11). Not "In", "Or", "Me", "Hi", "Oh", "Ok", which are also words.
-    .replace(/,\s*([A-Z][a-z])\s*$/, (m, c) => (STATE_CODES.has(c.toUpperCase()) && !/^(In|Or|Me|Hi|Oh|Ok|Ma|Mo|Al|De|La|Co|Id|Ne)$/.test(c) ? `, ${c.toUpperCase()}` : m))
+    // Those too when the town before is one of that state ("West Lafayette, In", nightly location audit 2026-12-17).
+    .replace(/^(.*?),\s*([A-Z][a-z])\s*$/, (m, before, c) => (STATE_CODES.has(c.toUpperCase()) && (!/^(In|Or|Me|Hi|Oh|Ok|Ma|Mo|Al|De|La|Co|Id|Ne)$/.test(c) || isRealCity(before.split(",").pop().trim(), c.toUpperCase())) ? `${before}, ${c.toUpperCase()}` : m))
     .trim();
   if (!s) return [];
   // "Great Neck, Nassau", "Mount Kisco, Westchester": New York's counties name the state.
@@ -418,6 +435,9 @@ function parseSegment(seg) {
   const otherState = tokens.some((t) => stateCode(t) || stateName(t));
   tokens = tokens.flatMap((t) => {
     if (stateName(t)) return [t];
+    // A town of the state beside it whose name ends in a state's name: "Fort Washington, MD" was "Fort" and
+    // "Washington", so Baltimore (nightly location audit 2026-12-17).
+    if (tokens.some((u) => u !== t && stateCode(u) && isRealCity(t, stateCode(u)))) return [t];
     // "Connecticut CVS Pharmacy", "University of Maryland College Park", "Northwest Missouri State University
     // Maryville": the state, then the rest. Not a city that starts with a state's name ("Virginia Beach", "Nevada
     // City"), nor a street ("Massachusetts Ave").

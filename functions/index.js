@@ -3256,7 +3256,7 @@ function withPlace(job, rawJob, ctx) {
 }
 const usWording = (s) => US_SIGNAL_RE.test(String(s || "").replace(NON_US_WORDING_RE, " ").replace(/[-–—_]+/g, " "));
 function placeOfJob(job) {
-  return jobPlace.placeOfJob(job, { textInUS: jobMatchesLocationFilter, abroadOnly: locationOnlyAbroad, usWording });
+  return jobPlace.placeOfJob(job, { textInUS: jobMatchesLocationFilter, abroadOnly: locationOnlyAbroad, usWording, titleAbroad: titleNamesNonUS });
 }
 /** In the US by the job's place when it has one (read at intake), else by its location text. */
 function jobInUS(job) {

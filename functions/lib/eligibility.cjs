@@ -306,6 +306,8 @@ const ABROAD_RULES = [
   new RegExp(String.raw`\b(?:this|the)\s+(?:role|position|job|opportunity|vacancy)\s+(?:is|will be)\s+(?:fully\s+|primarily\s+)?(?:based|located|remote)\s+(?:in|within|from)\s+(?:${ABROAD})\b`, "i"),
   // "Location: United Kingdom", "Location: Remote - Canada"
   new RegExp(String.raw`^\s*(?:job\s+)?location\s*:\s*(?:remote\s*[-–—,(]?\s*)?(?:${ABROAD})\b`, "i"),
+  // "📍 Location London, UK." (Partly, nightly audit 2026-12-17): a city, then the country, with no colon.
+  new RegExp(String.raw`(?:^|[^A-Za-z\s]\s*)(?:job\s+)?location\s*:?\s*[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*){0,2},\s*(?:${ABROAD})\s*(?:\.|$)`, "i"),
   // "a Sales Development Representative based in Latin America" (GoFasti, 2026-12-10): the person hired, not the company
   new RegExp(String.raw`\b(?:candidates?|applicants?|someone|you|representative|engineer|developer|designer|talent|professional|specialist|manager|consultant|administrator|associate|hire)\b[^.;:]{0,80}?\b(?:based|located|living|residing)\s+in\s+(?:${ABROAD})\b`, "i"),
 ];
@@ -320,7 +322,10 @@ const US_PAY = /(?:\bUSD\b|(?<![A-Za-z])\$\s?\d)/;
 const US_HIRES = /\bfor\b[^.:]{0,40}\b(?:us|u\.s\.|usa|united states)\b[^.:]{0,25}\b(?:based|hires|candidates|applicants|employees)\b|\b(?:us|u\.s\.|usa|united states)(?:[- ]based)?\s*(?:pay|salary|base|compensation)?\s*(?:range)?\s*:\s*(?:USD\s?)?\$\s?\d/i;
 function abroadFromDescription(description) {
   if (US_HIRES.test(String(description || ""))) return "";
-  for (const sentence of sentencesOf(description)) {
+  // A "📍 Location" heading and the line under it ("London, UK.") are read as one: "Location: London, UK."
+  const lines = sentencesOf(description);
+  const joined = lines.map((x, i) => (/^[^A-Za-z]*(?:job\s+)?location\s*:?\s*$/i.test(x) && lines[i + 1] ? `Location: ${lines[i + 1]}` : x));
+  for (const sentence of joined) {
     if (QUESTION.test(sentence) || US_NAMED.test(sentence)) continue;
     if (ABROAD_RULES.some((re) => re.test(sentence))) return sentence.slice(0, 300);
   }

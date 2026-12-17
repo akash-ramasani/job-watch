@@ -47,6 +47,12 @@
     const k = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     return (names || []).filter((n) => n && k(n) !== k(category) && !/^(online )?job (board|site)s?$|^other( job board)?$|^social media$|^internet$|^online( source)?$/i.test(String(n).trim()));
   }
+  // An event or conference that carries the searched name ("Google" → "Google Cloud Next 2026", NVIDIA, nightly audit
+  // 2026-12-17): not where the person heard of the job.
+  const EVENT_WORDS = /\b(20\d\d|conference|summit|expo|fair|event|next|meetup|webinar|hackathon|career day)\b/i;
+  function heardEventPick(term, got) {
+    return EVENT_WORDS.test(String(got || "")) && !EVENT_WORDS.test(String(term || ""));
+  }
   function heardLeaf(labels) {
     const ok = (labels || []).filter((t) => !ABROAD_BOARD.test(t) && !SCHOOLISH.test(t) && !GROUP_BOARD.test(t));
     for (const re of US_BOARD) { const hit = ok.find((t) => re.test(String(t).trim())); if (hit) return hit; }
@@ -694,6 +700,9 @@
       // "Other" is not "Other - Afghanistan": a country's "Other" fits only when searched by name.
       if (/^other$/i.test(String(term).trim()) && /^other\s*[-–]\s*\S/i.test(String(got).trim())) return false;
       if (schoolishMismatch(term, got)) return false;
+      // In a "How did you hear" list a search for "Google" is not an event that carries the name: NVIDIA's Workday
+      // picked "Google Cloud Next 2026" by itself on Enter (nightly audit 2026-12-17).
+      if (alternates.some((a) => /^linkedin$/i.test(a)) && heardEventPick(term, got)) return false;
       const g = ` ${nrm(got).replace(/[^a-z0-9]+/g, " ")} `;
       const words = nrm(term).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 2 && !STOP.test(w));
       // A short word must be whole: "KL" is not "KLE" (CrowdStrike got "KLE
@@ -1450,5 +1459,5 @@
     }
     return { filled: !!clean(el.value), text: String(el.value ?? "") };
   }
-  window.__jwGeneric = { schoolishMismatch, heardLeaf, heardNames, fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
+  window.__jwGeneric = { schoolishMismatch, heardEventPick, heardLeaf, heardNames, fieldState, fieldValues, workdayDedupeFiles, scan, apply, scrollTo, rectOf, errors, stepName, hasPassword, workdayStartModal, onReviewStep, submitted, descriptionText, pageJob, workdaySectionNames, workdayAdd, workdayAuthState, workdayInApp, workdayEmailForm, workdayAuth, workdayForgot, workdayResendVerify, fieldHtml, workdaySetPassword, workdayPress, workdayNext, workdaySubmit, workdayClosed };
 })();

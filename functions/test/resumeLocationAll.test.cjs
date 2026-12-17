@@ -362,3 +362,17 @@ table("nightly 2026-12-16: hidden characters, bases, suburbs and a misspelling",
   ["NC-Pisgah Church Car Care Plus", "Greensboro, NC"],
   [" San Antiono, Texas", "San Antonio, TX"],
 ]);
+
+// Nightly location audit 2026-12-17: a town whose name ends in a state's name, a town with "and" in it, a title-case
+// "In", an Air Force base, a misspelling, the Florida Keys, a Long Island hamlet and a Puerto Rico site code, each
+// read as the state's main city (or San Francisco).
+table("nightly 2026-12-17: Fort Washington, Town and Country, Langley AFB, Puerto Rico site codes", [
+  ["Fort Washington, MD", "Washington, DC"],
+  ["Town and Country, Missouri, United States", "St. Louis, MO"],
+  ["West Lafayette, In", "West Lafayette, IN"],
+  ["US-VA-LANGLEY-AFB-CUST ~ 586 Weyland Rd ~ LANGLEY AFB (External Site)", "Hampton, VA"],
+  ["Corpous Christi, Texas", "Corpus Christi, TX"],
+  ["Lower Keys, FL", "Big Pine Key, FL"],
+  ["Edgewood, NY", "New York, NY"],
+  ["US-PR-SANTA ISABEL-B1 ~ Felicia Industrial Park - St B1 ~ BLDG 1", "Santa Isabel, PR"],
+]);

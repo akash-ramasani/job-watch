@@ -175,6 +175,10 @@ function sponsorshipOption(field, req, auth, visa) {
       // "...based on a valid work permit which needs to be sponsored by the company I work for" beside "...and do not
       // need a company to sponsor my visa" (Vercel, nightly audit 2026-12-15: the rescue AI picked the second).
       /\b(needs?|requires?) to be sponsored\b/,
+      // "Yes, with restrictions and/or for a fixed time period (requiring extensions/renewals …)" beside "Yes, on an
+      // unrestricted and indefinite basis" and "No" (Trimble on Workday, nightly audit 2026-12-17: left empty, the job
+      // stopped): authorized now for a time, needing sponsorship later.
+      /^yes\b.{0,15}\b(with restrictions|for a (fixed|limited) (time|period)|temporar|time.?limited)/,
       // Status-style lists with no sponsorship option ("Can work for any
       // employer / ... / Seeking work authorization"): authorized = any employer.
       /can work for any employer/,
@@ -452,6 +456,9 @@ function classify(label, kind = "") {
   // the AI wrote "No" in it).
   if (text && /^if (you )?(select(ed)?|chose|answered|responded|replied|picked|checked|marked|said|indicated|other\b|yes\b|no\b)/.test(l)) return "conditionalFollowup";
   if (/referred you|referral.{0,30}\b(name|email)\b|someone at .{0,40}\brefer|refer(red|ral) .{0,30}(name|email) (here|below)/.test(l) && !any("how did you hear", "hear about")) return "referral";
+  // "If you heard about Akuna through an Akuna employee, please list their name:" (nightly audit 2026-12-17: the AI wrote
+  // "I heard about this job through a job board."): no one referred the person.
+  if (text && /\b(heard|learned|found out)\b.{0,40}\b(through|via|from) (an?|one of our|a current) [a-z0-9&.' -]{0,30}\b(employee|staff member|team member)\b.{0,60}\b(name|names|who)\b/.test(l)) return "referral";
   if (/\bpassword\b/.test(l)) return "password";
   if (text && (/\b(twitter|x \(formerly twitter\))\b/.test(l) || l === "x")) return "twitter";
   if (text && /^(other|other links?|anything else\??)$/.test(l)) return "conditionalFollowup";
@@ -604,7 +611,9 @@ function classify(label, kind = "") {
   if (choice && /(able|willing) to be in (the )?office|in the office .{0,25}(days|monday|tuesday|wednesday|thursday|friday)/.test(l)) return "willingToWorkHybrid";
   if (/non-?competition/.test(l)) return "employmentAgreements";
   if (/^(ai|artificial intelligence|generative ai) (usage |use )?policy/.test(l)) return "ownWorkStatement";
-  if (choice && !asksSponsorship && /\bitar\b|\bear\b (compliance|status)|export (regulations?|compliance|control)/.test(l)) return "usPersonExportControl";
+  // "export-controlled information. For export-control purposes, please select…" (Re:Build, nightly audit 2026-12-17:
+  // the hyphen hid it and the AI picked "None of the above").
+  if (choice && !asksSponsorship && /\bitar\b|\bear\b (compliance|status)|export[- ](regulations?|compliance|control)/.test(l)) return "usPersonExportControl";
   if (choice && /how active (are you|is your) .{0,20}(job )?search|job search (status|stage|timeline)|where are you in your (job )?search/.test(l)) return "jobSearchActivity";
   // "Citizen Status" (UT Health on Oracle: "US Citizen | US Permanent Resident | Other") as well.
   if (choice && /^(please select your |please indicate your |what is your |select your )?(u\.?s\.? )?citizen(ship)? status\b/.test(l)) return "usCitizen";
@@ -820,7 +829,7 @@ function classify(label, kind = "") {
   // in (Samsung's confidentiality statement got "Runn Technologies").
   // 2026-12-09 Reddit: "the name of your current (or most recent) company": the brackets hid it from the rule.
   const lp = l.replace(/[()]/g, " ").replace(/\s+/g, " ");
-  if (!/\bany (current|former|previous|past|prior)\b/.test(lp) && /\b(current|most recent|present)\s*((\/|or)\s*(previous|past|most recent|last)\s+)?(company|employer)\b/.test(lp) || /most recently worked|list your most recent employer|^current company$/.test(lp)) return "currentCompany";
+  if (!/\bany (current|former|previous|past|prior)\b/.test(lp) && /\b(current|most recent|present)\s*((\/|or)\s*(previous|past|most recent|last)\s+)?(company|employer)\b/.test(lp) || /most recently worked|list your most recent employer|^current company$|^(latest|last|recent) employer$/.test(lp)) return "currentCompany"; // "Latest Employer" (Goldman Sachs on Oracle, 2026-12-17)
   if (/security clearance/.test(l)) return "securityClearance";
   // "Select a response that describes your level of experience with AI tools"
   // (Exploratory / Individual / Team / Cross-functional): picked from the resume.
@@ -1200,15 +1209,24 @@ export function experienceTerms(label) {
   // Lead word + preposition (or a gerund: "experience managing X", "experience
   // writing X"), then the thing itself. Fallback: the words between "have"
   // and "experience" ("professional python development experience").
-  const m = l.match(/(?:experience|expertise|worked|working|familiar|proficien\w*|skilled|background|understanding|knowledge|command|grasp|comfortable|fluent|strong|experienced|built|operated|designed|developed|deployed|shipped|reviewed|completed|implemented|written|used|owned)\s+(?:(?:and|or)\s+\w+\s+)?(?:with|in|using|on|of|at|as(?:\s+an?)?|[a-z]+ing)\s+(?:an?\s+|the\s+|your\s+)?([^?.!]+?)(?:\s+experience\b|$|[?.!])/)
+  const patterns = [
+    /(?:experience|expertise|worked|working|familiar|proficien\w*|skilled|background|understanding|knowledge|command|grasp|comfortable|fluent|strong|experienced|built|operated|designed|developed|deployed|shipped|reviewed|completed|implemented|written|used|owned)\s+(?:(?:and|or)\s+\w+\s+)?(?:with|in|using|on|of|at|as(?:\s+an?)?|[a-z]+ing)\s+(?:an?\s+|the\s+|your\s+)?([^?.!]+?)(?:\s+experience\b|$|[?.!])/,
     // Verb + direct object: "have you personally reviewed raw ANSI X12 files to…"
-    || l.match(/\b(?:built|operated|designed|developed|deployed|shipped|reviewed|completed|implemented|written|used|owned|managed|trained|maintained|created|launched|delivered|automated|migrated|scaled|debugged|configured|administered)\s+(?:(?:and|or)\s+\w+\s+)?(?:an?\s+|the\s+|any\s+|raw\s+|your\s+|other\s+|both\s+)?([^?.!]+?)(?:\s+(?:to|for|in order to|at|within|before|previously|in the past|in a previous|as part of)\b.*)?(?:$|[?.!])/)
-    || l.match(/(?:have|has|possess)\s+(?:any\s+|a\s+|an\s+)?([^?.!,]+?)\s+(?:experience|expertise|background)\b/);
-  if (!m) return null;
+    /\b(?:built|operated|designed|developed|deployed|shipped|reviewed|completed|implemented|written|used|owned|managed|trained|maintained|created|launched|delivered|automated|migrated|scaled|debugged|configured|administered)\s+(?:(?:and|or)\s+\w+\s+)?(?:an?\s+|the\s+|any\s+|raw\s+|your\s+|other\s+|both\s+)?([^?.!]+?)(?:\s+(?:to|for|in order to|at|within|before|previously|in the past|in a previous|as part of)\b.*)?(?:$|[?.!])/,
+    /(?:have|has|possess)\s+(?:any\s+|a\s+|an\s+)?([^?.!,]+?)\s+(?:experience|expertise|background)\b/,
+  ];
   // "expereince", "experiance": a misspelt "experience" is not a skill to look for.
   const typo = /^ex?p[aeiou]*r[aeiou]*[ie]+n?c?e?s?$/;
-  const terms = m[1].split(/[\s,\/&+]+/).map((w) => w.replace(/[^a-z0-9.#-]/g, "")).filter((w) => (w.length > 1 || w === "c" || w === "r") && !EXPERIENCE_STOP.has(w) && !typo.test(w));
-  return terms.length ? terms : null;
+  // The first wording that names something checkable: "Do you have Kubernetes experience in a professional production
+  // environment?" read only "professional production environment", no skill, and went out No with Kubernetes on the
+  // resume (Akuna, nightly audit 2026-12-17).
+  for (const re of patterns) {
+    const m = l.match(re);
+    if (!m) continue;
+    const terms = m[1].split(/[\s,\/&+]+/).map((w) => w.replace(/[^a-z0-9.#-]/g, "")).filter((w) => (w.length > 1 || w === "c" || w === "r") && !EXPERIENCE_STOP.has(w) && !typo.test(w));
+    if (terms.length) return terms;
+  }
+  return null;
 }
 
 /** Companies on the resume whose role (title + bullets) shows the experience
@@ -1902,7 +1920,17 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const named = fy && !examplesOnly ? namedTech(label) : [];
     const rtn = norm(profile.resumeText || "");
     const namedMissing = named.length > 0 && !named.some((n) => (TECH.find((t) => t[0] === n) || [n]).some((w) => hasSkill(rtn, w)));
-    if (fy && namedMissing) { ans = "No"; note = `the resume names none of ${named.join(", ")}`; }
+    // "Do you have 1-6 years of post grad experience? If 6+, please apply to the Sr. SWE role": a range holds the
+    // years or not; its "6+" was read as "at least 6" and Agave got No with 5.8 (nightly audit 2026-12-17).
+    const range = norm(label).match(/\b(\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs)\b/);
+    const rangeYears = fy ? fy.years : years;
+    if (range && !namedMissing && Number.isFinite(rangeYears) && Number(range[1]) < Number(range[2])) {
+      // More than the top is still Yes ("3-5 years" asks for at least 3), unless the question sends more elsewhere
+      // ("If 6+, please apply to …").
+      const cap = norm(label).match(/\bif (?:you have )?(?:more than )?(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs)?\s*(?:or more\s*)?,?\s*(?:please )?(?:apply|see|consider)\b/);
+      const inRange = rangeYears >= Number(range[1]) && (!cap || rangeYears < Number(cap[1]));
+      ans = inRange ? "Yes" : "No"; note = `${rangeYears} years vs ${range[1]}-${range[2]}`;
+    } else if (fy && namedMissing) { ans = "No"; note = `the resume names none of ${named.join(", ")}`; }
     else if (fy) { ans = fy.years >= minY ? "Yes" : "No"; note = `${fy.years} years in ${fy.field} jobs vs ${minY} required`; }
     else if (minY != null && Number.isFinite(years)) {
       // "2 years of mobile engineering experience": the domain has to be on
@@ -1940,6 +1968,16 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     } else if (minY == null) {
       // "…, and could you show or walk us through one in an interview?": an add-on, not more experience to find
       // (its words counted as skills: 6 of 16 went out No, Blank Metal, 2026-12-11).
+      // "…experience in computer system development and modification or a bachelor's degree in a related area may be
+      // substituted for the required work experience?" (Clemson on Workday, nightly audit 2026-12-17: today's rules
+      // counted 2 of 9 words and said No; the review set Yes): a degree in the field is the other way to qualify.
+      const eduText = norm((profile.education || []).map((e) => `${e.degree || ""} ${e.field || ""}`).join(" | "));
+      const degreeWay = /\bor (a |an )?(bachelor|master|graduate|college|university)\w*'?s? degree\b|\bdegree\b[^?]{0,80}\bmay be substituted\b/.test(norm(label).replace(/[’]/g, "'"));
+      if (degreeWay && /bachelor|master|\bb\.?s\b|\bm\.?s\b|b\.?tech|ph\.?d|doctor/.test(eduText) && QUANT_FIELD.test(eduText)) {
+        ans = "Yes"; note = "a degree in the field qualifies";
+        if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [/^yes\b/]); return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.9, note) : unanswered(`no "${ans}" option`); }
+        return out([{ name, value: ans }], SOURCE.RESUME, 0.9, note);
+      }
       const asked = label.replace(/,?\s*and (could|can|would|will) you (show|walk|talk|take|describe|explain|discuss|share|tell|present|demo)\b.*$/i, "?");
       const ai = aiToolEvidence(asked, profile.resumeText || "");
       const hit = ai ?? experienceEvidence(asked, profile.resumeText || "");
@@ -2207,6 +2245,21 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     }
     // "Years of IT experience" / "in Information Technology" is the whole career for a software engineer (owner, 2026-12-10):
     // never 0 just because the resume does not spell out "IT".
+    // A named industry: "building software for the manufacturing industry or a closely related field (CAD/CAM,
+    // robotics, industrial automation, MES)" went out "5 to 7 years" on career years, "software" and "industry"
+    // hiding it (Re:Build, nightly audit 2026-12-17). The industry, or one of its examples, has to be on the resume.
+    const ind = what.match(/\b(?:in|for|within|to) (?:the )?([a-z][a-z&\/ -]{2,40}?) (?:industry|industries|sector)\b/) || what.match(/^(?:the )?([a-z][a-z&\/ -]{2,40}?) (?:industry|industries|sector)\b/);
+    if (ind && !/\b(software|tech|technology|it|information technology|this|same|related|relevant|similar|our|your|any|the)\b/.test(ind[1])) {
+      const rt0 = norm(profile.resumeText || "");
+      const eg = (what.match(/\(([^)]+)\)/) || [])[1] || "";
+      const kinds = [ind[1], ...eg.split(/\s*(?:,|\bor\b|\band\b|;)\s*/)].map((t) => t.trim()).filter((t) => t.length > 1);
+      if (!kinds.some((t) => t.split(/\s*\/\s*/).some((w) => hasSkill(rt0, w)))) {
+        if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, `no ${ind[1]} work on the resume`);
+        const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
+        if (m) return out([{ name, value: m.value }], SOURCE.RESUME, 0.85, `no ${ind[1]} work on the resume`);
+        return unanswered(`${ind[1]} years: none on the resume, and no zero option`);
+      }
+    }
     const itAll = /^(it|information technology)\b(?!\s*(support|help|service|desk))|\b(in|of) (the )?(it|information technology)( industry| field| sector)?\s*\??$/.test(what);
     if (!itAll && what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
       if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
@@ -3332,7 +3385,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // application says the person is: "within commutable distance to Minneapolis?" with Location Minneapolis went
     // out No (Blank Metal, 2026-12-11).
     const shown = norm(profile.presentedCity || "");
-    const mine = [...new Set([...(nearby ? [...home, ...(profile.metroCities || []).map((c) => norm(c))] : home), ...(shown ? [shown] : [])])];
+    const mine = [...new Set([...(nearby ? [...home, ...(profile.metroCities || []).map((c) => norm(c)), ...(profile.presentedMetroCities || []).map((c) => norm(c))] : home), ...(shown ? [shown] : [])])];
     const SHORT = { sf: "san francisco", nyc: "new york", la: "los angeles", dc: "washington", "bay area": "san francisco bay area" };
     // A list of states it hires in: "Are you currently based in an approved hiring location for this role (AZ, CA, DC,
     // FL, …, WI)?" is the person's own state in that list. Aircall went out No for California, read as "the location

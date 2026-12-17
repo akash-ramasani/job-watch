@@ -72,3 +72,9 @@ test("foreign cities beside a state code, Georgia among countries, and a US pair
   const us = ["Mountain View, CA, NYC, NY, London, Zurich", "Berlin, CT", "Berlin, NH", "Manchester, NH", "Amsterdam, NY", "Georgia", "Atlanta, Georgia", "Remote; Georgia; Florida"];
   assert.deepEqual(us.filter((l) => !inFeed(l)), []);
 });
+
+// Nightly location audit 2026-12-17: Focused's "Darmstadt, DE; Berlin, DE" (Germany) stayed in the feed as Delaware.
+test("German cities beside DE are Germany; US namesakes with their own state stay", () => {
+  assert.deepEqual(["Darmstadt, DE; Berlin, DE", "Darmstadt, DE", "Frankfurt, DE", "Hamburg, DE"].filter((l) => inFeed(l)), []);
+  assert.deepEqual(["Hamburg, NY", "Berlin, MD", "Wilmington, DE", "Dover, DE", "Heidelberg, PA"].filter((l) => !inFeed(l)), []);
+});

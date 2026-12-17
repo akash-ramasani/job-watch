@@ -57,7 +57,7 @@ function countriesOf(rawJob, source) {
  * The job's place. `textInUS(job)` is the feed's own reading of the location text (index.js jobMatchesLocationFilter);
  * `abroadOnly(raw, extraTokens)` says the text names only places abroad.
  */
-function placeOfJob(job, { textInUS, abroadOnly, usWording }) {
+function placeOfJob(job, { textInUS, abroadOnly, usWording, titleAbroad = () => false }) {
   const countries = Array.isArray(job.countries) ? job.countries : [];
   const raw = String(job.locationName || "");
   const tokens = Array.isArray(job.locationTokens) ? job.locationTokens : [];
@@ -67,6 +67,13 @@ function placeOfJob(job, { textInUS, abroadOnly, usWording }) {
   const base = { v: PLACE_V, remote: job.isRemote === true || /remote/i.test(raw), countries, city: city.city, state: city.state, zip: city.zip || null, display: city.displayWithZip || city.display, cityWhy: city.reason };
 
   if (raw && abroadOnly(raw, tokens.slice(1))) return { ...base, inUS: false, why: "abroad-location" };
+  // A title that names a place abroad and a description that puts the job there, whatever the board's address says:
+  // Partly's "Software Engineering Lead, UK" ("📍 Location London, UK") was posted at its Austin headquarters and
+  // applied to, with "eligible to work in the country where this role is advertised" (nightly audit 2026-12-17).
+  if (job.fullDescription && titleAbroad(job.title)) {
+    const abroad = abroadFromDescription(`${job.title || ""}. ${job.fullDescription}`);
+    if (abroad) return { ...base, inUS: false, why: "abroad-description", abroad };
+  }
   const boardUS = countries.includes("US");
   if (countries.length && !boardUS && !namesUsPlace && !usWording(raw)) return { ...base, inUS: false, why: "abroad-board" };
   if (!boardUS && !textInUS(job)) return { ...base, inUS: false, why: "not-us-text" };

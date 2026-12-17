@@ -1069,12 +1069,19 @@
     for (const f of fields) {
       if (!f.filled || !HOME.city) continue;
       const v = nrm(f.current);
-      const wrong = (/^city\b/i.test(f.label) && !v.includes(nrm(HOME.city))) || (/zip|postal/i.test(f.label) && HOME.zip && !v.includes(HOME.zip)) || (/^county\b/i.test(f.label) && !v.includes(nrm(HOME.city)) && /san francisco/i.test(HOME.city));
+      // The street too: Goldman Sachs kept "519 W 134th St" (New York) and it went out beside San Francisco, 94109
+      // (nightly audit 2026-12-17). Its house number and first word must be the Profile's.
+      const street = nrm(HOME.street || "").split(/\s+/).slice(0, 2).join(" ");
+      const wrong = (/^city\b/i.test(f.label) && !v.includes(nrm(HOME.city))) || (/zip|postal/i.test(f.label) && HOME.zip && !v.includes(HOME.zip)) || (/^county\b/i.test(f.label) && !v.includes(nrm(HOME.city)) && /san francisco/i.test(HOME.city))
+        || (/^(street )?address( line)?\s*1\b|^street( address)?$/i.test(f.label) && street && !v.includes(street));
+      // A box holding words that only describe it ("Name of Latest Employer", Goldman Sachs, nightly audit 2026-12-17) is
+      // empty: it is answered.
+      const placeholder = /^(name of|enter (your|the|a)|type (your|here)|your (answer|response)|select one)\b/i.test(String(f.current || "").trim());
       // A State kept from before while the City is still empty (Nokia: "Texas", so no San Francisco in the City list):
       // answered again with the rest of the address.
       const cityEmpty = fields.some((x) => /^city\b/i.test(x.label) && !x.filled);
       const staleState = /^state\b|province/i.test(f.label) && cityEmpty && (!HOME.state || !v.includes(nrm(HOME.state)));
-      if (wrong || staleState) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
+      if (wrong || staleState || placeholder) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
     }
     const results = {};
     if (imported?.ok) for (const p of importPaths) results[p] = { ...imported };
