@@ -10,6 +10,13 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 18 (8494348, deployed, extension 1.12.158, reload it)** (`scripts/.cache/nightly/2026-12-18.md`):
+  83 submitted in 24 h, `npm test` all green (915). Fixed: LVT's relatives question (job-board sentence), GEICO's "I have
+  not read", UT Health's sponsorship details "N/A", HRT's friend name, Lantern (location No, data years 5), StubHub and
+  Lumin Digital (SQL, reports, Terraform answered No), Black Duck (citizenship asked only on its form; support years),
+  Cape's true "No, I do not have unrestricted…" held, Dimensional's "Campus Job Board", WorkWhile's Location Toronto,
+  DTCC's "If yes, when?". Waiting on the owner: Arcfront (form says Bangalore), insitro's EAD category code, Nike's "type
+  of sponsorship now", Lumin's biometric consent, forms that say "no sponsorship" (LVT, Verifone).
 - **Nightly audit of Dec 17 (03fc70e, deployed, extension 1.12.157)** (`scripts/.cache/nightly/2026-12-17.md`): 79
   submitted in 24 h, `npm test` all green (899). Fixed: Partly's London job posted at an Austin address (applied to;
   title + "📍 Location London, UK" now abroad), Agave "1-6 years … If 6+", Akuna "Kubernetes experience in a
