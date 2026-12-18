@@ -78,3 +78,10 @@ test("German cities beside DE are Germany; US namesakes with their own state sta
   assert.deepEqual(["Darmstadt, DE; Berlin, DE", "Darmstadt, DE", "Frankfurt, DE", "Hamburg, DE"].filter((l) => inFeed(l)), []);
   assert.deepEqual(["Hamburg, NY", "Berlin, MD", "Wilmington, DE", "Dover, DE", "Heidelberg, PA"].filter((l) => !inFeed(l)), []);
 });
+
+// Nightly location audit 2026-12-18. Kept out though in the US: a street after the state, "D.C." alone, US cities by their
+// short names beside Toronto, a misspelt state. Kept in though abroad: Bauer's "Blainville, QC, CA" as California.
+test("a street after the state, D.C., short city names and Canada's code", () => {
+  assert.deepEqual(["Melbourne, FL: N Wickham Rd/Business Ctr Blvd", "D.C.", "SEA, SF, NY, Toronto", "Tennesse", "Ontario, CA", "San Diego, CA"].filter((l) => !inFeed(l)), []);
+  assert.deepEqual(["Blainville, QC, CA", "Toronto, ON, CA", "Melbourne", "Toronto"].filter((l) => inFeed(l)), []);
+});

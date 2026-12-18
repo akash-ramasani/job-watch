@@ -376,3 +376,20 @@ table("nightly 2026-12-17: Fort Washington, Town and Country, Langley AFB, Puert
   ["Edgewood, NY", "New York, NY"],
   ["US-PR-SANTA ISABEL-B1 ~ Felicia Industrial Park - St B1 ~ BLDG 1", "Santa Isabel, PR"],
 ]);
+
+// Nightly location audit 2026-12-18: each read as its state's main city, far from it, or as San Francisco.
+table("nightly 2026-12-18: Hollywood, Whidbey Island, counties, misspellings and several counties", [
+  ["Hollywood, CA", "Los Angeles, CA"],
+  ["Hollywood, FL", "Miami, FL"],
+  ["USA - NAS Whidbey Island, WA", "Oak Harbor, WA"],
+  ["Remote (Washington DC preferred)", "Washington, DC"],
+  ["D.C.", "Washington, DC"],
+  ["Avondale, MD", "Washington, DC"],
+  ["Loudoun, VA", "Washington, DC"],
+  ["CVA,VA-Crossways I & II", "Chesapeake, VA"],
+  ["Lake Havasu, Arizona", "Lake Havasu City, AZ"],
+  ["Nueces County, Texas", "Corpus Christi, TX"],
+  ["Cape May Court House NJ", "Cape May Court House, NJ"],
+  ["Greenwich, Conecticut, United States", "New York, NY"],
+  ["Sharon, Litchfield, United States; Norwalk, Fairfield, United States", "New York, NY"],
+]);

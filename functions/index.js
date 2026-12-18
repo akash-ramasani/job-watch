@@ -3782,7 +3782,7 @@ function locationOnlyAbroad(raw, extra = []) {
   if (extra.some((t) => US_SIGNAL_RE.test(String(t || "")))) return false;
   // "Non-US based" is not US wording; "New England" is not England.
   const text = String(raw || "").replace(NON_US_WORDING_RE, " ").replace(/\bnew england\b/gi, " ").replace(/[-–—_]+/g, " ");
-  if (US_SIGNAL_RE.test(text)) return false;
+  if (US_SIGNAL_RE.test(text) || SHORT_US_CITIES.test(text)) return false;
   // A name that is also a US town (Birmingham, Dublin) is not enough on its own.
   const { NON_US_STRONG_RE: STRONG, COUNTRY_RE } = require("./lib/resumeLocation.cjs");
   if (!(STRONG.test(text) || COUNTRY_RE.test(String(raw || "")) || NON_US_LOCATION_RE.test(text) || FOREIGN_CITY_RE.test(text) || FOREIGN_REGION_RE.test(text) || NON_US_REMOTE_RE.test(text))) return false;
@@ -3816,7 +3816,7 @@ function jobMatchesLocationFilterBase(job) {
     if (foreignPlaces.includes(place)) continue;
     // "City, ST" with any state code, including ones left out of the loose
     // match because they're also words or other codes (OH, OR, ME, DE, HI…).
-    const cityState = place.match(/,\s*([A-Z]{2})\s*(?:$|[,(])/);
+    const cityState = place.match(/,\s*([A-Z]{2})\s*(?:$|[,(:])/);
     if (cityState && ALL_STATE_CODES.has(cityState[1])) return true;
   }
   // A bare "Remote" piece of "-REMOTE, BULGARIA-" or "Remote, Poland" is
@@ -3859,16 +3859,22 @@ const US_STATE_NAME_RE = new RegExp(`^(?:${US_STATE_NAMES})$`, "i");
 const US_STATE_WORD_RE = new RegExp(`\\b(?:${US_STATE_NAMES.replace("georgia|", "")})\\b`, "i");
 
 /** Does this one place name somewhere outside the US (and nothing US)? */
+const SHORT_US_CITIES = /(?:^|,\s*)(?:SF|NYC)\s*(?:,|$)/;
 function placeIsForeign(place) {
   // "New England" is not England.
   const text = String(place || "").replace(/\bnew england\b/gi, "New_Eng").replace(/[-–—_]+/g, " ");
   if (US_SIGNAL_RE.test(text)) return false;
   // Store numbers and ZIP codes aside: "West Des Moines, IA (10178)", "North Wales,PA 19454-1833".
-  const clean = String(place).replace(/\([^)]*\)/g, " ").replace(/\b\d{5}(?:-\d{4})?\b/g, " ").replace(/\s+/g, " ").trim();
+  // A street after the state ("Melbourne, FL: N Wickham Rd/Business Ctr Blvd") was kept out as abroad, and a province
+  // before Canada's code ("Blainville, QC, CA") kept in as California (nightly location audit 2026-12-18).
+  if (/,\s*(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\s*,\s*CA\s*$/.test(String(place))) return true;
+  const clean = String(place).replace(/(,\s*[A-Z]{2})\s*:.*$/, "$1").replace(/\([^)]*\)/g, " ").replace(/\b\d{5}(?:-\d{4})?\b/g, " ").replace(/\s+/g, " ").trim();
   // A comma list with a US "Town, ST" in it and foreign cities after: "Mountain View, CA, NYC, NY, London, Zurich" was
   // kept out as abroad (nightly location audit 2026-12-15). Only with a later piece, so "Bengaluru, IN" keeps its rule.
   {
     const pieces = clean.split(/\s*,\s*/);
+    // "SEA, SF, NY, Toronto": US cities by their short names (nightly location audit 2026-12-18).
+    if (SHORT_US_CITIES.test(clean)) return false;
     for (let i = 0; i + 2 < pieces.length; i++) {
       const town = pieces[i], code = pieces[i + 1];
       if (!/^[A-Z]{2}$/.test(code) || !ALL_STATE_CODES.has(code) || FOREIGN_CITY_RE.test(town)) continue;

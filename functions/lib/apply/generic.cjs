@@ -16,7 +16,7 @@
 // name", the self-identification date), and the resume's roles, schools and
 // links go back to the content script for Workday's My Experience page.
 
-const { withDerivedStatus, FIXED_ANSWERS, HEARD_ABOUT_US_PICKS, HEARD_ABOUT_US_SEARCH } = require("./derivedStatus.cjs");
+const { withDerivedStatus, FIXED_ANSWERS, heardOptionFits, HEARD_ABOUT_US_PICKS, HEARD_ABOUT_US_SEARCH } = require("./derivedStatus.cjs");
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const eeoLib = require("./eeo.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
@@ -211,7 +211,7 @@ function presetFill(q, dom, profile, startDateFor = null, { source = "", jobText
   // answer, else a job board by name, else the closest plain category.
   if (!searchList && hasOpts && /how did you (hear|find|learn)|hear about|referral source|^source$/.test(l)) {
     const regional = /asia|europe|emea|apac|latam|latin|china|india|japan|poland|canada|mexico|brazil|germany|france/i;
-    const opts = (dom.options || []).map((o) => o.label).filter((x) => !regional.test(x));
+    const opts = (dom.options || []).map((o) => o.label).filter((x) => !regional.test(x) && heardOptionFits(x));
     // The shared list (derivedStatus.cjs, the owner 2026-12-14): Google or a search engine first, then a job board,
     // Indeed, LinkedIn, … then Other.
     for (const re of HEARD_ABOUT_US_PICKS) { const hit = opts.find((o) => re.test(String(o).toLowerCase())); if (hit) return { ...base, kind: "select", value: hit }; }
@@ -690,22 +690,26 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   // Workday: the box after "Have you ever applied for employment with this company?" ("When and where?", Comcast,
   // 22 times; "If yes, please provide the date"): the AI wrote where the applicant lives. After Yes it names the last
   // application JobWatch sent there; after No it is "N/A" (2026-12-09 Workday audit).
-  if (source === "workday") {
+  // Oracle too: DTCC's "If yes, when?" after "Have you ever applied here before?" = Yes got "N/A", and the form wants at
+  // least 5 characters, so it never offered Submit (6 tries; nightly audit 2026-12-18).
+  if (source === "workday" || source === "oracle") {
     const fillOf = (p) => fills.find((f) => f.path === p);
     const valueOf = (q) => String(fillOf(q.path)?.value ?? fillOf(q.path)?.values?.[0] ?? given.get(q.path) ?? "");
     const PARENT = /\b(ever|previously|before|in the past)\b.{0,40}\bappl(y|ied)\b|\bappl(y|ied)\b.{0,60}\b(before|previously|in the past)\b|\bhave you (ever )?(previously )?(worked|been employed)\b/i;
+    const WHEN_ONLY = /^if (yes|so),? (please (say|state|specify) )?when\s*\??$/i;
     const CHILD = /^(when and where|if (yes|so),? (please )?(provide|list|give|indicate|tell us|state|enter|specify)\b.{0,60}\b(when|date|dates|where|position|role|title|job)\b|(please )?(provide|list|give|enter) (the )?(date|dates|position|role|job title)s?\b.{0,40}\b(applied|application|worked|employ)|date\(?s?\)? (of|you) (applied|application))/i;
     const monthYear = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); };
     for (let i = 1; i < all.length; i++) {
       const q = all[i];
       const kind = (domById.get(q.path) || {}).type;
-      if (!["text", "textarea"].includes(kind) || given.has(q.path) || !CHILD.test(nrm(q.label))) continue;
+      if (!["text", "textarea"].includes(kind) || given.has(q.path) || !(CHILD.test(nrm(q.label)) || WHEN_ONLY.test(nrm(q.label)))) continue;
       const parent = [all[i - 1], all[i - 2]].find((p) => p && PARENT.test(p.label) && valueOf(p));
       if (!parent) continue;
       const said = valueOf(parent);
       const applied = /appl(y|ied)/i.test(parent.label);
       let value = "";
       if (/^no\b/i.test(said)) value = "N/A";
+      else if (/^yes\b/i.test(said) && applied && lastApplied && WHEN_ONLY.test(nrm(q.label))) value = monthYear(lastApplied.submittedAt || lastApplied.appliedAt);
       else if (/^yes\b/i.test(said) && applied && lastApplied) value = `Online, through the ${job.companyName || "company"} careers site: ${String(lastApplied.jobTitle || "a previous opening").trim()}, ${monthYear(lastApplied.submittedAt || lastApplied.appliedAt)}.`;
       if (!value) continue;
       for (let x = fills.length - 1; x >= 0; x--) if (fills[x].path === q.path) fills.splice(x, 1);

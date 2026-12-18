@@ -158,6 +158,13 @@ function territoryOrCountyPlace(text) {
     const p = geo.place(prSite[1].trim().toLowerCase(), "PR", () => 0) || geo.place("san juan", "PR", () => 0);
     return { display: `${p.name}, PR`, city: p.name, state: "PR", zip: geo.nearestZip(p, "PR"), tier: 4, reason: "Puerto Rico town" };
   }
+  // Several of them ("Sharon, Litchfield, United States; Norwalk, Fairfield, United States", read as San Francisco,
+  // nightly location audit 2026-12-18): the most important one, when every one is read.
+  const several = String(text).split(/\s*;\s*/).filter(Boolean);
+  if (several.length > 1 && several.every((x) => /^[^,]+,[^,]+,\s*united states\s*$/i.test(x))) {
+    const read = several.map(territoryOrCountyPlace);
+    if (read.every(Boolean)) return read.sort((a, b) => a.tier - b.tier)[0];
+  }
   const parts = String(text).split(/[,;|]/).map((x) => x.trim()).filter((x) => x && !/^(united states( of america)?|usa?|u\.s\.a?\.?)$/i.test(x));
   // "United States - Remote; Puerto Rico - Remote" is the whole country: San Francisco, as for any US-wide job.
   const usWide = String(text).split(/[;|]/).some((x) => !/puerto rico|\bPR\b/i.test(x) && /united states|\busa?\b|\bu\.s\./i.test(x));
@@ -262,6 +269,14 @@ const SITE_ALIASES = [
   // the Florida Keys as Miami (130 miles), and Edgewood, NY (a Long Island hamlet the Census file lacks) as New York.
   [/\blangley\s*[- ]\s*(afb|air\s+force\s+base)\b/i, "Hampton", "VA"], [/\bcorpous\s+christi\b/i, "Corpus Christi", "TX"],
   [/\blower\s+keys\b(?=.*\b(fl|florida)\b)/i, "Big Pine Key", "FL"], [/\bedgewood\b(?=.*\b(ny|new york)\b)/i, "Brentwood", "NY"],
+  // Nightly location audit 2026-12-18: Hollywood read as San Francisco, a Navy base 50 miles from Seattle as Seattle, a
+  // Washington, DC job as Seattle, Avondale (by Hyattsville) as Baltimore, Loudoun County and Chesapeake ("CVA") as
+  // Richmond, Lake Havasu as Phoenix, Nueces County as Austin, and a misspelt Connecticut and Tennessee as San Francisco.
+  [/\bhollywood\b(?=.*\b(ca|california)\b)/i, "Los Angeles", "CA"], [/\bwhidbey\s+island\b/i, "Oak Harbor", "WA"],
+  [/^\W*washington,?\s+d\.?\s?c\b[^;|]*\bpreferred\W*$/i, "Washington", "DC"] /* "Remote (Washington DC preferred)" */,
+  [/\bavondale\b(?=.*\b(md|maryland)\b)/i, "Hyattsville", "MD"], [/\bloudoun\b(?=.*\b(va|virginia)\b)/i, "Leesburg", "VA"],
+  [/^\s*cva\s*,\s*va\b/i, "Chesapeake", "VA"], [/\blake\s+havasu\b/i, "Lake Havasu City", "AZ"], [/\bnueces\s+county\b/i, "Corpus Christi", "TX"],
+  [/\bcape\s+may\s+court\s+house\b/i, "Cape May Court House", "NJ"], [/\bgreenwich\b(?=.*\bconn?ecticut\b)/i, "Greenwich", "CT"], [/^\s*tennesse\s*$/i, "Nashville", "TN"],
   [/\bsouth\s?haven\b(?=.*\b(ms|mississippi)\b)/i, "Southaven", "MS"], [/^\s*washington,?\s+d\.?\s?c\.?(\s+(remote|work|hybrid|office|area|metro)\b.*)?\s*$/i, "Washington", "DC"] /* alone */,
 ];
 // Hyphenated city names that must survive dash splitting.
@@ -630,7 +645,8 @@ function withZip(display, zip) {
 function chooseResumeLocation(job) {
   // Zero-width spaces are no letters: "Suite 250, \u200bCharlotte, North Carolina 28204" read as Raleigh, the state's
   // main city (BGE, nightly location audit 2026-12-16).
-  const text = String(job?.locationName || "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "");
+  const text = String(job?.locationName || "").replace(/[\u200b-\u200d\u2060\ufeff]/g, "")
+    .replace(/^\s*D\.\s?C\.?\s*$/, "Washington, DC"); // "D.C." alone was kept out of the feed (nightly location audit 2026-12-18)
   const foreignText = NON_US_STRONG_RE.test(text) || NON_US_WEAK_RE.test(text);
   const candidates = [];
   // Other state codes listed beside "LA" make it Louisiana ("TX, United States; LA, United States; OK, …").

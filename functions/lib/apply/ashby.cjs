@@ -43,7 +43,7 @@ async function engine() {
 
 const POSTING_QUERY = `query ApiJobPosting($organizationHostedJobsPageName: String!, $jobPostingId: String!) {
   jobPosting(organizationHostedJobsPageName: $organizationHostedJobsPageName, jobPostingId: $jobPostingId) {
-    id title locationName workplaceType employmentType teamNames descriptionHtml
+    id title locationName secondaryLocationNames workplaceType employmentType teamNames descriptionHtml
     applicationForm { sections { title descriptionHtml fieldEntries { isRequired descriptionHtml field } } }
     surveyForms { id sections { fieldEntries { isRequired descriptionHtml field } } }
   }
@@ -65,6 +65,18 @@ async function gql(fetchFn, op, query, variables) {
 }
 
 /** Title, location, description, form sections and survey sections. */
+/** The one of a posting's places the application is for: the one the resume's header uses. WorkWhile's "Toronto", also
+ *  open in New York and San Francisco, got Location "Toronto, Ontario, Canada" beside a San Francisco resume, and
+ *  Aurora's "Pittsburgh, PA" a Dallas resume (nightly audit 2026-12-18). */
+function postedPlace(main, others) {
+  const names = [main, ...(Array.isArray(others) ? others : [])].map((x) => String(x || "").trim()).filter(Boolean);
+  if (names.length < 2) return names[0] || "";
+  const { chooseResumeLocation } = require("../resumeLocation.cjs");
+  const best = chooseResumeLocation({ locationName: names.join("; ") });
+  if (/default|description/.test(best.reason)) return names[0];
+  return names.find((n) => { const r = chooseResumeLocation({ locationName: n }); return !/default|description/.test(r.reason) && r.city === best.city && r.state === best.state; }) || names[0];
+}
+
 async function fetchAshbyPosting(org, jobPostingId, fetchFn = DEFAULT_FETCH) {
   const [posting, orgRes] = await Promise.all([
     gql(fetchFn, "ApiJobPosting", POSTING_QUERY, { organizationHostedJobsPageName: org, jobPostingId }),
@@ -74,7 +86,7 @@ async function fetchAshbyPosting(org, jobPostingId, fetchFn = DEFAULT_FETCH) {
   if (!jp) throw new Error("ashby posting not found");
   return {
     title: jp.title || "",
-    locationName: jp.locationName || "",
+    locationName: postedPlace(jp.locationName, jp.secondaryLocationNames),
     workplaceType: jp.workplaceType || "",
     employmentType: jp.employmentType || "",
     descriptionHtml: jp.descriptionHtml || "",
@@ -809,5 +821,5 @@ module.exports = {
   REMOTE_LOCATION_DEFAULT,
   prepareAshbyApplication,
   // exported for tests
-  answerFreeText, ashbyToQuestions, domFieldsToSections, buildProfileForJob, locationFill, parsePlace, jobPlaceOf, metroTerms, fillsFrom, fetchAshbyPosting, aiContext,
+  answerFreeText, ashbyToQuestions, domFieldsToSections, buildProfileForJob, locationFill, parsePlace, jobPlaceOf, metroTerms, fillsFrom, fetchAshbyPosting, postedPlace, aiContext,
 };

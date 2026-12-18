@@ -1081,7 +1081,10 @@
       // answered again with the rest of the address.
       const cityEmpty = fields.some((x) => /^city\b/i.test(x.label) && !x.filled);
       const staleState = /^state\b|province/i.test(f.label) && cityEmpty && (!HOME.state || !v.includes(nrm(HOME.state)));
-      if (wrong || staleState || placeholder) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
+      // "If yes, when?" kept as "N/A" from an earlier try, which the form refuses ("The value must have at least 5
+      // characters", DTCC, 6 tries; nightly audit 2026-12-18): answered again.
+      const refusedNA = /^n\/?a$/i.test(String(f.current || "").trim()) && /^if (yes|so)\b/i.test(f.label) && /at least \d+ characters/i.test(rowOf(f.id)?.innerText || "");
+      if (wrong || staleState || placeholder || refusedNA) { const row = rowOf(f.id); const inp = row?.querySelector("input[role=combobox], input:not([type=hidden])"); if (inp) { typeInto(inp, ""); await sleep(300); } f.filled = false; f.current = ""; f.clearedWrong = true; }
     }
     const results = {};
     if (imported?.ok) for (const p of importPaths) results[p] = { ...imported };

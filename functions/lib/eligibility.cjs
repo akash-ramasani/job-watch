@@ -265,7 +265,9 @@ const restricted = (st) => !!st && (st.needsSponsorship || !st.usCitizen);
 // held, 2026-11-12), or a required pick of only US-person statuses ("US
 // Citizen", "Lawful Permanent Resident", "Qualifying Asylee") with no true
 // answer for a visa holder. "US Citizen / Non-US Citizen" is not such a list.
-const FORM_CITIZEN = /requires? (an? )?(us |u\.s\. )?(doe )?(q|l)[- ]?(security )?clearance|minimum requirement of which is to be a (us|u\.s\.) citizen|(must|required to) be an? (us|u\.s\.|united states) citizen/i;
+// "…this position requires U.S. citizenship. Can you confirm that you meet this requirement?" (Black Duck, applied to with
+// No; its posting does not say it, nightly audit 2026-12-18).
+const FORM_CITIZEN = /requires? (an? )?(us |u\.s\. )?(doe )?(q|l)[- ]?(security )?clearance|minimum requirement of which is to be a (us|u\.s\.) citizen|(must|required to) be an? (us|u\.s\.|united states) citizen|\b(position|role|job) requires (us|u\.s\.|united states) citizenship\b/i;
 const US_PERSON_STATUS = /citizen|permanent resident|green card|asylee|asylum|refugee|\bdaca\b|deferred action/i;
 const NOT_US_PERSON = /\b(non|not|no|none|other|visa|foreign|neither)\b|n\/a/i;
 
@@ -313,6 +315,8 @@ const ABROAD_RULES = [
 ];
 // ("Latin America" and "South America" are not the US; "North America" is, in part.)
 const US_NAMED = /\b(?:us|u\.s\.|usa|united states|(?<!latin |south |central )america(?!s)|(?<!latin )american)\b/i;
+// "São Paulo or remote in Brazil, OR based in SF Bay Area": the US city is one of the choices (nightly audit 2026-12-18).
+const OR_US_CITY = /\bor\b[^.;]{0,30}\b(?:sf|san francisco|bay area|new york|nyc|seattle|austin|boston|chicago|los angeles|denver|miami)\b/i;
 // Pay: amounts in other currencies, and none in US dollars.
 const FOREIGN_PAY = /(?:(?<![A-Za-z])(?:CAD|C\$|CA\$|A\$|AUD|GBP|EUR|MXN|MX\$|BRL|R\$|INR|SGD|S\$|NZD|CHF|SEK|PLN)\s?\d|[£€₹]\s?\d|\d[\d,.]*\s?(?:k\s)?(?:CAD|AUD|GBP|EUR|MXN|BRL|INR|SGD|NZD|CHF|SEK|PLN)\b)/;
 const US_PAY = /(?:\bUSD\b|(?<![A-Za-z])\$\s?\d)/;
@@ -326,7 +330,7 @@ function abroadFromDescription(description) {
   const lines = sentencesOf(description);
   const joined = lines.map((x, i) => (/^[^A-Za-z]*(?:job\s+)?location\s*:?\s*$/i.test(x) && lines[i + 1] ? `Location: ${lines[i + 1]}` : x));
   for (const sentence of joined) {
-    if (QUESTION.test(sentence) || US_NAMED.test(sentence)) continue;
+    if (QUESTION.test(sentence) || US_NAMED.test(sentence) || OR_US_CITY.test(sentence)) continue;
     if (ABROAD_RULES.some((re) => re.test(sentence))) return sentence.slice(0, 300);
   }
   const text = String(description || "");

@@ -28,7 +28,10 @@ function statusConflict(profile, answer, question = "") {
   // No sponsorship needed.
   if (yes(p.requiresSponsorship)) {
     const none = /\b(do|does|will|would) not\b.{0,40}\b(require|need)\b.{0,40}\b(sponsor|visa|work authori[sz]ation)|\bno (visa )?sponsorship (is )?(required|needed|necessary)\b|\b(do|will) not (require|need) (a )?(work )?(visa|authori[sz]ation)\b|\bn a\b.{0,20}\bdo not require work authori/.test(o);
-    if (none && !/\bbut\b|\bhowever\b|\bwill (require|need)\b|\bin the future\b.{0,20}\b(require|need)\b.{0,10}$/.test(o.replace(/(do|does|will|would) not (and will not )?(require|need)/, ""))) return "it says no sponsorship is needed, and the Profile says you will need it";
+    // "No, I do not have unrestricted work authorization (I require sponsorship to work)" says it is needed: Cape was held
+    // four times on the one true option (nightly audit 2026-12-18).
+    const saysNeeds = /\bi (will |would |do |currently |now )*(require|need) (visa |work |employment |employer |immigration )*sponsor/.test(o);
+    if (none && !saysNeeds && !/\bbut\b|\bhowever\b|\bwill (require|need)\b|\bin the future\b.{0,20}\b(require|need)\b.{0,10}$/.test(o.replace(/(do|does|will|would) not (and will not )?(require|need)/, ""))) return "it says no sponsorship is needed, and the Profile says you will need it";
   }
   // A visa the person does not hold.
   const student = !!(p.visaStatus && p.visaStatus.student);

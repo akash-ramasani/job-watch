@@ -13,7 +13,7 @@ import { fieldKind } from "./fieldkind.mjs";
 import statusGuard from "./statusGuard.cjs";
 import derivedStatus from "./derivedStatus.cjs";
 import eeoLib from "./eeo.cjs";
-const { STATUSES, statusSentence, sponsorshipSentence, longDateOf, FIXED_ANSWERS, HEARD_ABOUT_US_PICKS } = derivedStatus;
+const { STATUSES, statusSentence, sponsorshipSentence, longDateOf, FIXED_ANSWERS, HEARD_ABOUT_US_PICKS, heardOptionFits } = derivedStatus;
 /** The Profile's current status by name; from the F-1 flags when the profile predates it. */
 const statusName = (p) => p.currentVisaStatus || (p.visaStatus?.student ? (p.visaStatus.stemOpt === true ? "F-1 STEM OPT" : "F-1 OPT") : "");
 
@@ -377,7 +377,9 @@ function classify(label, kind = "") {
     // Sponsorship in other words.
     if (/^do you need (a |an )?(work )?visa\b|^visa support\b|^visa sponsorship\b|^(do|will) you (need|require) visa support\b/.test(l)) return "requiresSponsorship";
     // Office and location requirements of the role.
-    if (/\bable to meet the location requirements?\b|\bconfirm your ability to commit to this requirement\b|\bopen to working (in|from|out of) our .{0,40}\boffice\b|\bcommit to (being|working) (in|from) (the|our) .{0,40}\boffice\b/.test(l)) return "willingToWorkHybrid";
+    // "Are you comfortable with the location requirements for this role?" was read as a skill and went out No (Lantern,
+    // nightly audit 2026-12-18).
+    if (/\b(able to meet|comfortable with|ok(ay)? with|agree to|meet) the location requirements?\b|\bconfirm your ability to commit to this requirement\b|\bopen to working (in|from|out of) our .{0,40}\boffice\b|\bcommit to (being|working) (in|from) (the|our) .{0,40}\boffice\b/.test(l)) return "willingToWorkHybrid";
     if (/\bplanning to relocate to be within\b|\b(located within|reside within),? or (planning|willing|able) to relocate\b/.test(l)) return "willingToRelocate";
     // "Do you live in one of the following states? Alabama, Alaska, …": by the person's own state and city.
     if (/^(do|are) you (currently |presently )?(live|living|reside|residing|located|based) in (one|any) of the following\b.{0,30}[(:?]\s*[a-z][^?]*,/.test(l)) return "livesInListed";
@@ -459,6 +461,9 @@ function classify(label, kind = "") {
   // "If you heard about Akuna through an Akuna employee, please list their name:" (nightly audit 2026-12-17: the AI wrote
   // "I heard about this job through a job board."): no one referred the person.
   if (text && /\b(heard|learned|found out)\b.{0,40}\b(through|via|from) (an?|one of our|a current) [a-z0-9&.' -]{0,30}\b(employee|staff member|team member)\b.{0,60}\b(name|names|who)\b/.test(l)) return "referral";
+  // "If you heard about us from a friend or family member at HRT, please enter their full name below." went out with the
+  // applicant's own name (Hudson River Trading, three times; nightly audit 2026-12-18).
+  if (text && /^if\b.{0,60}\b(heard|learned|found out|referred)\b.{0,60}\b(friend|family member|relative|colleague|someone)\b.{0,80}\b(name|names|who)\b/.test(l)) return "referral";
   if (/\bpassword\b/.test(l)) return "password";
   if (text && (/\b(twitter|x \(formerly twitter\))\b/.test(l) || l === "x")) return "twitter";
   if (text && /^(other|other links?|anything else\??)$/.test(l)) return "conditionalFollowup";
@@ -665,6 +670,11 @@ function classify(label, kind = "") {
   if (/\b(us|u\.s\.|united states)\b.{0,15}(or equivalent )?time ?zone|time ?zone.{0,20}\b(us|u\.s\.)\b/.test(l)) return "usTimezone";
   // "If located in the US, in what city and state do you reside?" asks for the place.
   if (text && !asksWholeAddress(l) && /\b(what|which) city\b|city and state|city\/state|city, state/.test(l)) return /\bstate\b/.test(l) ? "cityState" : "city";
+  // "City & Country in which you are currently located" (Geotab got "San Francisco" four times): both (2026-12-18).
+  if (text && /^(your |current )?city (&|and|\/) country\b/.test(l) && !/\b(birth|born|citizen\w*)\b/.test(l)) return "cityCountry";
+  // "What date would you be available to onboard with Geotab?": the AI gave a Thursday, 14 days out, beside a Profile
+  // whose start dates are Mondays (nightly audit 2026-12-18).
+  if (text && /\b(what|which) date\b.{0,40}\bavailable to (onboard|start|begin|join)\b/.test(l)) return "availability";
   if (/(based|located|residing|reside|living|live) (in|within) the (us|u\.s\.?a?|united states)\b/.test(l) && !/authori|sponsor|work/.test(l)) return "inUS";
   // "How much notice do you need to give your current employer?" got the employer's name (read as currentCompany,
   // 2026-12-14): a question about notice is the notice period.
@@ -1093,6 +1103,16 @@ function techEvidence(label, rt) {
     if (new RegExp(`\\b(such as|e\\.?g\\.?,?|for example|like|including)\\s+(?:an? |the )?(?:${words})(?=\\s*(?:[,?.;)]|$|or\\b|and\\b|etc\\b|[–—-]\\s))`).test(norm(label))) return true; // not "including AWS Batch": a product of its own
   }
   if (named.length >= 2 && on.length === named.length) return true;
+  // One tool and what it is used for: "implementing infrastructure-as-code using Terraform or similar technologies"
+  // (Lumin Digital) and "Have you personally written SQL that joins multiple datasets, …" (StubHub) went out No with
+  // both on the resume, the words around the tool counted as skills (nightly audit 2026-12-18).
+  if (named.length === 1 && on.length === 1) {
+    const [name, ...alts] = TECH.find(([n]) => n === named[0]);
+    const words = [name, ...alts].map((w) => w.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("|");
+    const l = norm(label);
+    if (new RegExp(`\\b(?:using|with|in) (?:${words}) or (?:an? |any |other )?(?:similar|comparable|equivalent)\\b`).test(l)) return true;
+    if (new RegExp(`^have you (?:ever |personally |previously )*(?:written|used) (?:${words})\\b`).test(l) && !/\b(years?|yrs)\b/.test(l)) return true;
+  }
   return null;
 }
 
@@ -1201,7 +1221,10 @@ function experienceEvidenceOne(label, rt) {
 const EXPERIENCE_STOP = new Set(["more", "technologies", "participating", "peer", "supporting", "testing", "enterprise", "corporate", "commercial", "specific", "stack", "before", "ever", "previously", "currently", "a", "an", "the", "and", "or", "of", "in", "at", "to", "for", "with", "using", "on", "your", "any", "building", "deploying", "working", "production", "professional", "setting", "environment", "software", "solutions", "customers", "experience", "years", "year", "not", "including", "internships", "tools", "such", "as", "etc", "e", "g", "i", "that", "this", "is", "are", "you", "have", "do", "does", "role", "roles", "company", "companies", "technology", "tech", "house", "team", "teams", "large", "scale", "models", "model", "applications", "application", "work", "new", "current", "past", "relevant", "minimum", "least", "full-time", "fulltime", "industry", "related", "directly", "hands-on", "hands", "practical", "prior", "previous", "paid", "including", "excluding", "outside", "academia", "internship", "internships", "developing", "designing", "writing", "managing", "leading", "sales", "closing", "delivering", "engineer", "engineers", "engineering", "developer", "developers", "specialist", "position", "job", "development", "programming", "language", "languages", "maintaining", "services", "service", "systems", "system", "environment", "environments", "code", "coding", "their", "its", "our", "all", "various", "multiple", "modern", "platforms", "platform", "within", "across", "scale", "scalable", "complex", "strong", "deep", "solid", "proven", "demonstrated", "extensive", "significant", "hands", "on",
   // Plain words beside a skill, not skills ("writing SQL queries and validating database results" counted 2 of 5
   // and went out No, TeleTracking, nightly audit 2026-12-10).
-  "queries", "query", "results", "result", "validating", "verifying", "checking"]);
+  "queries", "query", "results", "result", "validating", "verifying", "checking",
+  // "a recurring report, data model, or pipeline that other people depended on" (StubHub got No with reporting and ETL
+  // pipelines on the resume, nightly audit 2026-12-18).
+  "recurring", "other", "people", "others", "depended", "depend", "relied", "rely"]);
 export function experienceTerms(label) {
   // Parentheses and trailing "including …", "such as …", "e.g. …" clauses
   // list extras, not the skill itself.
@@ -1437,12 +1460,19 @@ const FIELD_GROUPS = [
   { name: "design", ask: /\b(ux|ui|user experience|product design|interaction design|visual design)\b/, title: /\b(ux|ui|designer|design lead)\b/ },
   { name: "sales", ask: /\b(sales|account executive|business development|quota)\b/, title: /\b(sales|account executive|account manager|business development|bdr|sdr)\b/ },
   { name: "marketing", ask: /\bmarketing\b|\bgrowth\b/, title: /\bmarketing\b|\bgrowth\b/ },
-  { name: "customer success or support", ask: /\bcustomer (success|support|service)\b|\btechnical support\b|\bhelp ?desk\b/, title: /\bcustomer (success|support|service)\b|\bsupport (engineer|specialist|analyst)\b|\bhelp ?desk\b/ },
+  { name: "customer success or support", ask: /\bcustomer (success|support|service)\b|\btechnical support\b|\bhelp ?desk\b|\b(application|production) support\b/, title: /\bcustomer (success|support|service)\b|\bsupport (engineer|specialist|analyst)\b|\bhelp ?desk\b/,
+    // "minimum 3 years of technical Application support experience" went out Yes on career years, beside a cover letter
+    // that said "I do not yet have three years of technical support work" (Black Duck, nightly audit 2026-12-18).
+    work: /\b(application|production|technical|customer) support\b/ },
   { name: "consulting", ask: /\bconsulting\b|\bconsultant\b/, title: /\bconsultant\b|\bconsulting\b/ },
 ];
 /** The field a years question is about: "How many years of product management experience do you have?" -> "product management". */
 function fieldAsked(label) {
   const l = norm(label);
+  // "…hands-on coding experience do you have, in a Data Engineering position, using Python?" is about the position it
+  // names, not all coding (Lantern got 5, nightly audit 2026-12-18).
+  const pos = l.match(/\bin an? ([a-z][a-z /&-]{2,40}?) (?:position|role|job|capacity)\b/);
+  if (pos && FIELD_GROUPS.some((g) => g.ask.test(pos[1]))) return pos[1];
   return l.replace(/\bhow many years\b.*\bhow many years\b/.test(l) ? /^.*\byears?\b\s*(of\s+)?/ : /^.*?\byears?\b\s*(of\s+)?/, "")
     .replace(/\b(professional|clinical|hands.on|work|working|relevant|direct|practical)?\s*experience\b/, " ")
     .replace(/\b(do|does) you (currently )?(have|possess)\b|\bhave you (had|got)\b/g, " ")
@@ -1497,6 +1527,15 @@ export function answerQuestion(q, profile, ai, ctx = {}) {
   const only = (q.fields || []).length === 1 && (q.fields[0].values || []).length === 1 ? q.fields[0].values[0] : null;
   if (only && /\b(i (acknowledge|agree|accept|confirm|understand|consent|certify|have read)|acknowledged?|agree(d)?|accept(ed)?|confirm(ed)?|understood)\b/i.test(String(only.label)) && !/\b(do not|don't|disagree|decline)\b/i.test(String(only.label))) {
     return { label: q.label, required: !!q.required, source: SOURCE.RULE, confidence: 0.95, note: "the one option: an acknowledgement", answers: [{ name: q.fields[0].name, value: only.value }] };
+  }
+  // "…contingent upon the outcome of a consumer report about your criminal history… I have read the above information /
+  // I have not read the above information" (GEICO, three times): read as a criminal-record question, so "No" picked "I
+  // have not read" (nightly audit 2026-12-18). Two options that only say whether the notice was read: it was.
+  const readOpts = (q.fields || []).length === 1 ? (q.fields[0].values || []) : [];
+  if (readOpts.length === 2) {
+    const did = readOpts.find((o) => /^\s*(yes,? )?i have read\b/i.test(String(o.label)));
+    const didNot = readOpts.find((o) => /^\s*(no,? )?i (have not|haven['’]t) read\b/i.test(String(o.label)));
+    if (did && didNot) return { label: q.label, required: !!q.required, source: SOURCE.RULE, confidence: 0.95, note: "the notice was read", answers: [{ name: q.fields[0].name, value: did.value }] };
   }
   // Saved answers (Profile > Saved answers, and what the AI rescue or the
   // person filled before): the person's own come first, the AI's fill gaps.
@@ -1671,7 +1710,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // source the person picked, in words: the fixed answer (FIXED_ANSWERS.heardAboutUs).
   if (["text", "longtext"].includes(kinds[0]) && ctx.prev?.key === "heardAboutUs" && ctx.prev.answers?.length
     && /\b(details?|specify|elaborate|which (one|board|site|event|person)|name of (the )?(job ?board|site|website|source|event)|more (about|information))\b|\b(selected|chose|picked|checked) above\b/.test(ll)
-    && !/\b(company|employer|referr|employee|recruiter|friend|person who)\b/.test(ll)) {
+    // "Are you related to … any current employees of LVT? If yes, please specify name and relationship" came right after
+    // it and got "Google search, which led me to the job board." ("employees", nightly audit 2026-12-18).
+    && !/\b(company|employer|referr|employees?|recruiter|friend|person who|relatives?|related to|relationship)\b/.test(ll)) {
     const pv = String(ctx.prev.answers[0].value ?? "");
     const opt = (ctx.prevQ?.fields?.[0]?.values || []).find((v) => String(v.value) === pv);
     const picked = String(opt ? opt.label : pv).split(/\s+[–—-]\s+(?=specify|provide|please|name)/i)[0].trim();
@@ -1751,6 +1792,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // "In what City, State and Zip are you currently residing?" (Box, nightly audit 2026-12-12: the ZIP was left out).
     cityState: [profile.city, [profile.region || profile.state, /\b(zip|postal)\b/.test(norm(label)) ? (profile.postalCode || profile.zip) : ""].filter(Boolean).join(" ")].filter(Boolean).join(", "),
     region: profile.region || profile.state,
+    cityCountry: [profile.city, profile.country || "United States"].filter(Boolean).join(", "),
     currentCompany: profile.currentCompany,
     metroArea: profile.metroArea,
     preferredLanguage: profile.preferredLanguage || languagesAnswer(label, profile),
@@ -1834,6 +1876,13 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       const now = statusName(profile) ? `I am on ${statusName(profile)} and authorized to work now` : "I am authorized to work now";
       return out([{ name, value: sponsorshipSentence(profile) || `${now}. I will need ${String(profile.visaType || "H-1B").trim()} sponsorship in the future.` }], SOURCE.PROFILE, 1, "sponsorship details");
     }
+  }
+  // "If yes, list your current/future sponsorship requirements and any applicable expiration dates." (UT Health San
+  // Antonio on Oracle got "N/A" beside Yes to needing sponsorship, nightly audit 2026-12-18): the box names its own
+  // subject, so the Profile answers it unless the question before it was answered No.
+  if (key === "conditionalFollowup" && /^if (yes|so)\b/.test(norm(label)) && /\bsponsorship (requirements?|needs?|details?)\b/.test(norm(label))
+    && norm(profile.requiresSponsorship) === "yes" && !/^no\b/.test(norm(ctx.prev?.answers?.[0]?.value || "")) && sponsorshipSentence(profile)) {
+    return out([{ name, value: sponsorshipSentence(profile) }], SOURCE.PROFILE, 1, "sponsorship details");
   }
   // "If no, would you be open to relocation? Please explain." after "Do you live
   // within commuting distance?": the relocation answer, not "N/A" (Humana,
@@ -2260,6 +2309,14 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
         return unanswered(`${ind[1]} years: none on the resume, and no zero option`);
       }
     }
+    // "…specific experience with the Healthcare Data Standards (EDI / HIE - X12, 83x, 27x, HL7, and/or FHIR), please
+    // indicate how many years": 5 went out with none of them on the resume (Lantern, nightly audit 2026-12-18).
+    const standards = norm(label).match(/\b(hl7|fhir|x12|edi|hipaa transactions|iso ?20022|swift messages|fix protocol)\b/g);
+    if (standards && !standards.some((t) => inResume(norm(profile.resumeText || ""), t))) {
+      if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of those standards on the resume");
+      const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
+      return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of those standards on the resume") : unanswered("data standards: none on the resume, and no zero option");
+    }
     const itAll = /^(it|information technology)\b(?!\s*(support|help|service|desk))|\b(in|of) (the )?(it|information technology)( industry| field| sector)?\s*\??$/.test(what);
     if (!itAll && what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
       if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
@@ -2660,13 +2717,11 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // Appian's "Global Job Board (Mexico, Chennai, etc)", campus and alumni boards (142 applications, 2026-12-09
     // audit). Options only an employee, a student of one school or another country's applicant could mean are left out.
     // Outside brackets (examples in brackets name several sites: "Online job board (Indeed, Handshake, …)").
-    const NOT_MINE = /\binternal\b|\bemployees?\b|\balumni\b|\bcampus\b|\buniversit|\bcollege\b|\bschool\b|career fair|\bhandshake\b|\bbootcamp\b|instahyre|naukri|\breferr|\bagency\b|\brecruiter\b|\bevent\b|\bconference\b|\bmeetup\b|\bhackathon\b|\bveteran|\bmilitary\b|\bnewspaper\b|\bradio\b|\btv\b|\bbillboard\b/;
     // Anywhere in the option: another country's or region's board.
     // A state's own board too: Global Payments got "State Job Board" with LinkedIn and Indeed on the list (nightly
     // audit 2026-12-15).
-    const ELSEWHERE = /\b(mexico|chennai|india|brazil|europe|emea|apac|latam|uk|germany|canada|poland|philippines|singapore|global)\b|\(grow\)|\bstate (job|jobs|work ?force|employment)\b/;
     const all = primary.values || primary.options || [];
-    const mine = all.filter((o) => !NOT_MINE.test(norm(o.label).replace(/\(.*?\)/g, " ")) && !ELSEWHERE.test(norm(o.label)));
+    const mine = all.filter((o) => heardOptionFits(norm(o.label))); // the words are in derivedStatus.cjs (HEARD_NOT_MINE, HEARD_ELSEWHERE)
     const pool = { ...primary, values: mine, options: mine };
     const pick = (o) => (o ? out([{ name, value: o.value }], SOURCE.RULE, 0.85, "how-you-heard: the fixed answer (Google search)") : null);
     // The same answer for everyone (derivedStatus.cjs FIXED_ANSWERS, the owner 2026-12-14): the first option the
