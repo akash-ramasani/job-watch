@@ -6226,9 +6226,18 @@ exports.tailoredResumeFile = onCall(
     // An application's "Download resume" (asSent): the resume that application uploaded, as it was saved then, even
     // when the job has expired or the Profile has changed since. Without it a job no longer held was looked up under
     // a new "posting|" id and a new resume was written from today's Profile, with the default city (Tenon, 2026-12-11).
-    if ((request.data?.asSent === true || request.data?.asSent === "true") && jobId) {
-      const saved = await db.collection("users").doc(uid).collection("tailoredResumes").doc(String(jobId)).get();
-      if (saved.exists && saved.data()?.resume) return tailoredResumePdf(uid, { jobId: String(jobId), saved: saved.data(), title: String(title || "") });
+    if (request.data?.asSent === true || request.data?.asSent === "true") {
+      const tailored = db.collection("users").doc(uid).collection("tailoredResumes");
+      const saved = jobId ? await tailored.doc(String(jobId)).get() : null;
+      if (saved?.exists && saved.data()?.resume) return tailoredResumePdf(uid, { jobId: String(jobId), saved: saved.data(), title: String(title || "") });
+      // 484 applications have no job id: their resume is found by company and the posting's id in the job's id
+      // (InterSystems, 2026-12-17: the job had expired and the posting closed, so nothing could be rebuilt).
+      if (externalId && companyName) {
+        const snap = await tailored.where("companyName", "==", String(companyName)).limit(300).get();
+        const hit = snap.docs.filter((d) => d.data()?.resume && d.id.includes(String(externalId)))
+          .sort((a, b) => (b.data().createdAt?.toMillis?.() || 0) - (a.data().createdAt?.toMillis?.() || 0))[0];
+        if (hit) return tailoredResumePdf(uid, { jobId: hit.id, saved: hit.data(), title: String(title || "") });
+      }
     }
     if (!jobId && externalId) {
       const want = source === "ashby" ? ["ashby", "ashbyhq"] : source ? [String(source).toLowerCase()] : null;
