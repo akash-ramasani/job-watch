@@ -10,6 +10,13 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 19 (3f0fe9a and the commit after it, deployed, extension 1.12.159, reload it)**
+  (`scripts/.cache/nightly/2026-12-19.md`): 80 submitted in 24 h, `npm test` all green (925). Fixed: a posting naming only
+  a state put a place abroad in Greenhouse's Location box (BambooHR twice: India; Flatiron: Sudan), SimSpace's
+  spouse-dependent authorization (Yes), Mattermost's deployed code (No), "NYC" beside Location New York (Lyra, Flatiron),
+  AI instructions in an answer (Recorded Future), "my last role at Oracle", the review changing right answers (Mednet,
+  Ncontracts), CME's U.S. person list. Waiting on the owner: UCSF's kept "Career Fair" and $140,925.2, Goldman's "Latest
+  Employer", Arcfront (Bangalore, sent a second time), forms that say "no sponsorship" (1Password, Ally).
 - **Nightly audit of Dec 18 (8494348, deployed, extension 1.12.158, reload it)** (`scripts/.cache/nightly/2026-12-18.md`):
   83 submitted in 24 h, `npm test` all green (915). Fixed: LVT's relatives question (job-board sentence), GEICO's "I have
   not read", UT Health's sponsorship details "N/A", HRT's friend name, Lantern (location No, data years 5), StubHub and
