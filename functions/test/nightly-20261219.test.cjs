@@ -88,3 +88,11 @@ test("the review may not turn down on-site work or move a start date of the next
   const late = [{ question: "Earliest Start Date?", answer: "2019-01-01" }];
   assert.equal(cleanIssues({ issues: [all[1]] }, late).length, 1);
 });
+
+// CME Group stopped on it, with Yes and No to choose from.
+test("the list of citizens, permanent residents, refugees and asylees is the U.S. person question", async () => {
+  const q = yn("Are you one of the following: · Citizen or National of the United States · Lawful Permanent Resident/Green Card Holder · Refugee · Asylee · Temporary Resident (does not include non-immigrant visas such as F, J, H, L, TN, etc.)");
+  assert.equal(await val(q, { ...P, usPersonExportControl: "No" }), "No");
+  assert.equal(await val(q, { ...P, usPersonExportControl: "Yes" }), "Yes");
+  assert.equal(await val(q, { ...P, usPersonExportControl: "", currentVisaStatus: "", visaStatus: {}, citizenshipCountry: "" }), undefined);
+});

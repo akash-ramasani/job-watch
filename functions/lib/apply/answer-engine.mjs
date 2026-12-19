@@ -405,6 +405,10 @@ function classify(label, kind = "") {
   // total years of work (Morgan & Morgan, Cohere Health, DoorDash, 2026-12-09 audit).
   if (/\byears?\b/.test(l) && /\b(manag(ing|ement|er|e) (experience|people|a team|teams|direct|engineers|others)|(people|team|engineering) (management|leadership)|managerial|supervis(ing|ory|ion)|direct reports|leading (a |the |an )?(team|group|org)|post.?(phd|ph\.d|doctoral|doc)\b|post.?(graduate|master'?s?) degree|after (your|a|the) (phd|ph\.d|doctorate|graduate degree))/.test(l) && !/\b(product|project|program|account|case|change|incident|release|configuration|state|memory|data|database|cloud|infrastructure|identity|vulnerability|risk|time|self).management\b/.test(l)) return "domainYears";
   if (choice && /\b(have|is there) an? (active|pending|ongoing) immigration (case|petition|process)\b/.test(l)) return "activeImmigrationCase";
+  // "Are you one of the following: Citizen or National of the United States, Lawful Permanent Resident, Refugee, Asylee,
+  // Temporary Resident (does not include … F, J, H, L, TN)": the U.S. person list without the words "U.S. person". CME
+  // Group stopped on it (nightly audit 2026-12-19); the Profile answers it.
+  if (choice && /^(are you|do you (qualify|fall)|which)\b.{0,60}\b(one|any) of the following\b/.test(l) && /\b(citizen|national)\b.{0,30}\bunited states\b|\bu\.?s\.? (citizen|national)/.test(l) && /permanent resident/.test(l) && /\brefugee\b/.test(l) && /\basylee\b/.test(l) && !/sponsor|iran|cuba|north korea|syria/.test(l)) return "usPersonExportControl";
   // "Is your current work authorization dependent upon your spouse's immigration related sponsorship status?" (SimSpace,
   // nightly audit 2026-12-19): read as "do you need sponsorship" and went out Yes for someone on their own F-1 OPT.
   if (choice && /^(is|are|does) (your|you)\b/.test(l) && /\b(authori[sz]ation|visa|status|permit|ead)\b.{0,60}\b(depend\w*|contingent|based|tied|derived?|through)\b.{0,20}\b(spouse|partner|husband|wife|parent|family member)/.test(l)) return "spouseAuthorization";
