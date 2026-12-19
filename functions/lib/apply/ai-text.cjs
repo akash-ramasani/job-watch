@@ -375,6 +375,7 @@ async function answerFreeText(q, ctx, { aiClient, writeModel = WRITE_MODEL, sani
   // A one-fact answer is a value, not a sentence: "San Francisco." -> "San
   // Francisco", "Wolters Kluwer." -> "Wolters Kluwer" (Workday, 2026-11-10).
   if (clean && clean.split(/\s+/).length <= 5 && !/[.!?].+[.!?]$/.test(clean)) clean = clean.replace(/[.。]+$/, "");
+  clean = notLastJob(clean, ctx.profile);
   // Inside the question's own limit, counted after the cleanup (which can add sentences).
   if (clean && limit) clean = fitLimit(clean, limit);
   return clean ? { answer: clean } : { answer: null, reason: "AI answer was empty after cleanup" };
@@ -387,13 +388,26 @@ function coverLetterWords(texts) {
   return out;
 }
 
+/** "In my last job at Oracle" when other jobs came after it: "At Oracle" (Clockwork.io and Esri went out so, nightly
+ *  audits 2026-12-18 and 2026-12-19). Roles are newest first; the newest and the one before it may be called that. */
+function notLastJob(text, profile) {
+  let s = String(text || "");
+  for (const r of (profile?.roles || []).slice(2)) {
+    const co = String(r.company || r.employer || "").trim();
+    if (!co) continue;
+    const name = co.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    s = s.replace(new RegExp(`\\b(i)n my (?:last|latest|most recent|current) (?:job|role|position) (?:at|with) (?=${name}\\b)`, "gi"), (m, i) => (i === "I" ? "At " : "at "));
+  }
+  return s;
+}
+
 /**
  * A cover letter as the prompt asks for it, enforced in code (2026-12-09 audit: 13 of 31 had four or five
  * paragraphs, greetings and sign-offs; one said "I have an active clearance path"): no greeting or sign-off line, no
  * sentence about clearance, citizenship or a misstated status, at most three paragraphs.
  */
 function tidyCoverLetter(text, profile) {
-  let paras = String(text || "").split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean);
+  let paras = notLastJob(text, profile).split(/\n\s*\n+/).map((p) => p.trim()).filter(Boolean);
   paras = paras.filter((p) => !/^(dear|hello|hi|to whom|greetings)\b.{0,60}$/i.test(p) && !/^(sincerely|best|regards|kind regards|best regards|thank you|thanks|yours|warmly|cheers)\b.{0,60}$/i.test(p));
   // A heading nobody asked for: Pronto's letter read "Why I want this job. I like testing work…" and "What I have done
   // that fits. At Runn…", the prompt's own outline typed in as paragraph titles (nightly audit 2026-12-12).

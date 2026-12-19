@@ -108,6 +108,13 @@ function shownCityOption(field, profile) {
   return hits.length === 1 ? { value: hits[0].value, label: hits[0].label } : null;
 }
 
+/** "the nyc area" → "the new york area": short city names inside a longer phrase. Lyra's "Are you based in the NYC area
+ *  and open to being onsite 3 days a week?" went out No, and Flatiron's "I am not currently located in the NYC metro
+ *  area" was picked, with New York in the Location box (nightly audit 2026-12-19). */
+function spellCity(text) {
+  return String(text || "").replace(/\bnyc\b/g, "new york").replace(/\bsf\b/g, "san francisco");
+}
+
 function placeHit(ol, t) {
   if (!ol || !t) return false;
   if (ol === t) return true;
@@ -398,6 +405,9 @@ function classify(label, kind = "") {
   // total years of work (Morgan & Morgan, Cohere Health, DoorDash, 2026-12-09 audit).
   if (/\byears?\b/.test(l) && /\b(manag(ing|ement|er|e) (experience|people|a team|teams|direct|engineers|others)|(people|team|engineering) (management|leadership)|managerial|supervis(ing|ory|ion)|direct reports|leading (a |the |an )?(team|group|org)|post.?(phd|ph\.d|doctoral|doc)\b|post.?(graduate|master'?s?) degree|after (your|a|the) (phd|ph\.d|doctorate|graduate degree))/.test(l) && !/\b(product|project|program|account|case|change|incident|release|configuration|state|memory|data|database|cloud|infrastructure|identity|vulnerability|risk|time|self).management\b/.test(l)) return "domainYears";
   if (choice && /\b(have|is there) an? (active|pending|ongoing) immigration (case|petition|process)\b/.test(l)) return "activeImmigrationCase";
+  // "Is your current work authorization dependent upon your spouse's immigration related sponsorship status?" (SimSpace,
+  // nightly audit 2026-12-19): read as "do you need sponsorship" and went out Yes for someone on their own F-1 OPT.
+  if (choice && /^(is|are|does) (your|you)\b/.test(l) && /\b(authori[sz]ation|visa|status|permit|ead)\b.{0,60}\b(depend\w*|contingent|based|tied|derived?|through)\b.{0,20}\b(spouse|partner|husband|wife|parent|family member)/.test(l)) return "spouseAuthorization";
   // "I have read and understand the Export Control statement": an acknowledgement, not the export-control question (No went out).
   if (choice && /^i (have read|acknowledge|confirm|understand)\b.{0,60}\b(read|understand|statement|notice|policy)\b/.test(l) && !/\bi am\b|\bi do not\b/.test(l)) return "acknowledgement";
   // "Are you comfortable with our work trial interview process?" read as an experience question and got No.
@@ -2027,6 +2037,15 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
         if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [/^yes\b/]); return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.9, note) : unanswered(`no "${ans}" option`); }
         return out([{ name, value: ans }], SOURCE.RESUME, 0.9, note);
       }
+      // "Have you written and deployed code that other people or systems depended on, beyond formulas or scripts inside a
+      // SaaS tool such as Salesforce or Clay?" (Mattermost, nightly audit 2026-12-19): No, as the resume names neither
+      // tool. It asks whether the person is a working engineer, which the resume's own titles say.
+      if (/\b(written|wrote|built|shipped|deployed)\b.{0,30}\bcode\b.{0,60}\b(people|others|teams?|users|customers|systems|production)\b/.test(norm(label)) && !namedTech(label.replace(/\b(beyond|other than|such as|outside)\b.*$/i, "")).length
+        && /\b(engineer|developer|programmer|sde|swe)\b/.test(norm(`${profile.currentTitle || ""} ${(profile.roles || []).map((r) => r.title || r.role || "").join(" ")}`))) {
+        ans = "Yes"; note = "the resume's engineering jobs";
+        if (isSelect) { const m = matchOption(primary, ans) || findOnly(primary, [/^yes\b/]); return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.9, note) : unanswered(`no "${ans}" option`); }
+        return out([{ name, value: ans }], SOURCE.RESUME, 0.9, note);
+      }
       const asked = label.replace(/,?\s*and (could|can|would|will) you (show|walk|talk|take|describe|explain|discuss|share|tell|present|demo)\b.*$/i, "?");
       const ai = aiToolEvidence(asked, profile.resumeText || "");
       const hit = ai ?? experienceEvidence(asked, profile.resumeText || "");
@@ -3318,6 +3337,12 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     return pickYesNo("No", `status is ${profile.currentVisaStatus || "not asylum or refugee"}`, SOURCE.PROFILE, 0.9);
   }
   // An open H-1B or green-card case: only someone on a sponsored visa has one; a student on OPT does not.
+  // Through a spouse's visa only on a dependent status (H-4, L-2, J-2, E spouse): the Profile's own status says which.
+  if (key === "spouseAuthorization") {
+    const own = norm(`${profile.currentVisaStatus || ""} ${profile.visaStatus?.type || ""}`);
+    if (!own.trim() || /\bh-?4\b|\b[lj]-?2\b|\bf-?2\b|spouse|dependent|derivative|\be-?\d\w?\b|other/.test(own)) return unanswered("Only you can answer: whether your work authorization depends on a spouse's status");
+    return pickYesNo("No", `own status: ${profile.currentVisaStatus || profile.visaStatus.type}`, SOURCE.PROFILE, 0.95);
+  }
   if (key === "activeImmigrationCase") {
     const vs = profile.visaStatus || {};
     if (vs.sponsored || /^y/i.test(String(profile.currentlyH1B || ""))) return unanswered("Only you can answer: whether an immigration case is open now");
@@ -3505,7 +3530,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       : /following|below|listed|these|one of/.test(body) ? (/^[a-z]+(,\s*[a-z. ]+){2,}/.test(afterQ) ? afterQ : details)
       : body.replace(/^.*?\b(in|near|within)\s+/, "");
     if (!listed.trim()) return unanswered("the places this question lists are not on the form");
-    const places = listed.replace(/[?.]/g, "").split(/\s*(?:\bor\b|\/|,|;|\bthe\b)\s*/).map((s) => s.trim()).filter((s) => s.length > 1).map((s) => SHORT[s] || s);
+    const places = listed.replace(/[?.]/g, "").split(/\s*(?:\bor\b|\/|,|;|\bthe\b)\s*/).map((s) => s.trim()).filter((s) => s.length > 1).map((s) => SHORT[s] || spellCity(s));
     // "Are you located in either the Americas or Europe?" (Clerk, nightly audit 2026-12-12: No went out from San
     // Francisco): a continent or region that holds the United States.
     const inUS = norm(profile.country || "") === "united states";
@@ -3550,7 +3575,7 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // 2026-12-16). The one option naming that city or its metro wins.
     const shownCity = norm(String(profile.presentedCity || "").split(",")[0]);
     if (shownCity) {
-      const hits = opts.filter((o) => placeHit(norm(o.label), shownCity) && !/^no\b|\bnot\b|\bneither\b|\bnor\b|relocat|outside/.test(norm(o.label)));
+      const hits = opts.filter((o) => placeHit(spellCity(norm(o.label)), shownCity) && !/^no\b|\bnot\b|\bneither\b|\bnor\b|relocat|outside/.test(norm(o.label)));
       if (hits.length === 1) return out([{ name, value: hits[0].value }], SOURCE.RULE, 0.9, `based in ${profile.presentedCity}, as the form's location and the resume say`);
     }
     const inState = profile.region ? opts.filter((o) => new RegExp(`\\b${escapeRe(norm(profile.region))}\\b`).test(norm(o.label))) : [];

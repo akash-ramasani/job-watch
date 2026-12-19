@@ -108,6 +108,13 @@ const YEARS_Q = /\byears?\b.{0,60}\bexperience\b|\bexperience\b.{0,60}\byears?\b
 /** Issues for questions that are on the form, at most 10. */
 const GOV_Q = /\b(employed|worked|employee|employment|service)\b.{0,80}\bgovernment|\bgovernment\b.{0,60}\b(employ|employee|employment)/i;
 const EEO_Q = /\b(gender|sex\b|race\b|racial|ethnic|hispanic|latin[oax]\b|veteran|military (status|service)|disabilit|sexual orientation|transgender|pronouns?\b)/i;
+const ONSITE_Q = /\b(on-?site|in[- ]?(the )?office|into (the|our) office|in[- ]person|hybrid|commut\w*|relocat\w*)\b/i;
+const START_Q = /\bstart(ing)? date\b|\b(available|able|like|want) to (start|begin|join)\b|\bearliest\b.{0,30}\b(start|begin|join)/i;
+/** A date from today to 45 days ahead. */
+function soonDate(answer, now = Date.now()) {
+  const t = Date.parse(String(answer || "").trim());
+  return Number.isFinite(t) && /\d{4}/.test(String(answer)) && t >= now - 864e5 && t <= now + 45 * 864e5;
+}
 function cleanIssues(out, items) {
   const asked = new Set(items.map((x) => x.question));
   const held = new Map(items.map((x) => [x.question, String(x.answer ?? "").trim()]));
@@ -125,6 +132,10 @@ function cleanIssues(out, items) {
     // Agricultural Research, is not a government employer). The review called ICAR "a government body" and the
     // rescue changed Guidehouse's "No - Was Never Employed" to "Yes - Within Last 5 Years" (nightly audit 2026-12-16).
     .filter((i) => { const q = String(i.question).replace(/\s+/g, " ").trim(); return !(held.get(q) && GOV_Q.test(q)); })
+    // Yes to working at the job's place, and a start date in the next weeks, are the rules' own answers. The review
+    // turned Mednet's "Yes. I can work on-site" into "No, I live in San Francisco, CA, but…" and Ncontracts' January 4
+    // into January 1, calling 17 days "more than a month away" (nightly audit 2026-12-19).
+    .filter((i) => { const q = String(i.question).replace(/\s+/g, " ").trim(); return !(/^yes\b/i.test(held.get(q) || "") && ONSITE_Q.test(q)) && !(START_Q.test(q) && soonDate(held.get(q))); })
     .slice(0, 10)
     .map((i) => ({ question: String(i.question).replace(/\s+/g, " ").trim(), problem: String(i.problem || "").slice(0, 300), fix: String(i.fix || "").slice(0, 600), severity: i.severity === "check" ? "check" : "wrong" }));
 }

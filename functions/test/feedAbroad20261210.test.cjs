@@ -85,3 +85,8 @@ test("a street after the state, D.C., short city names and Canada's code", () =>
   assert.deepEqual(["Melbourne, FL: N Wickham Rd/Business Ctr Blvd", "D.C.", "SEA, SF, NY, Toronto", "Tennesse", "Ontario, CA", "San Diego, CA"].filter((l) => !inFeed(l)), []);
   assert.deepEqual(["Blainville, QC, CA", "Toronto, ON, CA", "Melbourne", "Toronto"].filter((l) => inFeed(l)), []);
 });
+
+// Nightly location audit 2026-12-19: kept out of the feed though in the US.
+test("DMV, San Tan Valley, a Texas farm road and TQL Stadium are in the US", () => {
+  assert.deepEqual(["DMV", "San Tan Valley Gary Rd & Hunt Highway  ", "Murphy: N Murphy Rd / E FM 544", "TQL Stadium"].filter((l) => !inFeed(l)), []);
+});

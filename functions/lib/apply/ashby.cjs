@@ -411,7 +411,15 @@ function stateFill(path, label, description, profile) {
  *  applicant: the remote one is, so null (Ensono "Gdansk, Poland; Remote - United States; United Kingdom" typed
  *  "Gdansk", nightly audit 2026-12-10). */
 function jobPlaceOf(jobLocationName, prefer = "", company = "") {
-  const p = parsePlace(jobLocationName, prefer, company);
+  let p = parsePlace(jobLocationName, prefer, company);
+  // Only a state ("Utah | Hybrid", "NY office"): its main city, the one on the resume. The state typed as a city made
+  // Greenhouse's list pick "Utaha, Uttar Pradesh, India" (BambooHR, twice) and "Nyala, Janub Darfor, Sudan" (Flatiron
+  // Health, nightly audit 2026-12-19).
+  if (p && !p.state && !p.abbr && isState(p.city)) {
+    const { chooseResumeLocation } = require("../resumeLocation.cjs");
+    const c = chooseResumeLocation({ locationName: String(jobLocationName || "") });
+    p = /default|description/.test(c.reason) ? null : placeOf(`${c.city}, ${c.state}`);
+  }
   const usRemote = /\bremote\b[^;|]*\b(us|u\.s\.?|usa|united states)\b|\b(us|u\.s\.?|usa|united states)\b[^;|]*\bremote\b/i.test(String(jobLocationName || ""));
   return p && !p.state && !p.abbr && usRemote ? null : p;
 }

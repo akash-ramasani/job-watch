@@ -3558,7 +3558,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 || opts.find((o) => t(o).startsWith(cityN) && inState(t(o)))
                 || null;
             }
-            return opts.find((o) => t(o).startsWith(want)) || opts.find((o) => t(o).includes(want)) || null;
+            // No state to go by: the place's whole name, in the United States first. Never a longer name that only begins
+            // with it: "NY" picked "Nyala, Janub Darfor, Sudan" and "Utah" picked "Utaha, Uttar Pradesh, India"
+            // (nightly audit 2026-12-19). None: the box is left for the person.
+            const whole = opts.filter((o) => t(o) === want || t(o).startsWith(want + ","));
+            return whole.find((o) => /(united states|\busa?)$/.test(t(o))) || whole[0] || null;
           };
           // Search the specific "City, State" first, then the bare city. A
           // background tab runs the board's search on throttled timers, so the

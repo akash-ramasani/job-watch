@@ -234,6 +234,13 @@ function isRealCity(city, state) {
 
 // Well-known military / federal sites → the city the ZIP dataset knows.
 const SITE_ALIASES = [
+  // Nightly location audit 2026-12-19. Kept out: "DMV" (D.C., Maryland, Virginia), a gym at "Murphy: N Murphy Rd / E FM
+  // 544", San Tan Valley, Cincinnati's stadium. The wrong city: the rest (a store's "DC" is its distribution center;
+  // PennWest's campus in the town of California, PA).
+  [/^\s*(the\s+)?DMV(\s+area)?\s*$/, "Washington", "DC"], [/^\s*murphy\s*-\s*n\s+murphy\s+rd\b/i, "Murphy", "TX"], [/\bsan\s+tan\s+valley\b/i, "San Tan Valley", "AZ"], [/\btql\s+stadium\b/i, "Cincinnati", "OH"],
+  [/^\s*LVD\s+Las\s+Vegas\b/i, "Las Vegas", "NV"], [/^\s*seattle\s?hq\s*$/i, "Seattle", "WA"], [/^\s*FL[A-Z0-9]+\s+-\s+Davenport\s+-/, "Davenport", "FL"], [/^\s*FL[A-Z0-9]+\s+-\s+Longwood\s+-/, "Longwood", "FL"],
+  [/\bhilton\s+head\b/i, "Hilton Head Island", "SC"], [/\b(LA|Louisiana)\s+BATON\s+ROUGE\b/, "Baton Rouge", "LA"], [/\bplainfield\s+DC\b/i, "Plainfield", "IN"], [/^\s*california\s+campus\b|^\s*california,\s*clarion\b/i, "California", "PA"],
+  [/\bchattahoochee\s+tech\b/i, "Marietta", "GA"], [/\bcumberland\s+county,\s*(nj|new\s+jersey)\b/i, "Vineland", "NJ"], [/\bmercer\s+county,\s*(nj|new\s+jersey)\b/i, "Trenton", "NJ"],
   [/\bedwards\s+afb\b/i, "Edwards", "CA"], [/\bvandenberg\s+(afb|sfb)\b/i, "Lompoc", "CA"], [/\bschriever\s+(afb|sfb)\b/i, "Colorado Springs", "CO"],
   [/\bpeterson\s+(afb|sfb)\b/i, "Colorado Springs", "CO"], [/\bbuckley\s+(afb|sfb)\b/i, "Aurora", "CO"], [/\btinker\s+afb\b/i, "Oklahoma City", "OK"],
   [/\bwright[- ]patterson\s+afb\b/i, "Dayton", "OH"], [/\bkennedy\s+space\s+center\b/i, "Titusville", "FL"], [/\bpatrick\s+(afb|sfb)\b/i, "Cocoa Beach", "FL"],

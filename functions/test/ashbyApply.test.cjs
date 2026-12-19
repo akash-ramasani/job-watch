@@ -574,7 +574,8 @@ test("every location format seen on 1,006 live Ashby postings types a real place
     ["Home Office (United Kingdom)", "San Francisco, California"], ["Eastern Standard Time Zone", "San Francisco, California"],
     // of several places: the person's metro, then state, then a US one
     ["London; Boston; New York City", "Boston, Massachusetts"], ["Hub - New York; Hub - San Francisco; Hub - Seattle", "San Francisco, California"],
-    ["Texas, United States; California, United States", "California"],
+    // only states: the main city, as on the resume (a bare state went in as "Utaha, Uttar Pradesh, India", 2026-12-19)
+    ["Texas, United States; California, United States", "San Francisco, California"],
   ];
   for (const [loc, want] of cases) assert.equal(lf("p", loc, P).match, want, loc);
   // the company's own name is no place

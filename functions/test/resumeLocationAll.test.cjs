@@ -393,3 +393,22 @@ table("nightly 2026-12-18: Hollywood, Whidbey Island, counties, misspellings and
   ["Greenwich, Conecticut, United States", "New York, NY"],
   ["Sharon, Litchfield, United States; Norwalk, Fairfield, United States", "New York, NY"],
 ]);
+
+// Nightly location audit 2026-12-19: sites, counties and a campus town read as their state's main city or San Francisco.
+table("nightly 2026-12-19: DMV, gyms, Hilton Head, Baton Rouge, distribution centers and California, PA", [
+  ["DMV", "Washington, DC"],
+  ["San Tan Valley Gary Rd & Hunt Highway  ", "Phoenix, AZ"],
+  ["Murphy: N Murphy Rd / E FM 544", "Dallas, TX"],
+  ["TQL Stadium", "Cincinnati, OH"],
+  ["LVD Las Vegas CHC Durango", "Las Vegas, NV"],
+  ["SeattleHQ", "Seattle, WA"],
+  ["FLD2P - Davenport: US Hwy 27 / Posner Blvd", "Orlando, FL"],
+  ["FLL14 - Longwood: E State Rd 434 / S US Hwy 17-92", "Orlando, FL"],
+  ["430 William Hilton Parkway, Hilton Head SC", "Hilton Head Island, SC"],
+  ["(USA) LA BATON ROUGE 01206 WM SUPERCENTER", "Baton Rouge, LA"],
+  ["00490 Plainfield DC", "Indianapolis, IN"],
+  ["California Campus", "Pittsburgh, PA"],
+  ["82700-AR_827-827 Chattahoochee Tech", "Atlanta, GA"],
+  ["Cumberland County, New Jersey", "Philadelphia, PA"],
+  ["Mercer County, NJ", "Philadelphia, PA"],
+]);
