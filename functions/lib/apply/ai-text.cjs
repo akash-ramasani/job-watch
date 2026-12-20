@@ -211,6 +211,9 @@ function keepTokens(clean, text) {
 
 // "Write a function that takes an array of objects…" (BillionToOne, 2026-12-16): asks for code, not prose. Only an
 // order to write or implement one, so "Describe a script you wrote" stays a story.
+// How the person likes to work, which the skills on the resume answer: "What's your preferred approach to state
+// management in React and why?"
+const APPROACH_Q = /\b(your|you) (preferred|favou?rite|usual|typical|go-to) (approach|way|method|pattern|strategy)\b|\bwhat('s| is|\u2019s) your approach\b|\bhow (do|would) you (usually |typically )?approach\b/i;
 const CODE_Q = /(?:^|[.?!:]\s+)(?:please\s+)?(?:write|implement|code)\s+(?:a|an|the|some)?\s*(?:[\w-]+\s+){0,3}(?:function|method|class|query|program|script|snippet|algorithm|component|hook)\b|\b(?:code snippet|in (?:pseudo)?code)\b/i;
 // The code lines go out as written; only the prose after the last code line is cleaned.
 const CODE_LINE = /[{}()[\];=<>]|^\s*(?:function|const|let|var|def|return|class|import|export|select|from|where|public|private|async|type|interface)\b/i;
@@ -229,7 +232,7 @@ function keepCode(clean, text) {
 // Citizenship, green card, visa, sponsorship, work authorization, export
 // control and clearance: Profile only, never the AI (2026-12-05 review: an
 // unmapped "Are you a permanent resident?" went to the option picker).
-const COMPLIANCE_Q = /sponsor|\bvisa\b|\bh-?1b?\b|\bf-?1\b|\b(stem )?opt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bead\b|citizen|green card|permanent resident|\blawful(ly)? permanent\b|immigration|work (authori[sz]ation|permit)|employment authori[sz]ation|authori[sz]ed to (work|be employed)|(legally|lawfully) (authori[sz]ed|eligible|able|permitted)|eligible to work|right to work|\bitar\b|export (control|regulation|compliance|licen)|export administration regulations|deemed export|\bu\.?s\.? persons?\b|security clearance|\bclearance\b|polygraph/i;
+const COMPLIANCE_Q = /sponsor|\bspon\w*ship\b|\bvisa\b|\bh-?1b?\b|\bf-?1\b|\b(stem )?opt\b(?!\s*-?\s*(in|out)\b)|\bcpt\b|\bead\b|citizen|green card|permanent resident|\blawful(ly)? permanent\b|immigration|work (authori[sz]ation|permit)|employment authori[sz]ation|authori[sz]ed to (work|be employed)|(legally|lawfully) (authori[sz]ed|eligible|able|permitted)|eligible to work|right to work|\bitar\b|export (control|regulation|compliance|licen)|export administration regulations|deemed export|\bu\.?s\.? persons?\b|security clearance|\bclearance\b|polygraph/i;
 // EAR (the Export Administration Regulations) only as written, in capitals: "ear" is also a body part. A hospital's
 // dress-code question ("piercings are limited to ears and nose… no more than 3 earrings per ear… Are you able to abide
 // by these policies?") was held back as an export question and left for the person (Nationwide Children's, 2026-12-11).
@@ -330,7 +333,9 @@ async function answerFreeText(q, ctx, { aiClient, writeModel = WRITE_MODEL, sani
   // Opened on what the person has not done (68 of 439 long answers,
   // 2026-11-09..12: "I have not built a dbt model... I won't make up one"):
   // once more, leading with the closest real work.
-  if (long && GAP_OPENER.test(raw)) {
+  // A one-line box that asks for the person's approach too: ClickHouse's React question got "I have not done much with
+  // React state management in my work" from a resume that lists React (nightly audit 2026-12-20).
+  if ((long || APPROACH_Q.test(q.label)) && GAP_OPENER.test(raw)) {
     const again = await ask(GAP_RULE + " Your previous draft opened with what you have not done. Start instead with the real work that comes closest.", 0.4);
     if (again && !/NEEDS_REVIEW/i.test(again) && !GAP_OPENER.test(again)) raw = again;
     // Still opening on a gap, for a why-here question: "Why 1Password?" went out as "I have not worked on a password
@@ -367,7 +372,11 @@ async function answerFreeText(q, ctx, { aiClient, writeModel = WRITE_MODEL, sani
   // Too hard to read for a ten year old: ask once more for simpler words.
   if (clean && readability && !code && !readability(clean).simple) {
     const simpler = await ask("Your previous draft used long sentences or big words. Write it again with shorter sentences and the simplest words you can. Explain it like you would to a ten year old.", 0.4);
-    if (simpler && !/NEEDS_REVIEW/i.test(simpler) && !looksTrapped(simpler)) {
+    // The simpler text passes the same checks as the first: Manta Cares was sent "I do not have a clear story about one
+    // thing that broke in production, so I will not make one up", written here after the checks above (nightly audit
+    // 2026-12-20). When it fails one, the first text stays.
+    const worse = (x) => LEAK.test(x) || META_REPLY.test(x) || (GAP_OPENER.test(x) && !GAP_OPENER.test(raw)) || !!(ctx.profile && statusTextConflict(ctx.profile, x));
+    if (simpler && !/NEEDS_REVIEW/i.test(simpler) && !looksTrapped(simpler) && !worse(simpler)) {
       const c2 = sanitizeText(simpler);
       if (c2 && (readability(c2).simple || readability(c2).avgWords < readability(clean).avgWords)) clean = c2;
     }

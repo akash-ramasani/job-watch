@@ -74,7 +74,7 @@ const CHECKS = {
   hourlyForSalary: ["hourly rate given for an annual pay question", (l, a) => /salary|compensation|pay\b/i.test(l) && !/hour|rate\b|contract/i.test(l) && /per hour|\/\s*h(ou)?r\b|\bhourly\b/i.test(a)],
   salaryState: ["pay question answered with a place", (l, a) => /salary|compensation expectation/i.test(l) && /^(california|san francisco|united states)$/i.test(a)],
   uniEmail: ["university email holds a school name", (l, a) => /university e-?mail|school e-?mail|\.edu e-?mail/i.test(l) && !/@|^n\/?a$|^none$/i.test(a)],
-  meta: ["the AI's own reasoning or a refusal typed in", (l, a) => /in front of me|in my notes|wait i should|the question asks|so i (will not|cannot) (claim|answer|invent)|i will not invent|question (id|text)\b|paste the (full )?question|NEEDS_REVIEW/i.test(a)],
+  meta: ["the AI's own reasoning or a refusal typed in", (l, a) => /in front of me|in my notes|wait i should|the question asks|so i (will not|cannot) (claim|answer|invent|make)|i will not invent|question (id|text)\b|paste the (full )?question|NEEDS_REVIEW/i.test(a)],
   docTalk: ["talks about 'the resume / posting'", (l, a) => a.length > 60 && /\b(the|my) (resume|profile|job description|job posting)\b (shows|says|lists|mentions|does not)/i.test(a)],
   notWhereFormSays: ["says the person is not in the city the form's Location box gives", (l, a) => rowLocation.length > 2 && new RegExp(`\\b(not|n't)\\b.{0,30}\\b${esc(rowLocation)}\\b`, "i").test(a)],
   notInOwnCity: ["says the person is not in their own city or metro", (l, a) => own.some((c) => new RegExp(`\\b${esc(c)}\\b`, "i").test(l)) && own.some((c) => new RegExp(`\\b(not|n't)\\b.{0,25}\\b(in|based in|located in|living in|live in|reside in)\\b.{0,10}\\b${esc(c)}\\b`, "i").test(a))],

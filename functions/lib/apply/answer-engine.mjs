@@ -282,7 +282,9 @@ export function minYearsIn(label) {
  *  `kind` (fieldkind.mjs) lets text-only exits skip real yes/no questions. */
 function classify(label, kind = "") {
   // One space between words: "Are you based in  US or Canada?" reads like the rest.
-  const l = norm(label).replace(/\s+/g, " ");
+  // "require sponorship" (Cohere, nightly audit 2026-12-20: read as a country question, then answered by the AI) is
+  // sponsorship misspelled.
+  const l = norm(label).replace(/\s+/g, " ").replace(/\bspon\w*ship\b/g, "sponsorship");
   const has = (...words) => words.every((w) => l.includes(w));
   const any = (...words) => words.some((w) => l.includes(w));
   const text = ["text", "longtext", "number", "date"].includes(kind);

@@ -102,7 +102,7 @@ function cleanItems(items) {
 
 // Answers the rules own: the review may flag one that is empty, never change one that holds a value. It turned
 // HPE's "valid work permit" to No and Replit's "3-5 years" to "6-8 years" (2026-12-09 audit).
-const STATUS_Q = /authori[sz]|sponsor|\bvisa\b|work permit|\bcitizen|permanent resident|green card|u\.?s\.? person|immigration|\bead\b|export control/i;
+const STATUS_Q = /authori[sz]|sponsor|\bspon\w*ship\b|\bvisa\b|work permit|\bcitizen|permanent resident|green card|u\.?s\.? person|immigration|\bead\b|export control/i;
 const YEARS_Q = /\byears?\b.{0,60}\bexperience\b|\bexperience\b.{0,60}\byears?\b/i;
 
 /** Issues for questions that are on the form, at most 10. */

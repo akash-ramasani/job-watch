@@ -420,6 +420,10 @@ function jobPlaceOf(jobLocationName, prefer = "", company = "") {
     const c = chooseResumeLocation({ locationName: String(jobLocationName || "") });
     p = /default|description/.test(c.reason) ? null : placeOf(`${c.city}, ${c.state}`);
   }
+  // Only a country ("Canada", the job open there and in Toronto): no city for a person. Cohere's Location box got
+  // "Canada" and Ashby refused the form as missing it, five times (nightly audit 2026-12-20). The resume's header
+  // gives the person's own city for such a posting, and so does the box.
+  if (p && !p.state && !p.abbr && COUNTRY_RE.test(p.city)) return null;
   const usRemote = /\bremote\b[^;|]*\b(us|u\.s\.?|usa|united states)\b|\b(us|u\.s\.?|usa|united states)\b[^;|]*\bremote\b/i.test(String(jobLocationName || ""));
   return p && !p.state && !p.abbr && usRemote ? null : p;
 }
