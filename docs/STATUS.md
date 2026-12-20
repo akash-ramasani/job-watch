@@ -19,6 +19,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   heading in the form is left-aligned, and the gaps around the steps are tighter.
   1.12.163: the header from its live markup (logoLink, headerTitle, navigationContainer, utilityButtonBar,
   navigationItem-…): one 64px row (the nav spilled 24px below it), no brand bar, the site's type and colours.
+  1.12.164: a 1040px column; on My Information and My Experience fields sit on a grid (cells of 280px or more:
+  three across, two, one on a phone), radios, check boxes, text areas, skills and the upload take the row, From and
+  To share two cells; 32px and a hairline between sections and between work experiences.
 
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).

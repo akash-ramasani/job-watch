@@ -745,3 +745,65 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
 }
 [data-automation-id="header"] header,
 [data-automation-id="header"] header > div { background-color: transparent !important; box-shadow: none !important; }
+
+/* ---------- A wide form, fields in columns (1.12.164, owner 2026-12-20: "make the form wide, three column
+ * fields with a nice gap, padding between sections") ----------
+ * The column is 1040px. On My Information and My Experience, a box that holds fields directly lays them out on a
+ * grid of cells at least 280px wide: three across at full width, two on a narrower window, one on a phone.
+ * A question that needs the width takes the whole row: radios, check boxes, text areas, skills, the upload,
+ * and anything that is not a field (a heading, a "Delete", a divider). A pair of fields in one wrapper (From and
+ * To) takes two cells and splits them. The question steps stay one column (their questions are sentences), full
+ * width. Only layout of the boxes around fields changes; every field stays visible and in the same order. */
+[data-automation-id="applyFlowPage"] { max-width: 1040px !important; }
+
+:is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+  column-gap: 24px !important;
+  row-gap: 20px !important;
+  align-items: start !important;
+}
+:is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) > * {
+  min-width: 0 !important;
+  margin-bottom: 0 !important;
+}
+/* Not a field: the whole row. */
+:is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) > :not([data-automation-id^="formField-"]):not(:has([data-automation-id^="formField-"])) {
+  grid-column: 1 / -1 !important;
+}
+/* Needs the width: the whole row. */
+:is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) > :has(input[type="radio"], input[type="checkbox"], textarea, [data-automation-id="file-upload-drop-zone"], [data-automation-id="selectedItemList"] [data-automation-id="selectedItem"] ~ [data-automation-id="selectedItem"]),
+:is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) > :is([data-automation-id="formField-skills"], [data-automation-id="formField-source"], [data-automation-id="formField-addressLine1"], [data-automation-id="formField-roleDescription"]),
+:is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) > :has([data-automation-id="formField-skills"], [data-automation-id="formField-roleDescription"]) {
+  grid-column: 1 / -1 !important;
+}
+/* Two fields in one wrapper (From and To): two cells, split. */
+:is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) > div:has(> [data-automation-id^="formField-"] ~ [data-automation-id^="formField-"]) {
+  grid-column: span 2 !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+@media (max-width: 700px) {
+  :is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"])
+    > div:has(> [data-automation-id^="formField-"] ~ [data-automation-id^="formField-"]) { grid-column: 1 / -1 !important; }
+}
+
+/* Room between sections: a hairline and 32px either side of it, and a section's heading close to its fields. */
+[data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]) > [role="group"],
+[data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]) > div > [role="group"] {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+[data-automation-id="applyFlowPage"] [data-automation-id="smartDivider"] {
+  margin-top: 32px !important;
+  margin-bottom: 32px !important;
+}
+[data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]) :is(h4, h5) {
+  margin-top: 0 !important;
+  margin-bottom: 12px !important;
+}
+/* One work experience or school after another: a hairline and room between them. */
+[data-automation-id="applyFlowMyExpPage"] [role="group"] > [role="group"] + [role="group"] {
+  border-top: 1px solid rgba(8, 5, 3, 0.08) !important;
+  margin-top: 24px !important;
+  padding-top: 24px !important;
+}
