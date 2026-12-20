@@ -1001,3 +1001,17 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
 :is([role="listbox"], [role="menu"], [data-automation-id="activeListContainer"]) svg { fill: #080503 !important; color: #080503 !important; }
 /* A row with its list open sits above the rows after it (each row is its own layer at the same level). */
 [data-automation-id="header"] [data-automation-id="utilityButtonBar"] > :has([role="listbox"], [role="menu"]) { z-index: 4 !important; }
+
+/* ---------- A lower header (1.12.168, the owner: "reduce the header height") ----------
+ * 48px: the logo 22px, the Account pill 28px (the panel hangs from the pill, so it follows). */
+[data-automation-id="header"] header > div:has([data-automation-id="logoLink"]) {
+  min-height: 48px !important;
+  height: 48px !important;
+}
+[data-automation-id="header"] [data-automation-id="logo"] { height: 22px !important; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]::before {
+  height: 28px;
+  padding: 0 28px 0 14px;
+  font-size: 12.5px;
+  background-position: right 10px center;
+}
