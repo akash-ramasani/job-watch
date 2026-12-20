@@ -14,6 +14,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   1.12.161 (owner's screenshot, same day): while an application is open, one white page with no card shadow, a
   sticky header, one 680px column with the back link, title, steps, step name, sections and fields on one left
   edge, full-width fields, ink step dots, a white footer. Layout taken from a live step's saved markup.
+  1.12.162: on workday.wd5 the form box itself drew the card edge (two lines beside the form) and the step's name
+  stayed centred: the box and its wrappers lose edge and shadow (not the footer or a field's own box), every
+  heading in the form is left-aligned, and the gaps around the steps are tighter.
 
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).

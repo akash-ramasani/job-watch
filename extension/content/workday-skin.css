@@ -547,3 +547,65 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
   border-color: #080503 !important;
 }
 [data-automation-id^="formField-"] input[type="checkbox"]:checked ~ div :is(svg, span) { fill: #fff !important; color: #fff !important; }
+
+/* ---------- 1.12.162 (owner's screenshot on workday.wd5, 2026-12-20) ----------
+ * The form box itself carries Workday's card edge on this tenant: two grey lines ran down beside the form. The
+ * box and every wrapper inside it lose their edge and shadow, so the page is one white surface.
+ * The step's name ("My Information") sat in a differently nested wrapper than the saved step, so it stayed
+ * centred: every heading in the form is left-aligned now, whatever wraps it. And the gaps above and below the
+ * steps (about 50px and 75px) come down to the site's rhythm. */
+/* Not the footer (it stays white over the form) and not a field's own box (a date is a role=group too). */
+:is([data-automation-id="applyFlowPage"],
+  [data-automation-id="applyFlowPage"] > *,
+  [data-automation-id="applyFlowPage"] > * > *,
+  [data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]),
+  [data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]) [role="group"]):not([data-automation-id="pageFooter"], [data-automation-id="pageFooter"] *, [data-automation-id="dateInputWrapper"], [data-automation-id="multiselectInputContainer"], [data-automation-id^="formField-"] *) {
+  box-shadow: none !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  outline: none !important;
+  background-color: transparent !important;
+}
+[data-automation-id="applyFlowPage"] {
+  border: 0 !important;
+  width: 100% !important;
+}
+/* The step's footer keeps its hairline on top (set above); only its sides are cleared. */
+[data-automation-id="applyFlowPage"] [data-automation-id="pageFooter"] {
+  border-left: 0 !important;
+  border-right: 0 !important;
+}
+
+[data-automation-id="applyFlowPage"] :is(h1, h2, h3, h4, h5):not([role="alert"] *) {
+  text-align: left !important;
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+}
+[data-automation-id="applyFlowPage"] :is(h1, h2, h3):not([data-automation-id="jobTitleHeading"]):not([role="alert"] *) {
+  font-size: 20px !important;
+  line-height: 28px !important;
+  margin-top: 8px !important;
+  margin-bottom: 4px !important;
+}
+/* The wrapper of the step's name, its note and its fields: no extra indent or centring. */
+[data-automation-id="applyFlowPage"] :is(div, section):has(> :is(h2, h3):not([data-automation-id="jobTitleHeading"])) {
+  text-align: left !important;
+  align-items: stretch !important;
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* The title block and the steps: tight, one rhythm. */
+[data-automation-id="jobTitleHeading"] {
+  padding: 0 !important;
+  margin: 12px 0 24px !important;
+}
+[data-automation-id="applyFlowPage"] div:has(> [data-automation-id="backToJobPosting"]) {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+[data-automation-id="applyFlowPage"] [aria-label="Application Progress"] {
+  margin: 0 0 32px !important;
+  padding: 0 !important;
+}
