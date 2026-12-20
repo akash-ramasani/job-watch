@@ -1090,3 +1090,114 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
   color: #080503 !important;
   -webkit-text-fill-color: #080503 !important;
 }
+
+/* ---------- Dropdowns (1.12.171, the owner's screenshots: the State list in a blue frame, the phone code field
+ * drawn as a box in a box) ----------
+ * Inside a search-list field, the chosen chips are themselves a list (ul[role=listbox] selectedItemList, each chip
+ * a role=option): the open-list panel styling above (white, hairline, drop shadow, 4px) was landing on it, making
+ * the inner shadowed box beside the list icon and clearing the chip's own fill. Inside a field that list is bare.
+ * An open list (Workday renders it beside the page) sits in Workday's wrapper, which drew the blue frame and
+ * joined the list to the field: the wrapper is bare, and the list is the site's panel, 4px below the field. */
+[data-automation-id="multiSelectContainer"] :is([role="listbox"], [data-automation-id="selectedItemList"]),
+[data-automation-id="multiselectInputContainer"] :is([role="listbox"], [data-automation-id="selectedItemList"]) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  outline: none !important;
+}
+[data-automation-id="multiselectInputContainer"] [data-automation-id="menuItem"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+/* The chip: the site's square tag, whatever the option rules above say. */
+[data-automation-id="multiselectInputContainer"] [data-automation-id="selectedItem"][role="option"],
+[data-automation-id="multiselectInputContainer"] [data-automation-id="selectedItem"] {
+  background-color: #f3f2ee !important;
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #080503 !important;
+  padding: 2px 8px !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+[data-automation-id="multiselectInputContainer"] [data-automation-id="selectedItem"] [data-automation-id="promptOption"] {
+  margin: 0 !important;
+  font-size: 13px !important;
+  color: #080503 !important;
+  -webkit-text-fill-color: #080503 !important;
+}
+/* The whole field is one box: the outer container keeps no frame of its own, the input row is the field. */
+[data-automation-id="multiSelectContainer"] {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  outline: none !important;
+}
+[data-automation-id="multiselectInputContainer"] {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  padding: 4px 8px 4px 12px !important;
+  box-sizing: border-box !important;
+}
+[data-automation-id="multiselectInputContainer"] > div:has([data-automation-id="selectedItemList"]) {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+[data-automation-id="multiselectInputContainer"] [data-automation-id="promptIcon"] {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  color: #5e534a !important;
+}
+
+/* The open list: its wrapper is bare (it drew the blue frame), the list itself is the panel, 4px off the field. */
+:is(div, section):has(> [role="listbox"]:not([data-automation-id="selectedItemList"])):not([data-automation-id="multiSelectContainer"] *):not([data-automation-id="multiselectInputContainer"]):not([data-automation-id^="formField-"]),
+:is(div, section):has(> * > [role="listbox"]:not([data-automation-id="selectedItemList"])):not([data-automation-id="multiSelectContainer"] *):not([data-automation-id="multiSelectContainer"]):not([data-automation-id="multiselectInputContainer"]):not([data-automation-id^="formField-"]):not([data-automation-id="header"] *) {
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background-color: transparent !important;
+}
+[role="listbox"]:not([data-automation-id="selectedItemList"]):not([data-automation-id="multiSelectContainer"] *):not([data-automation-id="header"] *) {
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  border-radius: 0 !important;
+  background-color: #fff !important;
+  box-shadow: 0 12px 32px rgba(8, 5, 3, 0.1), 0 1px 2px rgba(8, 5, 3, 0.05) !important;
+  padding: 4px !important;
+  margin-top: 4px !important;
+  outline: none !important;
+}
+[role="listbox"]:not([data-automation-id="selectedItemList"]):not([data-automation-id="multiSelectContainer"] *) [role="option"] {
+  min-height: 36px !important;
+  padding: 8px 10px !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  align-items: center !important;
+  font-size: 14px !important;
+  line-height: 20px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-text-fill-color: #080503 !important;
+}
+/* The open field: an ink edge and the site's ring, no Workday blue on any side. */
+button[aria-haspopup="listbox"][aria-expanded="true"] {
+  border-color: #080503 !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.1) !important;
+  outline: none !important;
+}
