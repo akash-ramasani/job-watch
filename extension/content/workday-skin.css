@@ -1015,3 +1015,27 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
   font-size: 12.5px;
   background-position: right 10px center;
 }
+
+/* ---------- The header on a narrower window (1.12.169, the owner's screenshot with DevTools open) ----------
+ * The logo's wrapper kept Workday's 133px width, so the logo floated away from the title, and at ~1000px the
+ * title ran into the first nav link with no space. The logo's wrappers hug it, the nav keeps 24px from whatever
+ * is to its left, and below 1100px the title steps aside (the logo says whose site it is). */
+[data-automation-id="header"] header > div:has([data-automation-id="logoLink"]) > div:first-child,
+[data-automation-id="header"] header > div:has([data-automation-id="logoLink"]) > div:first-child > div {
+  width: auto !important;
+  min-width: 0 !important;
+  flex: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+[data-automation-id="header"] div:has(> [data-automation-id="navigationContainer"]) {
+  padding-left: 24px !important;
+  min-width: 0 !important;
+}
+@media (max-width: 1100px) {
+  [data-automation-id="header"] [data-automation-id="headerTitle"] { display: none !important; }
+}
+@media (max-width: 860px) {
+  [data-automation-id="header"] [data-automation-id="navigationContainer"],
+  [data-automation-id="header"] [data-automation-id="navigationContainer"] nav { gap: 14px !important; }
+}
