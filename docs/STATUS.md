@@ -25,6 +25,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   1.12.165: the header as the site's (SiteHeader scrolled + AccountMenu): one 56px row, nav as quiet links with the
   sliding underline, an "Account" pill whose square panel holds Workday's own email, Language and Settings buttons
   (CSS only, opens on hover or keyboard focus). The form's wrappers capped it at ~535px: uncapped within three levels.
+  1.12.166–172: header 48px, panel rows fixed, language list readable (ink, not white text-fill); dropdowns in the
+  site's design: search-list fields are one box with a square chip, open lists (State, phone code) lose Workday's
+  blue frame and sit as the site's panel 4px below the field, icons grey. Verified on mocks only, owner checks live.
 
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).
