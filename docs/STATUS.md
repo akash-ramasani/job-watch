@@ -10,6 +10,11 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 20 (145854e, deployed)** (`scripts/.cache/nightly/2026-12-20.md`): a quiet Saturday, 3 submitted in
+  24 h, `npm test` all green (929). Fixed: Manta Cares' "so I will not make one up" (the "write it simpler" rewrite
+  skipped the refusal check), Cohere's Location "Canada" (a posting that names only a country), "sponorship" answered
+  by the AI, ClickHouse's "I have not done much with React". Waiting on the owner: Cohere's Canada-only job, opened by
+  hand and then retried by auto-apply; the open items of Dec 19.
 - **Nightly audit of Dec 19 (3f0fe9a and the commit after it, deployed, extension 1.12.159, reload it)**
   (`scripts/.cache/nightly/2026-12-19.md`): 80 submitted in 24 h, `npm test` all green (925). Fixed: a posting naming only
   a state put a place abroad in Greenhouse's Location box (BambooHR twice: India; Flatiron: Sudan), SimSpace's
