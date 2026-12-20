@@ -4,6 +4,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Workday in the site's design, Dec 20 (extension 1.12.160):** `extension/content/workday-skin.css`, loaded on
+  *.myworkdayjobs.com / *.myworkdaysite.com at document start, restyles Workday's fields, pick lists, search lists
+  and chips, dates, radios and check boxes, buttons (ink pill / hairline pill), upload box, open lists, errors and
+  step progress on the site's tokens. Look only: no display, visibility, position or width, so the extension's
+  field finding and visibility checks are unchanged. Written against Workday's data-automation-ids and checked on a
+  local copy of a step; not yet seen on a live Workday form (the public pages sit behind a bot check and the test
+  account's pw.txt is gone). If a part looks wrong live, a screenshot of it is what's needed to adjust.
+
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).
   Fixed in `lib/eligibility.cjs`; 27 saved jobs flagged; no other of them was applied to. Same day, GRVTY's AI/ML

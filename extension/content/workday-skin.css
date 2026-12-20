@@ -1,0 +1,370 @@
+/* workday-skin.css: Workday's application pages in JobWatch's design.
+ *
+ * Loaded only on *.myworkdayjobs.com and *.myworkdaysite.com (manifest), at document start so the page never
+ * flashes in Workday's own look. It changes how controls look (colour, border, corner, type, focus ring) and
+ * nothing about where they are or whether they show: the extension finds fields by Workday's data-automation-id
+ * and reads them by size and visibility, so no display, visibility, position or width is touched here.
+ *
+ * The site's tokens (src/index.css, src/components/kit/tokens.ts):
+ *   ink #080503, page #fafaf9, card #fff, muted text #5e534a, secondary #f3f2ee, destructive #e40014
+ *   field: transparent box, 15% ink border, 2px corners; 30% on hover; ink border and a 3px 10% ink ring on focus
+ *   buttons: pills; primary ink on page colour, secondary a 15% ink hairline
+ *   type: Instrument Sans, 14px fields, 500 labels and headings
+ *
+ * Workday styles its controls with one generated class each (specificity 0,1,0) plus :hover and :focus (0,2,0),
+ * and the company theme (Boeing blue and the like) sometimes comes later in the cascade, so the rules that
+ * must win say !important.
+ */
+
+@font-face {
+  font-family: "JobWatch Sans";
+  src: url("chrome-extension://__MSG_@@extension_id__/fonts/InstrumentSans-Latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+/* ---------- The form: its type, labels and headings ---------- */
+
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"], [data-automation-id="pageFooter"])
+  :is(h1, h2, h3, h4, h5, legend, label, p, span, div, li, a, button, input, textarea) {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"]) :is(h1, h2, h3, h4) {
+  color: #080503 !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em;
+}
+
+/* A question's label and a group's legend: the site's labelCls (14px/24px, 500, ink). */
+[data-automation-id^="formField-"] :is(label, legend) {
+  color: #080503 !important;
+  font-size: 14px !important;
+  line-height: 24px !important;
+  font-weight: 500 !important;
+}
+/* The red asterisk stays, in the site's destructive red, without Workday's dotted underline. */
+[data-automation-id^="formField-"] abbr,
+[data-automation-id="applyFlowPage"] abbr[title="required"] {
+  color: #e40014 !important;
+  text-decoration: none !important;
+  border: 0 !important;
+}
+
+/* Body copy and help text under a question: muted, readable. */
+[data-automation-id="applyFlowPage"] :is([data-automation-id="richText"], [data-automation-id$="Description"], [data-automation-id="helpText"]) {
+  color: #5e534a !important;
+  line-height: 1.55 !important;
+}
+
+/* Links in the form: ink and underlined, as the site's. */
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"]) a {
+  color: #080503 !important;
+  text-decoration: underline !important;
+  text-decoration-color: rgba(8, 5, 3, 0.3) !important;
+  text-underline-offset: 3px;
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"]) a:hover {
+  text-decoration-color: #080503 !important;
+}
+
+/* ---------- Fields: text, email, password, phone, number, text areas ---------- */
+
+/* The inputs inside a search list and a date box sit in a box of their own (styled below), so they stay bare. */
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"])
+  :is(input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], input[type="url"], input[type="search"], input:not([type]), textarea):not([data-automation-id="multiselectInputContainer"] *):not([data-automation-id="dateInputWrapper"] *):not([data-automation-id^="dateSection"]) {
+  background-color: #fff !important;
+  color: #080503 !important;
+  border: 1px solid rgba(8, 5, 3, 0.15) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  min-height: 40px;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  font-size: 14px !important;
+  line-height: 20px !important;
+  outline: none !important;
+  transition: border-color 120ms cubic-bezier(0.33, 1, 0.68, 1), box-shadow 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"]) textarea {
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  line-height: 24px !important;
+}
+
+/* Hover, focus and a field with an error: the same three states as the site's inputCls. */
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"])
+  :is(input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], input[type="url"], input:not([type]), textarea):not([data-automation-id="multiselectInputContainer"] *):not([data-automation-id="dateInputWrapper"] *):not([data-automation-id^="dateSection"]):hover {
+  border-color: rgba(8, 5, 3, 0.3) !important;
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"])
+  :is(input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], input[type="url"], input:not([type]), textarea):not([data-automation-id="multiselectInputContainer"] *):not([data-automation-id="dateInputWrapper"] *):not([data-automation-id^="dateSection"]):focus {
+  border-color: #080503 !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.1) !important;
+}
+/* A field with an error: red border. The attribute is repeated so this outranks the field rules above, whose
+   :not() lists make them more specific than a single [aria-invalid]. */
+[data-automation-id="applyFlowPage"] :is(input, textarea, button[aria-haspopup="listbox"], [data-automation-id="multiselectInputContainer"], [data-automation-id="dateInputWrapper"])[aria-invalid="true"][aria-invalid="true"][aria-invalid="true"][aria-invalid="true"][aria-invalid="true"],
+[data-automation-id="applyFlowPage"] [data-automation-id^="formField-"]:has([aria-invalid="true"]) :is([data-automation-id="multiselectInputContainer"], [data-automation-id="dateInputWrapper"]) {
+  border-color: #e40014 !important;
+}
+[data-automation-id="applyFlowPage"] :is(input, textarea, button[aria-haspopup="listbox"], [data-automation-id="multiselectInputContainer"], [data-automation-id="dateInputWrapper"])[aria-invalid="true"][aria-invalid="true"][aria-invalid="true"][aria-invalid="true"][aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px rgba(228, 0, 20, 0.12) !important;
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"]) :is(input, textarea)::placeholder {
+  color: #a8a4a1 !important;
+}
+/* A field that cannot be changed (the email on My Information): the site's read-only box. */
+:is([data-automation-id="applyFlowPage"], [data-automation-id="popUpDialog"]) :is(input, textarea):is(:disabled, [readonly]) {
+  background-color: rgba(8, 5, 3, 0.03) !important;
+  color: #5e534a !important;
+}
+
+/* ---------- Pick lists: "Select One" buttons ---------- */
+
+:is([data-automation-id="applyFlowPage"], [data-automation-id="popUpDialog"]) button[aria-haspopup="listbox"] {
+  background-color: #fff !important;
+  color: #080503 !important;
+  border: 1px solid rgba(8, 5, 3, 0.15) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  min-height: 40px;
+  padding-left: 12px !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  text-align: left;
+  transition: border-color 120ms cubic-bezier(0.33, 1, 0.68, 1), box-shadow 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="popUpDialog"]) button[aria-haspopup="listbox"]:hover {
+  border-color: rgba(8, 5, 3, 0.3) !important;
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="popUpDialog"]) button[aria-haspopup="listbox"]:is(:focus, :focus-visible, [aria-expanded="true"]) {
+  border-color: #080503 !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.1) !important;
+  outline: none !important;
+}
+/* The caret: ink, not Workday blue or grey. */
+:is([data-automation-id="applyFlowPage"], [data-automation-id="popUpDialog"]) button[aria-haspopup="listbox"] svg {
+  fill: #5e534a !important;
+  color: #5e534a !important;
+}
+
+/* ---------- Search lists ("How Did You Hear About Us?", school, skills) and their chips ---------- */
+
+[data-automation-id="multiselectInputContainer"] {
+  background-color: #fff !important;
+  border: 1px solid rgba(8, 5, 3, 0.15) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  min-height: 40px;
+  transition: border-color 120ms cubic-bezier(0.33, 1, 0.68, 1), box-shadow 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="multiselectInputContainer"]:hover { border-color: rgba(8, 5, 3, 0.3) !important; }
+[data-automation-id="multiselectInputContainer"]:focus-within {
+  border-color: #080503 !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.1) !important;
+}
+[data-automation-id="multiselectInputContainer"] input {
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background: transparent !important;
+  color: #080503 !important;
+  font-size: 14px !important;
+}
+[data-automation-id="multiselectInputContainer"] svg { fill: #5e534a !important; color: #5e534a !important; }
+
+/* A picked item: the site's square tag on its secondary colour. */
+[data-automation-id="selectedItem"] {
+  background-color: #f3f2ee !important;
+  color: #080503 !important;
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+}
+[data-automation-id="selectedItem"] svg { fill: #5e534a !important; color: #5e534a !important; }
+
+/* ---------- Dates (MM/YYYY) ---------- */
+
+[data-automation-id="dateInputWrapper"] {
+  background-color: #fff !important;
+  border: 1px solid rgba(8, 5, 3, 0.15) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  min-height: 40px;
+  transition: border-color 120ms cubic-bezier(0.33, 1, 0.68, 1), box-shadow 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="dateInputWrapper"]:hover { border-color: rgba(8, 5, 3, 0.3) !important; }
+[data-automation-id="dateInputWrapper"]:focus-within {
+  border-color: #080503 !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.1) !important;
+}
+[data-automation-id="dateInputWrapper"] :is(input, [data-automation-id^="dateSection"]) {
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: #080503 !important;
+  font-variant-numeric: tabular-nums;
+}
+/* Workday sizes each part's box for its own font; the site's is a little wider, so each part gets room for its digits. */
+[data-automation-id="dateInputWrapper"] [data-automation-id="dateSectionYear-input"] { min-width: 4.6ch !important; }
+[data-automation-id="dateInputWrapper"] :is([data-automation-id="dateSectionMonth-input"], [data-automation-id="dateSectionDay-input"]) { min-width: 2.6ch !important; }
+[data-automation-id="dateInputWrapper"] svg,
+[data-automation-id="dateIcon"] svg { fill: #5e534a !important; color: #5e534a !important; }
+
+/* ---------- Radios and check boxes ---------- */
+
+:is([data-automation-id="applyFlowPage"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"]) :is(input[type="radio"], input[type="checkbox"]) {
+  accent-color: #080503;
+  border-color: rgba(8, 5, 3, 0.4) !important;
+  cursor: pointer;
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"]) input[type="checkbox"] {
+  border-radius: 2px !important;
+}
+/* Workday draws its own box: the checked fill is ink, not the company blue. */
+:is([data-automation-id="applyFlowPage"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"]) input[type="checkbox"]:checked {
+  background-color: #080503 !important;
+  border-color: #080503 !important;
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"]) input[type="radio"]:checked {
+  border-color: #080503 !important;
+}
+:is([data-automation-id="applyFlowPage"], [data-automation-id="createAccountContent"], [data-automation-id="popUpDialog"]) :is(input[type="radio"], input[type="checkbox"]):focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.12) !important;
+}
+
+/* ---------- Buttons ---------- */
+
+/* Primary: Save and Continue, Next, Submit, Sign In, Create Account. The site's ink pill. */
+button:is([data-automation-id="pageFooterNextButton"], [data-automation-id="bottom-navigation-next-button"], [data-automation-id="wd-CommandButton_next"],
+  [data-automation-id="signInSubmitButton"], [data-automation-id="createAccountSubmitButton"], [data-automation-id="submitButton"],
+  [data-automation-id="resetPasswordSubmitButton"], [data-automation-id="changePasswordSubmitButton"], [data-automation-id="forgotPasswordSubmitButton"]) {
+  background-color: #080503 !important;
+  color: #fafaf9 !important;
+  border: 1px solid #080503 !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  min-height: 40px;
+  padding-left: 20px !important;
+  padding-right: 20px !important;
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  transition: background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+button:is([data-automation-id="pageFooterNextButton"], [data-automation-id="bottom-navigation-next-button"], [data-automation-id="wd-CommandButton_next"],
+  [data-automation-id="signInSubmitButton"], [data-automation-id="createAccountSubmitButton"], [data-automation-id="submitButton"],
+  [data-automation-id="resetPasswordSubmitButton"], [data-automation-id="changePasswordSubmitButton"], [data-automation-id="forgotPasswordSubmitButton"]):hover {
+  background-color: #32302f !important;
+  border-color: #32302f !important;
+}
+
+/* Secondary: Back, Add, Add Another, Select files, Apply Manually, Use My Last Application. A hairline pill. */
+button:is([data-automation-id="pageFooterBackButton"], [data-automation-id="bottom-navigation-previous-button"], [data-automation-id="add-button"],
+  [data-automation-id="select-files"], [data-automation-id="applyManually"], [data-automation-id="useMyLastApplication"],
+  [data-automation-id="autofillWithResume"], [data-automation-id="SignInWithEmailButton"]) {
+  background-color: transparent !important;
+  color: #080503 !important;
+  border: 1px solid rgba(8, 5, 3, 0.15) !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+  min-height: 36px;
+  padding-left: 16px !important;
+  padding-right: 16px !important;
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  transition: background-color 120ms cubic-bezier(0.33, 1, 0.68, 1), border-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+button:is([data-automation-id="pageFooterBackButton"], [data-automation-id="bottom-navigation-previous-button"], [data-automation-id="add-button"],
+  [data-automation-id="select-files"], [data-automation-id="applyManually"], [data-automation-id="useMyLastApplication"],
+  [data-automation-id="autofillWithResume"], [data-automation-id="SignInWithEmailButton"]):hover {
+  background-color: rgba(8, 5, 3, 0.04) !important;
+  border-color: rgba(8, 5, 3, 0.3) !important;
+}
+
+/* Every button's keyboard focus: the site's ring, not Workday's blue outline. */
+:is([data-automation-id="applyFlowPage"], [data-automation-id="pageFooter"], [data-automation-id="signInContent"], [data-automation-id="createAccountContent"]) button:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.15) !important;
+}
+
+/* Delete (a work experience, a file): quiet, red on hover. */
+[data-automation-id="applyFlowPage"] button:is([data-automation-id="panel-set-delete-button"], [data-automation-id="delete-file"], [data-automation-id="DELETE_charm"]) {
+  color: #5e534a !important;
+  border-radius: 999px !important;
+}
+[data-automation-id="applyFlowPage"] button:is([data-automation-id="panel-set-delete-button"], [data-automation-id="delete-file"], [data-automation-id="DELETE_charm"]):hover {
+  color: #e40014 !important;
+  background-color: rgba(228, 0, 20, 0.06) !important;
+}
+
+/* ---------- Upload ---------- */
+
+[data-automation-id="file-upload-drop-zone"] {
+  background-color: #fafaf9 !important;
+  border: 1px dashed rgba(8, 5, 3, 0.25) !important;
+  border-radius: 2px !important;
+  color: #5e534a !important;
+  transition: border-color 120ms cubic-bezier(0.33, 1, 0.68, 1), background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="file-upload-drop-zone"]:hover {
+  border-color: rgba(8, 5, 3, 0.45) !important;
+  background-color: #f3f2ee !important;
+}
+[data-automation-id="file-upload-drop-zone"] svg { fill: #080503 !important; color: #080503 !important; }
+[data-automation-id="file-upload-item"] {
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  background-color: #fff !important;
+}
+[data-automation-id="file-upload-successful"] { color: #047857 !important; }
+[data-automation-id="file-upload-successful"] svg { fill: #047857 !important; }
+
+/* ---------- The open list (rendered at the end of the page, outside the form) ---------- */
+
+:is([data-automation-id="activeListContainer"], [role="listbox"]) {
+  border-radius: 2px !important;
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  box-shadow: 0 12px 32px rgba(8, 5, 3, 0.1), 0 1px 2px rgba(8, 5, 3, 0.05) !important;
+  background-color: #fff !important;
+}
+:is([data-automation-id="activeListContainer"], [role="listbox"]) :is([role="option"], [data-automation-id="promptOption"], [data-automation-id="menuItem"], [data-automation-id="promptLeafNode"]) {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 14px !important;
+  color: #080503 !important;
+}
+:is([data-automation-id="activeListContainer"], [role="listbox"]) [role="option"]:is(:hover, [aria-selected="true"], [data-focused="true"]) {
+  background-color: #f3f2ee !important;
+}
+
+/* ---------- Errors ---------- */
+
+:is([data-automation-id="errorMessage"], [data-automation-id="inputError"], [data-automation-id="inputAlert"]) {
+  color: #dc2626 !important;
+  font-size: 12px !important;
+}
+[data-automation-id="errorBanner"] {
+  border-radius: 2px !important;
+  border: 1px solid rgba(220, 38, 38, 0.3) !important;
+  background-color: rgba(220, 38, 38, 0.05) !important;
+  box-shadow: none !important;
+}
+
+/* ---------- Progress across the steps ---------- */
+
+[data-automation-id="progressBar"] { color: #5e534a !important; }
+[data-automation-id="progressBarActiveStep"] { color: #080503 !important; font-weight: 500 !important; }
+/* The step dots and the line between them: ink and a 15% ink hairline instead of the company blue. */
+[data-automation-id="progressBar"] :is([data-automation-id="progressBarActiveStep"], [data-automation-id="progressBarCompletedStep"]) :is(div, span, svg)[class]:empty,
+[data-automation-id="progressBar"] :is([data-automation-id="progressBarActiveStep"], [data-automation-id="progressBarCompletedStep"]) svg {
+  border-color: #080503 !important;
+  fill: #080503 !important;
+  color: #080503 !important;
+}
