@@ -960,3 +960,44 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
 [data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonAccountTasksMenu"] [data-automation-id="utilityMenuButton"] { overflow: hidden !important; }
 [data-automation-id="header"] [data-automation-id="utilityButtonBar"]::after { width: 264px; }
 [data-automation-id="header"] [data-automation-id="utilityButtonBar"] > :is([data-automation-id^="utilityButtonBar"], [data-automation-id="utilityButtonAccountTasksMenu"]) { width: 256px !important; }
+
+/* ---------- Workday's own lists and menus opened from the header (1.12.167, the owner's screenshot) ----------
+ * The language list opens inside its row of the account panel, and the row clipped it to 36px; the button keeps
+ * its clip (its text truncates), the row does not. Workday draws the chosen option in white on its blue; with
+ * the site's light highlight that white was unreadable, so options are ink on every background. */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > :is([data-automation-id^="utilityButtonBar"], [data-automation-id="utilityButtonAccountTasksMenu"]) {
+  overflow: visible !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] { overflow: hidden !important; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] :is([role="listbox"], [role="menu"]) {
+  z-index: 5 !important;
+}
+
+:is([role="listbox"], [role="menu"], [data-automation-id="activeListContainer"]) {
+  border-radius: 0 !important;
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  background-color: #fff !important;
+  box-shadow: 0 12px 32px rgba(8, 5, 3, 0.1), 0 1px 2px rgba(8, 5, 3, 0.05) !important;
+  padding: 4px !important;
+}
+:is([role="listbox"], [role="menu"], [data-automation-id="activeListContainer"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [data-automation-id="menuItem"], [data-automation-id="promptOption"]) {
+  color: #080503 !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 14px !important;
+}
+:is([role="listbox"], [role="menu"], [data-automation-id="activeListContainer"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [data-automation-id="menuItem"]) * {
+  color: inherit !important;
+  font-family: inherit !important;
+}
+:is([role="listbox"], [role="menu"], [data-automation-id="activeListContainer"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [data-automation-id="menuItem"]):is(:hover, :focus, :focus-visible, [aria-selected="true"], [aria-checked="true"], [data-focused="true"]) {
+  background-color: rgba(8, 5, 3, 0.05) !important;
+  color: #080503 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+:is([role="listbox"], [role="menu"], [data-automation-id="activeListContainer"]) svg { fill: #080503 !important; color: #080503 !important; }
+/* A row with its list open sits above the rows after it (each row is its own layer at the same level). */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > :has([role="listbox"], [role="menu"]) { z-index: 4 !important; }
