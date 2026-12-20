@@ -11,6 +11,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   field finding and visibility checks are unchanged. Written against Workday's data-automation-ids and checked on a
   local copy of a step; not yet seen on a live Workday form (the public pages sit behind a bot check and the test
   account's pw.txt is gone). If a part looks wrong live, a screenshot of it is what's needed to adjust.
+  1.12.161 (owner's screenshot, same day): while an application is open, one white page with no card shadow, a
+  sticky header, one 680px column with the back link, title, steps, step name, sections and fields on one left
+  edge, full-width fields, ink step dots, a white footer. Layout taken from a live step's saved markup.
 
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).

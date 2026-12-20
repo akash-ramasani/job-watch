@@ -368,3 +368,182 @@ button:is([data-automation-id="pageFooterBackButton"], [data-automation-id="bott
   fill: #080503 !important;
   color: #080503 !important;
 }
+
+/* =====================================================================================================
+ * The page around the form (owner, 2026-12-20: "one bg color, no shadow for the form, make it white, make the
+ * header sticky, align everything"). Only while an application is open (:has the apply flow), so job search
+ * and postings keep Workday's own layout.
+ *
+ * The form's own markup (saved from a live step, research/workday-runs/report-final.json):
+ *   applyFlowPage
+ *     div > (div > backToJobPosting) + h2 jobTitleHeading
+ *     div[aria-label="Application Progress"] > ol progressBar > li progressBar{Completed,Active,Inactive}Step
+ *     div > div > h3 (the step's name) + required note + errors + applyFlow…Page > div[role=group] (sections) > formField-…
+ *     pageFooter
+ *   a field: formField-x > label + div > div > control (a list button sits one div deeper)
+ * Workday indents the step's wrapper and each section and centres the step's name, so the title, the steps and
+ * the fields started at three different edges. Here they share one column and one left edge.
+ * =====================================================================================================*/
+
+/* One background: white from the top of the page to the bottom, with no card shadow or edge. */
+html:has([data-automation-id="applyFlowPage"]),
+body:has([data-automation-id="applyFlowPage"]),
+body :is(div, main, section):has([data-automation-id="applyFlowPage"]) {
+  background-color: #fff !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+/* The header stays at the top while the form scrolls: the outermost wrapper of the header that sits beside the
+   form's branch (sticky needs the tall parent), or the header itself when it is that child. */
+:is(body, div, main):has([data-automation-id="applyFlowPage"]) > :is(div, header):has(:is(header, [role="banner"], [data-automation-id="header"])):not(:has([data-automation-id="applyFlowPage"])),
+:is(body, div, main):has([data-automation-id="applyFlowPage"]) > :is(header, [role="banner"], [data-automation-id="header"]) {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1000 !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid rgba(8, 5, 3, 0.08) !important;
+  box-shadow: none !important;
+}
+body:has([data-automation-id="applyFlowPage"]) :is(header, [role="banner"], [data-automation-id="header"]) {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+body:has([data-automation-id="applyFlowPage"]) :is(header, [role="banner"], [data-automation-id="header"]) :is(a, button, span, li) {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+
+/* One column, centred, everything on its left edge. */
+[data-automation-id="applyFlowPage"] {
+  max-width: 680px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-top: 8px !important;
+  box-sizing: border-box;
+}
+[data-automation-id="applyFlowPage"] > div:not([data-automation-id="pageFooter"]),
+[data-automation-id="applyFlowPage"] > div:not([data-automation-id="pageFooter"]) > div,
+[data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]),
+[data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]) [role="group"] {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  max-width: none !important;
+}
+
+/* The back link: ink, small, with its arrow. */
+[data-automation-id="backToJobPosting"] {
+  color: #5e534a !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  text-decoration: none !important;
+  padding-left: 0 !important;
+}
+[data-automation-id="backToJobPosting"]:hover { color: #080503 !important; }
+[data-automation-id="backToJobPosting"] span { text-decoration: none !important; }
+[data-automation-id="backToJobPosting"] svg { fill: currentColor !important; color: currentColor !important; }
+
+/* The job's title, the step's name, a section's heading: one scale. */
+[data-automation-id="jobTitleHeading"] {
+  font-size: 24px !important;
+  line-height: 32px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em !important;
+  margin-top: 12px !important;
+  margin-bottom: 28px !important;
+  text-align: left !important;
+}
+[data-automation-id="applyFlowPage"] > div:not([data-automation-id="pageFooter"]) > div > h3 {
+  text-align: left !important;
+  font-size: 20px !important;
+  line-height: 28px !important;
+  margin-top: 32px !important;
+  margin-bottom: 4px !important;
+}
+[data-automation-id="applyFlowPage"] :is([data-automation-id^="applyFlow"][data-automation-id$="Page"]) :is(h4, h5) {
+  font-size: 16px !important;
+  line-height: 24px !important;
+  font-weight: 500 !important;
+  color: #080503 !important;
+}
+/* "* Indicates a required field": the site's hint line. */
+[data-automation-id="applyFlowPage"] > div:not([data-automation-id="pageFooter"]) > div > h3 + div {
+  color: #5e534a !important;
+  font-size: 13px !important;
+  text-align: left !important;
+}
+/* The hairline between sections. */
+[data-automation-id="smartDivider"] {
+  border-color: rgba(8, 5, 3, 0.08) !important;
+  background-color: rgba(8, 5, 3, 0.08) !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+/* Fields fill the column (Workday's are about 270px). A list button sits one wrapper deeper; a check box's
+   wrappers are left alone so its click target stays the box. */
+[data-automation-id^="formField-"] > div,
+[data-automation-id^="formField-"] > div > div,
+[data-automation-id^="formField-"] > div > div > div:has(> button[aria-haspopup="listbox"]),
+[data-automation-id^="formField-"] > div > div > div:has(> [data-automation-id="multiSelectContainer"]),
+[data-automation-id="multiSelectContainer"] {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+[data-automation-id^="formField-"] :is(input[type="text"], input[type="email"], input[type="tel"], input[type="password"], input[type="number"], input:not([type]), textarea, button[aria-haspopup="listbox"]):not([data-automation-id="multiselectInputContainer"] *):not([data-automation-id="dateInputWrapper"] *) {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+/* Room between questions. */
+[data-automation-id="applyFlowPage"] [data-automation-id^="formField-"] { margin-bottom: 20px !important; }
+
+/* The steps: ink for done and current, a warm grey for the rest (Workday passes its blue as color="#0875E1"). */
+[data-automation-id="progressBar"] { margin-top: 4px !important; margin-bottom: 8px !important; }
+[data-automation-id="progressBar"] label { font-size: 12px !important; line-height: 16px !important; color: #6e6a68 !important; }
+[data-automation-id="progressBarActiveStep"] label,
+[data-automation-id="progressBarCompletedStep"] label { color: #080503 !important; }
+:is([data-automation-id="progressBarActiveStep"], [data-automation-id="progressBarCompletedStep"]) > div > div > div[color] {
+  background-color: #080503 !important;
+  border-color: #080503 !important;
+}
+[data-automation-id="progressBarActiveStep"] > div > div > div[color] {
+  box-shadow: 0 0 0 4px rgba(8, 5, 3, 0.12) !important;
+}
+[data-automation-id="progressBarInactiveStep"] > div > div > div {
+  background-color: #d2cecb !important;
+  border-color: #d2cecb !important;
+}
+[data-automation-id="progressBarCompletedStep"] > div > div[color],
+[data-automation-id="progressBarActiveStep"] > div > div[color]:first-child {
+  background-color: #080503 !important;
+  border-color: #080503 !important;
+}
+[data-automation-id="progressBarInactiveStep"] > div > div[color],
+[data-automation-id="progressBarActiveStep"] > div > div[color]:nth-of-type(3) {
+  background-color: #e9e5e2 !important;
+  border-color: #e9e5e2 !important;
+}
+[data-automation-id="progressBar"] svg { fill: #fff !important; color: #fff !important; }
+
+/* The footer with Save and Continue: white, a hairline above, no shadow, the buttons on the column's right edge. */
+[data-automation-id="pageFooter"] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-top: 1px solid rgba(8, 5, 3, 0.08) !important;
+  box-shadow: none !important;
+}
+/* Its own wrapper outside the column (some tenants render it there): the same look. */
+body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-id="pageFooter"]) { box-shadow: none !important; }
+
+/* Check boxes are drawn by Workday beside a hidden input: its box turns ink when ticked. */
+[data-automation-id^="formField-"] input[type="checkbox"]:checked ~ div {
+  background-color: #080503 !important;
+  border-color: #080503 !important;
+}
+[data-automation-id^="formField-"] input[type="checkbox"]:checked ~ div :is(svg, span) { fill: #fff !important; color: #fff !important; }
