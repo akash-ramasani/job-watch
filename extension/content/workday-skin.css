@@ -924,3 +924,39 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
   margin-top: 24px !important;
   padding-top: 24px !important;
 }
+
+/* ---------- The account panel's rows (1.12.166, the owner's screenshot) ----------
+ * Workday's buttons size width without their padding (content-box), so each row was 20px wider than its slot and
+ * its highlight ran past the panel's edge; their text kept Workday's underline on hover and its 14px line height
+ * (clipping "Settings"), and the icon kept a margin that pushed the label 10px further than the site's menu. */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > :is([data-automation-id^="utilityButtonBar"], [data-automation-id="utilityButtonAccountTasksMenu"]) {
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  gap: 10px !important;
+  text-decoration: none !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] :is(span, svg) {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 20px !important;
+  text-decoration: none !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] > span:last-child { flex: 1 1 auto; min-width: 0; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] > span:first-child { width: 16px; height: 16px; align-items: center; justify-content: center; }
+/* The hairline under the email: drawn by the row's own shadow (the rows clip what is outside them now), 4px in
+   from each side, 4px below. The panel is 264px so a whole Gmail address fits. */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonAccountTasksMenu"] {
+  overflow: visible !important;
+  box-shadow: 0 5px 0 -4px rgba(8, 5, 3, 0.1) !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonAccountTasksMenu"]::after { content: none !important; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonAccountTasksMenu"] [data-automation-id="utilityMenuButton"] { overflow: hidden !important; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]::after { width: 264px; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > :is([data-automation-id^="utilityButtonBar"], [data-automation-id="utilityButtonAccountTasksMenu"]) { width: 256px !important; }
