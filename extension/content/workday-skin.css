@@ -1098,7 +1098,7 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
  * the inner shadowed box beside the list icon and clearing the chip's own fill. Inside a field that list is bare.
  * An open list (Workday renders it beside the page) sits in Workday's wrapper, which drew the blue frame and
  * joined the list to the field: the wrapper is bare, and the list is the site's panel, 4px below the field. */
-[data-automation-id="multiSelectContainer"] :is([role="listbox"], [data-automation-id="selectedItemList"]),
+[data-automation-id="multiSelectContainer"] :is([role="listbox"], [data-automation-id="selectedItemList"]):not([data-automation-id="activeListContainer"], [data-automation-id="activeListContainer"] *),
 [data-automation-id="multiselectInputContainer"] :is([role="listbox"], [data-automation-id="selectedItemList"]) {
   border: 0 !important;
   border-radius: 0 !important;
@@ -1200,4 +1200,39 @@ button[aria-haspopup="listbox"][aria-expanded="true"] {
   border-color: #080503 !important;
   box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.1) !important;
   outline: none !important;
+}
+
+/* ---------- An open search list (1.12.172, the owner's screenshot: Country / Territory Phone Code open, its list
+ * of radio options in a blue frame joined to the field, the list icon blue) ----------
+ * This list (activeListContainer) opens inside the field's own container, which 1.12.171 left alone for the chip's
+ * sake: the wrappers between the container and the list drew the blue frame. Every element around an open list is
+ * bare (no frame, ring or fill); the list is the site's panel, 4px below the field. Workday paints its icons on the
+ * shapes inside the svg (wd-icon-fill), so the fill goes on those too. */
+:is(div, section, span):has([data-automation-id="activeListContainer"]):not(body):not(html) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+[data-automation-id="multiSelectContainer"] :is(div, section, span):has([data-automation-id="activeListContainer"]) {
+  background-color: transparent !important;
+  border-radius: 0 !important;
+}
+[data-automation-id="activeListContainer"] {
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  background-color: #fff !important;
+  box-shadow: 0 12px 32px rgba(8, 5, 3, 0.1), 0 1px 2px rgba(8, 5, 3, 0.05) !important;
+}
+[data-automation-id="multiSelectContainer"] [data-automation-id="activeListContainer"] { margin-top: 4px !important; }
+[data-automation-id="activeListContainer"] :is(*:focus, *:focus-visible, *:focus-within) { outline: none !important; }
+/* Inside the field: no lines of Workday's own between the chips and the search box. */
+[data-automation-id="multiselectInputContainer"] :not([data-automation-id="selectedItem"]):not([data-automation-id="selectedItem"] *):not(svg):not(svg *) {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+/* Icons: grey on every shape, never Workday blue. */
+:is([data-automation-id="multiSelectContainer"], [data-automation-id="promptIcon"], [data-automation-id="applyFlowPage"] button[aria-haspopup="listbox"]) svg :is(path, g, circle, rect, polygon, use, .wd-icon-fill, .wd-icon-accent) {
+  fill: #5e534a !important;
+  color: #5e534a !important;
 }
