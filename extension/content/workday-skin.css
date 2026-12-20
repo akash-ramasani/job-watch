@@ -609,3 +609,139 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
   margin: 0 0 32px !important;
   padding: 0 !important;
 }
+
+/* ---------- The header (1.12.163, from the live header on workday.wd5, 2026-12-20) ----------
+ *   [data-automation-id=header] (sticky) > div > header >
+ *     div (a 4px brand bar, orange on Workday's own site)
+ *     div (the 60px row) > div > div > a logoLink > img logo
+ *                        > div headerTitle > h1 "Careers at Workday"
+ *                        > div > div navigationContainer > div utilityButtonBar (language | settings | account)
+ *                                                      > nav > button navigationItem-… ("Search for Jobs" …)
+ *                                                      (+ button hammyMenuIcon on narrow windows)
+ * Workday stacks the utility row (37px with its padding) over the nav (47px) in a 60px row, so the right side
+ * spilled 24px past the header. Here: one 64px row, the logo and title on the left, the account line and the nav
+ * stacked tight on the right, the site's type and colours, a hairline under it, no brand bar. */
+[data-automation-id="header"] header > div:first-child:not(:has(*)) { display: none !important; }
+[data-automation-id="header"] header > div:has([data-automation-id="logoLink"]) {
+  min-height: 64px !important;
+  height: auto !important;
+  padding: 0 24px !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+}
+[data-automation-id="header"] :is(div, a):has(> [data-automation-id="logo"]),
+[data-automation-id="header"] div:has(> [data-automation-id="logoLink"]) {
+  height: auto !important;
+  display: flex !important;
+  align-items: center !important;
+}
+[data-automation-id="header"] [data-automation-id="logo"] {
+  height: 32px !important;
+  width: auto !important;
+  max-width: 140px !important;
+  object-fit: contain;
+}
+[data-automation-id="header"] [data-automation-id="headerTitle"] {
+  margin-left: 16px !important;
+  padding: 0 0 0 16px !important;
+  border-left: 1px solid rgba(8, 5, 3, 0.12) !important;
+  display: flex !important;
+  align-items: center !important;
+}
+[data-automation-id="header"] [data-automation-id="headerTitle"] h1 {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 15px !important;
+  line-height: 20px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em !important;
+  color: #080503 !important;
+  margin: 0 !important;
+  white-space: nowrap;
+}
+
+/* The right side: the account line over the nav, centred in the row, right-aligned. */
+[data-automation-id="header"] div:has(> [data-automation-id="navigationContainer"]) {
+  height: auto !important;
+  margin-left: auto !important;
+  display: flex !important;
+  align-items: center !important;
+}
+[data-automation-id="header"] [data-automation-id="navigationContainer"] {
+  height: auto !important;
+  padding: 6px 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+  gap: 2px !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] {
+  padding: 0 !important;
+  margin: 0 !important;
+  align-items: center !important;
+  gap: 0 !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityMenuButton"] {
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  color: #6e6a68 !important;
+  background: transparent !important;
+  transition: color 120ms cubic-bezier(0.33, 1, 0.68, 1), background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="header"] [data-automation-id="utilityMenuButton"] span {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: inherit !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityMenuButton"] svg { fill: currentColor !important; color: currentColor !important; width: 14px; height: 14px; }
+[data-automation-id="header"] [data-automation-id="utilityMenuButton"]:hover { color: #080503 !important; background-color: rgba(8, 5, 3, 0.04) !important; }
+[data-automation-id="header"] [data-automation-id="utility-button-bar-divider"] {
+  background-color: rgba(8, 5, 3, 0.12) !important;
+  height: 12px !important;
+  margin: 0 2px !important;
+}
+
+[data-automation-id="header"] [data-automation-id="navigationContainer"] nav {
+  padding: 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"] {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 14px !important;
+  line-height: 20px !important;
+  font-weight: 500 !important;
+  color: #5e534a !important;
+  padding: 4px 12px !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  transition: color 120ms cubic-bezier(0.33, 1, 0.68, 1), background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:hover {
+  color: #080503 !important;
+  background-color: rgba(8, 5, 3, 0.05) !important;
+}
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:is([aria-current], [aria-selected="true"]) {
+  color: #080503 !important;
+  background-color: rgba(8, 5, 3, 0.06) !important;
+}
+[data-automation-id="header"] :is(button[data-automation-id^="navigationItem-"], [data-automation-id="utilityMenuButton"], [data-automation-id="hammyMenuIcon"]):focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.12) !important;
+}
+[data-automation-id="header"] [data-automation-id="hammyMenuIcon"] svg { fill: #080503 !important; color: #080503 !important; }
+
+/* The header everywhere on Workday (search and postings too): white, a hairline under it, no shadow. */
+[data-automation-id="header"] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid rgba(8, 5, 3, 0.08) !important;
+  box-shadow: none !important;
+}
+[data-automation-id="header"] header,
+[data-automation-id="header"] header > div { background-color: transparent !important; box-shadow: none !important; }

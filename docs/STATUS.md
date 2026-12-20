@@ -17,6 +17,8 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   1.12.162: on workday.wd5 the form box itself drew the card edge (two lines beside the form) and the step's name
   stayed centred: the box and its wrappers lose edge and shadow (not the footer or a field's own box), every
   heading in the form is left-aligned, and the gaps around the steps are tighter.
+  1.12.163: the header from its live markup (logoLink, headerTitle, navigationContainer, utilityButtonBar,
+  navigationItem-…): one 64px row (the nav spilled 24px below it), no brand bar, the site's type and colours.
 
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).
