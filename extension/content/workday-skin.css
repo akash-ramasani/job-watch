@@ -610,47 +610,54 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
   padding: 0 !important;
 }
 
-/* ---------- The header (1.12.163, from the live header on workday.wd5, 2026-12-20) ----------
+/* ---------- The header (1.12.165, from the live header on workday.wd5; the owner, 2026-12-20: "take inspiration
+ * from the JobWatch header and how we made the profile dropdown, reduce the header size") ----------
  *   [data-automation-id=header] (sticky) > div > header >
- *     div (a 4px brand bar, orange on Workday's own site)
- *     div (the 60px row) > div > div > a logoLink > img logo
- *                        > div headerTitle > h1 "Careers at Workday"
- *                        > div > div navigationContainer > div utilityButtonBar (language | settings | account)
- *                                                      > nav > button navigationItem-… ("Search for Jobs" …)
- *                                                      (+ button hammyMenuIcon on narrow windows)
- * Workday stacks the utility row (37px with its padding) over the nav (47px) in a 60px row, so the right side
- * spilled 24px past the header. Here: one 64px row, the logo and title on the left, the account line and the nav
- * stacked tight on the right, the site's type and colours, a hairline under it, no brand bar. */
+ *     div (a 4px brand bar)
+ *     div (the row) > div > div > a logoLink > img logo
+ *                   > div headerTitle > h1 "Careers at Workday"
+ *                   > div > div navigationContainer > div utilityButtonBar > (LanguageMenu | divider | SettingsMenu | divider | AccountTasksMenu), each a utilityMenuButton
+ *                                                   > nav > button navigationItem-… ("Search for Jobs" …)
+ *                                                   (+ button hammyMenuIcon on narrow windows)
+ * Workday stacks the account line over the nav, so the header was ~70px with the logo floating in the space
+ * under it. Here it is the site's header (components/header/SiteHeader.tsx, scrolled): one 56px row, the logo and
+ * title on the left, the nav as quiet links with the sliding underline, and an "Account" pill (the site's black
+ * HeaderButton pill) that opens a square panel like components/header/AccountMenu.tsx: the email first, a
+ * hairline, then Language and Settings. CSS only: the rows are Workday's own buttons, moved into the panel, so
+ * each still opens Workday's own menu. The panel opens under the pointer or when the keyboard tabs into it. */
 [data-automation-id="header"] header > div:first-child:not(:has(*)) { display: none !important; }
 [data-automation-id="header"] header > div:has([data-automation-id="logoLink"]) {
-  min-height: 64px !important;
-  height: auto !important;
+  min-height: 56px !important;
+  height: 56px !important;
   padding: 0 24px !important;
+  display: flex !important;
   align-items: center !important;
   box-sizing: border-box !important;
 }
 [data-automation-id="header"] :is(div, a):has(> [data-automation-id="logo"]),
 [data-automation-id="header"] div:has(> [data-automation-id="logoLink"]) {
   height: auto !important;
+  width: auto !important;
   display: flex !important;
   align-items: center !important;
 }
 [data-automation-id="header"] [data-automation-id="logo"] {
-  height: 32px !important;
+  height: 26px !important;
   width: auto !important;
-  max-width: 140px !important;
+  max-width: 120px !important;
   object-fit: contain;
 }
 [data-automation-id="header"] [data-automation-id="headerTitle"] {
-  margin-left: 16px !important;
-  padding: 0 0 0 16px !important;
+  margin-left: 14px !important;
+  padding: 0 0 0 14px !important;
   border-left: 1px solid rgba(8, 5, 3, 0.12) !important;
   display: flex !important;
   align-items: center !important;
+  height: 20px !important;
 }
 [data-automation-id="header"] [data-automation-id="headerTitle"] h1 {
   font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
-  font-size: 15px !important;
+  font-size: 14px !important;
   line-height: 20px !important;
   font-weight: 500 !important;
   letter-spacing: -0.01em !important;
@@ -659,7 +666,7 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
   white-space: nowrap;
 }
 
-/* The right side: the account line over the nav, centred in the row, right-aligned. */
+/* The right side: the nav, then the Account pill, on one line. */
 [data-automation-id="header"] div:has(> [data-automation-id="navigationContainer"]) {
   height: auto !important;
   margin-left: auto !important;
@@ -668,74 +675,168 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
 }
 [data-automation-id="header"] [data-automation-id="navigationContainer"] {
   height: auto !important;
-  padding: 6px 0 !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-end !important;
-  justify-content: center !important;
-  gap: 2px !important;
-}
-[data-automation-id="header"] [data-automation-id="utilityButtonBar"] {
   padding: 0 !important;
-  margin: 0 !important;
+  display: flex !important;
+  flex-direction: row !important;
   align-items: center !important;
-  gap: 0 !important;
+  justify-content: flex-end !important;
+  gap: 20px !important;
 }
-[data-automation-id="header"] [data-automation-id="utilityMenuButton"] {
-  padding: 2px 8px !important;
-  border-radius: 999px !important;
-  color: #6e6a68 !important;
-  background: transparent !important;
-  transition: color 120ms cubic-bezier(0.33, 1, 0.68, 1), background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
-}
-[data-automation-id="header"] [data-automation-id="utilityMenuButton"] span {
-  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
-  font-size: 12px !important;
-  font-weight: 400 !important;
-  color: inherit !important;
-}
-[data-automation-id="header"] [data-automation-id="utilityMenuButton"] svg { fill: currentColor !important; color: currentColor !important; width: 14px; height: 14px; }
-[data-automation-id="header"] [data-automation-id="utilityMenuButton"]:hover { color: #080503 !important; background-color: rgba(8, 5, 3, 0.04) !important; }
-[data-automation-id="header"] [data-automation-id="utility-button-bar-divider"] {
-  background-color: rgba(8, 5, 3, 0.12) !important;
-  height: 12px !important;
-  margin: 0 2px !important;
-}
-
 [data-automation-id="header"] [data-automation-id="navigationContainer"] nav {
+  order: 1 !important;
   padding: 0 !important;
   margin: 0 !important;
   display: flex !important;
   align-items: center !important;
-  gap: 2px !important;
+  gap: 20px !important;
 }
+/* A nav link: the site's text-sm at 70% ink, full ink under the pointer, with the underline that slides in. */
 [data-automation-id="header"] button[data-automation-id^="navigationItem-"] {
+  position: relative !important;
   font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
   font-size: 14px !important;
   line-height: 20px !important;
-  font-weight: 500 !important;
-  color: #5e534a !important;
-  padding: 4px 12px !important;
+  font-weight: 400 !important;
+  color: rgba(8, 5, 3, 0.7) !important;
+  padding: 0 !important;
   margin: 0 !important;
-  border-radius: 999px !important;
+  border-radius: 0 !important;
   background: transparent !important;
-  transition: color 120ms cubic-bezier(0.33, 1, 0.68, 1), background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+  transition: color 120ms cubic-bezier(0.33, 1, 0.68, 1);
 }
-[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:hover {
-  color: #080503 !important;
-  background-color: rgba(8, 5, 3, 0.05) !important;
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 1px;
+  background: #080503;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms cubic-bezier(0.33, 1, 0.68, 1);
 }
-[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:is([aria-current], [aria-selected="true"]) {
-  color: #080503 !important;
-  background-color: rgba(8, 5, 3, 0.06) !important;
-}
-[data-automation-id="header"] :is(button[data-automation-id^="navigationItem-"], [data-automation-id="utilityMenuButton"], [data-automation-id="hammyMenuIcon"]):focus-visible {
-  outline: none !important;
-  box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.12) !important;
-}
-[data-automation-id="header"] [data-automation-id="hammyMenuIcon"] svg { fill: #080503 !important; color: #080503 !important; }
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:is(:hover, :focus-visible) { color: #080503 !important; background: transparent !important; }
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:is(:hover, :focus-visible, [aria-current], [aria-selected="true"])::after { transform: scaleX(1); }
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:is([aria-current], [aria-selected="true"]) { color: #080503 !important; }
+[data-automation-id="header"] button[data-automation-id^="navigationItem-"]:focus-visible { outline: none !important; box-shadow: none !important; }
 
-/* The header everywhere on Workday (search and postings too): white, a hairline under it, no shadow. */
+/* The Account pill: the utility bar itself, its label drawn before its rows. */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] {
+  order: 2 !important;
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  gap: 0 !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]::before {
+  content: "Account";
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 32px 0 16px;
+  border-radius: 999px;
+  background: #080503 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23fafaf9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+  color: #fafaf9;
+  font: 500 13px/1 "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: default;
+  transition: background-color 200ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]:is(:hover, :focus-within)::before { background-color: rgba(8, 5, 3, 0.9); }
+/* The panel: a square in white with a hairline and 4px of padding. Its top 8px is a clear bridge, so the
+   pointer can travel from the pill to the rows without closing it. */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 100%;
+  width: 240px;
+  height: 133px; /* the 8px bridge, 4px padding, 36px email, 9px around the hairline, 2 rows of 36px, 4px padding */
+  border-top: 8px solid transparent;
+  background: #fff padding-box;
+  box-shadow: inset 0 0 0 1px rgba(8, 5, 3, 0.1), 0 12px 32px rgba(8, 5, 3, 0.1);
+  background-clip: padding-box;
+  box-sizing: border-box;
+  z-index: 1;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]::after,
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id^="utilityButtonBar"],
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonAccountTasksMenu"] {
+  opacity: 0;
+  pointer-events: none;
+  translate: 0 -4px;
+  transition: opacity 150ms cubic-bezier(0.33, 1, 0.68, 1), translate 150ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]:is(:hover, :focus-within)::after,
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]:is(:hover, :focus-within) > [data-automation-id^="utilityButtonBar"],
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"]:is(:hover, :focus-within) > [data-automation-id="utilityButtonAccountTasksMenu"] {
+  opacity: 1;
+  pointer-events: auto;
+  translate: 0 0;
+  transition-duration: 200ms;
+}
+[data-automation-id="header"] [data-automation-id="utility-button-bar-divider"] { display: none !important; }
+/* The rows: the email first (as the site's menu opens on who is signed in), a hairline, Language, Settings. */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > :is([data-automation-id^="utilityButtonBar"], [data-automation-id="utilityButtonAccountTasksMenu"]) {
+  position: absolute !important;
+  right: 4px !important;
+  width: 232px !important;
+  height: 36px !important;
+  margin: 0 !important;
+  z-index: 2;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonAccountTasksMenu"] { top: calc(100% + 12px) !important; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonBarLanguageMenu"] { top: calc(100% + 12px + 36px + 9px) !important; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonBarSettingsMenu"] { top: calc(100% + 12px + 72px + 9px) !important; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > [data-automation-id="utilityButtonAccountTasksMenu"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 1px;
+  background: rgba(8, 5, 3, 0.1);
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] {
+  width: 100% !important;
+  height: 36px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  padding: 0 10px !important;
+  border-radius: 0 !important;
+  color: #080503 !important;
+  background: transparent !important;
+  text-align: left !important;
+  transition: background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"]:is(:hover, :focus-visible) {
+  background: rgba(8, 5, 3, 0.05) !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] span {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  color: inherit !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] > span:first-child { flex: none; color: rgba(8, 5, 3, 0.6) !important; display: flex; }
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] [data-automation-id="utilityMenuButton"] svg { fill: currentColor !important; color: currentColor !important; width: 16px; height: 16px; }
+/* The email reads as who is signed in: smaller and muted, as the site's menu shows it. */
+[data-automation-id="header"] [data-automation-id="utilityButtonAccountTasksMenu"] [data-automation-id="utilityMenuButton"] span { font-size: 13px !important; color: #5e534a !important; }
+
+[data-automation-id="header"] [data-automation-id="hammyMenuIcon"] svg { fill: #080503 !important; color: #080503 !important; }
+[data-automation-id="header"] [data-automation-id="hammyMenuIcon"]:focus-visible { outline: none !important; box-shadow: 0 0 0 3px rgba(8, 5, 3, 0.12) !important; }
+
+/* The header on every Workday page: white, a hairline under it, no shadow. */
 [data-automation-id="header"] {
   background-color: rgba(255, 255, 255, 0.92) !important;
   -webkit-backdrop-filter: saturate(180%) blur(12px);
@@ -746,6 +847,22 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
 [data-automation-id="header"] header,
 [data-automation-id="header"] header > div { background-color: transparent !important; box-shadow: none !important; }
 
+/* ---------- The form's width (1.12.165) ----------
+ * The wrappers around the form cap it (the owner's screenshot: about 535px wide at a 1190px window), so the
+ * column could not reach the 1040px it is given. Within three wrappers of the form: no cap, the full width. */
+body :is(div, main, section):has(> [data-automation-id="applyFlowPage"]),
+body :is(div, main, section):has(> * > [data-automation-id="applyFlowPage"]),
+body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"]) {
+  max-width: none !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+[data-automation-id="applyFlowPage"] {
+  padding-left: 24px !important;
+  padding-right: 24px !important;
+  max-width: 1088px !important;
+}
+
 /* ---------- A wide form, fields in columns (1.12.164, owner 2026-12-20: "make the form wide, three column
  * fields with a nice gap, padding between sections") ----------
  * The column is 1040px. On My Information and My Experience, a box that holds fields directly lays them out on a
@@ -754,7 +871,7 @@ body:has([data-automation-id="applyFlowPage"]) :is(div):has(> [data-automation-i
  * and anything that is not a field (a heading, a "Delete", a divider). A pair of fields in one wrapper (From and
  * To) takes two cells and splits them. The question steps stay one column (their questions are sentences), full
  * width. Only layout of the boxes around fields changes; every field stays visible and in the same order. */
-[data-automation-id="applyFlowPage"] { max-width: 1040px !important; }
+[data-automation-id="applyFlowPage"] { max-width: 1088px !important; }
 
 :is([data-automation-id="applyFlowMyInfoPage"], [data-automation-id="applyFlowMyExpPage"]) :is(div, fieldset):has(> [data-automation-id^="formField-"]) {
   display: grid !important;

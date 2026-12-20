@@ -22,6 +22,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   1.12.164: a 1040px column; on My Information and My Experience fields sit on a grid (cells of 280px or more:
   three across, two, one on a phone), radios, check boxes, text areas, skills and the upload take the row, From and
   To share two cells; 32px and a hairline between sections and between work experiences.
+  1.12.165: the header as the site's (SiteHeader scrolled + AccountMenu): one 56px row, nav as quiet links with the
+  sliding underline, an "Account" pill whose square panel holds Workday's own email, Language and Settings buttons
+  (CSS only, opens on hover or keyboard focus). The form's wrappers capped it at ~535px: uncapped within three levels.
 
 - **Clearance rule, Dec 14 (deployed, 6796476):** auto-apply applied to Onebrief's Forward Deployed Infrastructure
   Engineer though it requires "Top Secret clearance with SCI eligibility" (the rule read "eligibility" as optional).
