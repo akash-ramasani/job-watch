@@ -1039,3 +1039,54 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
   [data-automation-id="header"] [data-automation-id="navigationContainer"],
   [data-automation-id="header"] [data-automation-id="navigationContainer"] nav { gap: 14px !important; }
 }
+
+/* ---------- What opens from the account panel's rows (1.12.170, the owner's screenshot of the language list) ----------
+ * Workday opens its list beside the row's button (inside the row): a rounded grey frame holding a list, the chosen
+ * language white on the site's light highlight. Whatever Workday builds it from, everything beside the button is
+ * one square panel: Workday's inner frames, corners, shadows and fills go, the text and ticks are ink (colour and
+ * text fill), and each option is a 36px row with the light highlight under the pointer and on the current one. */
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) {
+  background: #fff !important;
+  border: 1px solid rgba(8, 5, 3, 0.1) !important;
+  border-radius: 0 !important;
+  box-shadow: 0 12px 32px rgba(8, 5, 3, 0.1), 0 1px 2px rgba(8, 5, 3, 0.05) !important;
+  padding: 4px !important;
+  outline: none !important;
+  z-index: 6 !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) * {
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  background-color: transparent !important;
+  color: #080503 !important;
+  -webkit-text-fill-color: #080503 !important;
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) :is(ul, ol, [role="listbox"], [role="menu"]) {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) :is(li, [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [data-automation-id="menuItem"]) {
+  min-height: 36px !important;
+  padding: 8px 10px !important;
+  box-sizing: border-box !important;
+  font-size: 14px !important;
+  line-height: 20px !important;
+  cursor: pointer;
+  transition: background-color 120ms cubic-bezier(0.33, 1, 0.68, 1);
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"])
+  :is(li, [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [data-automation-id="menuItem"])
+  :is(:hover, :focus, :focus-visible, [aria-selected="true"], [aria-checked="true"], [aria-current], [data-focused="true"]),
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"])
+  :is(li, [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [data-automation-id="menuItem"]):is(:hover, :focus, :focus-visible, [aria-selected="true"], [aria-checked="true"], [aria-current], [data-focused="true"]) {
+  background-color: rgba(8, 5, 3, 0.05) !important;
+}
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) svg,
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) svg * {
+  fill: #080503 !important;
+  color: #080503 !important;
+  -webkit-text-fill-color: #080503 !important;
+}
