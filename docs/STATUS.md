@@ -83,7 +83,12 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   nothing while a test fails, and the replay checks read 0 (`REVIEWED` in replay-history.mjs). Locations (owner's call):
   Puerto Rico gets its town or San Juan; "City, County, United States" is read (`data/usCounties.json`); a town with no
   state stays San Francisco. **Owner to do:** `claude setup-token`, save it to `~/.config/jobwatch/claude-token`
-  (chmod 600) before Dec 21, or the nightly audit stops.
+  (chmod 600) before Dec 21, or the nightly audit stops. Still not done on Dec 21: that night's audit ran on the
+  Mac's login, which can end any day up to Dec 24.
+- **Rippling feeds blocked, Dec 21 (owner's call):** `ats.rippling.com/api/v2/board/<board>/jobs` now answers a
+  Cloudflare "Just a moment..." page (403) for 15 boards (Sanas, Boom Supersonic, Arbor, ...); on Dec 20 only Sanas.
+  Rippling's public `api.rippling.com/platform/api/ats/v1/board/<board>/jobs` still answers 200. Switching the reader
+  to it was left for the owner, as it could count as getting round a block.
 - **Production is current.** `main` is pushed, all server functions were deployed on Dec 13 at 03:17 PT (nightly
   audit), and the extension is **1.12.151** (reload it).
 - **Auto-apply** submitted 6 applications in the 24 hours to the Dec 13 audit (3 automatic, 3 started by hand), all on
