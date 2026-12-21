@@ -1236,3 +1236,17 @@ button[aria-haspopup="listbox"][aria-expanded="true"] {
   fill: #5e534a !important;
   color: #5e534a !important;
 }
+
+/* ---------- No scrollbars (1.12.173, the owner: "hide scrollbar in workday") ----------
+ * The page and every list still scroll (wheel, trackpad, keys, touch); only the bar is hidden. */
+html, body, * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+  background: transparent !important;
+}
