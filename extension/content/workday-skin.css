@@ -1302,10 +1302,12 @@ html:has([data-automation-id="jobSearchPage"]),
 body:has([data-automation-id="jobSearchPage"]),
 body :is(div, main, section):has([data-automation-id="jobSearchPage"]),
 [data-automation-id="jobSearchPage"],
-[data-automation-id="jobSearchPage"] :is(div, section, fieldset, ul, li):not([data-automation-id="keywordSearchSection"] *) {
+[data-automation-id="jobSearchPage"] :is([data-automation-id="jobSearch"], div:has(> [data-automation-id="jobResults"]), [data-automation-id="jobResults"]) {
   background-color: #fff !important;
   box-shadow: none !important;
 }
+/* 1.12.178: only the page and the column are painted white; Workday's other boxes keep their own (transparent)
+ * background (painting all of them white covered the footer's lines with a box Workday leaves see-through). */
 [data-automation-id="jobSearchPage"] :is(h1, h2, h3, h4, p, span, div, li, a, button, input, legend, label, dd, dt) {
   font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
   -webkit-font-smoothing: antialiased;
