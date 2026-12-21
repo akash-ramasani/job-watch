@@ -1250,3 +1250,35 @@ html, body, * {
   display: none !important;
   background: transparent !important;
 }
+
+/* ---------- Centred nav, a description as tall as its text (1.12.174, the owner, 2026-12-20) ----------
+ * The nav links sit in the middle of the header row (the logo and title stay left, the Account pill right).
+ * Only on wide windows: below 1200px there is no room for the middle and the nav stays beside the pill. The
+ * title is cut with an ellipsis before it could reach the nav. */
+@media (min-width: 1200px) {
+  [data-automation-id="header"] header > div:has([data-automation-id="logoLink"]) { position: relative !important; }
+  [data-automation-id="header"] header > div:has([data-automation-id="logoLink"]) :is(div:has([data-automation-id="navigationContainer"]), [data-automation-id="navigationContainer"]) {
+    position: static !important;
+  }
+  [data-automation-id="header"] [data-automation-id="navigationContainer"] nav {
+    position: absolute !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    white-space: nowrap !important;
+  }
+  [data-automation-id="header"] [data-automation-id="headerTitle"] h1 {
+    max-width: calc(50vw - 420px) !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+}
+/* A long answer box (the role description) grows to its text instead of a 3-line box with a scrollbar. */
+[data-automation-id="applyFlowPage"] textarea {
+  field-sizing: content !important;
+  height: auto !important;
+  min-height: 96px !important;
+  max-height: none !important;
+  overflow: hidden !important;
+  resize: none !important;
+}
