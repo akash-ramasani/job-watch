@@ -1531,3 +1531,43 @@ a[data-automation-id="jobTitle"]:hover { text-decoration: underline !important; 
 [data-automation-id="jobResults"] > div:last-child svg,
 [data-automation-id="jobResults"] > div:last-child svg *:not(.wd-icon-background) { fill: #5e534a !important; }
 [data-automation-id="jobOutOfText"] { font-size: 13px !important; color: #5e534a !important; }
+
+/* ---------- The search page's footer (1.12.177, the owner's screenshot) ----------
+ * Workday boxes "Follow Us", the social icons and the privacy link in a 239px column, which cut the link's first
+ * letter ("ecruitment Privacy Statement"). Full width, centred, in the site's muted type and quiet icons. */
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="footerContainer"] {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 32px 24px 40px !important;
+  box-sizing: border-box !important;
+  border-top: 1px solid rgba(8, 5, 3, 0.08) !important;
+  text-align: center !important;
+  background-color: #fff !important;
+}
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="footerContainer"] * {
+  font-family: "JobWatch Sans", "Instrument Sans", ui-sans-serif, system-ui, sans-serif !important;
+  max-width: none !important;
+  overflow: visible !important;
+}
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="followUs"] :is(h2, h3, h4, p, span, div):not(:has(*)) {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #5e534a !important;
+}
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="socialIcon"] {
+  background-color: #f3f2ee !important;
+  color: #5e534a !important;
+}
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="socialIcon"] svg *:not(.wd-icon-background) { fill: #5e534a !important; }
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="privacyLink"],
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="privacyLink"] * {
+  font-size: 13px !important;
+  color: #5e534a !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+  white-space: nowrap !important;
+}
+body:has([data-automation-id="jobSearchPage"]) [data-automation-id="privacyLink"]:hover { color: #080503 !important; }
+/* Less air between the page numbers and the footer. */
+[data-automation-id="jobSearchPage"] { padding-bottom: 24px !important; }
