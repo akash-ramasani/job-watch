@@ -1085,7 +1085,7 @@ body :is(div, main, section):has(> * > * > [data-automation-id="applyFlowPage"])
   background-color: rgba(8, 5, 3, 0.05) !important;
 }
 [data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) svg,
-[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) svg * {
+[data-automation-id="header"] [data-automation-id="utilityButtonBar"] > * > :not([data-automation-id="utilityMenuButton"]) svg *:not(.wd-icon-background) {
   fill: #080503 !important;
   color: #080503 !important;
   -webkit-text-fill-color: #080503 !important;
@@ -1232,7 +1232,7 @@ button[aria-haspopup="listbox"][aria-expanded="true"] {
   box-shadow: none !important;
 }
 /* Icons: grey on every shape, never Workday blue. */
-:is([data-automation-id="multiSelectContainer"], [data-automation-id="promptIcon"], [data-automation-id="applyFlowPage"] button[aria-haspopup="listbox"]) svg :is(path, g, circle, rect, polygon, use, .wd-icon-fill, .wd-icon-accent) {
+:is([data-automation-id="multiSelectContainer"], [data-automation-id="promptIcon"], [data-automation-id="applyFlowPage"] button[aria-haspopup="listbox"]) svg :is(path, g, circle, rect, polygon, use, .wd-icon-fill, .wd-icon-accent):not(.wd-icon-background) {
   fill: #5e534a !important;
   color: #5e534a !important;
 }
@@ -1376,7 +1376,7 @@ input[data-automation-id="keywordSearchInput"] {
 }
 input[data-automation-id="keywordSearchInput"]::placeholder { color: rgba(94, 83, 74, 0.7) !important; }
 [data-automation-id="keywordSearchSection"] svg,
-[data-automation-id="keywordSearchSection"] svg * { fill: #5e534a !important; color: #5e534a !important; }
+[data-automation-id="keywordSearchSection"] svg *:not(.wd-icon-background) { fill: #5e534a !important; color: #5e534a !important; }
 button[data-automation-id="keywordSearchButton"] {
   background-color: #080503 !important;
   color: #fafaf9 !important;
@@ -1410,7 +1410,8 @@ button[data-automation-id="keywordSearchButton"]:focus-visible { outline: none !
   height: 32px !important;
   min-width: 0 !important;
   width: auto !important;
-  padding: 0 12px 0 14px !important;
+  padding: 0 36px 0 14px !important;
+  position: relative !important;
   font-size: 13px !important;
   font-weight: 500 !important;
   box-shadow: none !important;
@@ -1429,7 +1430,7 @@ button[data-automation-id="keywordSearchButton"]:focus-visible { outline: none !
   margin: 0 !important;
 }
 [data-automation-id="jobSearch"] fieldset svg,
-[data-automation-id="jobSearch"] fieldset svg * { fill: #5e534a !important; color: #5e534a !important; width: 14px; height: 14px; }
+[data-automation-id="jobSearch"] fieldset svg *:not(.wd-icon-background) { fill: #5e534a !important; color: #5e534a !important; width: 14px; height: 14px; }
 [data-automation-id="jobSearch"] fieldset legend { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; }
 
 /* The list: a count line, then quiet rows split by hairlines. */
@@ -1470,15 +1471,36 @@ a[data-automation-id="jobTitle"] {
   letter-spacing: -0.01em;
 }
 a[data-automation-id="jobTitle"]:hover { text-decoration: underline !important; text-underline-offset: 3px; }
-/* Where, when and the requisition: one muted line of small type under the title. */
-[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) > div {
+/* Where, when and the requisition: one muted line of small type under the title, however deep Workday nests
+ * them (1.12.176, the owner's screenshot: work type and place on one line, the date on the next, the id on a third). */
+[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]),
+[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) :is(div, dl, ul):not(:has([data-automation-id="jobTitle"])),
+[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) div:has([data-automation-id="jobTitle"]):has(:is([data-automation-id="locations"], [data-automation-id="postedOn"], [data-automation-id="subtitle"])) {
   display: flex !important;
   flex-wrap: wrap !important;
   align-items: center !important;
-  column-gap: 16px !important;
+  column-gap: 20px !important;
   row-gap: 2px !important;
 }
-[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) > div > :has([data-automation-id="jobTitle"]) { flex: 1 0 100% !important; margin-bottom: 4px !important; }
+/* Icon and its text sit close. */
+[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) :is(div, dl, dd, span):not(:has([data-automation-id="jobTitle"])):has(> svg) {
+  display: inline-flex !important;
+  align-items: center !important;
+  column-gap: 6px !important;
+}
+/* The title's own line. */
+[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) :is(div, h2, h3, h4):has([data-automation-id="jobTitle"]):not(:has(:is([data-automation-id="locations"], [data-automation-id="postedOn"], [data-automation-id="subtitle"]))) {
+  flex: 0 0 100% !important;
+  margin: 0 0 4px !important;
+}
+[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) :is(dd, dt) { margin: 0 !important; }
+[data-automation-id="jobResults"] [data-automation-id="subtitle"] li {
+  padding: 0 !important;
+  border: 0 !important;
+  font-size: 12px !important;
+  color: rgba(94, 83, 74, 0.75) !important;
+  font-variant-numeric: tabular-nums;
+}
 [data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) :is([data-automation-id="locations"], [data-automation-id="postedOn"], [data-automation-id="remoteType"], [data-automation-id="subtitle"], [data-automation-id="subtitle"] li, dd, dt) {
   font-size: 13px !important;
   line-height: 20px !important;
@@ -1486,7 +1508,7 @@ a[data-automation-id="jobTitle"]:hover { text-decoration: underline !important; 
   list-style: none !important;
 }
 [data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) svg,
-[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) svg * { fill: #5e534a !important; color: #5e534a !important; }
+[data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) svg *:not(.wd-icon-background) { fill: #5e534a !important; color: #5e534a !important; }
 [data-automation-id="jobResults"] li:has([data-automation-id="jobTitle"]) svg { width: 14px !important; height: 14px !important; }
 
 /* Paging: small square numbers, the current page ink. */
@@ -1507,5 +1529,5 @@ a[data-automation-id="jobTitle"]:hover { text-decoration: underline !important; 
   color: #fafaf9 !important;
 }
 [data-automation-id="jobResults"] > div:last-child svg,
-[data-automation-id="jobResults"] > div:last-child svg * { fill: #5e534a !important; }
+[data-automation-id="jobResults"] > div:last-child svg *:not(.wd-icon-background) { fill: #5e534a !important; }
 [data-automation-id="jobOutOfText"] { font-size: 13px !important; color: #5e534a !important; }
