@@ -311,6 +311,9 @@ function placeOf(text) {
   raw = raw.replace(/^(.+?)\s+([A-Z]{2})$/, (m, c, s2) => (isState(s2) ? `${c}, ${s2}` : m)).replace(/\s+(?:uk|usa)$/i, "");
   let parts = raw.split(",").map((x) => x.trim()).filter(Boolean);
   if (!parts.length) return null;
+  // "Dublin, Ireland" is abroad, no place for the Location box: it was read as Dublin, California (a Bay Area town)
+  // and Telnyx's "United States; …; Dublin, Ireland" got "Dublin, California" (nightly audit 2026-12-22).
+  if (parts.slice(1).some((x) => COUNTRY_RE.test(x) && !/^(?:us|usa|u\.s\.a?\.?|united states(?: of america)?)$/i.test(x))) return null;
   // A neighbourhood before its city: "Union Square, New York City".
   if (parts.length >= 2 && !isState(parts[1]) && !COUNTRY_RE.test(parts[1]) && metroOf(aliasOf(parts[1])) && !metroOf(aliasOf(parts[0]))) parts = parts.slice(1);
   // "San Francisco Bay Area", "Greater Boston Area", "Seattle Metro": the metro's main city.

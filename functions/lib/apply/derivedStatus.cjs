@@ -88,7 +88,9 @@ const HEARD_ABOUT_US_PICKS = Object.freeze([
 // Options only an employee, a student of one school or another country's applicant could mean, outside brackets (NOT_MINE)
 // or anywhere in the option (ELSEWHERE). Shared by the engine and the Workday list, which had no such check and gave
 // Dimensional "Campus Job Board" (nightly audit 2026-12-18).
-const HEARD_NOT_MINE = /\binternal\b|\bemployees?\b|\balumni\b|\bcampus\b|\buniversit|\bcollege\b|\bschool\b|career fair|\bhandshake\b|\bbootcamp\b|instahyre|naukri|\breferr|\bagency\b|\brecruiter\b|\bevent\b|\bconference\b|\bmeetup\b|\bhackathon\b|\bveteran|\bmilitary\b|\bnewspaper\b|\bradio\b|\btv\b|\bbillboard\b/;
+// A person who told them is not how they heard either: Waymo's "A personal contact at Google/Alphabet told me about
+// the opportunity" was taken for Google (nightly audit 2026-12-22).
+const HEARD_NOT_MINE = /\bpersonal contacts?\b|\bcontact at\b|\btold me\b|\bword of mouth\b|\bfriends?\b|\bcolleagues?\b|\binternal\b|\bemployees?\b|\balumni\b|\bcampus\b|\buniversit|\bcollege\b|\bschool\b|career fair|\bhandshake\b|\bbootcamp\b|instahyre|naukri|\breferr|\bagency\b|\brecruiter\b|\bevent\b|\bconference\b|\bmeetup\b|\bhackathon\b|\bveteran|\bmilitary\b|\bnewspaper\b|\bradio\b|\btv\b|\bbillboard\b/;
 const HEARD_ELSEWHERE = /\b(mexico|chennai|india|brazil|europe|emea|apac|latam|uk|germany|canada|poland|philippines|singapore|global)\b|\(grow\)|\bstate (job|jobs|work ?force|employment)\b/;
 const heardOptionFits = (label) => { const t = String(label || "").toLowerCase(); return !HEARD_NOT_MINE.test(t.replace(/\(.*?\)/g, " ")) && !HEARD_ELSEWHERE.test(t); };
 /** Names to type into a search-style "How did you hear" box (Workday), best first. */

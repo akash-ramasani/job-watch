@@ -35,6 +35,12 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 22 (extension 1.12.180, reload it)** (`scripts/.cache/nightly/2026-12-22.md`): 62 submitted
+  in 24 h, `npm test` all green (936). Fixed: Waymo's "A personal contact at Google/Alphabet told me" as how-heard,
+  Trove Brands' 0 years "in a related field", Telnyx's Location "Dublin, California" (from "Dublin, Ireland"),
+  Zillow's empty "Street and House Number", Equinix's work-authorization details box, Texas A&M's relocation text,
+  Amgen's Master's entered as a Bachelor's (extension). Waiting on the owner: Equinix's Country "India", which
+  Workday filled in itself and the extension never replaces.
 - **Nightly audit of Dec 20 (145854e, deployed)** (`scripts/.cache/nightly/2026-12-20.md`): a quiet Saturday, 3 submitted in
   24 h, `npm test` all green (929). Fixed: Manta Cares' "so I will not make one up" (the "write it simpler" rewrite
   skipped the refusal check), Cohere's Location "Canada" (a posting that names only a country), "sponorship" answered

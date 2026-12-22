@@ -325,7 +325,10 @@
         Bachelor: /tech/.test(d) ? ["Bachelor of Technology", "BTECH", "B.Tech", "Bachelor of Engineering", "Bachelor of Science", "Bachelor's Degree", "Bachelors Degree", "Bachelors", "BS", "B.S.", "Undergraduate Degree", "Bachelor"]
           : ["Bachelor of Science", "Bachelor's Degree", "Bachelors Degree", "Bachelors", "BS", "B.S.", "Undergraduate Degree", "Bachelor"],
       }[want] || [];
-      const avoid = "\\b(laws?|llm|jd|juris|medic\\w*|md|music|fine arts|divinity|nursing|education|social work|public (health|administration)|taxation|commerce|accountancy|leadership|management|theology|pharmacy|dental|veterinary|in progress|attendance)\\b" + (/business|mba/.test(d) ? "" : "|\\bbusiness\\b|\\bmba\\b|m\\.?b\\.?a\\b");
+      // Never another level: "Graduate Degree" is inside "Bachelor’s / Undergraduate Degree", which Amgen's list
+      // showed first and a Master's got it (nightly audit 2026-12-22).
+      const otherLevel = { Master: "|\\b(undergraduate|bachelor\\w*|associate\\w*|doctor\\w*|ph\\.?d|high school)\\b", Bachelor: "|\\b(master\\w*|graduate|doctor\\w*|ph\\.?d|associate\\w*|high school)\\b" }[want] || "";
+      const avoid = "\\b(laws?|llm|jd|juris|medic\\w*|md|music|fine arts|divinity|nursing|education|social work|public (health|administration)|taxation|commerce|accountancy|leadership|management|theology|pharmacy|dental|veterinary|in progress|attendance)\\b" + otherLevel + (/business|mba/.test(d) ? "" : "|\\bbusiness\\b|\\bmba\\b|m\\.?b\\.?a\\b");
       return mk("select", RANKED[0] || want, { alternates: RANKED.slice(1), avoid });
     }
     if (/field of study|major|discipline/.test(l)) {

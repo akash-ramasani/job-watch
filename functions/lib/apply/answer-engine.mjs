@@ -310,6 +310,10 @@ function classify(label, kind = "") {
   // "Are you on a temporary work visa?" (Dell on Oracle): any time-limited status (F-1 OPT, H-1B, …) is one.
   if (/^(are|is) (you|your (current )?(status|visa))\b.{0,30}\b(on |in |hold(ing)? |a )?(a )?(temporary|non-?immigrant|time-limited)\b.{0,15}\b(work )?(visa|status|authori[sz]ation|work permit)\b/.test(l) && !/sponsor|require|need/.test(l)) return "currentVisaStatus";
   if (/\b(confirm|select|choose|indicate|identify|specify)\b.{0,40}\b((visa|immigration) (type|status|category)|work authori[sz]ation (type|category))\b/.test(l) && !/\b(type|kind) of sponsorship\b|export|\bu\.?s\.? persons?\b/.test(l)) return "currentVisaStatus";
+  // "If the answer to the above question is No, please provide details regarding your requirement for work
+  // authorization." (Equinix on Workday, after No to unrestricted authorization) read as "authorized to work?" and got
+  // "Yes. I am legally authorized…" (nightly audit 2026-12-22): a follow-up to the question above it.
+  if (text && /^if (the |your )?(answer|response|reply) (to|for|on) (the )?(above|previous|prior|preceding|last) question (is|was)\b/.test(l)) return "conditionalFollowup";
   // A box asking to explain the sponsorship needed (its type, timeframe, details): one sentence from the Profile
   // (Ally, Bloomberg, RELX, Citi: the AI wrote "through August 2029", 2026-12-09 Workday audit).
   // "What type of immigration support would you require, if hired?" (JPMorgan, Oracle; 2026-12-10): the Profile's
@@ -934,7 +938,8 @@ function classify(label, kind = "") {
   // "Home Address Country" is the country, not the street (Greenhouse got "1025 Sutter St", 2026-12).
   if (/\baddress\b.{0,20}\bcountry\??$|^country of (home |mailing |residential )?address\b/.test(l)) return "country";
   // "Street Number and Name or P.O. Box" (Ford on Oracle): the street line.
-  if (/^street (number|no\.?) and (street )?name\b|^(house|street) number and street\b|^number and street\b/.test(l.trim())) return "addressLine1";
+  // "Street and House Number" (Zillow on Workday: left empty beside "Apt 20", nightly audit 2026-12-22).
+  if (/^street (number|no\.?) and (street )?name\b|^(house|street) number and street\b|^number and street\b|^street and (house |building )?(number|no\.?)\b|^street( name)?( and number)?$/.test(l.trim())) return "addressLine1";
   // "Address Line 3" is not the street (it went in twice, JPMorgan Chase on Oracle, 2026-12-11).
   if (/^address (line )?(3|three)$|\b(third|3rd) (line of (your |the )?address|address line)\b/.test(l)) return null;
   // Nor is "Address line 4" (Dell on Oracle got the street in it, nightly audit 2026-12-12).
@@ -1771,7 +1776,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // A paragraph box that is plainly one part of the address ("Street Address", "City" and "Zip Code" are textareas on
   // ShipBob's form): the Profile's value. They went to the AI, which was left to copy them (nightly audit 2026-12-12).
   const addressPartBox = kinds[0] === "longtext" && ["addressLine1", "addressLine2", "city", "postalCode", "region", "country"].includes(key) && norm(label).replace(/[*:?]/g, "").trim().length <= 30;
-  if (kinds[0] === "longtext" && !LONGTEXT_FACT_KEYS.has(key) && !addressPartBox) key = null;
+  // Relocating with no relocation pay is one fact too (Texas A&M, nightly audit 2026-12-22; answered below).
+  const relocateNoAssist = key === "willingToRelocate" && /\bwithout (any )?(the )?(reimburse\w*|relocation (assistance|costs?|support|package|benefits?)|assistance)\b/.test(norm(label));
+  if (kinds[0] === "longtext" && !LONGTEXT_FACT_KEYS.has(key) && !addressPartBox && !relocateNoAssist) key = null;
   // "Years of experience with Go, and describe the projects" wants prose, not
   // a number: let the AI write it.
   if (key === "yearsExperience" && !isSelect && /describe|briefly|tell us|explain|detail/.test(norm(label))) key = null;
@@ -1899,6 +1906,21 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   if (key === "conditionalFollowup" && /^if (yes|so)\b/.test(norm(label)) && /\bsponsorship (requirements?|needs?|details?)\b/.test(norm(label))
     && norm(profile.requiresSponsorship) === "yes" && !/^no\b/.test(norm(ctx.prev?.answers?.[0]?.value || "")) && sponsorshipSentence(profile)) {
     return out([{ name, value: sponsorshipSentence(profile) }], SOURCE.PROFILE, 1, "sponsorship details");
+  }
+  // "If the answer to the above question is No, please provide details regarding your requirement for work
+  // authorization." (Equinix, after No to unrestricted authorization: "N/A" went out, nightly audit 2026-12-22): for
+  // someone who needs sponsorship the box asks for their status, unless the question above was answered Yes.
+  if (key === "conditionalFollowup" && /^if\b.{0,60}\bno\b/.test(norm(label)) && /\b(work|employment) authori[sz]ation\b|\bsponsorship\b|\bvisa\b/.test(norm(label))
+    && /\b(details?|explain|describe|elaborate|requirements?)\b/.test(norm(label))
+    && norm(profile.requiresSponsorship) === "yes" && !/^yes\b/.test(norm(ctx.prev?.answers?.[0]?.value || "")) && sponsorshipSentence(profile)) {
+    return out([{ name, value: sponsorshipSentence(profile) }], SOURCE.PROFILE, 1, "work authorization details");
+  }
+  // "Are you willing to work in Bryan/College Station, Texas without reimbursement of relocation costs?" in a text box
+  // (Texas A&M on Workday): the AI wrote that the costs "would be something I would need to talk through" (nightly
+  // audit 2026-12-22). Willing to relocate is Yes for everyone and relocation assistance No (the owner): Yes.
+  if (key === "willingToRelocate" && !isSelect && kinds.some((k) => ["text", "longtext"].includes(k)) && norm(profile.willingToRelocate) === "yes"
+    && /\bwithout (any )?(the )?(reimburse\w*|relocation (assistance|costs?|support|package|benefits?)|assistance)\b/.test(norm(label))) {
+    return out([{ name, value: "Yes. I am willing to relocate and do not need relocation assistance." }], SOURCE.PROFILE, 1, "willing to relocate, no assistance needed");
   }
   // "If no, would you be open to relocation? Please explain." after "Do you live
   // within commuting distance?": the relocation answer, not "N/A" (Humana,
@@ -2343,7 +2365,8 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
       return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of those standards on the resume") : unanswered("data standards: none on the resume, and no zero option");
     }
     const itAll = /^(it|information technology)\b(?!\s*(support|help|service|desk))|\b(in|of) (the )?(it|information technology)( industry| field| sector)?\s*\??$/.test(what);
-    if (!itAll && what.length > 2 && !/relevant|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
+    // "in a related field" is the career, like "relevant" (Trove Brands: 0 went out, nightly audit 2026-12-22).
+    if (!itAll && what.length > 2 && !/relevant|\brelated (fields?|areas?|disciplines?|roles?|positions?|occupations?|work)\b|professional|total|overall|\bwork\b|industry|full.?time|software|engineering|align|similar|job description|this (role|position|job)|the (role|position)|same (role|title|position|job|field)|current (role|position|title)|this (field|type of (role|work))|independent|\bteams?\b|communicat|pressure|deadline|collaborat|fast.?paced|multitask/.test(what) && experienceEvidence(domainQ, profile.resumeText || "") === false) {
       if (!isSelect) return out([{ name, value: "0" }], SOURCE.RESUME, 0.85, "none of that on the resume");
       const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
       if (m) return out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of that on the resume");
