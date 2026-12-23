@@ -410,6 +410,9 @@ function classify(label, kind = "") {
   // Years managing people or leading a team, and years after a PhD or graduate degree: their own count, never the
   // total years of work (Morgan & Morgan, Cohere Health, DoorDash, 2026-12-09 audit).
   if (/\byears?\b/.test(l) && /\b(manag(ing|ement|er|e) (experience|people|a team|teams|direct|engineers|others)|(people|team|engineering) (management|leadership)|managerial|supervis(ing|ory|ion)|direct reports|leading (a |the |an )?(team|group|org)|post.?(phd|ph\.d|doctoral|doc)\b|post.?(graduate|master'?s?) degree|after (your|a|the) (phd|ph\.d|doctorate|graduate degree))/.test(l) && !/\b(product|project|program|account|case|change|incident|release|configuration|state|memory|data|database|cloud|infrastructure|identity|vulnerability|risk|time|self).management\b/.test(l)) return "domainYears";
+  // "How many direct reports have you supervised?" (Stevens, nightly audit 2026-12-23: the AI picked "1-2" beside "No"
+  // to supervisory experience): a count of people managed, answered like the management years above.
+  if (/^how many (direct reports|people|employees|staff|team members|individuals|engineers)\b.{0,30}\b(supervis\w*|manag\w*|led|lead)\b/.test(l) || /^how many direct reports\b/.test(l)) return "domainYears";
   if (choice && /\b(have|is there) an? (active|pending|ongoing) immigration (case|petition|process)\b/.test(l)) return "activeImmigrationCase";
   // "Are you one of the following: Citizen or National of the United States, Lawful Permanent Resident, Refugee, Asylee,
   // Temporary Resident (does not include … F, J, H, L, TN)": the U.S. person list without the words "U.S. person". CME
@@ -3357,7 +3360,9 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     const yesNo = opts.length <= 3 && opts.some((o) => /^yes\b/.test(norm(o.label))) && opts.some((o) => /^no\b/.test(norm(o.label)));
     if (yesNo) return pickYesNo("No", "none of that on the resume", SOURCE.RESUME, 0.85);
     const m = findOnly(primary, [/^(none|no experience|no\b|0 years?$|n\/a)/, /^(0|less than|under|<|fewer)/, /^0\s*-|^0–|^0 to/]);
-    return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of that on the resume") : unanswered("no zero option for management or post-degree years");
+    // No option says none ("1-2 / 3-5 / 6+", Stevens 2026-12-23): every option would be untrue, so the person answers.
+    // Left to the AI, it picked "1-2", the review called it wrong three times, and the fourth try picked "3-5".
+    return m ? out([{ name, value: m.value }], SOURCE.RESUME, 0.85, "none of that on the resume") : unanswered("Only you can answer: no option means none (management, supervisory or post-degree years)");
   }
   if (key === "asylumStatus") {
     // Legal status comes from the Profile: No unless the person's own visa status says asylum or refugee.

@@ -35,6 +35,13 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Engineer ("Active TS/SCI with Polygraph Clearance", "will not be eligible for consideration" read as soft): fixed
   (71c0fff), 17 more saved jobs flagged. `npm test` has 26 failures
   that predate this (from 79d83d9, deployed untested): testing that commit is still owed.
+- **Nightly audit of Dec 23** (`scripts/.cache/nightly/2026-12-23.md`): 52 submitted in 24 h, `npm test` all green
+  (941). Fixed: Stevens' "How many years of supervisory experience" with only "1-2 / 3-5 / 6+" (the AI picked a
+  bucket beside "No" supervisory experience, and the fourth try sent "3-5"): now left for the person; "How many direct
+  reports" is a rule. Feed: "san-mateo" and "United Sates" were kept out as not US; resume cities for Shaw, Joint Base
+  Langley-Eustis, Ballantyne, Studio City, Westworth, Pecan Island, "Delaware County". Waiting on the owner: Ford's kept
+  $120,000 (5 forms since Dec 11), optional pay boxes on Workday left blank (Allstate, Broadridge), OpenArt's city box
+  that empties itself, Exiger (citizenship line added to the posting after the application went out).
 - **Nightly audit of Dec 22 (extension 1.12.180, reload it)** (`scripts/.cache/nightly/2026-12-22.md`): 62 submitted
   in 24 h, `npm test` all green (936). Fixed: Waymo's "A personal contact at Google/Alphabet told me" as how-heard,
   Trove Brands' 0 years "in a related field", Telnyx's Location "Dublin, California" (from "Dublin, Ireland"),

@@ -3655,6 +3655,12 @@ function extractLocationTokens(locationString) {
     .filter(Boolean);
 
   const tokens = new Set([raw, ...pieces]);
+  // A city written as a web slug ("san-mateo") and a misspelt "United Sates" were kept out as not US (nightly location
+  // audit 2026-12-23): their plain spelling goes along as one more token.
+  for (const p of pieces) {
+    if (/^[a-z]+(-[a-z]+)+$/.test(p)) tokens.add(p.replace(/-/g, " "));
+    if (/\bunited\s+sates\b/i.test(p)) tokens.add(p.replace(/\bunited\s+sates\b/gi, "United States"));
+  }
   return Array.from(tokens);
 }
 
@@ -3695,6 +3701,9 @@ function jobMatchesLocationFilter(job) {
   if (!raw) return false;
   // Not when the board's own rules read a place in it as abroad ("Tbilisi, Georgia").
   if (placesOf(raw).some(placeIsForeign)) return false;
+  // "Delaware County" alone: a county named after a state is a US county, though not always in that state.
+  const county = raw.match(/^\s*([A-Za-z][A-Za-z ]*?)\s+county\s*$/i);
+  if (county && /state only/.test(chooseResumeLocation({ locationName: county[1] }).reason)) return true;
   const r = chooseResumeLocation({ locationName: raw });
   return !/default|description/.test(r.reason);
 }

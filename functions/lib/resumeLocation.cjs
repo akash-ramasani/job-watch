@@ -285,6 +285,14 @@ const SITE_ALIASES = [
   [/^\s*cva\s*,\s*va\b/i, "Chesapeake", "VA"], [/\blake\s+havasu\b/i, "Lake Havasu City", "AZ"], [/\bnueces\s+county\b/i, "Corpus Christi", "TX"],
   [/\bcape\s+may\s+court\s+house\b/i, "Cape May Court House", "NJ"], [/\bgreenwich\b(?=.*\bconn?ecticut\b)/i, "Greenwich", "CT"], [/^\s*tennesse\s*$/i, "Nashville", "TN"],
   [/\bsouth\s?haven\b(?=.*\b(ms|mississippi)\b)/i, "Southaven", "MS"], [/^\s*washington,?\s+d\.?\s?c\.?(\s+(remote|work|hybrid|office|area|metro)\b.*)?\s*$/i, "Washington", "DC"] /* alone */,
+  // Nightly location audit 2026-12-23: each read as its state's main city, 70 to 350 miles away. Shaw written without
+  // "AFB" (Charleston), Joint Base Langley-Eustis (Richmond), Ballantyne in Charlotte (Raleigh), Studio City, whose
+  // "studio" is a noise word (San Francisco), Westworth Village by Fort Worth (Austin), Pecan Island, which the Census
+  // file lacks (New Orleans), and a misspelt Heber Springs (Little Rock).
+  [/^\W*(usa?\W+)?sc\W+shaw\W*$/i, "Sumter", "SC"], [/\b(jb|joint\s+base)\s+langley\b/i, "Hampton", "VA"],
+  [/\bballantyne\b(?=.*\b(nc|north carolina)\b)|\b(nc|north carolina)\b.*\bballantyne\b/i, "Charlotte", "NC"],
+  [/\bstudio\s+city\b(?=.*\b(ca|california)\b)/i, "Los Angeles", "CA"], [/\bwestworth\b(?=.*\b(tx|texas)\b)/i, "Fort Worth", "TX"],
+  [/\bpecan\s+island\b(?=.*\b(la|louisiana)\b)/i, "Abbeville", "LA"], [/\bherber\s+springs\b/i, "Heber Springs", "AR"],
 ];
 // Hyphenated city names that must survive dash splitting.
 const HYPHENATED = ["winston-salem", "wilkes-barre", "fuquay-varina", "sedro-woolley", "wright-patterson"];
@@ -364,8 +372,10 @@ function parseSegment(seg) {
   if (!s) return [];
   // "Great Neck, Nassau", "Mount Kisco, Westchester": New York's counties name the state.
   if (!/\b[A-Z]{2}\b/.test(s) && !STATE_NAMES_BY_LENGTH.some((n) => new RegExp(`\\b${n}\\b`, "i").test(s))) s = s.replace(/,\s*(Nassau|Suffolk|Westchester|Rockland|Putnam)(\s+County)?\b/i, ", NY");
-  // "Oklahoma County": a county named after its state is the state.
-  s = s.replace(/\b([A-Za-z][A-Za-z ]*?)\s+county\b/gi, (m0, x) => (stateName(x) ? `${x} State` : m0));
+  // "Oklahoma County": a county named after its state is the state. Only where that state has one: "Delaware County"
+  // (a State of Oklahoma job) read as Wilmington, DE, and Delaware has no Delaware County (nightly location audit
+  // 2026-12-23); Washington, Texas, Ohio and the rest are counties in other states, so the name says no state.
+  s = s.replace(/\b([A-Za-z][A-Za-z ]*?)\s+county\b/gi, (m0, x) => (!stateName(x) ? m0 : /^(oklahoma|arkansas|utah|hawaii|idaho|iowa|new york)$/i.test(x.trim()) ? `${x} State` : " USA "));
   // Known military / federal sites anywhere in the segment
   for (const [re, city, st] of SITE_ALIASES) if (re.test(s)) return [{ city, state: st }];
   // "City, ST ZIP" in a full address is the place, whatever site code comes first: "CAM29: SC Washing, 1599 Cabin

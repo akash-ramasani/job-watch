@@ -172,7 +172,7 @@ table("Washington and LA", [
   ["Remote-WA State", "Seattle, WA"], ["Kent, Washington", "Seattle, WA"], ["11654 - Washington CVS Pharmacy, L.L.C.", "Seattle, WA"],
   ["Washington (Any City); Oregon (Any City); Alaska (Any City)", "Seattle, WA"],
   ["LA", "Los Angeles, CA"], ["LA Century City", "Los Angeles, CA"], ["Los Angeles, CA", "Los Angeles, CA"],
-  ["Pecan Island, LA", "New Orleans, LA"], ["LA - Work from home", "New Orleans, LA"], ["USA, LA, Remote", "New Orleans, LA"],
+  ["Pecan Island, LA", "Abbeville, LA"] /* Louisiana; its near town, not New Orleans 150 miles away (2026-12-23) */, ["LA - Work from home", "New Orleans, LA"], ["USA, LA, Remote", "New Orleans, LA"],
   ["US-LA-OTHER LOUISIANA", "New Orleans, LA"], ["Baton Rouge, LA", "Baton Rouge, LA"], ["Kenner, LA", "New Orleans, LA"],
 ]);
 
