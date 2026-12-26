@@ -4,6 +4,16 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Fortune 500 feeds, Dec 26:** the 2019 list (github.com/cmusam/fortune500) matched to the feeds: about 95 were
+  feeds already. For the other 409 each careers page was read for its job system's links and every site found was
+  checked live: 70 added (40 Workday and 15 Oracle in the rosters `scripts/workday_companies.csv` /
+  `oracle_companies.csv`, category "Fortune 500"; Eightfold: Boston Scientific, Fortive, John Deere, Northrop Grumman,
+  Whirlpool; Taleo: Valero, D.R. Horton; BrassRing: Walgreens, Best Buy, U.S. Steel). Not added: about 290 whose
+  careers pages build their links in JavaScript (not found this way), SuccessFactors career4/career8 sites (no
+  reader: Exxon, Halliburton, Aflac, Nucor, DTE, Dominion, PG&E and 12 more), iCIMS and Avature sites that did not
+  answer (Northwestern Mutual, EMCOR, Berkley, MasTec, Quanta, Delta, Ross, Xerox, NextEra), Taleo sites with no
+  readable list (UnitedHealth, Textron, Bath & Body Works, Weyerhaeuser), Nordstrom (Workday 500), Navient (0 jobs),
+  Chevron / American Express / Fluor (Eightfold search off).
 - **Eightfold feeds, Dec 26:** 6 added (Eaton, Lam Research, Qualcomm, AstraZeneca, Bristol Myers Squibb, Lockheed
   Martin), each checked to answer its PCSX search with US jobs. About 110 other likely names were tried: most answer
   403 "PCSX is not enabled" or have no Eightfold site. Left out because a faster feed already exists: HP, Micron,
