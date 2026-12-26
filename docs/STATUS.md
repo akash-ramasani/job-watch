@@ -4,6 +4,11 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Eightfold feeds, Dec 26:** 6 added (Eaton, Lam Research, Qualcomm, AstraZeneca, Bristol Myers Squibb, Lockheed
+  Martin), each checked to answer its PCSX search with US jobs. About 110 other likely names were tried: most answer
+  403 "PCSX is not enabled" or have no Eightfold site. Left out because a faster feed already exists: HP, Micron,
+  Applied Materials, Citi, Autodesk, Dexcom (Workday) and Ford (Oracle); Starbucks and Tailored Brands (retail).
+  Eightfold jobs show on the Jobs page but auto-apply does not open Eightfold forms.
 - **Workday in the site's design, Dec 20 (extension 1.12.160):** `extension/content/workday-skin.css`, loaded on
   *.myworkdayjobs.com / *.myworkdaysite.com at document start, restyles Workday's fields, pick lists, search lists
   and chips, dates, radios and check boxes, buttons (ink pill / hairline pill), upload box, open lists, errors and
