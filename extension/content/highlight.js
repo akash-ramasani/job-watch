@@ -276,6 +276,13 @@
     .jw-cur-ripple { position: absolute; z-index: 2147483646; pointer-events: none; width: 34px; height: 34px;
       margin: -17px 0 0 -17px; border-radius: 999px; border: 2px solid #86a0ee; background: rgba(188,203,255,.25);
       box-shadow: 0 0 10px rgba(134,160,238,.6); animation: jw-cur-ripple 450ms cubic-bezier(.33,1,.68,1) forwards; }
+    /* The tab's inner wall while JobWatch drives it (2026-12-27): a soft blue haze along every edge, breathing slowly. */
+    #jw-haze { position: fixed; inset: 0; z-index: 2147483645; pointer-events: none; opacity: 0;
+      transition: opacity 400ms cubic-bezier(.33,1,.68,1);
+      box-shadow: inset 0 0 0 1.5px rgba(134,160,238,.55), inset 0 0 18px 2px rgba(134,160,238,.35), inset 0 0 70px 10px rgba(95,127,227,.14); }
+    #jw-haze.jw-haze-on { opacity: 1; animation: jw-haze 3.2s ease-in-out infinite; }
+    @keyframes jw-haze { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { #jw-haze.jw-haze-on { animation: none; } }
     @keyframes jw-cur-ripple { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
   `;
 
@@ -296,6 +303,7 @@
     }
     cur = document.createElement("div");
     cur.id = "jw-cur";
+    if (!document.getElementById("jw-haze")) { const hz = document.createElement("div"); hz.id = "jw-haze"; host.appendChild(hz); }
     cur.innerHTML = '<svg viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="jw-cur-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86a0ee"/><stop offset="1" stop-color="#5f7fe3"/></linearGradient></defs><path d="M3.2 2.6c-.5-.2-1 .3-.8.8l7.6 20.3c.2.6 1.1.6 1.3 0l2.9-8.2c.1-.3.3-.5.6-.6l8.2-2.9c.6-.2.6-1.1 0-1.3L3.2 2.6Z" fill="url(#jw-cur-fill)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
     host.appendChild(cur);
     return true;
@@ -405,6 +413,7 @@
       document.addEventListener("click", onClick, true);
     }
     curToEl(el);
+    document.getElementById("jw-haze")?.classList.add("jw-haze-on");
   }
   function curHide() {
     if (!curLive) return;
@@ -414,6 +423,7 @@
     if (curRaf) cancelAnimationFrame(curRaf);
     curRaf = 0; curLast = 0;
     if (cur) cur.classList.remove("jw-cur-on", "jw-cur-press");
+    document.getElementById("jw-haze")?.classList.remove("jw-haze-on");
   }
   {
     // Hook the outline's moves: wherever it goes, the pointer goes.
