@@ -769,7 +769,7 @@
     for (const l of leftovers.slice(0, 4)) { banner(`JobWatch is asking AI how to finish: ${pageLabelFor(l)}`); await rescueOne(l); }
     log(`check before Submit: ${items.length} field(s), top to bottom`);
     const checked = window.__jwVerify
-      ? await window.__jwVerify.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ghSubmitButton, maxRescues: Math.max(0, 8 - Math.min(4, leftovers.length)) })
+      ? await window.__jwVerify.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ghSubmitButton, maxRescues: Math.max(0, 8 - Math.min(4, leftovers.length)), holdAtSubmit: !!AUTO })
       : [];
     log("check before Submit:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
     log(`DONE — filled ${ok}/${data.fills.length}${pending.length ? `, unfilled: ${pending.length}` : ""}. Review the form, solve any CAPTCHA, then click Submit.`);

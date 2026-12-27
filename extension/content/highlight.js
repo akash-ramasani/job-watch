@@ -425,8 +425,35 @@
     }
     curTo(x + 2, y + 2);
   }
+  // Held on the Submit button (auto-apply, 2026-12-27): the check before Submit ends there, and the press comes
+  // later (content/submit-flow.js). The pointer and the haze hid after 0.6 s, so the card said "Checking…" with no
+  // pointer, and the press looked like it had happened already. Now they stay on the button until it is clicked
+  // (by the flow or the person), then the ring, then they fade. Two minutes at most.
+  let curHold = null, holdTimer = 0;
+  function hold(btn) {
+    if (!CURSOR_ON || !btn) return;
+    curHold = btn;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(release, 120000);
+  }
+  function release(delay = 0) {
+    clearTimeout(holdTimer);
+    const done = () => { curHold = null; curHide(); };
+    if (delay) holdTimer = setTimeout(done, delay); else done();
+  }
   let lastClick = { at: 0, label: null };
   function onClick(e) {
+    if (curLive && curHold && e.target && (e.target === curHold || curHold.contains(e.target))) {
+      // The held Submit is pressed: the pointer presses it (already there), then fades.
+      const r = curHold.getBoundingClientRect();
+      if (!e.isTrusted && r.width) {
+        const x = r.left + Math.min(r.width / 2, 40), y = r.top + r.height / 2;
+        if (!curAim || Math.hypot(curAim.x - (x + window.scrollX), curAim.y - (y + window.scrollY)) > 30) curTo(x, y);
+        arrive(700).then(() => ripple());
+      }
+      release(900);
+      return;
+    }
     if (!curLive || e.isTrusted) return; // a person's own click: their real mouse is already there
     // A click on an option's <label> makes the browser click its radio too: one click, one ripple.
     if (Date.now() - lastClick.at < 160 && lastClick.label && lastClick.label.control === e.target) return;
@@ -440,8 +467,10 @@
     const near = curAim && Math.hypot(curAim.x - (x + window.scrollX), curAim.y - (y + window.scrollY)) < 30;
     if (!near) curTo(x, y);
     if (still()) return;
-    arrive(700).then(() => {
-      if (!cur || !curLive) return;
+    arrive(700).then(ripple);
+  }
+  function ripple() {
+      if (!cur || !curLive || !curAim) return;
       cur.classList.add("jw-cur-press");
       clearTimeout(pressTimer);
       pressTimer = setTimeout(() => cur && cur.classList.remove("jw-cur-press"), 140);
@@ -451,7 +480,6 @@
       ring.style.top = `${curAim.y}px`;
       document.documentElement.appendChild(ring);
       setTimeout(() => ring.remove(), 460);
-    });
   }
   function curShow(el, want) {
     if (!CURSOR_ON) return;
@@ -479,10 +507,10 @@
     let curHideTimer = 0;
     // opts.answer: what is about to be chosen ("No", "F-1 OPT"), so the pointer heads for that option at once.
     focus = function (el, text, opts) { clearTimeout(curHideTimer); f0(el, text, opts); if (el) curShow(el, opts?.answer); };
-    hide = function (delay = 350) { h0(delay); clearTimeout(curHideTimer); curHideTimer = setTimeout(curHide, delay); };
+    hide = function (delay = 350) { h0(delay); clearTimeout(curHideTimer); if (!curHold) curHideTimer = setTimeout(curHide, delay); };
   }
 
-  window.__jwHL = { focus, mark, hide, glide, settled, arrive };
+  window.__jwHL = { focus, mark, hide, glide, settled, arrive, hold, release, cursorOn: CURSOR_ON };
 
   // ── The check before Submit ─────────────────────────────────────────────
   // One pass, top to bottom (2026-12-05). After the fill, the old checks
@@ -608,7 +636,7 @@
     if (a && a !== document.body && (!block || block.contains(a) || a.closest?.("[role=listbox]"))) { try { a.blur(); } catch (_) { /* gone */ } }
   }
 
-  async function runCheck({ items = [], say = () => {}, submit = null, maxRescues = 8, submitLabel = "Ready to submit" } = {}) {
+  async function runCheck({ items = [], say = () => {}, submit = null, maxRescues = 8, submitLabel = "Ready to submit", holdAtSubmit = false } = {}) {
     if (!ensure()) return [];
     // Page order, top to bottom, whatever order the answers came in.
     const list = items.filter((i) => i.block?.isConnected).sort((a, b) => (a.block === b.block ? 0 : a.block.compareDocumentPosition(b.block) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
@@ -704,6 +732,7 @@
         await pause(300);
         mark(true, submitLabel);
         await pause(350);
+        if (holdAtSubmit) window.__jwHL.hold(btn); // auto-apply presses it next: the pointer waits on it
       }
     } finally {
       hide(600);

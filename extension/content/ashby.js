@@ -1670,7 +1670,7 @@
     // A parked question with no field on the page to walk to (rare): the AI first.
     const leftovers = pkg.review.filter((r) => !r.path && r.label && !items.some((i) => i.label === r.label)).map((r) => r.label);
     for (const l of leftovers.slice(0, 3)) { showOverlay(`🤖 JobWatch is asking AI how to finish: ${l}`); await rescueOne(l); }
-    const checked = V ? await V.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ashbySubmitButton, maxRescues: 10 - Math.min(3, leftovers.length) }) : [];
+    const checked = V ? await V.run({ items, say: (t) => window.__jwNotify.show(`JobWatch: ${t}`, "working"), submit: ashbySubmitButton, maxRescues: 10 - Math.min(3, leftovers.length), holdAtSubmit: !!AUTO }) : [];
     console.log("[JobWatch] check before Submit:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
     after = await scanNow().then((x) => (x.length ? x : after));
     boardErrors = await errorsNow();

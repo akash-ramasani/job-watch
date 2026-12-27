@@ -75,7 +75,8 @@
     if (page.running) return page.running;
     if (page.recorded) return { status: "submitted", note: "" };
     page.running = submitFlowOnce(b);
-    try { return await page.running; } finally { page.running = null; }
+    // However it ended (submitted, or stopped for the person): the cursor waiting on Submit lets go.
+    try { return await page.running; } finally { page.running = null; window.__jwHL?.release?.(900); }
   };
 
   async function submitFlowOnce(b) {
@@ -187,7 +188,16 @@
       if (emptyNow.length) { const btn1 = b.button(); if (btn1) { glide(btn1); await sleep(400); } }
     }
     let last = { errs: [], formSaid: "" };
-    const press = async (btn) => { glide(btn); await sleep(250); await safe(() => b.beforeClick?.(), null); btn.click(); };
+    // Ashby and Greenhouse: the agent cursor goes to Submit (it is usually waiting there) and presses it (highlight.js).
+    const press = async (btn) => {
+      glide(btn);
+      const hl = window.__jwHL;
+      if (hl?.cursorOn) { hl.focus(btn, "Submitting", { noReveal: true }); hl.hold(btn); }
+      await sleep(250);
+      if (hl?.cursorOn) await safe(() => hl.arrive(), null);
+      await safe(() => b.beforeClick?.(), null);
+      btn.click();
+    };
 
     /** Watch after a press: { done } | { stop, note } | { errs } */
     async function watch() {
