@@ -4,6 +4,11 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Bain & Company feed, Dec 27:** `https://careers.bain.com/jobs/SearchJobs/` (avature). Bain's own job search API
+  refuses direct calls; its jobs live on an Avature "folder" site, now read by the Avature reader (article--result rows,
+  10 a page, FolderDetail fields, "Description & Requirements", posted day from JSON-LD). All 228 Bain jobs are read;
+  the US filter and job-type scoring replace the link's filters (tech work area, US offices, full-time). Autofill runs on
+  careers.bain.com (extension 1.12.189). No Bain tech job was posted Dec 21-26, so the week's backfill added none.
 - **Follow-up questions on Ashby, Dec 27 (extension 1.12.184, functions):** Ocrolus's sponsorship "Yes" opens
   "Current visa type" (required), and F-1 OPT then "Visa expiration date" (a calendar), "Extension available", "First
   visa or extension" (optional). They are not in Ashby's public schema and were not on the page when it was read, so
