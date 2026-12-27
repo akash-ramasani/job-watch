@@ -668,26 +668,41 @@ const ADAPTERS = {
       if (!u) return null;
       const m = u.pathname.match(/^\/(jobs|careers)(\/|$)/i);
       if (!m) return null;
-      if (!/\.avature\.net$/i.test(u.hostname) && !/SearchJobs|JobDetail/i.test(u.pathname)) return null;
+      if (!/\.avature\.net$/i.test(u.hostname) && !/SearchJobs|JobDetail|FolderDetail/i.test(u.pathname)) return null;
       const base = `${u.origin}/${m[1]}`;
-      return { slug: u.hostname, base, careerUrl: base };
+      // A company's own host (careers.bain.com) is only known as Avature by its /SearchJobs path: keep it in the URL.
+      return { slug: u.hostname, base, careerUrl: /\.avature\.net$/i.test(u.hostname) ? base : `${base}/SearchJobs/` };
     },
     adapter(parsed, h) {
-      const PAGE = 50;
+      // Two Avature layouts: the job list (listSingleColumnItem, jobRecordsPerPage/jobOffset, JobDetail pages) and the
+      // "folder" list Bain uses (article--result, folderRecordsPerPage/folderOffset, FolderDetail pages, 10 a page
+      // whatever is asked, 2026-12-27). Both paging pairs go on every request; the page size is what the first page held.
+      let pageSize = 50;
       return {
-        pageSize: PAGE,
+        get pageSize() { return pageSize; },
         fetchPage: async (offset) => {
-          const html = await getText(`${parsed.base}/SearchJobs/?jobRecordsPerPage=${PAGE}&jobOffset=${offset}`);
+          const html = await getText(`${parsed.base}/SearchJobs/?jobRecordsPerPage=50&jobOffset=${offset}&folderRecordsPerPage=50&folderOffset=${offset}`);
           const rows = [];
+          const push = (hrefRaw, titleHtml, misc) => {
+            const href = decodeEntities(hrefRaw);
+            const id = (href.match(/\/(\d+)\/?(?:[?#].*)?$/) || [])[1];
+            if (!id || rows.some((r) => r.id === id)) return;
+            const loc = misc.find((x) => h.looksUS(x) || /,\s*[A-Z][a-z]+/.test(x)) || misc.find((x) => !/requisition|job id|posted/i.test(x)) || null;
+            rows.push({ id, ageDays: null, looksUS: loc ? h.looksUS(loc) : true, raw: { id, href, title: textOf(titleHtml), misc, loc } });
+          };
           for (const m of html.matchAll(/<li class="listSingleColumnItem">([\s\S]*?)<\/li>/g)) {
             const a = m[1].match(/class="listSingleColumnItemTitle"[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
             if (!a) continue;
-            const href = decodeEntities(a[1]);
-            const id = (href.match(/\/(\d+)\/?$/) || [])[1];
-            const misc = [...m[1].matchAll(/class="listSingleColumnItemMiscDataItem"[^>]*>([\s\S]*?)<\/span>/g)].map((x) => textOf(x[1])).filter(Boolean);
-            const loc = misc.find((x) => h.looksUS(x) || /,\s*[A-Z][a-z]+/.test(x)) || null;
-            rows.push({ id, ageDays: null, looksUS: loc ? h.looksUS(loc) : true, raw: { id, href, title: textOf(a[2]), misc, loc } });
+            push(a[1], a[2], [...m[1].matchAll(/class="listSingleColumnItemMiscDataItem"[^>]*>([\s\S]*?)<\/span>/g)].map((x) => textOf(x[1])).filter(Boolean));
           }
+          for (const m of html.matchAll(/<article class="article article--result">([\s\S]*?)<\/article>/g)) {
+            const a = m[1].match(/article__header__text__title[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+            if (!a) continue;
+            const sub = (m[1].match(/class="article__header__text__subtitle"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || "";
+            const spans = [...sub.matchAll(/<span[^>]*>([\s\S]*?)<\/span>/g)].map((x) => textOf(x[1])).filter(Boolean);
+            push(a[1], a[2], spans.length ? [spans.join(", ")] : []);
+          }
+          if (offset === 0 && rows.length) pageSize = rows.length;
           const total = Number((textOf(html).match(/(\d+)\s+(?:jobs|results|positions)/i) || [])[1]) || undefined;
           return { rows, total };
         },
@@ -700,6 +715,8 @@ const ADAPTERS = {
       const meta = {};
       const req = (list.misc || []).find((x) => /requisition number/i.test(x));
       if (req) meta["Req ID"] = req.replace(/.*:\s*/, "");
+      if (!loc.length && detail?.place) loc.push(detail.place);
+      if (detail?.empType) meta["Employment Type"] = detail.empType;
       return { title: list.title || detail?.title || null, jobUrl: list.href || `${parsed.base}/JobDetail/${id}`, locParts: loc, us: loc.length ? h.looksUS(loc[0]) : true, remote: /remote/i.test(loc.join(" ")), postedDay: detail?.postedDay || null, meta, html: detail?.html || "" };
     },
     async description(parsed, id) { return (await avatureDetail(`${parsed.base}/JobDetail/${id}`))?.html || null; },
@@ -1105,13 +1122,30 @@ async function avatureDetail(url) {
     const k = textOf(m[1]).replace(/:$/, "");
     if (k) fields[k] = m[2];
   }
-  const postedDay = toIsoDay(textOf(fields["Date Posted"] || fields["Posted"] || ""));
+  // The folder layout (Bain): <div class="article__content__view__field__label">Job ID</div><div class="…__value">…</div>
+  for (const m of html.matchAll(/class="article__content__view__field__label"[^>]*>([\s\S]*?)<\/div>\s*<div class="article__content__view__field__value"[^>]*>([\s\S]*?)<\/div>/g)) {
+    const k = textOf(m[1]).replace(/:$/, "");
+    if (k && !fields[k]) fields[k] = m[2];
+  }
+  const ld = ldJobPosting(html);
+  const postedDay = toIsoDay(textOf(fields["Date Posted"] || fields["Posted"] || "")) || toIsoDay(ld?.datePosted || "");
   // Accordion sections: <h3 class="js-accordion__header">Heading</h3><div class="jobDetailDescription …">body</div>
   const main = [...html.matchAll(/<h3 class="js-accordion__header"[^>]*>([\s\S]*?)<\/h3>\s*<div[^>]*class="jobDetailDescription[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/g)]
     .map((m) => `<p><b>${textOf(m[1])}</b></p>${m[2]}`).join("\n");
   const sections = Object.entries(fields).filter(([k]) => !/date|requisition|location|posted|^$/i.test(k)).map(([k, v]) => `<p><b>${k}</b></p>${v}`).join("\n");
   const title = textOf((html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [])[1] || "");
-  return { postedDay, html: [main, sections].filter((x) => textOf(x)).join("\n"), title: title || null };
+  // The folder layout's own sections ("Description & Requirements"), each an <article class="article article--details">;
+  // "General Information" is the fields above (title, id, area, type, place), not the description.
+  const folder = [...html.matchAll(/<article class="article article--details[^"]*">([\s\S]*?)<\/article>/g)].map((m) => {
+    const head = textOf((m[1].match(/article__header__text__title[^>]*>([\s\S]*?)<\/h3>/) || [])[1] || "");
+    if (!head || /general information/i.test(head)) return "";
+    const i = m[1].indexOf('class="article__content__view__field__value"');
+    const inner = i < 0 ? "" : m[1].slice(m[1].indexOf(">", i) + 1).replace(/(\s*<\/div>)+\s*$/, "");
+    return textOf(inner) ? `<p><b>${head}</b></p>${inner}` : "";
+  }).filter(Boolean).join("\n");
+  const ldDesc = ld?.description ? String(ld.description) : "";
+  const body = textOf(main) ? [main, sections].filter((x) => textOf(x)).join("\n") : textOf(folder) ? folder : [ldDesc, sections].filter((x) => textOf(x)).join("\n");
+  return { postedDay, html: body, title: title || ld?.title || null, place: textOf(fields["Location(s)"] || fields["Location"] || "") || null, empType: textOf(fields["Employment Type"] || "") || null };
 }
 
 async function breezyDetail(url) {
