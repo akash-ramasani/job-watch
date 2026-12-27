@@ -253,6 +253,184 @@
     await settled();
   }
 
+  // ── The agent cursor (Ashby and Greenhouse, 2026-12-27) ─────────────────
+  // A pointer, like an agent driving the browser, that glides to the field
+  // being filled, follows the text as it is typed and ripples on each click.
+  // It only watches: the fill code is unchanged. It reads the same events the
+  // page sees (input and click, dispatched by the MAIN-world helpers), so
+  // every control the helpers touch moves it. Pointer events pass through.
+  // Other boards keep the outline alone until they get it too.
+  const CURSOR_ON = /(^|\.)ashbyhq\.com$|(^|\.)greenhouse\.io$/i.test(location.hostname);
+  const CURSOR_CSS = `
+    #jw-cur { position: absolute; top: 0; left: 0; z-index: 2147483647; pointer-events: none; opacity: 0;
+      transition: opacity 180ms cubic-bezier(.33,1,.68,1); will-change: transform, opacity; }
+    #jw-cur.jw-cur-on { opacity: 1; }
+    #jw-cur svg { display: block; width: 22px; height: 22px; filter: drop-shadow(0 2px 4px rgba(8,5,3,0.28));
+      transform-origin: 3px 2px; transition: transform 120ms cubic-bezier(.33,1,.68,1); }
+    #jw-cur.jw-cur-press svg { transform: scale(0.82); }
+    #jw-cur-tag { position: absolute; left: 18px; top: 18px; white-space: nowrap; padding: 2px 7px;
+      background: #080503; color: #fafaf9; font: 500 10px/16px 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
+    #jw-cur-tag::after { content: ""; display: none; width: 6px; height: 10px; margin-left: 4px; vertical-align: -1px;
+      background: currentColor; animation: jw-cur-blink 0.9s steps(1) infinite; }
+    #jw-cur.jw-cur-typing #jw-cur-tag::after { display: inline-block; }
+    .jw-cur-ripple { position: absolute; z-index: 2147483646; pointer-events: none; width: 28px; height: 28px;
+      margin: -14px 0 0 -14px; border-radius: 50%; border: 2px solid rgba(8,5,3,0.55); background: rgba(8,5,3,0.08);
+      animation: jw-cur-ripple 420ms cubic-bezier(.33,1,.68,1) forwards; }
+    @keyframes jw-cur-ripple { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+    @keyframes jw-cur-blink { 50% { opacity: 0; } }
+  `;
+  const CUR_STIFF = 300, CUR_DAMP = 2 * Math.sqrt(300) * 0.95;
+  let cur = null, curTag = null, curRaf = 0, curLast = 0, curAim = null, curLive = false, typingTimer = 0, pressTimer = 0;
+  const cpos = { x: 0, y: 0 }, cvel = { x: 0, y: 0 };
+  const still = () => REDUCED || document.hidden;
+
+  function curEnsure() {
+    if (cur && cur.isConnected) return true;
+    const host = document.documentElement;
+    if (!host) return false;
+    if (!document.getElementById("jw-cur-style")) {
+      const s = document.createElement("style");
+      s.id = "jw-cur-style";
+      s.textContent = CURSOR_CSS;
+      (document.head || host).appendChild(s);
+    }
+    cur = document.createElement("div");
+    cur.id = "jw-cur";
+    cur.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2 L3 19.5 L7.8 15.2 L11 22 L14 20.6 L10.9 14 L17.5 14 Z" fill="#080503" stroke="#fafaf9" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    curTag = document.createElement("span");
+    curTag.id = "jw-cur-tag";
+    curTag.textContent = "JobWatch";
+    cur.appendChild(curTag);
+    host.appendChild(cur);
+    return true;
+  }
+  function curPaint() { cur.style.transform = `translate3d(${cpos.x.toFixed(2)}px, ${cpos.y.toFixed(2)}px, 0)`; }
+  function curTick(now) {
+    curRaf = 0;
+    if (!cur || !curAim) return;
+    if (still()) { Object.assign(cpos, curAim); cvel.x = cvel.y = 0; curPaint(); return; }
+    const dt = Math.min(0.034, Math.max(0.001, (now - (curLast || now)) / 1000)) || 0.016;
+    curLast = now;
+    let moving = false;
+    for (const k of ["x", "y"]) {
+      const a = CUR_STIFF * (curAim[k] - cpos[k]) - CUR_DAMP * cvel[k];
+      cvel[k] += a * dt;
+      cpos[k] += cvel[k] * dt;
+      if (Math.abs(curAim[k] - cpos[k]) > 0.3 || Math.abs(cvel[k]) > 2) moving = true;
+    }
+    if (!moving) { Object.assign(cpos, curAim); cvel.x = cvel.y = 0; curLast = 0; curPaint(); return; }
+    curPaint();
+    curRaf = requestAnimationFrame(curTick);
+  }
+  /** Send the pointer to a page point (viewport coordinates). */
+  function curTo(vx, vy) {
+    if (!CURSOR_ON || !curEnsure()) return;
+    const p = { x: vx + window.scrollX, y: vy + window.scrollY };
+    const first = !cur.classList.contains("jw-cur-on");
+    curAim = p;
+    if (first) {
+      // Enter from a little up and to the left of the first field, not from the page corner.
+      Object.assign(cpos, still() ? p : { x: p.x - 120, y: p.y - 70 }); cvel.x = cvel.y = 0; curPaint();
+      cur.classList.add("jw-cur-on");
+    }
+    if (!curRaf) curRaf = requestAnimationFrame(curTick);
+  }
+  /** The control inside a question block the pointer should go to. */
+  function controlIn(el) {
+    if (!el) return null;
+    if (el.matches?.("input, textarea, select, button, [role=combobox]")) return el;
+    for (const c of el.querySelectorAll("input:not([type=hidden]):not([type=file]), textarea, select, [role=combobox], button, label[for]")) {
+      const r = c.getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) return c;
+    }
+    return null;
+  }
+  function curToEl(el) {
+    const c = controlIn(el) || el;
+    const r = c.getBoundingClientRect();
+    if (!r.width && !r.height) return;
+    curTo(r.left + Math.min(28, r.width / 2), r.top + Math.min(r.height / 2, 22));
+  }
+  // Text width, for keeping the pointer at the end of what has been typed.
+  let measureCtx = null;
+  function textWidth(node, text) {
+    try {
+      measureCtx = measureCtx || document.createElement("canvas").getContext("2d");
+      const cs = getComputedStyle(node);
+      measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      return measureCtx.measureText(text).width;
+    } catch (_) { return text.length * 7; }
+  }
+  function onInput(e) {
+    const n = e.target;
+    if (!curLive || !n || !(n.tagName === "INPUT" || n.tagName === "TEXTAREA") || n.type === "file" || n.type === "checkbox" || n.type === "radio") return;
+    const r = n.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const cs = getComputedStyle(n);
+    const padL = parseFloat(cs.paddingLeft) || 8, padR = parseFloat(cs.paddingRight) || 8, padT = parseFloat(cs.paddingTop) || 6;
+    const inner = Math.max(20, r.width - padL - padR);
+    const w = textWidth(n, String(n.value || ""));
+    let x, y;
+    if (n.tagName === "TEXTAREA") {
+      const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 14) * 1.4;
+      const line = Math.floor(w / inner);
+      x = r.left + padL + (w % inner);
+      y = Math.min(r.bottom - 8, r.top + padT + line * lh + lh * 0.6);
+    } else {
+      x = r.left + padL + Math.min(w, inner);
+      y = r.top + r.height / 2;
+    }
+    curTo(x + 2, y + 2);
+    cur.classList.add("jw-cur-typing");
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => cur && cur.classList.remove("jw-cur-typing"), 450);
+  }
+  function onClick(e) {
+    if (!curLive || e.isTrusted) return; // a person's own click: their real mouse is already there
+    const t = e.target;
+    if (!t || !t.getBoundingClientRect || t === document.body || t === document.documentElement) return;
+    const r = t.getBoundingClientRect();
+    if (!r.width || !r.height || r.width > window.innerWidth * 0.9) return;
+    const x = r.left + Math.min(r.width / 2, 40), y = r.top + r.height / 2;
+    curTo(x, y);
+    if (still()) return;
+    cur.classList.add("jw-cur-press");
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => cur && cur.classList.remove("jw-cur-press"), 140);
+    const ring = document.createElement("div");
+    ring.className = "jw-cur-ripple";
+    ring.style.left = `${x + window.scrollX}px`;
+    ring.style.top = `${y + window.scrollY}px`;
+    document.documentElement.appendChild(ring);
+    setTimeout(() => ring.remove(), 460);
+  }
+  function curShow(el) {
+    if (!CURSOR_ON) return;
+    if (!curLive) {
+      curLive = true;
+      document.addEventListener("input", onInput, true);
+      document.addEventListener("click", onClick, true);
+    }
+    curToEl(el);
+  }
+  function curHide() {
+    if (!curLive) return;
+    curLive = false;
+    document.removeEventListener("input", onInput, true);
+    document.removeEventListener("click", onClick, true);
+    if (curRaf) cancelAnimationFrame(curRaf);
+    curRaf = 0; curLast = 0;
+    if (cur) cur.classList.remove("jw-cur-on", "jw-cur-typing", "jw-cur-press");
+  }
+  {
+    // Hook the outline's moves: wherever it goes, the pointer goes.
+    const f0 = focus, h0 = hide;
+    let curHideTimer = 0;
+    focus = function (el, text, opts) { clearTimeout(curHideTimer); f0(el, text, opts); if (el) curShow(el); };
+    hide = function (delay = 350) { h0(delay); clearTimeout(curHideTimer); curHideTimer = setTimeout(curHide, delay); };
+  }
+
   window.__jwHL = { focus, mark, hide, glide, settled };
 
   // ── The check before Submit ─────────────────────────────────────────────

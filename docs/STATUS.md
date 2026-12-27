@@ -4,6 +4,11 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Agent cursor on Ashby and Greenhouse, Dec 27 (extension 1.12.183):** a pointer labelled "JobWatch" glides to each
+  field with the outline, follows the end of the text as it is typed and ripples on every click the fill makes
+  (`content/highlight.js`, watching the page's input and click events; the fill code is unchanged). Typing is now
+  character by character when the tab is on screen (up to 40 keystrokes, about half a second a field,
+  `lib/wait-main.js __jwTypePlan`); a hidden tab still types in 6 pieces. Other boards: turn it on with `CURSOR_ON`.
 - **Every matched job is applied to; only the same posting is skipped, Dec 27:** Salesforce "Software Engineer"
   JR373412 (New York, scored 100 on Dec 21) was never applied to: the queue skipped it as "applied: role", the
   "Software Engineer" JR371805 (San Francisco) having been submitted Dec 11. The owner: "its okay even if it applies

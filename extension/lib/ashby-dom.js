@@ -150,10 +150,10 @@
     // In a few steps, whatever the length. A pause in a hidden tab is a round trip to the extension (about 0.1 s,
     // content/wake.js), so one pause per character made a 27-character email take 3 s and a 500-character answer
     // 54 s (2026-12-10); the page still sees the text arrive in pieces, each an input event.
-    const size = Math.max(1, Math.ceil(text.length / TYPE_STEPS));
-    for (let i = size; i < text.length + size; i += size) {
+    const plan = window.__jwTypePlan ? window.__jwTypePlan(text.length) : { size: Math.max(1, Math.ceil(text.length / TYPE_STEPS)), pause: TYPE_PAUSE_MS };
+    for (let i = plan.size; i < text.length + plan.size; i += plan.size) {
       setNativeValue(node, text.slice(0, i));
-      await sleep(TYPE_PAUSE_MS);
+      await sleep(plan.pause);
     }
   }
   async function fillText(path, value) {

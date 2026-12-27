@@ -3131,8 +3131,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // In a few steps, whatever the length. A pause in a hidden tab is a round trip to the extension (about
           // 0.1 s, content/wake.js), so one pause per character made a 27-character email take 3 s (2026-12-10);
           // the page still sees the text arrive in pieces, each an input event.
-          const size = Math.max(1, Math.ceil(text.length / 6));
-          for (let i = size; i < text.length + size; i += size) { set(text.slice(0, i)); await sleep(20); }
+          // On screen: character by character (lib/wait-main.js __jwTypePlan, the agent-cursor look, 2026-12-27).
+          const plan = window.__jwTypePlan ? window.__jwTypePlan(text.length) : { size: Math.max(1, Math.ceil(text.length / 6)), pause: 20 };
+          for (let i = plan.size; i < text.length + plan.size; i += plan.size) { set(text.slice(0, i)); await sleep(plan.pause); }
           node.dispatchEvent(new Event("change", { bubbles: true }));
           await sleep(120);
           node.dispatchEvent(new Event("blur", { bubbles: true }));
