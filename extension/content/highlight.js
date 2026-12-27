@@ -339,15 +339,18 @@
     }
     if (!curRaf) curRaf = requestAnimationFrame(curTick);
   }
-  /** The control inside a question block the pointer should go to. */
+  /** Where the pointer goes when a question starts: its box when it has one to type in (the typing then pulls it along
+   *  the text); for a choice (Yes / No, radios, checkboxes) the question's title, since which option is not known yet:
+   *  the helper's click on the chosen option then moves it there with a ripple. (It went to the first button, "Yes",
+   *  and then jumped to "No", 2026-12-27.) */
+  const seen = (c) => { const r = c.getBoundingClientRect(); return r.width > 4 && r.height > 4; };
   function controlIn(el) {
     if (!el) return null;
     if (el.matches?.("input, textarea, select, button, [role=combobox]")) return el;
-    for (const c of el.querySelectorAll("input:not([type=hidden]):not([type=file]), textarea, select, [role=combobox], button, label[for]")) {
-      const r = c.getBoundingClientRect();
-      if (r.width > 4 && r.height > 4) return c;
-    }
-    return null;
+    const box = [...el.querySelectorAll("input[type=text], input[type=email], input[type=tel], input[type=url], input[type=number], input:not([type]), textarea, select, [role=combobox]")].find(seen);
+    if (box) return box;
+    const title = [...el.querySelectorAll(".ashby-application-form-question-title, legend, label, h3, h4")].find(seen);
+    return title || [...el.querySelectorAll("button, input:not([type=hidden]):not([type=file])")].find(seen) || null;
   }
   function curToEl(el) {
     const c = controlIn(el) || el;
@@ -386,8 +389,12 @@
     }
     curTo(x + 2, y + 2);
   }
+  let lastClick = { at: 0, label: null };
   function onClick(e) {
     if (!curLive || e.isTrusted) return; // a person's own click: their real mouse is already there
+    // A click on an option's <label> makes the browser click its radio too: one click, one ripple.
+    if (Date.now() - lastClick.at < 160 && lastClick.label && lastClick.label.control === e.target) return;
+    lastClick = { at: Date.now(), label: e.target?.closest?.("label") || null };
     const t = e.target;
     if (!t || !t.getBoundingClientRect || t === document.body || t === document.documentElement) return;
     const r = t.getBoundingClientRect();
