@@ -102,7 +102,7 @@ function mockDb(data, coll) {
   return { collection: (c) => ref(c) };
 }
 
-test("queue: one entry per role (company + title), none for a role already filled elsewhere, feeds from feedList", async () => {
+test("queue: every copy of a title is its own job (2026-12-27), feeds from feedList", async () => {
   const { buildQueue } = require("../lib/apply/autoApply.cjs");
   const gh = (id, ext, title, company, loc, day) => ({ id, source: "greenhouse", companyKey: "f1", externalId: ext, title, companyName: company, locationName: loc, jobUrl: "", sourceUpdatedTs: `2026-12-0${day}T12:00:00Z`, fam: ["software"] });
   const jobs = [
@@ -130,9 +130,8 @@ test("queue: one entry per role (company + title), none for a role already fille
   };
   const q = await buildQueue(mockDb(data, coll), "U", { adminUid: "A" });
   const ids = q.map((j) => j.jobId);
-  assert.equal(ids.filter((id) => ["a1", "a2", "a3"].includes(id)).length, 1, ids.join());
-  assert.ok(ids.includes("a4"));
-  assert.ok(!ids.includes("b1"));
+  // The owner, 2026-12-27: apply to every matched job; the same title in three cities is three applications.
+  for (const id of ["a1", "a2", "a3", "a4", "b1"]) assert.ok(ids.includes(id), `${id}: ${ids.join()}`);
   assert.ok(!ids.includes("c1"));
   assert.ok(q.every((j) => !("roleKey" in j)));
 });

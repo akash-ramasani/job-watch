@@ -115,7 +115,7 @@ test("old, unsupported, unrelated, hidden, applied and out-of-area jobs are not 
       "greenhouse|f1|rescored": scoreDoc(65, { scoredAt: ago(6 * DAY) }),
       "greenhouse|f1|hidden": scoreDoc(92), "greenhouse|f1|abroad": scoreDoc(91), "greenhouse|f9|archived": scoreDoc(90),
       "greenhouse|f1|visa": scoreDoc(89), // asks for citizenship; the person needs sponsorship
-      "greenhouse|f1|role": scoreDoc(88), // the same role was sent under another posting
+      "greenhouse|f1|role": scoreDoc(88), // the same title was sent under another posting: still applied to
       // Scored for another set of job types and never by the AI since: not related.
       "greenhouse|f1|sales": scoreDoc(87, { fit: { version: 2, roleFit: "different" } }),
       "greenhouse|f1|applied": scoreDoc(86), // applied to by id: no read
@@ -128,10 +128,11 @@ test("old, unsupported, unrelated, hidden, applied and out-of-area jobs are not 
   });
   const why = {};
   const q = await buildQueue(db, "U", { adminUid: "A", locationOk: (name) => !/Bulgaria/.test(name), onSkip: (id, w) => { why[id] = w; } });
-  assert.deepEqual(ids(q), ["greenhouse|f1|good", "greenhouse|f1|kept", "greenhouse|f1|rescored"]);
+  // "role" (Staff Engineer at Dup, sent under another posting) is applied to again since 2026-12-27.
+  assert.deepEqual(ids(q), ["greenhouse|f1|role", "greenhouse|f1|good", "greenhouse|f1|kept", "greenhouse|f1|rescored"]);
   assert.deepEqual(why, {
     "greenhouse|f1|hidden": "hidden company", "greenhouse|f1|abroad": "location", "greenhouse|f9|archived": "archived feed",
-    "greenhouse|f1|visa": "not related", "greenhouse|f1|role": "applied: role",
+    "greenhouse|f1|visa": "not related",
   });
   // 13 scores at 60+ scanned; job docs read: all but sales, applied and other.
   assert.equal(db.reads.query["users/U/jobScores"], 13);
@@ -249,7 +250,7 @@ test("company cap: a retry of an application already started is never blocked, a
   assert.deepEqual(ids(q), ["retry|greenhouse|acme|t2", "retry|greenhouse|acme|t1", "db-90", "wm-75"]);
 });
 
-test("company cap applies to jobs from outside the lists too, after one entry per role", async () => {
+test("company cap applies to jobs from outside the lists too; two copies of one title are two jobs", async () => {
   const db = world({
     listed: [gh("l-70", "Backend Engineer", "Affirm", { locationName: "New York, NY" }), gh("l-70b", "Backend Engineer", "Affirm", { locationName: "Remote - US" })],
     listedScores: { "l-70": { score: 70 }, "l-70b": { score: 70 } },
@@ -258,9 +259,9 @@ test("company cap applies to jobs from outside the lists too, after one entry pe
     prefs: { autoApplyPerCompany: 3 },
   });
   const q = await buildQueue(db, "U", { adminUid: "A" });
-  // The two copies of Backend Engineer are one role, so the three places go to 90, 80 and 70.
+  // The two copies of Backend Engineer are two jobs (2026-12-27), so the three places go to 90, 80 and one 70.
   assert.deepEqual(ids(q), ["greenhouse|f1|x90", "greenhouse|f1|x80", "l-70"]);
-  assert.deepEqual(q.stats.capped.companies, { Affirm: 1 });
+  assert.deepEqual(q.stats.capped.companies, { Affirm: 2 });
 });
 
 test("companyKeyOf reads a name as the role key does", () => {

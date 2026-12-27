@@ -325,13 +325,8 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   const archivedFeeds = new Set(); // archived on the Feeds page: no applications to its jobs
   for (const [id, f] of feedRows) { const s = feedSlug(f?.url); if (s) feedSlugs.set(id, s); if (f?.archivedAt) archivedFeeds.add(id); }
 
-  // Already applied: by job id, by form, and by company + title.
-  const applied = { ids: new Set(), forms: new Set(), roles: new Set() };
-  // The same role (company + title, ledger.roleKeyOf) already filled under
-  // another posting and stopped at Review or waiting on the person, or being
-  // filled right now: another location's copy of it is not a new application
-  // (FanDuel and Thumbtack were each applied to several times on Dec 4).
-  const pendingRoles = new Map(); // roleKey -> formKey
+  // Already applied: by job id and by form (this posting), nothing wider (2026-12-27).
+  const applied = { ids: new Set(), forms: new Set() };
   const nowMs = Date.now();
   for (const d of appsSnap.docs) {
     const a = d.data() || {};
@@ -340,10 +335,6 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     // (Review, the person, being filled now), which holds its place.
     if (a.status === "submitted" ? nowMs - (Date.parse(a.submittedAt || a.appliedAt || a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS
       : pending && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS) useSlot(a.companyName);
-    if (pending) {
-      const prk = ledger.openingKeyFor(a);
-      if (prk && !pendingRoles.has(prk)) pendingRoles.set(prk, String(a.formKey || d.id));
-    }
     // Dismissed: the person (or the clean-up) gave up on it; never queued again.
     // Except one dismissed only for its score ("match score 55 is below 60",
     // "top matches only"): it comes back when its score now meets the minimum,
@@ -358,8 +349,6 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     if (a.status !== "submitted") continue;
     if (a.jobId) applied.ids.add(String(a.jobId));
     if (a.formKey) applied.forms.add(String(a.formKey));
-    const rk = ledger.openingKeyFor(a);
-    if (rk) applied.roles.add(rk);
   }
 
   const seen = new Set();
@@ -410,10 +399,11 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     if (!applyUrl) return no("no apply URL");
     const key = ledger.formKeyFromUrl(applyUrl);
     if (key && (applied.forms.has(key.formKey) || (key.altKey && applied.forms.has(key.altKey)))) { st.applied++; return no("applied: form"); }
-    // Workday / Oracle: by the requisition id; elsewhere by company + title (ledger.openingKeyOf).
-    const rk = ledger.openingKeyOf(board, j.companyName, j.title, j.externalId);
-    if (rk && applied.roles.has(rk)) { st.applied++; return no("applied: role"); }
-    if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "") && pendingRoles.get(rk) !== (key?.altKey || key?.formKey || "")) { st.applied++; return no("role waiting under another posting"); }
+    // Only this posting already sent stops it (by job id or form, above): the
+    // same title at the same company under another id, another city's copy or
+    // a re-post, is applied to as well (owner, 2026-12-27: "Apply all matched
+    // jobs", applying twice is fine). Before: company + title, then the
+    // requisition id on Workday and Oracle.
     // When the job came out: its first publication when the board gives one (Greenhouse's date moves on every
     // edit), else the board's date, or when JobWatch first saw it if that is earlier.
     const ms = msOf;
@@ -428,7 +418,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     out.push({
       jobId: j.id, source: board, applyUrl,
       title: j.title || "", companyName: j.companyName || "", externalId: String(j.externalId || ""),
-      locationName: j.locationName || "", postedAt, seenAt, score, roleKey: rk, updatedAt: ms(j.sourceUpdatedTs) || 0, ...(fresh ? { fresh: true } : {}), ...(test ? { test: true } : {}),
+      locationName: j.locationName || "", postedAt, seenAt, score, updatedAt: ms(j.sourceUpdatedTs) || 0, ...(fresh ? { fresh: true } : {}), ...(test ? { test: true } : {}),
       ...(isLate ? { backlog: true } : {}),
       ...(board === "workday" && !test && (submitAll || submitJobs.has(String(j.id))) ? { submit: true } : {}),
     });
@@ -477,27 +467,16 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
         if (k >= 0) { const [j] = out.splice(k, 1); (a.retryPriority ? first : out).push({ ...j, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}) }); }
         continue;
       }
-      const rk = ledger.openingKeyFor(a);
-      if (rk && applied.roles.has(rk)) continue;
       // A retry is never held back by the company's cap; it takes one of the
       // company's places unless it already holds one (counted above as waiting).
       const waiting = ["ready", "needs_attention"].includes(a.status) || (a.status === "in_progress" && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < IN_FLIGHT_MS);
       if (!(waiting && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS)) useSlot(a.companyName);
-      (a.retryPriority ? first : out).push({ roleKey: rk, jobId, source: board, applyUrl: a.retryApplyUrl, title: a.jobTitle || "", companyName: a.companyName || "", externalId: String(a.postingId || ""), locationName: "", postedAt: 0, score: typeof a.retryScore === "number" ? a.retryScore : -1, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}),
+      (a.retryPriority ? first : out).push({ jobId, source: board, applyUrl: a.retryApplyUrl, title: a.jobTitle || "", companyName: a.companyName || "", externalId: String(a.postingId || ""), locationName: "", postedAt: 0, score: typeof a.retryScore === "number" ? a.retryScore : -1, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}),
         ...(board === "workday" && (submitAll || submitJobs.has(String(a.jobId || ""))) ? { submit: true } : {}) });
     }
   }
   first.sort((a, b) => b.score - a.score);
   out.unshift(...first);
-  // One entry per role: the same title at the same company posted in several
-  // locations is one application. The first in queue order is kept (a
-  // retry, else the freshest / best match).
-  const roles = new Set();
-  for (let i = 0; i < out.length; i++) {
-    const rk = out[i].roleKey;
-    if (rk && roles.has(rk)) { if (typeof onSkip === "function") onSkip(out[i].jobId, "same role earlier in the queue"); out.splice(i--, 1); continue; }
-    if (rk) roles.add(rk);
-  }
   // The company cap: a company with `cap` applications in the window gets no
   // new one; with room for n, its n best matches stay (queue order breaks a
   // tie). Retries stay whatever the count.
@@ -523,7 +502,6 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     }
     if (drop.size) for (let i = out.length - 1; i >= 0; i--) if (drop.has(out[i])) out.splice(i, 1);
   }
-  for (const j of out) delete j.roleKey;
   stats.backlog.queued = out.filter((j) => j.backlog).length;
   const list = out.slice(0, test ? Math.max(1, Number(test.limit) || 60) : limit);
   stats.ashby.left = out.filter((j) => j.source === "ashby").length;

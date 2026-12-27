@@ -128,26 +128,15 @@ test("recordEvent: deterministic id, legacy record found by formKey, duplicate s
   assert.equal((await alreadyApplied(db, uid, "ashby|zed|p2")).docId, "legacy123");
 });
 
-test("role key: same company + title under a new posting id is a duplicate, unless forced", async () => {
+test("role key is still stored; the same company + title under a new posting id is a new application (2026-12-27)", async () => {
   assert.equal(roleKeyOf("Acme, Inc.", "Software Engineer II (Remote)"), "role|acme inc|software engineer ii");
   assert.equal(roleKeyOf("", "x"), "");
   const db = fakeDb();
-  // A pre-ledger record: no URL, only company + title, tagged by the backfill.
   db._store.set("users/u1/applications/1787763076311", { formKey: "legacy|1787763076311", roleKey: "role|acme|software engineer", status: "submitted", appliedAt: "2026-09-01T00:00:00.000Z", companyName: "Acme", jobTitle: "Software Engineer" });
   const ev = { event: "start", formKey: "ashby|acme|newpost", source: "ashby", org: "acme", postingId: "newpost", companyName: "Acme", jobTitle: "Software Engineer" };
   let r = await recordEvent(db, "u1", ev, new Date(T0));
-  assert.equal(r.duplicate, true);
-  assert.equal(r.reason, "same role");
-  assert.equal(r.submittedAt, "2026-09-01T00:00:00.000Z");
-  assert.equal(db._store.has("users/u1/applications/ashby|acme|newpost"), false);
-  // A different title at the same company is a new application.
-  r = await recordEvent(db, "u1", { ...ev, formKey: "ashby|acme|p3", postingId: "p3", jobTitle: "Staff Engineer" }, new Date(T0));
   assert.equal(r.duplicate, false);
-  assert.equal(db._store.get("users/u1/applications/ashby|acme|p3").roleKey, "role|acme|staff engineer");
-  // #jwforce: the person insists; the attempt is recorded and marked forced.
-  r = await recordEvent(db, "u1", { ...ev, force: true }, new Date(T1));
-  assert.equal(r.duplicate, false);
-  assert.equal(db._store.get("users/u1/applications/ashby|acme|newpost").forcedAt, T1);
+  assert.equal(db._store.get("users/u1/applications/ashby|acme|newpost").roleKey, "role|acme|software engineer");
   // Forcing a start on an already-submitted form keeps it submitted but counts the attempt.
   const sub = applyEvent({ status: "submitted", attempts: 1 }, { ...ev, force: true }, T2).patch;
   assert.equal(sub.status, "submitted");

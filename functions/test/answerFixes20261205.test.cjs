@@ -230,10 +230,9 @@ test("role key: records stored under the old key still match their own role, not
   // Stored before the fix: "(Backend)" was dropped from the key.
   db._store.set("users/u1/applications/old1", { formKey: "ashby|stripe|p1", roleKey: "role|stripe|software engineer", status: "submitted", appliedAt: "2026-11-01T00:00:00.000Z", companyName: "Stripe", jobTitle: "Software Engineer (Backend)" });
   const ev = { event: "start", source: "ashby", org: "stripe", companyName: "Stripe" };
-  // The same role re-posted: still a duplicate.
+  // The same role re-posted: a new application since 2026-12-27 (only the same form is a duplicate).
   let r = await recordEvent(db, "u1", { ...ev, formKey: "ashby|stripe|p2", postingId: "p2", jobTitle: "Software Engineer (Backend)" }, new Date("2026-12-05T00:00:00Z"));
-  assert.equal(r.duplicate, true);
-  assert.equal(r.docId, "old1");
+  assert.equal(r.duplicate, false);
   // A sibling role is a new application.
   r = await recordEvent(db, "u1", { ...ev, formKey: "ashby|stripe|p3", postingId: "p3", jobTitle: "Software Engineer (Frontend)" }, new Date("2026-12-05T00:00:00Z"));
   assert.equal(r.duplicate, false);

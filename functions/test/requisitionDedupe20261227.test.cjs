@@ -1,12 +1,12 @@
-// Duplicate check by requisition id, 2026-12-27: Salesforce's "Software Engineer"
+// Already applied = this posting only, 2026-12-27: Salesforce's "Software Engineer"
 // JR373412 (New York, scored 100) was never applied to, skipped as the
-// "Software Engineer" JR371805 (San Francisco) submitted on Dec 11. On Workday
-// and Oracle the posting id names the opening, so the id decides there (owner:
-// "why dont you ID if it is there?"); other boards still go by company + title.
+// "Software Engineer" JR371805 (San Francisco) submitted on Dec 11. The owner:
+// "Apply all matched jobs", applying twice is fine. Only the same job id or form
+// stops a job now.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildQueue } = require("../lib/apply/autoApply.cjs");
-const { openingKeyOf, openingKeyFor, recordEvent } = require("../lib/apply/ledger.cjs");
+const { recordEvent } = require("../lib/apply/ledger.cjs");
 
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -58,21 +58,9 @@ const wd = (req, title, loc) => ({ id: `workday|sf|${req.toLowerCase()}`, source
   jobUrl: `https://salesforce.wd12.myworkdayjobs.com/External_Career_Site/job/${loc.replace(/\W+/g, "-")}/${title.replace(/\W+/g, "-")}_${req}`, sourceUpdatedTs: ago(5 * HOUR), fam: ["software"] });
 const sent = (req, title, extra = {}) => [`workday|salesforce|${req}`, { status: "submitted", source: "workday", postingId: req, formKey: `workday|salesforce|${req}`, companyName: "Salesforce", jobTitle: title, submittedAt: ago(10 * DAY), ...extra }];
 
-test("opening key: the requisition id on Workday and Oracle, company + title elsewhere", () => {
-  assert.equal(openingKeyOf("workday", "Salesforce", "Software Engineer", "JR373412"), "req|workday|salesforce|jr373412");
-  assert.equal(openingKeyOf("workday", "Salesforce", "Software Engineer", "JR361091-1"), "req|workday|salesforce|jr361091");
-  assert.equal(openingKeyOf("oracle", "Citizens", "Engineer", "50560"), "req|oracle|citizens|50560");
-  assert.equal(openingKeyOf("greenhouse", "Acme", "Software Engineer (Remote)", "123"), "role|acme|software engineer");
-  assert.equal(openingKeyOf("workday", "Salesforce", "Software Engineer", ""), "role|salesforce|software engineer");
-  // A stored record: its source and posting id, else read from its form key.
-  assert.equal(openingKeyFor(sent("JR371805", "Software Engineer")[1]), "req|workday|salesforce|jr371805");
-  assert.equal(openingKeyFor({ formKey: "workday|salesforce|JR371805", companyName: "Salesforce", jobTitle: "Software Engineer" }), "req|workday|salesforce|jr371805");
-  assert.equal(openingKeyFor({ formKey: "greenhouse|acme|9", source: "greenhouse", postingId: "9", companyName: "Acme", jobTitle: "Software Engineer" }), "role|acme|software engineer");
-});
-
-test("queue: a Workday job with the same title and a new requisition id is applied to; the same requisition is not", async () => {
+test("queue: a Workday job with the same title, or a '-1' copy, is applied to; only the same posting is not", async () => {
   const listed = [
-    wd("JR373412", "Software Engineer", "New York - New York"), // new opening, same title as JR371805
+    wd("JR373412", "Software Engineer", "New York - New York"), // same title as JR371805
     wd("JR371805", "Software Engineer", "California - San Francisco"), // applied to
     wd("JR361091", "Software Engineer SMTS", "Washington - Seattle"), // its "-1" copy was applied to
   ];
@@ -80,9 +68,8 @@ test("queue: a Workday job with the same title and a new requisition id is appli
   const db = world({ listed, listedScores, apps: [sent("JR371805", "Software Engineer"), sent("JR361091-1", "Software Engineer SMTS")] });
   const why = {};
   const q = await buildQueue(db, "U", { adminUid: "A", onSkip: (id, w) => { why[id] = w; } });
-  assert.deepEqual(ids(q), ["workday|sf|jr373412"]);
+  assert.deepEqual(ids(q).sort(), ["workday|sf|jr361091", "workday|sf|jr373412"]);
   assert.equal(why["workday|sf|jr371805"], "applied: form");
-  assert.equal(why["workday|sf|jr361091"], "applied: role");
 });
 
 test("queue: two Workday requisitions with one title are both queued (no 'same role earlier in the queue')", async () => {
@@ -117,20 +104,16 @@ function memDb() {
   };
 }
 
-test("recordEvent: on Workday a new requisition id starts even with a submitted same-title record; a '-1' copy is a duplicate", async () => {
+test("recordEvent: only the same form is a duplicate; a new posting id with a submitted same-title record starts", async () => {
   const db = memDb();
   const [id, rec] = sent("JR371805", "Software Engineer", { roleKey: "role|salesforce|software engineer" });
   db._store.set(`users/u1/applications/${id}`, rec);
   const ev = (req) => ({ event: "start", formKey: `workday|salesforce|${req}`, source: "workday", org: "salesforce", postingId: req, companyName: "Salesforce", jobTitle: "Software Engineer" });
-  let r = await recordEvent(db, "u1", ev("JR373412"), new Date());
-  assert.equal(r.duplicate, false);
-  r = await recordEvent(db, "u1", ev("JR371805-1"), new Date());
+  assert.equal((await recordEvent(db, "u1", ev("JR373412"), new Date())).duplicate, false);
+  assert.equal((await recordEvent(db, "u1", ev("JR371805-1"), new Date())).duplicate, false);
+  const r = await recordEvent(db, "u1", ev("JR371805"), new Date());
   assert.equal(r.duplicate, true);
-  assert.equal(r.reason, "same requisition");
   assert.equal(r.docId, id);
-  // Greenhouse still goes by company + title.
   db._store.set("users/u1/applications/greenhouse|acme|1", { status: "submitted", formKey: "greenhouse|acme|1", roleKey: "role|acme|software engineer", companyName: "Acme", jobTitle: "Software Engineer", submittedAt: ago(DAY) });
-  r = await recordEvent(db, "u1", { event: "start", formKey: "greenhouse|acme|2", source: "greenhouse", org: "acme", postingId: "2", companyName: "Acme", jobTitle: "Software Engineer" }, new Date());
-  assert.equal(r.duplicate, true);
-  assert.equal(r.reason, "same role");
+  assert.equal((await recordEvent(db, "u1", { event: "start", formKey: "greenhouse|acme|2", source: "greenhouse", org: "acme", postingId: "2", companyName: "Acme", jobTitle: "Software Engineer" }, new Date())).duplicate, false);
 });

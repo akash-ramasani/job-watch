@@ -4,13 +4,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
-- **Already-applied check goes by requisition id on Workday and Oracle, Dec 27:** Salesforce "Software Engineer"
+- **Every matched job is applied to; only the same posting is skipped, Dec 27:** Salesforce "Software Engineer"
   JR373412 (New York, scored 100 on Dec 21) was never applied to: the queue skipped it as "applied: role", the
-  "Software Engineer" JR371805 (San Francisco) having been submitted Dec 11. The owner: go by the id when there is
-  one. `ledger.openingKeyOf` / `openingKeyFor`: on Workday and Oracle the key is the requisition id (a "-1" copy is
-  the same requisition); elsewhere still company + title, since Greenhouse/Ashby give each city's copy of one opening
-  its own id. Used by the queue, the sweep, the apply start (`recordEvent`, reason "same requisition") and the
-  extension's `roleTaken` (1.12.181). Test: `test/requisitionDedupe20261227.test.cjs`.
+  "Software Engineer" JR371805 (San Francisco) having been submitted Dec 11. The owner: "its okay even if it applies
+  twice, dont keep limits like these. Apply all matched jobs." Removed every company + title check: the queue
+  ("applied: role", "role waiting under another posting", "same role earlier in the queue"), the sweep's "submitted in
+  another record" by role, the apply start's "same role" (`recordEvent`) and the extension's `roleTaken` (1.12.182).
+  Only the same job id or form stops a job now. The company cap stays off (none set). Test:
+  `test/requisitionDedupe20261227.test.cjs`.
 - **Fortune 500 feeds, Dec 26:** the 2019 list (github.com/cmusam/fortune500) matched to the feeds: about 95 were
   feeds already. For the other 409 each careers page was read for its job system's links and every site found was
   checked live: 70 added (40 Workday and 15 Oracle in the rosters `scripts/workday_companies.csv` /
