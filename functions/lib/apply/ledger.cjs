@@ -45,6 +45,33 @@ function roleKeyFor(rec) {
   return (rec && roleKeyOf(rec.companyName, rec.jobTitle)) || (rec && rec.roleKey) || "";
 }
 
+/** Boards whose posting id names the opening (Workday "JR373412", Oracle
+ *  "215303"): two ids are two openings whatever their titles, and one id
+ *  posted in several places is still one. Salesforce's "Software Engineer"
+ *  JR373412 (New York) was skipped as the "Software Engineer" JR371805
+ *  (San Francisco) applied to ten days before (owner, 2026-12-27: go by the
+ *  id when there is one). A "-1" copy of a requisition is that requisition. */
+const REQ_BOARDS = new Set(["workday", "oracle"]);
+const reqIdOf = (id) => String(id || "").trim().toLowerCase().replace(/-\d+$/, "");
+/** The key one opening goes by: "req|board|company|id" on a requisition
+ *  board with an id, else the role key (company + title). */
+function openingKeyOf(source, companyName, jobTitle, postingId) {
+  const b = String(source || "").toLowerCase();
+  const r = reqIdOf(postingId);
+  const c = String(companyName || "").replace(/\(.*?\)/g, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (REQ_BOARDS.has(b) && r && c) return `req|${b}|${c}|${r}`;
+  return roleKeyOf(companyName, jobTitle);
+}
+/** A stored record's opening key (its source and posting id from the record, else from its form key). */
+function openingKeyFor(rec) {
+  if (!rec) return "";
+  const parts = String(rec.formKey || "").split("|");
+  const source = rec.source || parts[0] || "";
+  const pid = rec.postingId || (parts.length >= 3 ? parts.slice(2).join("|") : "");
+  const k = openingKeyOf(source, rec.companyName, rec.jobTitle, pid);
+  return k.startsWith("req|") ? k : roleKeyFor(rec);
+}
+
 /** Firestore document id for a form key (no slashes). */
 function docIdOf(formKey) {
   return String(formKey).replace(/[^A-Za-z0-9_|.:-]/g, "_").slice(0, 1400);
@@ -279,7 +306,22 @@ async function recordEvent(db, uid, ev, now = new Date()) {
     const cur = snap.exists ? snap.data() : null;
     // No record for this form yet: the same role at the same company may have
     // been submitted under another posting id (or before URLs were saved).
-    if (!cur && ev.event === "start" && !ev.force) {
+    // On a requisition board (Workday, Oracle) the id decides: only the same
+    // requisition's other copy ("JR361091-1" for "JR361091") is the same application.
+    const fk = String(ev.formKey).split("|");
+    const reqBoard = REQ_BOARDS.has(String(fk[0] || "").toLowerCase()) && fk.length >= 3 && reqIdOf(fk.slice(2).join("|"));
+    if (!cur && ev.event === "start" && !ev.force && reqBoard) {
+      const base = String(fk.slice(2).join("|")).replace(/-\d+$/, "");
+      const ids = [...new Set([base, `${base}-1`, `${base}-2`].map((p) => docIdOf(`${fk[0]}|${fk[1]}|${p}`)))].filter((id) => id !== ref.id);
+      for (const id of ids) {
+        const s = await tx.get(col.doc(id));
+        if (s.exists && s.data().status === SUBMITTED) {
+          const prior = s.data();
+          return { ok: true, duplicate: true, reason: "same requisition", status: SUBMITTED, docId: s.id, submittedAt: prior.submittedAt || prior.appliedAt || null, attempts: int(prior.attempts) };
+        }
+      }
+    }
+    if (!cur && ev.event === "start" && !ev.force && !reqBoard) {
       const rk = roleKeyOf(ev.companyName, ev.jobTitle);
       if (rk) {
         // Records stored before 2026-12-05 carry the legacy key: look under it
@@ -315,4 +357,4 @@ async function recordEvent(db, uid, ev, now = new Date()) {
   });
 }
 
-module.exports = { formKeyOf, roleKeyOf, legacyRoleKeyOf, roleKeyFor, docIdOf, formKeyFromUrl, applyEvent, findApplication, alreadyApplied, recordEvent, cleanAnswers, cleanAttention };
+module.exports = { formKeyOf, roleKeyOf, legacyRoleKeyOf, roleKeyFor, openingKeyOf, openingKeyFor, REQ_BOARDS, docIdOf, formKeyFromUrl, applyEvent, findApplication, alreadyApplied, recordEvent, cleanAnswers, cleanAttention };

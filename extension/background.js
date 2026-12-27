@@ -889,7 +889,16 @@ function roleKeyOf(companyName, jobTitle) {
   const c = n(String(companyName || "").replace(/\(.*?\)/g, " ")), tt = n(t);
   return c && tt ? `role|${c}|${tt}` : "";
 }
-const jobRoleKey = (j) => (j ? j.roleKey || roleKeyOf(j.companyName, j.title) : "");
+/** On Workday and Oracle the posting id names the opening (server: ledger.openingKeyOf):
+ *  two requisitions with one title are two applications, and a "-1" copy is the same one
+ *  (Salesforce "Software Engineer" JR373412 skipped for JR371805, 2026-12-27). */
+const REQ_BOARDS = new Set(["workday", "oracle"]);
+function openingKeyOf(source, companyName, title, externalId) {
+  const b = String(source || "").toLowerCase(), r = String(externalId || "").trim().toLowerCase().replace(/-\d+$/, "");
+  const c = String(companyName || "").replace(/\(.*?\)/g, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return REQ_BOARDS.has(b) && r && c ? `req|${b}|${c}|${r}` : roleKeyOf(companyName, title);
+}
+const jobRoleKey = (j) => (!j ? "" : REQ_BOARDS.has(String(j.source || "").toLowerCase()) && j.externalId ? openingKeyOf(j.source, j.companyName, j.title, j.externalId) : j.roleKey || roleKeyOf(j.companyName, j.title));
 /** Whether another job for the same role is running, submitted, on Review, or
  *  waiting on the person in an open tab: one role posted in three locations
  *  started in three parallel slots and all three were submitted (2026-12-05).
@@ -901,7 +910,7 @@ function roleTaken(j, st) {
   if ((st.running || []).some((r) => r.jobId !== j.jobId && !r.test && jobRoleKey(r) === rk)) return true;
   if (Object.entries(st.results || {}).some(([id, r]) => id !== String(j.jobId) && !r.test
     && (["submitted", "review"].includes(r.status) || (r.status === "needs_attention" && r.tabId))
-    && roleKeyOf(r.companyName, r.title) === rk)) return true;
+    && openingKeyOf(r.source, r.companyName, r.title, r.externalId) === rk)) return true;
   const done = st.rolesDone?.[rk];
   return !!(done && String(done.jobId) !== String(j.jobId));
 }
@@ -1353,7 +1362,7 @@ async function autoFinishNow(result, tabId, jobId) {
   const sameBlocker = result.status === "needs_attention" && prev?.status === "needs_attention" && !!note && String(prev.note || "") === note;
   const personOnly = result.status === "needs_attention" && (PERSON_ONLY.test(note) || sameBlocker);
   st.results[cur.jobId] = {
-    status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: cur.retryToken && prev?.retryToken !== cur.retryToken ? 1 : tries, submit: !!cur.submit, ...(cur.retryToken ? { retryToken: cur.retryToken } : {}), ...(personOnly ? { personOnly: true } : {}),
+    status: result.status, note, title: cur.title, companyName: cur.companyName, source: cur.source || "", externalId: cur.externalId || "", url: cur.applyUrl, at: Date.now(), tries: cur.retryToken && prev?.retryToken !== cur.retryToken ? 1 : tries, submit: !!cur.submit, ...(cur.retryToken ? { retryToken: cur.retryToken } : {}), ...(personOnly ? { personOnly: true } : {}),
     ...(result.status === "error" ? { retryAt: Date.now() + (result.retryInMs || AUTO_RETRY_MS[Math.max(tries, 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]), closed: CLOSED_POSTING.test(note) } : {}),
     ...(["needs_attention", "review"].includes(result.status) ? { tabId: cur.tabId || null } : {}),
   };

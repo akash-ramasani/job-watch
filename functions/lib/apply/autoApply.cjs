@@ -341,7 +341,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     if (a.status === "submitted" ? nowMs - (Date.parse(a.submittedAt || a.appliedAt || a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS
       : pending && nowMs - (Date.parse(a.lastStartedAt || a.startedAt || "") || 0) < CAP_WINDOW_MS) useSlot(a.companyName);
     if (pending) {
-      const prk = ledger.roleKeyFor(a);
+      const prk = ledger.openingKeyFor(a);
       if (prk && !pendingRoles.has(prk)) pendingRoles.set(prk, String(a.formKey || d.id));
     }
     // Dismissed: the person (or the clean-up) gave up on it; never queued again.
@@ -358,7 +358,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     if (a.status !== "submitted") continue;
     if (a.jobId) applied.ids.add(String(a.jobId));
     if (a.formKey) applied.forms.add(String(a.formKey));
-    const rk = ledger.roleKeyFor(a);
+    const rk = ledger.openingKeyFor(a);
     if (rk) applied.roles.add(rk);
   }
 
@@ -410,7 +410,8 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     if (!applyUrl) return no("no apply URL");
     const key = ledger.formKeyFromUrl(applyUrl);
     if (key && (applied.forms.has(key.formKey) || (key.altKey && applied.forms.has(key.altKey)))) { st.applied++; return no("applied: form"); }
-    const rk = ledger.roleKeyOf(j.companyName, j.title);
+    // Workday / Oracle: by the requisition id; elsewhere by company + title (ledger.openingKeyOf).
+    const rk = ledger.openingKeyOf(board, j.companyName, j.title, j.externalId);
     if (rk && applied.roles.has(rk)) { st.applied++; return no("applied: role"); }
     if (rk && pendingRoles.has(rk) && pendingRoles.get(rk) !== (key?.formKey || "") && pendingRoles.get(rk) !== (key?.altKey || key?.formKey || "")) { st.applied++; return no("role waiting under another posting"); }
     // When the job came out: its first publication when the board gives one (Greenhouse's date moves on every
@@ -476,7 +477,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
         if (k >= 0) { const [j] = out.splice(k, 1); (a.retryPriority ? first : out).push({ ...j, retryToken: String(a.retryRequested), ...(a.retryPriority ? { priority: true } : {}) }); }
         continue;
       }
-      const rk = ledger.roleKeyFor(a);
+      const rk = ledger.openingKeyFor(a);
       if (rk && applied.roles.has(rk)) continue;
       // A retry is never held back by the company's cap; it takes one of the
       // company's places unless it already holds one (counted above as waiting).

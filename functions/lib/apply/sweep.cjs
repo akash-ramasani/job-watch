@@ -237,7 +237,7 @@ async function sweepApplications(deps) {
   const subForms = new Set(submitted.map((a) => a.formKey).filter(Boolean));
   const subJobs = new Set(submitted.map((a) => a.jobId).filter(Boolean));
   const subKeys = new Set(submitted.map(keyOf));
-  const subRoles = new Set(submitted.map((a) => ledger.roleKeyFor(a)).filter(Boolean));
+  const subRoles = new Set(submitted.map((a) => ledger.openingKeyFor(a)).filter(Boolean));
 
   const jobsCol = db.collection("users").doc(adminUid).collection("jobs");
   async function storedScore(a) {
@@ -259,7 +259,7 @@ async function sweepApplications(deps) {
   const cache = new Map();
   const rows = stoppedRecords(apps, now);
   for (const a of rows) {
-    const rk = ledger.roleKeyFor(a);
+    const rk = ledger.openingKeyFor(a);
     if ((a.formKey && subForms.has(a.formKey)) || (a.jobId && subJobs.has(a.jobId)) || subKeys.has(keyOf(a)) || (rk && subRoles.has(rk))) { dismiss(a, "submitted in another record", "submittedElsewhere"); continue; }
     if (isHidden(a.companyName)) { dismiss(a, `${a.companyName}: a company you chose not to apply to`, "notAMatch"); continue; }
     const days = EXPIRE_DAYS[a.status];
