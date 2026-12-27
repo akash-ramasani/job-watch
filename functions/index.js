@@ -6079,7 +6079,7 @@ exports.prepareAshbyApplication = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
-    const { org, id, domFields = [], jobTitle = "", companyName = "", jobLocationName = "", auto = false } = request.data || {};
+    const { org, id, domFields = [], jobTitle = "", companyName = "", jobLocationName = "", auto = false, revealed = [] } = request.data || {};
     if (!org || !id) throw new HttpsError("invalid-argument", "org and id are required.");
     const formKey = ledger.formKeyOf("ashby", org, id);
     const dup = await ledger.alreadyApplied(db, uid, formKey);
@@ -6090,6 +6090,7 @@ exports.prepareAshbyApplication = onCall(
     const t0 = Date.now();
     const out = await prepareAshbyApplication(uid, String(org), String(id), { db, aiClient, model: FAST_MODEL, sharedJobs: db.collection("users").doc(ADMIN_UID).collection("jobs") }, {
       domFields: Array.isArray(domFields) ? domFields.slice(0, 80) : [], jobTitle, companyName, jobLocationName, auto: !!auto,
+      revealed: Array.isArray(revealed) ? revealed.slice(0, 40).map(String) : [],
     });
     if (out.notEligible && auto) { logger.info(`prepareAshbyApplication: uid=${uid} ${formKey} not eligible: ${out.notEligible}`); return { ...out, formKey }; }
     logger.info(`prepareAshbyApplication: uid=${uid} org=${org} fields=${out.total} answered=${out.answered} ready=${out.ready} review=${out.review.length} schema=${out.schemaSource} ms=${Date.now() - t0}`);

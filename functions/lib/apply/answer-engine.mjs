@@ -2704,7 +2704,10 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
     // "What is your current visa status?", "Please indicate your current U.S. immigration status/visa and type", a list
     // of statuses: the Profile's Current visa status, by name (or in a sentence when asked in words).
     const st = profile.currentVisaStatus;
-    const wantsName = /\b(what|which)\b|\b(specify|indicate|identify|list|provide|describe|explain|state|confirm|select|choose)\b|own words/.test(ll) && !/^(are|is|do|does|have|has|were|will|would|can|did)\b/.test(ll);
+    const wantsName = /\b(what|which)\b|\b(specify|indicate|identify|list|provide|describe|explain|state|confirm|select|choose)\b|own words/.test(ll) && !/^(are|is|do|does|have|has|were|will|would|can|did)\b/.test(ll)
+      // A bare heading over a list of statuses ("Current visa type", F-1 OPT / F-1 STEM OPT / H-1B / TN / Other, Ocrolus
+      // on Ashby, 2026-12-27; it parked as "not in the Profile").
+      || (isSelect && /^(your )?(current |present )?(u\.?s\.? )?(visa|immigration|work authori[sz]ation) (type|status|category)\b/.test(ll));
     if (st && wantsName) {
       const opts = primary.values || primary.options || [];
       if (isSelect && opts.length && !opts.every((o) => /^(yes|no)\b/i.test(String(o.label || "").trim()))) {

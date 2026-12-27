@@ -612,7 +612,20 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   }
   let sections = job.sections;
   if (!sections.some((s) => (s.fieldEntries || []).length) && opts.domFields?.length) sections = domFieldsToSections(opts.domFields);
-  const schemaSource = sections === job.sections ? "graphql" : "dom";
+  let schemaSource = sections === job.sections ? "graphql" : "dom";
+  // Questions that appeared on the page after an answer (opts.revealed, their ids), 2026-12-27: Ocrolus's sponsorship
+  // "Yes" opens "Current visa type", and F-1 OPT then "Visa expiration date", "Extension available" and more. Ashby's
+  // public schema does not list them, so they come from the page's scan, and only they are answered (no resume, cover
+  // letter or survey again), optional ones included: a follow-up of an answer is part of that answer.
+  const revealed = new Set(Array.isArray(opts.revealed) ? opts.revealed.map(String) : []);
+  if (revealed.size) {
+    const known = new Map(sections.flatMap((x) => x.fieldEntries || []).map((e) => [e.field?.path, e]));
+    const fromDom = (opts.domFields || []).filter((d) => d && revealed.has(String(d.id)));
+    const entries = fromDom.map((d) => known.get(d.id) || domFieldsToSections([d])[0].fieldEntries[0]);
+    sections = [{ fieldEntries: entries }];
+    job.surveySections = [];
+    schemaSource = "revealed";
+  }
 
   // 2. Profile + resume + whether this company was applied to before.
   const [userSnap, resumeSnap] = await Promise.all([
@@ -680,7 +693,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   const ctx = aiContext(profile, resume, job);
   const firstPass = mapForm(questions, profile, null);
   const needAi = firstPass.answers.map((a, i) => ({ a, q: questions[i] })).filter(({ a }) => a.answers.length === 0 && /free-text/i.test(a.note));
-  const wantsCover = all.some((q) => /cover letter/i.test(q.label) && (q.ashbyType === "File" || q.ashbyType === "LongText"));
+  const wantsCover = !revealed.size && all.some((q) => /cover letter/i.test(q.label) && (q.ashbyType === "File" || q.ashbyType === "LongText"));
   const aiDeps = { aiClient, model, sanitizeText, sanitizeBlock, STYLE_PROMPT, aiTrapIn, readability };
   let coverText = "";
   if (wantsCover && aiClient) {
@@ -727,7 +740,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   // 6. Resume bytes.
   let resumeB64 = null;
   const resumeUrl = user.resumeUrl || resume.resumeUrl;
-  if (resumeUrl) {
+  if (resumeUrl && !revealed.size) {
     try { resumeB64 = Buffer.from(await (await fetchFn(resumeUrl)).arrayBuffer()).toString("base64"); } catch (_) { /* content script reports it */ }
   }
 
@@ -737,7 +750,10 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   //     publications) are not choices and stay for the person.
   const aiPicked = new Set();
   if (aiClient) {
-    const choiceParked = mapped.review.map((r) => ({ r, q: questions[mapped.answers.indexOf(r)] }))
+    // Plus a revealed follow-up no rule answers, optional or not ("Extension available", "First visa or extension").
+    const revealedOpen = revealed.size ? mapped.answers.map((r, i) => ({ r: { ...r, label: questions[i].label }, q: questions[i] }))
+      .filter(({ r, q }) => revealed.has(q.path) && !r.answers.length && !mapped.review.includes(mapped.answers[questions.indexOf(q)])) : [];
+    const choiceParked = [...mapped.review.map((r) => ({ r, q: questions[mapped.answers.indexOf(r)] })), ...revealedOpen]
       .filter(({ r, q }) => q && !/^(only you can answer|ai-use disclosure)/i.test(r.note || "") && ["select", "multiselect", "boolean"].includes(fieldKind(q.fields[0])) && (q.fields[0].values || []).length);
     await pool(choiceParked, 4, async ({ r, q }) => {
       try {
@@ -776,7 +792,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   // 5f. Education History (a repeatable School / Degree / Field / dates
   //     block): the latest school only. Ashby needs one, and a second entry
   //     it judged "Invalid value in entry #2" (Applied Intuition, 2026-11-02).
-  const eduQ = all.find((q) => q.path === "_systemfield_education_history" || /^education ?history$/i.test(q.ashbyType || ""));
+  const eduQ = revealed.size ? null : all.find((q) => q.path === "_systemfield_education_history" || /^education ?history$/i.test(q.ashbyType || ""));
   const schools = (resume.education || []).filter((e) => e.institution || e.school).slice(0, 1);
   if (eduQ && schools.length) {
     const MON = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];

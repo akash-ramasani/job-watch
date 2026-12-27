@@ -2828,7 +2828,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // Replaces GET_FILL_DATA for Ashby; that path stays as the fallback.
       if (message.type === "GET_ASHBY_FILL_DATA") {
         try {
-          const tailoredP = startTailored(sender, { source: "ashby", externalId: message.id });
+          // Follow-up questions that appeared after an answer (message.revealed, their ids): only they are answered, no resume.
+          const revealed = Array.isArray(message.revealed) ? message.revealed : [];
+          const tailoredP = revealed.length ? null : startTailored(sender, { source: "ashby", externalId: message.id });
           const { idToken } = await getFreshToken();
           const { pendingJob } = await new Promise((r) => chrome.storage.session.get("pendingJob", r));
           const job = pendingJob && jobMatchesExternalId(pendingJob, message.id) ? pendingJob : null;
@@ -2837,13 +2839,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
             body: JSON.stringify({ data: {
               org: message.org, id: message.id, domFields: message.domFields || [], auto: !!message.auto, ...(pageForced(sender, message) ? { force: true } : {}),
+              ...(revealed.length ? { revealed } : {}),
               jobTitle: job?.title || "", companyName: job?.companyName || "", jobLocationName: job?.locationName || "",
             } }),
           });
           const json = await res.json();
           if (!res.ok || json.error) throw new Error(json.error?.message || `prepareAshbyApplication ${res.status}`);
           // Auto-apply on a job the person is not eligible for: nothing to fill.
-          sendResponse({ ok: true, data: json.result?.notEligible && message.auto ? json.result : await withTailoredResume(json.result, tailoredP), pendingJob: job });
+          sendResponse({ ok: true, data: (json.result?.notEligible && message.auto) || revealed.length ? json.result : await withTailoredResume(json.result, tailoredP), pendingJob: job });
         } catch (err) {
           sendResponse({ ok: false, error: err.message });
         }

@@ -254,34 +254,33 @@
   }
 
   // ── The agent cursor (Ashby and Greenhouse, 2026-12-27) ─────────────────
-  // A pointer, like an agent driving the browser, that glides to the field
+  // A pointer, like an agent driving the browser (runnsmart.com's hero cursor), that glides to the field
   // being filled, follows the text as it is typed and ripples on each click.
   // It only watches: the fill code is unchanged. It reads the same events the
   // page sees (input and click, dispatched by the MAIN-world helpers), so
   // every control the helpers touch moves it. Pointer events pass through.
   // Other boards keep the outline alone until they get it too.
   const CURSOR_ON = /(^|\.)ashbyhq\.com$|(^|\.)greenhouse\.io$/i.test(location.hostname);
+  // The look is runnsmart.com's hero cursor (the owner, 2026-12-27): a blue gradient arrow with a white edge and a
+  // soft blue glow, and a blue ring where it clicks. No label. On these boards the outline frame is hidden.
   const CURSOR_CSS = `
+    #jw-hl { display: none !important; }
     #jw-cur { position: absolute; top: 0; left: 0; z-index: 2147483647; pointer-events: none; opacity: 0;
+      width: 28px; height: 28px; margin: -3px 0 0 -3px;
       transition: opacity 180ms cubic-bezier(.33,1,.68,1); will-change: transform, opacity; }
     #jw-cur.jw-cur-on { opacity: 1; }
-    #jw-cur svg { display: block; width: 22px; height: 22px; filter: drop-shadow(0 2px 4px rgba(8,5,3,0.28));
-      transform-origin: 3px 2px; transition: transform 120ms cubic-bezier(.33,1,.68,1); }
-    #jw-cur.jw-cur-press svg { transform: scale(0.82); }
-    #jw-cur-tag { position: absolute; left: 18px; top: 18px; white-space: nowrap; padding: 2px 7px;
-      background: #080503; color: #fafaf9; font: 500 10px/16px 'JobWatch Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-      letter-spacing: 0.08em; text-transform: uppercase; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
-    #jw-cur-tag::after { content: ""; display: none; width: 6px; height: 10px; margin-left: 4px; vertical-align: -1px;
-      background: currentColor; animation: jw-cur-blink 0.9s steps(1) infinite; }
-    #jw-cur.jw-cur-typing #jw-cur-tag::after { display: inline-block; }
-    .jw-cur-ripple { position: absolute; z-index: 2147483646; pointer-events: none; width: 28px; height: 28px;
-      margin: -14px 0 0 -14px; border-radius: 50%; border: 2px solid rgba(8,5,3,0.55); background: rgba(8,5,3,0.08);
-      animation: jw-cur-ripple 420ms cubic-bezier(.33,1,.68,1) forwards; }
-    @keyframes jw-cur-ripple { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
-    @keyframes jw-cur-blink { 50% { opacity: 0; } }
+    #jw-cur svg { display: block; overflow: visible; width: 28px; height: 28px; transform-origin: 3px 3px;
+      filter: drop-shadow(0 0 .6px #5f7fe3) drop-shadow(0 0 3px rgba(134,160,238,.85)) drop-shadow(0 2px 4px rgba(28,29,31,.18));
+      transition: transform 120ms cubic-bezier(.33,1,.68,1); }
+    #jw-cur.jw-cur-press svg { transform: scale(0.86); }
+    .jw-cur-ripple { position: absolute; z-index: 2147483646; pointer-events: none; width: 34px; height: 34px;
+      margin: -17px 0 0 -17px; border-radius: 999px; border: 2px solid #86a0ee; background: rgba(188,203,255,.25);
+      box-shadow: 0 0 10px rgba(134,160,238,.6); animation: jw-cur-ripple 450ms cubic-bezier(.33,1,.68,1) forwards; }
+    @keyframes jw-cur-ripple { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
   `;
+
   const CUR_STIFF = 300, CUR_DAMP = 2 * Math.sqrt(300) * 0.95;
-  let cur = null, curTag = null, curRaf = 0, curLast = 0, curAim = null, curLive = false, typingTimer = 0, pressTimer = 0;
+  let cur = null, curRaf = 0, curLast = 0, curAim = null, curLive = false, pressTimer = 0;
   const cpos = { x: 0, y: 0 }, cvel = { x: 0, y: 0 };
   const still = () => REDUCED || document.hidden;
 
@@ -297,11 +296,7 @@
     }
     cur = document.createElement("div");
     cur.id = "jw-cur";
-    cur.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2 L3 19.5 L7.8 15.2 L11 22 L14 20.6 L10.9 14 L17.5 14 Z" fill="#080503" stroke="#fafaf9" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-    curTag = document.createElement("span");
-    curTag.id = "jw-cur-tag";
-    curTag.textContent = "JobWatch";
-    cur.appendChild(curTag);
+    cur.innerHTML = '<svg viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="jw-cur-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#86a0ee"/><stop offset="1" stop-color="#5f7fe3"/></linearGradient></defs><path d="M3.2 2.6c-.5-.2-1 .3-.8.8l7.6 20.3c.2.6 1.1.6 1.3 0l2.9-8.2c.1-.3.3-.5.6-.6l8.2-2.9c.6-.2.6-1.1 0-1.3L3.2 2.6Z" fill="url(#jw-cur-fill)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
     host.appendChild(cur);
     return true;
   }
@@ -382,9 +377,6 @@
       y = r.top + r.height / 2;
     }
     curTo(x + 2, y + 2);
-    cur.classList.add("jw-cur-typing");
-    clearTimeout(typingTimer);
-    typingTimer = setTimeout(() => cur && cur.classList.remove("jw-cur-typing"), 450);
   }
   function onClick(e) {
     if (!curLive || e.isTrusted) return; // a person's own click: their real mouse is already there
@@ -421,7 +413,7 @@
     document.removeEventListener("click", onClick, true);
     if (curRaf) cancelAnimationFrame(curRaf);
     curRaf = 0; curLast = 0;
-    if (cur) cur.classList.remove("jw-cur-on", "jw-cur-typing", "jw-cur-press");
+    if (cur) cur.classList.remove("jw-cur-on", "jw-cur-press");
   }
   {
     // Hook the outline's moves: wherever it goes, the pointer goes.

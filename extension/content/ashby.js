@@ -1536,36 +1536,67 @@
     const meterNow = () => { try { window.__jwNotify?.progress?.({ total: reqPaths.size, filled: reqFilled.size, checked: 0, checkTotal: 0 }); } catch (_) { /* no card */ } };
     meterNow();
     showOverlay(`✍️ JobWatch: Filling ${pending.length} fields, top to bottom…`);
-    for (let pass = 1; pass <= 3 && pending.length; pass++) {
-      if (pass > 1) await sleep(900);
-      const still = [];
-      for (const f of pending) {
-        try {
-          hl.focus(blockOf(f.path), `Filling: ${f.label || f.path}`);
-          await execAshby("scrollTo", f.path).catch(() => {});
-          // Sequential: finished before the next field starts. A slow list or
-          // a box still mounting gets two more tries right here, not in a
-          // later pass after the rest of the form (2026-12-05).
-          let r = await applyFill(f, pkg, domByPath);
-          for (let t = 1; t <= 2 && !r?.ok && !/no (resume|cover letter) bytes|not on page/.test(r?.error || ""); t++) {
-            hl.focus(blockOf(f.path), `Filling: ${f.label || f.path} (waiting for the list)`);
-            await sleep(700 * t);
-            r = await applyFill(f, pkg, domByPath);
-          }
-          await sleep(260);
-          hl.mark(!!r?.ok);
-          if (r?.ok && reqPaths.has(f.path)) { reqFilled.add(f.path); meterNow(); }
-          if (r?.ok) {
-            answersLog[f.path] = { label: f.label, answer: f.kind === "file" ? (f.file === "cover" ? pkg.coverName : pkg.resumeName) : (f.values ? f.values.join("; ") : (r.picked || f.value)), type: f.kind, source: f.source };
-          } else {
-            still.push(f);
-            if (pass === 3) failures.push({ ...f, error: r?.error, seen: r?.seen });
-            console.warn(`[JobWatch] fill failed (pass ${pass}): ${f.label} — ${r?.error || "unknown"}`, r?.seen ? r.seen : "");
-          }
-        } catch (e) { still.push(f); if (pass === 3) failures.push({ ...f, error: e.message }); }
-        await sleep(80);
+    // One field: scroll to it, fill it, two more tries right here for a slow list or a box still mounting.
+    const fillOne = async (f) => {
+      hl.focus(blockOf(f.path), `Filling: ${f.label || f.path}`);
+      await execAshby("scrollTo", f.path).catch(() => {});
+      let r = await applyFill(f, pkg, domByPath);
+      for (let t = 1; t <= 2 && !r?.ok && !/no (resume|cover letter) bytes|not on page/.test(r?.error || ""); t++) {
+        hl.focus(blockOf(f.path), `Filling: ${f.label || f.path} (waiting for the list)`);
+        await sleep(700 * t);
+        r = await applyFill(f, pkg, domByPath);
       }
-      pending = still;
+      await sleep(260);
+      hl.mark(!!r?.ok);
+      if (r?.ok && reqPaths.has(f.path)) { reqFilled.add(f.path); meterNow(); }
+      if (r?.ok) answersLog[f.path] = { label: f.label, answer: f.kind === "file" ? (f.file === "cover" ? pkg.coverName : pkg.resumeName) : (f.values ? f.values.join("; ") : (r.picked || f.value)), type: f.kind, source: f.source };
+      return r;
+    };
+    const fillAll = async (list) => {
+      let left = list;
+      for (let pass = 1; pass <= 3 && left.length; pass++) {
+        if (pass > 1) await sleep(900);
+        const still = [];
+        for (const f of left) {
+          try {
+            const r = await fillOne(f);
+            if (!r?.ok) {
+              still.push(f);
+              if (pass === 3) failures.push({ ...f, error: r?.error, seen: r?.seen });
+              console.warn(`[JobWatch] fill failed (pass ${pass}): ${f.label} — ${r?.error || "unknown"}`, r?.seen ? r.seen : "");
+            }
+          } catch (e) { still.push(f); if (pass === 3) failures.push({ ...f, error: e.message }); }
+          await sleep(80);
+        }
+        left = still;
+      }
+    };
+    await fillAll(pending);
+
+    // Follow-up questions an answer opened (2026-12-27): Ocrolus's "require sponsorship? Yes" shows "Current visa
+    // type", and F-1 OPT then "Visa expiration date" (a calendar), "Extension available", "First visa or extension".
+    // They were not on the page when it was read, so they were never filled (the optional ones not even by the check
+    // before Submit). Read the form again; anything new is answered by the server from the page's own labels and
+    // options (optional ones too) and filled in page order. Three rounds: an answer can open another question.
+    for (let round = 1; round <= 3; round++) {
+      await sleep(450);
+      const now = await execAshby("scan").then((x) => (Array.isArray(x) ? x : [])).catch(() => []);
+      const fresh = now.filter((d) => !d.survey && !domByPath.has(d.id));
+      if (!fresh.length) break;
+      now.forEach((d, i) => { if (!domByPath.has(d.id)) domByPath.set(d.id, d); order.set(d.id, i); });
+      for (const d of fresh) if (d.required) { reqPaths.add(d.id); if (d.filled) reqFilled.add(d.id); }
+      meterNow();
+      console.log(`[JobWatch] ${fresh.length} follow-up question(s) appeared:`, fresh.map((d) => d.label));
+      showOverlay(`✍️ JobWatch: ${fresh.length} more question${fresh.length === 1 ? "" : "s"} appeared, filling…`);
+      const more = await sendMsg({ type: "GET_ASHBY_FILL_DATA", org: ids.org, id: ids.id, domFields: now.filter((d) => !d.survey), auto: !!AUTO, revealed: fresh.map((d) => d.id) }).catch((e) => ({ ok: false, error: e.message }));
+      if (!more?.ok || !more.data) { console.warn("[JobWatch] follow-up answers unavailable:", more?.error); break; }
+      const freshIds = new Set(fresh.map((d) => d.id));
+      const extra = (more.data.fills || []).filter((f) => freshIds.has(f.path) && !fresh.find((d) => d.id === f.path)?.filled)
+        .sort((a, b) => (order.get(a.path) ?? 0) - (order.get(b.path) ?? 0));
+      pkg.fills.push(...extra);
+      pkg.review = [...(pkg.review || []), ...(more.data.review || [])];
+      if (!extra.length) break;
+      await fillAll(extra);
     }
     hl.hide();
 
