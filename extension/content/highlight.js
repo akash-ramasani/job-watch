@@ -286,11 +286,16 @@
     @keyframes jw-cur-ripple { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
   `;
 
-  const CUR_STIFF = 300, CUR_DAMP = 2 * Math.sqrt(300) * 0.95;
+  // Motion (2026-12-27, "perfectly smooth and seamless"): a long move is one eased arc, like a hand moving a mouse
+  // (ease in-out, a slight bow, 0.3 to 0.6 s by distance); a short one (the end of the text while typing) is a soft
+  // follow that never stops dead. A new target while an arc is under way bends the same arc toward it, so the pointer
+  // never restarts or jerks. Everything is in page coordinates: a scroll carries it with the form.
   let cur = null, curRaf = 0, curLast = 0, curAim = null, curLive = false, pressTimer = 0;
-  const cpos = { x: 0, y: 0 }, cvel = { x: 0, y: 0 };
+  const cpos = { x: 0, y: 0 };
+  let arc = null; // { from, to, bow, t0, dur }
+  let arrivals = [];
   const still = () => REDUCED || document.hidden;
-
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function curEnsure() {
     if (cur && cur.isConnected) return true;
     const host = document.documentElement;
@@ -309,35 +314,58 @@
     return true;
   }
   function curPaint() { cur.style.transform = `translate3d(${cpos.x.toFixed(2)}px, ${cpos.y.toFixed(2)}px, 0)`; }
+  function arrived() { const w = arrivals; arrivals = []; w.forEach((f) => { try { f(); } catch (_) { /* a listener */ } }); }
   function curTick(now) {
     curRaf = 0;
     if (!cur || !curAim) return;
-    if (still()) { Object.assign(cpos, curAim); cvel.x = cvel.y = 0; curPaint(); return; }
-    const dt = Math.min(0.034, Math.max(0.001, (now - (curLast || now)) / 1000)) || 0.016;
+    if (still()) { Object.assign(cpos, curAim); arc = null; curPaint(); arrived(); return; }
+    const dt = Math.min(0.05, Math.max(0.001, (now - (curLast || now)) / 1000)) || 0.016;
     curLast = now;
-    let moving = false;
-    for (const k of ["x", "y"]) {
-      const a = CUR_STIFF * (curAim[k] - cpos[k]) - CUR_DAMP * cvel[k];
-      cvel[k] += a * dt;
-      cpos[k] += cvel[k] * dt;
-      if (Math.abs(curAim[k] - cpos[k]) > 0.3 || Math.abs(cvel[k]) > 2) moving = true;
+    if (arc) {
+      const t = Math.min(1, (now - arc.t0) / arc.dur), e = ease(t);
+      const { from, to, bow } = arc;
+      // A quadratic curve through a point pushed off the straight line by `bow`.
+      const mx = (from.x + to.x) / 2 + bow.x, my = (from.y + to.y) / 2 + bow.y;
+      const u = 1 - e;
+      cpos.x = u * u * from.x + 2 * u * e * mx + e * e * to.x;
+      cpos.y = u * u * from.y + 2 * u * e * my + e * e * to.y;
+      if (t >= 1) { arc = null; Object.assign(cpos, curAim); }
+    } else {
+      const k = 1 - Math.exp(-dt * 20); // the follow: about 0.15 s to close most of a gap, at any frame rate
+      cpos.x += (curAim.x - cpos.x) * k;
+      cpos.y += (curAim.y - cpos.y) * k;
     }
-    if (!moving) { Object.assign(cpos, curAim); cvel.x = cvel.y = 0; curLast = 0; curPaint(); return; }
     curPaint();
+    if (!arc && Math.abs(curAim.x - cpos.x) < 0.4 && Math.abs(curAim.y - cpos.y) < 0.4) {
+      Object.assign(cpos, curAim); curPaint(); curLast = 0; arrived(); return;
+    }
     curRaf = requestAnimationFrame(curTick);
   }
   /** Send the pointer to a page point (viewport coordinates). */
   function curTo(vx, vy) {
     if (!CURSOR_ON || !curEnsure()) return;
     const p = { x: vx + window.scrollX, y: vy + window.scrollY };
-    const first = !cur.classList.contains("jw-cur-on");
-    curAim = p;
-    if (first) {
+    if (!cur.classList.contains("jw-cur-on")) {
       // Enter from a little up and to the left of the first field, not from the page corner.
-      Object.assign(cpos, still() ? p : { x: p.x - 120, y: p.y - 70 }); cvel.x = cvel.y = 0; curPaint();
+      Object.assign(cpos, still() ? p : { x: p.x - 120, y: p.y - 70 }); curPaint();
       cur.classList.add("jw-cur-on");
     }
+    curAim = p;
+    const dx = p.x - cpos.x, dy = p.y - cpos.y, dist = Math.hypot(dx, dy);
+    if (arc) {
+      // Under way: the same arc, bent toward the new point (no restart).
+      arc.to = p;
+    } else if (dist > 48 && !still()) {
+      const side = dx >= 0 ? 1 : -1;
+      const bow = { x: -dy / dist * Math.min(40, dist * 0.12) * side, y: dx / dist * Math.min(40, dist * 0.12) * side };
+      arc = { from: { ...cpos }, to: p, bow, t0: performance.now(), dur: Math.max(300, Math.min(600, 220 + dist * 0.45)) };
+    }
     if (!curRaf) curRaf = requestAnimationFrame(curTick);
+  }
+  /** Resolves when the pointer has reached its point (at once in a hidden tab, or after maxMs at most). */
+  function arrive(maxMs = 650) {
+    if (!CURSOR_ON || !curLive || still() || !cur || (!arc && curAim && Math.hypot(curAim.x - cpos.x, curAim.y - cpos.y) < 1)) return Promise.resolve();
+    return new Promise((res) => { const t = setTimeout(res, maxMs); arrivals.push(() => { clearTimeout(t); res(); }); });
   }
   /** Where the pointer goes when a question starts: its box when it has one to type in (the typing then pulls it along
    *  the text); for a choice (Yes / No, radios, checkboxes) the question's title, since which option is not known yet:
@@ -352,8 +380,16 @@
     const title = [...el.querySelectorAll(".ashby-application-form-question-title, legend, label, h3, h4")].find(seen);
     return title || [...el.querySelectorAll("button, input:not([type=hidden]):not([type=file])")].find(seen) || null;
   }
-  function curToEl(el) {
-    const c = controlIn(el) || el;
+  const nrmT = (x) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+  /** The option in a question that shows `want` ("No", "F-1 OPT"): where the click is about to land. */
+  function optionIn(el, want) {
+    const w = nrmT(want);
+    if (!el || !w) return null;
+    const opts = [...el.querySelectorAll("button, label, [role=option], [role=radio], [role=checkbox]")].filter(seen);
+    return opts.find((o) => nrmT(o.textContent) === w) || opts.find((o) => nrmT(o.textContent).startsWith(w) && w.length >= 2) || null;
+  }
+  function curToEl(el, want) {
+    const c = optionIn(el, want) || controlIn(el) || el;
     const r = c.getBoundingClientRect();
     if (!r.width && !r.height) return;
     curTo(r.left + Math.min(28, r.width / 2), r.top + Math.min(r.height / 2, 22));
@@ -400,26 +436,31 @@
     const r = t.getBoundingClientRect();
     if (!r.width || !r.height || r.width > window.innerWidth * 0.9) return;
     const x = r.left + Math.min(r.width / 2, 40), y = r.top + r.height / 2;
-    curTo(x, y);
+    // Already on its way there (the question named its answer): keep the arc, press where it lands.
+    const near = curAim && Math.hypot(curAim.x - (x + window.scrollX), curAim.y - (y + window.scrollY)) < 30;
+    if (!near) curTo(x, y);
     if (still()) return;
-    cur.classList.add("jw-cur-press");
-    clearTimeout(pressTimer);
-    pressTimer = setTimeout(() => cur && cur.classList.remove("jw-cur-press"), 140);
-    const ring = document.createElement("div");
-    ring.className = "jw-cur-ripple";
-    ring.style.left = `${x + window.scrollX}px`;
-    ring.style.top = `${y + window.scrollY}px`;
-    document.documentElement.appendChild(ring);
-    setTimeout(() => ring.remove(), 460);
+    arrive(700).then(() => {
+      if (!cur || !curLive) return;
+      cur.classList.add("jw-cur-press");
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => cur && cur.classList.remove("jw-cur-press"), 140);
+      const ring = document.createElement("div");
+      ring.className = "jw-cur-ripple";
+      ring.style.left = `${curAim.x}px`;
+      ring.style.top = `${curAim.y}px`;
+      document.documentElement.appendChild(ring);
+      setTimeout(() => ring.remove(), 460);
+    });
   }
-  function curShow(el) {
+  function curShow(el, want) {
     if (!CURSOR_ON) return;
     if (!curLive) {
       curLive = true;
       document.addEventListener("input", onInput, true);
       document.addEventListener("click", onClick, true);
     }
-    curToEl(el);
+    curToEl(el, want);
     document.getElementById("jw-haze")?.classList.add("jw-haze-on");
   }
   function curHide() {
@@ -428,7 +469,7 @@
     document.removeEventListener("input", onInput, true);
     document.removeEventListener("click", onClick, true);
     if (curRaf) cancelAnimationFrame(curRaf);
-    curRaf = 0; curLast = 0;
+    curRaf = 0; curLast = 0; arc = null; arrived();
     if (cur) cur.classList.remove("jw-cur-on", "jw-cur-press");
     document.getElementById("jw-haze")?.classList.remove("jw-haze-on");
   }
@@ -436,11 +477,12 @@
     // Hook the outline's moves: wherever it goes, the pointer goes.
     const f0 = focus, h0 = hide;
     let curHideTimer = 0;
-    focus = function (el, text, opts) { clearTimeout(curHideTimer); f0(el, text, opts); if (el) curShow(el); };
+    // opts.answer: what is about to be chosen ("No", "F-1 OPT"), so the pointer heads for that option at once.
+    focus = function (el, text, opts) { clearTimeout(curHideTimer); f0(el, text, opts); if (el) curShow(el, opts?.answer); };
     hide = function (delay = 350) { h0(delay); clearTimeout(curHideTimer); curHideTimer = setTimeout(curHide, delay); };
   }
 
-  window.__jwHL = { focus, mark, hide, glide, settled };
+  window.__jwHL = { focus, mark, hide, glide, settled, arrive };
 
   // ── The check before Submit ─────────────────────────────────────────────
   // One pass, top to bottom (2026-12-05). After the fill, the old checks

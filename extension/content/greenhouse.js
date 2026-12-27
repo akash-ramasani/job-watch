@@ -562,8 +562,10 @@
         // (after the walk) or the person finishes it.
         if (f.settled) { stillFailing.push(f); continue; }
         try {
-          hl.focus(blockFor(f), `Filling: ${f.label}`); phoneStep = `filling ${f.label}`;
+          // The answer it is about to choose, so the cursor heads for that option (content/highlight.js).
+          hl.focus(blockFor(f), `Filling: ${f.label}`, { answer: typeof f.value === "string" && f.value.length < 80 ? f.value : "" }); phoneStep = `filling ${f.label}`;
           await bringIntoView(f);
+          await hl.arrive?.(); // the cursor is there before anything is typed or clicked
           // Sequential: a field is finished before the next one starts. A
           // list still loading from the network (School, Degree, Discipline)
           // or a box not mounted yet gets two more tries right here, instead

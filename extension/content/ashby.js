@@ -1538,8 +1538,11 @@
     showOverlay(`✍️ JobWatch: Filling ${pending.length} fields, top to bottom…`);
     // One field: scroll to it, fill it, two more tries right here for a slow list or a box still mounting.
     const fillOne = async (f) => {
-      hl.focus(blockOf(f.path), `Filling: ${f.label || f.path}`);
+      // The answer it is about to choose ("No", "F-1 OPT"), so the cursor heads for that option (content/highlight.js).
+      const answer = ["boolean", "select", "multiselect"].includes(f.kind) ? String((f.values ? f.values[0] : f.value) ?? "") : "";
+      hl.focus(blockOf(f.path), `Filling: ${f.label || f.path}`, { answer });
       await execAshby("scrollTo", f.path).catch(() => {});
+      await hl.arrive?.(); // the cursor is there before anything is typed or clicked
       let r = await applyFill(f, pkg, domByPath);
       for (let t = 1; t <= 2 && !r?.ok && !/no (resume|cover letter) bytes|not on page/.test(r?.error || ""); t++) {
         hl.focus(blockOf(f.path), `Filling: ${f.label || f.path} (waiting for the list)`);

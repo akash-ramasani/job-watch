@@ -12,7 +12,10 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   resume, cover letter or survey again) and are filled in page order. Also: a bare "Current visa type" list now takes
   the Profile's status (it parked as "not in the Profile"). The cursor now looks like runnsmart.com's hero cursor
   (blue gradient arrow, blue click ring, no label) and the outline frame is hidden on Ashby and Greenhouse. While it fills, a soft blue
-  haze breathes along the tab's inner edges (1.12.185).
+  haze breathes along the tab's inner edges (1.12.185). Motion (1.12.187): long moves are one eased arc (0.3 to 0.6 s), the
+  text end is followed softly while typing; the fill passes the answer it will choose (`hl.focus(..., { answer })`) so the
+  cursor heads for that option, and waits for the cursor (`await hl.arrive()`, at most 0.65 s, on-screen tabs only)
+  before typing or clicking; the click ring appears where the cursor lands.
 - **Agent cursor on Ashby and Greenhouse, Dec 27 (extension 1.12.183):** a pointer labelled "JobWatch" glides to each
   field with the outline, follows the end of the text as it is typed and ripples on every click the fill makes
   (`content/highlight.js`, watching the page's input and click events; the fill code is unchanged). Typing is now
