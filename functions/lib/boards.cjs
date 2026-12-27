@@ -893,6 +893,65 @@ const ADAPTERS = {
   // ---- Rippling ATS (2026-12-05): a public JSON list per board, one item per job and location and no
   //      dates; the job's own JSON has the description and when it was created. The seed run only
   //      remembers what is listed; a job id first listed later is new.
+  // ---- Eightfold (2026-12-26): <co>.eightfold.ai/api/pcsx/search, US postings newest first, 10 a page.
+  // Read by id, not by update time: many boards date a posting by its day only (midnight UTC) or list it hours
+  // after that, so the time cutoff the list feeds use dropped nearly every posting as old (Morgan Stanley: 0 jobs).
+  eightfold: {
+    parse(raw) {
+      const u = urlOf(raw);
+      if (!u) return null;
+      const m = u.hostname.toLowerCase().match(/^([a-z0-9-]+)\.eightfold\.ai$/);
+      if (!m || m[1] === "app" || m[1] === "www") return null;
+      const domain = (u.searchParams.get("domain") || `${m[1]}.com`).toLowerCase();
+      const remote = u.searchParams.get("filter_include_remote") === "1";
+      const base = `https://${m[1]}.eightfold.ai`;
+      return { slug: m[1], base, domain, remote, careerUrl: `${base}/careers?domain=${encodeURIComponent(domain)}` };
+    },
+    adapter(parsed, h) {
+      const PAGE = 10;
+      return {
+        pageSize: PAGE,
+        fetchPage: async (offset) => {
+          const q = `domain=${encodeURIComponent(parsed.domain)}&query=&location=United%20States&start=${offset}&sort_by=timestamp${parsed.remote ? "&filter_include_remote=1" : ""}`;
+          const data = (await getJson(`${parsed.base}/api/pcsx/search?${q}`))?.data || {};
+          const rows = (Array.isArray(data.positions) ? data.positions : []).map((raw) => ({
+            id: raw.id != null ? String(raw.id) : null,
+            ageDays: h.ageDaysFromIsoDate(eightfoldDay(raw.postedTs), h.now),
+            looksUS: eightfoldLooksUS(raw, h),
+            raw,
+          }));
+          return { rows, total: data.count };
+        },
+        fetchDetail: async (row) => eightfoldDetail(parsed, row.id),
+        keep: () => true,
+      };
+    },
+    normalize(parsed, { id, list = {}, detail }) {
+      const locParts = (Array.isArray(list.standardizedLocations) && list.standardizedLocations.length ? list.standardizedLocations : list.locations || []).map(String);
+      const meta = {};
+      if (list.department) meta["Department"] = list.department;
+      if (list.workLocationOption) meta["Work Location"] = list.workLocationOption;
+      if (list.displayJobId) meta["Job ID"] = list.displayJobId;
+      const remote = /remote/i.test(String(list.workLocationOption || "")) || /remote/i.test(locParts.join(" "));
+      const ts = Number(list.postedTs) || 0;
+      // A day-only stamp (midnight UTC) is a day, not a time: normalizeBoardJob stamps today's with the read time.
+      const exact = ts > 0 && ts % 86400 !== 0;
+      return {
+        title: list.name || detail?.name || null,
+        jobUrl: list.positionUrl ? `${parsed.base}${list.positionUrl}` : `${parsed.base}/careers/job/${encodeURIComponent(id)}`,
+        locParts,
+        us: true,
+        remote,
+        workplaceType: remote ? "remote" : null,
+        postedIso: exact ? new Date(ts * 1000).toISOString() : null,
+        postedDay: exact ? null : eightfoldDay(ts),
+        meta,
+        html: detail?.jobDescription || "",
+      };
+    },
+    async description(parsed, id) { return (await eightfoldDetail(parsed, id))?.jobDescription || null; },
+  },
+
   rippling: {
     parse(raw) {
       const u = urlOf(raw);
@@ -1082,6 +1141,19 @@ async function sfDetail(url) {
 
 // ---- Rippling
 const RIPPLING_NOT_BOARD = new Set(["api", "_next", "static", "favicon.ico", "robots.txt", "sitemap.xml", "jobs"]);
+const eightfoldDay = (ts) => (Number(ts) > 0 ? new Date(Number(ts) * 1000).toISOString().slice(0, 10) : null);
+/** The search is already asked for the United States; a row whose places name none of it (a "Remote" in Canada) is checked. */
+function eightfoldLooksUS(raw, h) {
+  // standardizedLocations end in the country code ("Austin, TX, US", "Toronto, ON, CA", "US").
+  const std = (raw.standardizedLocations || []).map((p) => String(p).trim()).filter(Boolean);
+  if (std.length) return std.some((p) => /(^|,\s*)US$/i.test(p));
+  const places = (raw.locations || []).map(String).filter(Boolean);
+  return !places.length || places.some((p) => /united states/i.test(p) || h.looksUS(p));
+}
+async function eightfoldDetail(parsed, id) {
+  return (await getJson(`${parsed.base}/api/pcsx/position_details?position_id=${encodeURIComponent(id)}&domain=${encodeURIComponent(parsed.domain)}&hl=en`))?.data || null;
+}
+
 function ripplingBoard(name) {
   let slug = String(name || "").trim();
   try { slug = decodeURIComponent(slug); } catch { /* as typed */ }
