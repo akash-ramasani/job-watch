@@ -4,6 +4,16 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Where an Ashby / Greenhouse application's time goes, Dec 27** (from the functions' logs, 39 Ashby and 16
+  Greenhouse applications of Dec 23-27; nothing changed yet). *Form opens → filled:* the fill waits for the tailored
+  resume, which takes about 20 s to make (about 16 s of AI, about 4 s of PDF) and is started with the apply signal, so
+  it was ready in time 33 of 146 times; it arrives 11 s (Ashby) / 14 s (Greenhouse) after the form opens. The answers
+  take 1.1 s (Ashby) / 6.1 s (Greenhouse). Then 17 s (Ashby) / 39 s (Greenhouse) in the browser, not yet split per
+  field. *Filled → submitted:* the AI review 1.2 s / 3.7 s, a 1 to 2 s pause, then confirmation is looked for every
+  2 s. *Published → seen:* Ashby serves a stale 60 s cache copy while it refreshes, so each read is one interval late
+  (fix: read again 2-3 s after a stale answer); Greenhouse is bound by its rate limit (335 boards per 2 minutes for
+  2,039 boards). Proposed fixes and what each saves: `docs/aws-migration-plan.md` section 3.1 and the chat of Dec 27.
+  Nothing below 30 s from form open to Submit has been tried, so a board's spam check is the open risk of going faster.
 - **AWS plan, version 2, Dec 27** (`docs/aws-migration-plan.md`; a plan only, nothing built). The owner's brief:
   apply as fast as possible, a bill with a ceiling, no auto scaling. Design: one always-on EC2 instance
   (`c7g.xlarge`) running `api` and `worker` containers, RDS PostgreSQL (`db.t4g.medium`), S3, Cognito; no Lambda, queue

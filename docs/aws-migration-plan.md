@@ -185,7 +185,7 @@ This is the part the design exists for. Stage by stage, for a board with a publi
 
 | Stage | Today (median) | What changes | Target (estimate) |
 |---|---|---|---|
-| Find | 1.4 to 2.4 min | Continuous poller; busy boards every 15 to 20 s | 30 to 45 s where the board lists a job promptly |
+| Find | 1.4 to 2.4 min | Ashby: read again after a stale copy. Greenhouse: the request budget spent on busy boards | Ashby about 35 s; Greenhouse 1.2 to 1.5 min |
 | Score | 12 s | Scored in the same process, the moment the job is saved | 3 to 6 s (one AI call) |
 | Signal | 12 s | Pushed over an open WebSocket | about 1 s |
 | Prepare | inside "fill" today | Starts at scoring time, runs while the tab loads | off the path |
@@ -195,7 +195,19 @@ This is the part the design exists for. Stage by stage, for a board with a publi
 
 **Find: the poller (`worker`).** Each feed has its own timer; there is no batch run and no one-minute start.
 
-- *Busy tier:* feeds that produced a match or an application in the last 30 days. Read every 15 to 20 seconds.
+- **What sets the time, per board (looked at on 2026-12-27; version 2 first said "busy boards every 15 to 20 s",
+  which neither board allows):**
+  - *Ashby* answers from a 60-second cache that hands out the old copy while it refreshes
+    (`cache-control: max-age=60, stale-while-revalidate=60`; seen live: age 62 `UPDATING`, then age 11). A read
+    every minute therefore gets the copy made by the read before it, a whole interval late (measured 40 to 113 s,
+    median 69 s). Fix: when a read comes back `UPDATING` / `STALE` or with age 60 or more, read that board again
+    2 to 3 seconds later. Floor: Ashby refreshes once in 60 seconds, so about 30 seconds on average.
+  - *Greenhouse* is not cached; the delay is how often a board is read, and that is set by Greenhouse's rate
+    limit: the learned budget is 335 boards per 2 minutes (ceiling 395) for 2,039 boards. Fix: spend more of it on
+    the boards that post matches (`TURN_SHARE` 0.5 → about 0.25, replayed first with
+    `scripts/simulate-board-schedule.cjs`) and archive boards that never match. Whether a dedicated AWS address
+    gets a different limit from Google's shared ones is a Phase 0 measurement, not a promise.
+  - Both fixes work on Firebase today and ship in Phase 1.
 - *Other feeds:* the cadence `boardSchedule.cjs` works out today.
 - Connections to each board host stay open, so a read is one round trip with no TLS handshake.
 - Conditional requests (`If-None-Match`, `If-Modified-Since`) and a body hash: an unchanged feed costs no parsing
