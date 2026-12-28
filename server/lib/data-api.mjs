@@ -36,11 +36,13 @@ function buildQuery(db, spec) {
 }
 
 export function dataApi(db) {
-  const getDocs = async (auth, paths) => {
+  // `fields`: only these fields come back (the extension asks a 0.6 MB list document for its `updatedAt` alone).
+  const getDocs = async (auth, paths, fields = null) => {
     const list = (Array.isArray(paths) ? paths : []).map(clean);
     if (!list.length || list.length > 100 || !list.every(isDocPath)) throw bad("paths must be 1 to 100 document paths");
     for (const p of list) if (!canRead(auth, p)) throw new Denied(p);
-    return (await db.getAll(...list.map((p) => db.doc(p)))).map(docOut);
+    const mask = Array.isArray(fields) && fields.length ? { fieldMask: fields.slice(0, 50).map(String) } : null;
+    return (await db.getAll(...list.map((p) => db.doc(p)), ...(mask ? [mask] : []))).map(docOut);
   };
   const runQuery = async (auth, spec) => {
     const { parent, q } = buildQuery(db, spec);
@@ -69,7 +71,7 @@ export function dataApi(db) {
   /** Serve POST /db/<verb>. `auth` is { uid } or null. @returns the response's status. */
   async function http(verb, auth, body, send) {
     try {
-      if (verb === "get") return send(200, { docs: await getDocs(auth, body.paths) });
+      if (verb === "get") return send(200, { docs: await getDocs(auth, body.paths, body.fields) });
       if (verb === "query") return send(200, { docs: await runQuery(auth, body.query || body) });
       if (verb === "write") { await write(auth, body.ops); return send(200, { ok: true }); }
       return send(404, { error: { code: "not-found", message: "no such call" } });

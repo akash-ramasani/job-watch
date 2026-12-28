@@ -28,7 +28,65 @@ const FIREBASE_CONFIG = {
   messagingSenderId: "778274987006",
   appId: "1:778274987006:web:a463f8c51edab30ba43eaf",
 };
-const FUNCTIONS_BASE = `https://us-central1-${FIREBASE_CONFIG.projectId}.cloudfunctions.net`;
+// Which backend this build of the extension talks to: "firebase" until JobWatch's switch to AWS, then "aws"
+// (docs/aws-migration-plan.md). Everything that differs is in this block and in the five helpers that branch on
+// ON_AWS: the token refresh, fsGet / fsPatch / fsQuery / fsAdd, and the pairing.
+const BACKEND = "firebase";
+const ON_AWS = BACKEND === "aws";
+const AWS = { api: "https://api.jobwatch.akashramasani.com", region: "us-west-2", clientId: "32rm9t09c5mfjqda0ulccsggan" };
+const FUNCTIONS_BASE = ON_AWS ? AWS.api : `https://us-central1-${FIREBASE_CONFIG.projectId}.cloudfunctions.net`;
+
+// ── AWS: documents through the JobWatch API (server/lib/data-api.mjs), under the same access rules ──
+/** A stored value as the Firestore REST helpers gave it: a time is its ISO string. */
+function awsPlain(v) {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map(awsPlain);
+  const keys = Object.keys(v);
+  if (keys.length === 1 && keys[0] === "$ts") return new Date(Math.floor(Number(v.$ts) / 1000)).toISOString();
+  if (keys.length === 1 && keys[0] === "$num") return Number(v.$num);
+  return Object.fromEntries(keys.map((k) => [k, awsPlain(v[k])]));
+}
+function awsWire(v) {
+  if (v === null || v === undefined) return null;
+  if (v instanceof Date) return { $ts: v.getTime() * 1000 };
+  if (Array.isArray(v)) return v.map(awsWire);
+  if (typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, awsWire(x)]));
+  return v;
+}
+async function awsDb(verb, body, idToken) {
+  const res = await fetch(`${AWS.api}/db/${verb}`, { method: "POST", headers: { "Content-Type": "application/json", ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}) }, body: JSON.stringify(body) });
+  const json = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, ...json };
+}
+/** A Firestore REST filter ({ fieldFilter: { field, op, value } }) as the API takes it. */
+function awsFilter(f) {
+  const ff = f.fieldFilter || {};
+  const OPS = { EQUAL: "==", NOT_EQUAL: "!=", LESS_THAN: "<", LESS_THAN_OR_EQUAL: "<=", GREATER_THAN: ">", GREATER_THAN_OR_EQUAL: ">=", ARRAY_CONTAINS: "array-contains", IN: "in" };
+  const v = ff.value || {};
+  const value = "stringValue" in v ? v.stringValue : "integerValue" in v ? Number(v.integerValue) : "doubleValue" in v ? v.doubleValue : "booleanValue" in v ? v.booleanValue : "timestampValue" in v ? { $ts: Date.parse(v.timestampValue) * 1000 } : null;
+  return { field: ff.field?.fieldPath, op: OPS[ff.op] || "==", value };
+}
+const AWS_ID = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+const awsNewId = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => AWS_ID[b % AWS_ID.length]).join("");
+/** Renew the token: the extension's own sign-in (paired by code) at the API, the site's (Cognito) at Cognito. */
+async function awsRefresh(refreshToken) {
+  if (String(refreshToken).startsWith("jwx_")) {
+    const res = await fetch(`${AWS.api}/ext/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || "Token refresh failed. Please log in again.");
+    return { idToken: data.idToken, refreshToken, uid: data.uid, expiresIn: data.expiresIn };
+  }
+  const res = await fetch(`https://cognito-idp.${AWS.region}.amazonaws.com/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth" },
+    body: JSON.stringify({ AuthFlow: "REFRESH_TOKEN_AUTH", ClientId: AWS.clientId, AuthParameters: { REFRESH_TOKEN: refreshToken } }),
+  });
+  const data = await res.json().catch(() => ({}));
+  const idToken = data.AuthenticationResult?.IdToken;
+  if (!res.ok || !idToken) throw new Error(data.message || "Token refresh failed. Please log in again.");
+  const claims = JSON.parse(decodeURIComponent(escape(atob(idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))));
+  return { idToken, refreshToken, uid: claims["custom:uid"] || claims["cognito:username"], expiresIn: data.AuthenticationResult.ExpiresIn };
+}
 
 const { apiKey, projectId } = FIREBASE_CONFIG;
 
@@ -116,6 +174,12 @@ async function getFreshToken(forceRefresh = false) {
     return { idToken: jwIdToken, uid: jwUid };
   }
 
+  if (ON_AWS) {
+    const fresh = await awsRefresh(jwRefreshToken);
+    await saveAuth(fresh);
+    return { idToken: fresh.idToken, uid: fresh.uid };
+  }
+
   // Refresh the token via Firebase REST API
   const res = await fetch(
     `https://securetoken.googleapis.com/v1/token?key=${apiKey}`,
@@ -165,6 +229,12 @@ function parseFs(fields = {}) {
 }
 
 async function fsGet(path, idToken) {
+  if (ON_AWS) {
+    const r = await awsDb("get", { paths: [path] }, idToken);
+    if (!r.ok) throw new Error(`Firestore GET ${path} failed: ${r.status}`);
+    const d = r.docs?.[0];
+    return d && d.exists ? awsPlain(d.data) : {}; // no document: treated as empty, as below
+  }
   const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${path}`;
   const res = await fetch(url, { headers: { Authorization: `Bearer ${idToken}` } });
   if (res.status === 404) return {};  // Document doesn't exist yet — treat as empty
@@ -175,6 +245,8 @@ async function fsGet(path, idToken) {
 
 // PATCH a subset of fields on an existing document
 async function fsPatch(path, data, idToken) {
+  // The named fields are replaced, the rest of the document kept, and the document made if it is not there.
+  if (ON_AWS) return (await awsDb("write", { ops: [{ type: "set", path, data: awsWire(data), options: { mergeFields: Object.keys(data) } }] }, idToken)).ok;
   const fields = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, fsValue(v)]));
   const mask = Object.keys(data).map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join("&");
   const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${path}?${mask}`;
@@ -189,6 +261,10 @@ async function fsPatch(path, data, idToken) {
 // Run a Firestore structured query under a parent document path
 // (empty filters = list the whole collection)
 async function fsQuery(parentPath, collectionId, filters, idToken, limit = null) {
+  if (ON_AWS) {
+    const r = await awsDb("query", { query: { parent: `${parentPath}/${collectionId}`, filters: (filters || []).map(awsFilter), ...(limit ? { limit } : {}) } }, idToken);
+    return (r.ok && Array.isArray(r.docs) ? r.docs : []).map((d) => ({ id: d.id, ...awsPlain(d.data || {}) }));
+  }
   const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${parentPath}:runQuery`;
   const structuredQuery = { from: [{ collectionId }] };
   if (filters && filters.length) {
@@ -428,6 +504,12 @@ function buildFeedUrl(source, slug) {
 
 // POST to a collection → creates a document with an auto-generated ID
 async function fsAdd(parentPath, collectionId, data, idToken) {
+  if (ON_AWS) {
+    const id = awsNewId();
+    const r = await awsDb("write", { ops: [{ type: "create", path: `${parentPath}/${collectionId}/${id}`, data: awsWire(data) }] }, idToken);
+    if (!r.ok) throw new Error(`Firestore ADD ${parentPath}/${collectionId} failed: ${r.status}`);
+    return { name: `${parentPath}/${collectionId}/${id}` };
+  }
   const fields = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, fsValue(v)]));
   const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${parentPath}/${collectionId}`;
   const res = await fetch(url, {
@@ -1047,6 +1129,7 @@ async function jobsStamp() {
   try {
     const { idToken, uid } = await getFreshToken();
     const one = async (path) => {
+      if (ON_AWS) { const d = (await awsDb("get", { paths: [path], fields: ["updatedAt"] }, idToken)).docs?.[0]; return d && d.exists ? String(awsPlain(d.data)?.updatedAt ?? "") : ""; }
       const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${path}?mask.fieldPaths=updatedAt`, { headers: { Authorization: `Bearer ${idToken}` } });
       return r.ok ? (await r.json())?.fields?.updatedAt?.timestampValue || "" : "";
     };
@@ -1068,6 +1151,14 @@ async function applySignal() {
   let v = null;
   try {
     const { idToken, uid } = await getFreshToken();
+    if (ON_AWS) {
+      const d = (await awsDb("get", { paths: [`users/${uid}/syncState/applySignal`] }, idToken)).docs?.[0];
+      const f = d && d.exists ? awsPlain(d.data) : {};
+      const val = (x) => (x === null || x === undefined ? "" : String(x));
+      if (val(f.at) || val(f.n)) v = `${val(f.at)}|${val(f.n)}`;
+      signalRead = { at: Date.now(), v, epoch };
+      return v;
+    }
     const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${uid}/syncState/applySignal`, { headers: { Authorization: `Bearer ${idToken}` } });
     if (r.ok) {
       const f = (await r.json())?.fields || {};
@@ -3886,6 +3977,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const exchangeData = await exchangeRes.json();
         if (!exchangeData.ok) {
           throw new Error(exchangeData.error || "Code exchange failed.");
+        }
+
+        if (ON_AWS) {
+          // The API turns the one-hour pairing token into the extension's own lasting sign-in.
+          const sessionRes = await fetch(`${AWS.api}/ext/session`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ customToken: exchangeData.customToken }) });
+          const session = await sessionRes.json().catch(() => ({}));
+          if (!sessionRes.ok) throw new Error(session.error?.message || "Pairing failed.");
+          await saveAuth(session);
+          sendResponse({ ok: true, uid: session.uid });
+          return;
         }
 
         // Sign in with Custom Token → Firebase REST API

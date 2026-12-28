@@ -36,7 +36,7 @@ const served = (path) => { const d = app?.functions.get(path.replace(/^\/(fn\/)?
 
 // What the website and the extension ask for directly: documents (under lib/rules.mjs), live reads, files, sign-up.
 const data = app ? dataApi(app.runtime.state.db) : null;
-const site = siteApi(cfg);
+const site = siteApi(cfg, app?.runtime || null);
 if (app) app.runtime.state.authAdmin = site.admin;
 const hub = app ? new LiveHub(cfg, data, app.runtime.verifyToken) : null;
 await hub?.start();
@@ -118,7 +118,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(a.body);
     }
     if (path === "/version") return send(res, 200, { version: cfg.gitSha, stage: cfg.stage });
-    if (/^\/(db|files|auth)\//.test(path)) {
+    if (/^\/(db|files|auth|ext)\//.test(path)) {
       cors(req, res, true); // signed with a token in a header, never a cookie: any origin may ask, only a token gets data
       if (req.method === "OPTIONS") { status = 204; res.writeHead(204); return res.end(); }
       const reply = (s, b) => { status = s; send(res, s, b); return s; };
@@ -132,6 +132,8 @@ const server = http.createServer(async (req, res) => {
       try { body = raw.length ? JSON.parse(raw.toString("utf8")) : {}; } catch { return reply(400, { error: { code: "invalid-argument", message: "Bad JSON." } }); }
       if (path === "/files/url") return await site.linkFile(who, body, reply);
       if (path === "/auth/signup") { const r = await site.signup(String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim(), body); return reply(r.status, r.body); }
+      if (path === "/ext/session") { const r = await site.extSession(body, req.headers["user-agent"]); return reply(r.status, r.body); }
+      if (path === "/ext/refresh") { const r = await site.extRefresh(body); return reply(r.status, r.body); }
       if (path.startsWith("/db/") && data) return await data.http(path.slice(4), who, body, reply);
       return reply(404, { error: { code: "not-found", message: "not found" } });
     }

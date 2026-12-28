@@ -13,7 +13,7 @@ import { canReadFile, canWriteFile } from "./rules.mjs";
 const MAX_UPLOAD = 10 * 1024 * 1024;
 const keyOf = (pathname) => decodeURIComponent(pathname.replace(/^\/files\//, "")).split("/").filter((s) => s && s !== "." && s !== "..").join("/");
 
-export function siteApi(cfg) {
+export function siteApi(cfg, runtime = null) {
   const s3 = new S3Client({ region: cfg.region });
   const idp = new CognitoIdentityProviderClient({ region: cfg.region });
   const Bucket = cfg.filesBucket;
@@ -95,11 +95,42 @@ export function siteApi(cfg) {
     return { status: 200, body: { uid, email } };
   }
 
+  // ── The extension's own sign-in ────────────────────────────────────────────
+  // Pairing ends with a one-hour token from exchangeExtensionCode. /ext/session turns it into a sign-in that
+  // lasts: a short token for requests and a long one to renew it with, kept only as a hash under the person's
+  // own documents (users/<uid>/extensionSessions), so deleting the account ends it.
+  const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+  const sessionRef = (db, uid, secret) => db.doc(`users/${uid}/extensionSessions/${sha(secret)}`);
+  async function extSession(body, userAgent) {
+    if (!runtime) return authError(503, "unavailable", "Not ready.");
+    let claims;
+    try { claims = await runtime.verifyToken(String(body.customToken || "")); } catch { return authError(401, "unauthenticated", "The pairing has expired. Pair the extension again."); }
+    if (claims.source !== "extension") return authError(401, "unauthenticated", "That token is not a pairing token.");
+    const db = runtime.state.db, uid = claims.uid, secret = crypto.randomBytes(32).toString("base64url");
+    const now = new Date();
+    await sessionRef(db, uid, secret).set({ createdAt: now, lastUsedAt: now, userAgent: String(userAgent || "").slice(0, 300) });
+    // The ten newest are kept: an old browser's sign-in ends by itself.
+    const all = (await db.collection(`users/${uid}/extensionSessions`).orderBy("createdAt", "desc").get()).docs;
+    for (const old of all.slice(10)) await old.ref.delete();
+    return { status: 200, body: { idToken: runtime.mintToken(uid, { ttlSeconds: 3600, claims: { source: "extension" } }), refreshToken: `jwx_${uid}.${secret}`, uid, expiresIn: 3600 } };
+  }
+  async function extRefresh(body) {
+    if (!runtime) return authError(503, "unavailable", "Not ready.");
+    const m = /^jwx_([A-Za-z0-9]{1,64})\.([A-Za-z0-9_-]{20,})$/.exec(String(body.refreshToken || ""));
+    if (!m) return authError(401, "unauthenticated", "Sign in again.");
+    const ref = sessionRef(runtime.state.db, m[1], m[2]);
+    const snap = await ref.get();
+    if (!snap.exists) return authError(401, "unauthenticated", "This sign-in has ended. Pair the extension again.");
+    const last = snap.get("lastUsedAt");
+    if (!last || Date.now() - last.toMillis() > 3600000) await ref.update({ lastUsedAt: new Date() });
+    return { status: 200, body: { idToken: runtime.mintToken(m[1], { ttlSeconds: 3600, claims: { source: "extension" } }), refreshToken: body.refreshToken, uid: m[1], expiresIn: 3600 } };
+  }
+
   /** For the functions' account deletion (compat/runtime.cjs auth()). */
   const admin = {
     deleteUser: (uid) => idp.send(new AdminDeleteUserCommand({ UserPoolId: cfg.cognito.poolId, Username: String(uid).toLowerCase() })).catch((e) => { if (e.name === "UserNotFoundException") throw Object.assign(new Error("no such user"), { code: "auth/user-not-found" }); throw e; }),
     revokeRefreshTokens: (uid) => idp.send(new AdminUserGlobalSignOutCommand({ UserPoolId: cfg.cognito.poolId, Username: String(uid).toLowerCase() })),
     deleteFile: (Key) => s3.send(new DeleteObjectCommand({ Bucket, Key })),
   };
-  return { getFile, putFile, linkFile, signup, admin, fileUrl };
+  return { getFile, putFile, linkFile, signup, extSession, extRefresh, admin, fileUrl };
 }
