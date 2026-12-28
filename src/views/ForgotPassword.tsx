@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { confirmPasswordReset, sendPasswordResetEmail, verifyPasswordResetCode } from "firebase/auth";
 import { useRouter } from "next/navigation";
@@ -19,6 +19,8 @@ function errorMessage(err: unknown): string {
   return "";
 }
 
+const RESET_EMAIL_KEY = "jw_reset_email"; // the same key src/aws/auth.ts reads
+
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,11 +30,37 @@ export default function ForgotPassword() {
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [again, setAgain] = useState("");
+  // The code came with the page's address (the email's "Copy code" button): it is filled in and can be copied.
+  const [fromLink, setFromLink] = useState(false);
+  const [copied, setCopied] = useState(false);
   const router = useRouter();
   const { showToast } = useToast();
 
+  const remember = (address: string) => { try { localStorage.setItem(RESET_EMAIL_KEY, JSON.stringify({ email: address.trim().toLowerCase(), at: Date.now() })); } catch { /* private mode */ } };
+  async function copyCode(value = code) {
+    try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 2000); return true; } catch { return false; }
+  }
+
+  // Opened from the email: .../forgot-password#code=123456. The code is taken from the address (and removed from
+  // it), copied where the browser allows that without a click, and filled in. If this browser asked for the
+  // code, it knows whose it is and goes straight to checking it; otherwise the address is asked for first.
+  useEffect(() => {
+    if (!ON_AWS) return;
+    const m = /(?:^#|&)code=(\d{6})\b/.exec(window.location.hash);
+    if (!m) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    let known = "";
+    try { const v = JSON.parse(localStorage.getItem(RESET_EMAIL_KEY) || "null"); if (v?.email && Date.now() - Number(v.at || 0) < 3600000) known = String(v.email); } catch { /* none */ }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address the page was opened with
+    setCode(m[1]); setFromLink(true);
+    if (known) { setEmail(known); setStep("code"); }
+    void copyCode(m[1]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function sendCode() {
     await sendPasswordResetEmail(auth, email.trim());
+    remember(email);
     if (ON_AWS) { setCode(""); setStep("code"); }
     showToast(ON_AWS ? "We sent a 6-digit code to your email." : "Reset link sent! Please check your inbox.", "success");
   }
@@ -41,7 +69,10 @@ export default function ForgotPassword() {
     e.preventDefault();
     setBusy(true);
     try {
-      if (step === "email") {
+      if (step === "email" && fromLink && code.length === 6) {
+        remember(email); // a code is already in hand: no new one is asked for (that would cancel this one)
+        setStep("code");
+      } else if (step === "email") {
         await sendCode();
       } else if (step === "code") {
         if (code.trim().length !== 6) throw new Error("Enter the 6-digit code from the email.");
@@ -67,12 +98,12 @@ export default function ForgotPassword() {
 
   const intro = !ON_AWS
     ? "We'll send a link to your email."
-    : step === "email" ? "We'll send a 6-digit code to your email."
+    : step === "email" ? (fromLink ? "Your code is ready. Enter the email address it was sent to." : "We'll send a 6-digit code to your email.")
     : step === "code" ? `Enter the code we sent to ${email.trim()}.`
     : "The code is right. Choose a new password.";
   const button = !ON_AWS
     ? (busy ? "Sending..." : "Send Link")
-    : step === "email" ? (busy ? "Sending..." : "Send code")
+    : step === "email" ? (fromLink ? "Continue" : busy ? "Sending..." : "Send code")
     : step === "code" ? (busy ? "Checking..." : "Verify code")
     : (busy ? "Saving..." : "Set new password");
 
@@ -109,6 +140,11 @@ export default function ForgotPassword() {
               <div>
                 <label htmlFor="reset-code" className={labelCls}>Code from the email</label>
                 <VerificationCodeInput id="reset-code" value={code} onChange={setCode} disabled={busy} autoFocus className="mt-2" />
+                {fromLink && code.length === 6 && (
+                  <button type="button" onClick={() => copyCode()} className="mt-3 inline-flex items-center gap-2 rounded-full border border-gray-900/15 px-4 py-1.5 text-sm font-medium text-gray-900 transition-colors duration-120 ease-out hover:border-gray-900/40" aria-live="polite">
+                    {copied ? "Copied" : "Copy code"}
+                  </button>
+                )}
                 <p className={`${hintCls} mt-3`}>
                   No email? Check spam, or{" "}
                   <button type="button" onClick={resend} disabled={busy} className="font-medium text-gray-900 underline underline-offset-2 disabled:opacity-50">send a new code</button>.

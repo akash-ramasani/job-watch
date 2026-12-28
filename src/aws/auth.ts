@@ -216,6 +216,17 @@ export async function signOut(_auth: Auth): Promise<void> {
 
 // ── Passwords ────────────────────────────────────────────────────────────────
 let resetFor = "";
+// The address a reset code was asked for, also kept in this browser for an hour: the email's "Copy code" button
+// opens the reset page in a new tab, which must know whose code it has been given.
+const RESET_KEY = "jw_reset_email";
+function pendingReset(): string {
+  if (resetFor) return resetFor;
+  try {
+    const v = JSON.parse(localStorage.getItem(RESET_KEY) || "null") as { email?: string; at?: number } | null;
+    if (v?.email && Date.now() - Number(v.at || 0) < 3600000) resetFor = String(v.email).trim().toLowerCase();
+  } catch { /* nothing kept */ }
+  return resetFor;
+}
 /** Sends a six-digit code to the address (Cognito has no reset link). confirmPasswordReset() finishes it. */
 export async function sendPasswordResetEmail(_auth: Auth, email: string): Promise<void> {
   resetFor = email.trim().toLowerCase();
@@ -230,7 +241,7 @@ export async function sendPasswordResetEmail(_auth: Auth, email: string): Promis
  * then the same code with a real password changed it.
  */
 export async function verifyPasswordResetCode(_auth: Auth, code: string): Promise<string> {
-  if (!resetFor) throw fail("auth/invalid-verification-code", "Ask for a new code first.");
+  if (!pendingReset()) throw fail("auth/invalid-verification-code", "Ask for a new code first.");
   try {
     await idp("ConfirmForgotPassword", { ClientId: CLIENT_ID, Username: resetFor, ConfirmationCode: code.trim(), Password: "AAAAA" });
   } catch (e) {
@@ -240,8 +251,9 @@ export async function verifyPasswordResetCode(_auth: Auth, code: string): Promis
   throw fail("auth/internal-error", "The code could not be checked. Ask for a new one.");
 }
 export async function confirmPasswordReset(_auth: Auth, code: string, newPassword: string): Promise<void> {
-  if (!resetFor) throw fail("auth/invalid-verification-code", "Ask for a new code first.");
+  if (!pendingReset()) throw fail("auth/invalid-verification-code", "Ask for a new code first.");
   await idp("ConfirmForgotPassword", { ClientId: CLIENT_ID, Username: resetFor, ConfirmationCode: code.trim(), Password: newPassword });
+  try { localStorage.removeItem(RESET_KEY); } catch { /* nothing kept */ }
 }
 export interface AuthCredential { providerId: string; email: string; password: string }
 export const EmailAuthProvider = { PROVIDER_ID: "password", credential: (email: string, password: string): AuthCredential => ({ providerId: "password", email, password }) };

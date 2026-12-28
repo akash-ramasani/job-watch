@@ -4,6 +4,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **"Copy code" in the code email, and the health page after the switch, Dec 28** (the owner asked). An email
+  cannot run a script, so the button is a link to `/forgot-password#code=…` (after the `#`: never sent to a server);
+  the page copies the code, fills it in and removes it from the address. In the browser that asked for the code it
+  opens on step 2; in another one it asks whose code it is and sends no new one (`jw_reset_email` in the browser
+  remembers the address for an hour). Run in Chrome with a throwaway mailbox, both ways. The health page
+  (`/health`) lost its "being moved" note, says what the worker does now, and has a "Job boards" row: when they were
+  last read and how many jobs that run added; ten minutes without a run turns the headline to "The job boards have
+  not been read lately".
 - **The code email is drawn like the site, Dec 28** (`infra/lib/email.ts`; the owner asked after the first one
   arrived as one plain line). It is the only email JobWatch's sign-in sends (password reset and address check share
   it): wordmark, "Your verification code", the code alone in a bordered monospace block, one line of what to do, a

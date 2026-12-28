@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contentSecurityPolicy, describe, esc, span, statusHtml, wantsHtml, WORKER_STALE_S } from "../lib/status-page.mjs";
+import { contentSecurityPolicy, describe, esc, span, statusHtml, SYNC_STALE_S, wantsHtml, WORKER_STALE_S } from "../lib/status-page.mjs";
 
-const OK = { ok: true, draining: false, version: "adc6aa3a2424f6025add87e0d006a002f57568e5", region: "us-west-2", uptimeSeconds: 4380, database: { ok: true, ms: 1.4 }, worker: { lastSeenSeconds: 22 }, tasks: { oldestWaitingSeconds: 0 }, sockets: 3 };
-const say = (s) => describe(s, span, WORKER_STALE_S);
+const OK = { ok: true, draining: false, version: "adc6aa3a2424f6025add87e0d006a002f57568e5", region: "us-west-2", uptimeSeconds: 4380, database: { ok: true, ms: 1.4 }, worker: { lastSeenSeconds: 22 }, sync: { on: true, lastRunSeconds: 40, jobsWritten: 2 }, tasks: { oldestWaitingSeconds: 0 }, sockets: 3 };
+const say = (s) => describe(s, span, WORKER_STALE_S, SYNC_STALE_S);
 
 test("a browser gets the page, a program gets JSON", () => {
   const u = (q = "") => new URL(`http://x/health${q}`);
@@ -35,6 +35,14 @@ test("what the page says in each state", () => {
   const behind = say({ ...OK, tasks: { oldestWaitingSeconds: 95 } });
   assert.deepEqual([behind.heading, behind.rows.tasks.value, behind.rows.tasks.tag], ["Background work is behind", "oldest has waited 1 min", "Behind"]);
 
+  assert.equal(say(OK).rows.boards.value, "read 40 s ago, 2 new jobs");
+  assert.equal(say({ ...OK, sync: { on: true, lastRunSeconds: 75, jobsWritten: 1 } }).rows.boards.value, "read 1 min ago, 1 new job");
+  assert.equal(say({ ...OK, sync: { on: true, lastRunSeconds: 20, jobsWritten: 0 } }).rows.boards.value, "read 20 s ago");
+  const stale = say({ ...OK, sync: { on: true, lastRunSeconds: 1500, jobsWritten: 0 } });
+  assert.deepEqual([stale.heading, stale.tag, stale.rows.boards.tag], ["The job boards have not been read lately", "Degraded", "Behind"]);
+  assert.deepEqual([say({ ...OK, sync: { on: true, lastRunSeconds: null } }).rows.boards.value, say({ ...OK, sync: { on: true, lastRunSeconds: null } }).tag], ["no run yet", "Degraded"]);
+  const standby = say({ ...OK, sync: { on: false } });
+  assert.deepEqual([standby.heading, standby.rows.boards.tag, standby.rows.boards.value], ["All systems working", "Standby", "not reading (standby)"]);
   assert.equal(say({ ...OK, draining: true }).heading, "A new version is starting");
   assert.deepEqual([say(null).heading, say(null).tone], ["The API is not answering", "negative"]);
 });

@@ -2,7 +2,12 @@
 // uses this single template for both, so the words fit both. It is drawn like the site: the warm page colour,
 // near-black ink, hairline borders, square corners, the wordmark, monospace for the code. Email programs want
 // tables and inline styles and ignore web fonts, so it is written that way, with the site's fonts named first
-// and system fonts behind them. {####} is where Cognito puts the code; it must appear exactly once.
+// and system fonts behind them. {####} is where Cognito puts the code: once to be read, once inside the button's
+// address (Cognito fills every one; checked with a throwaway mailbox on 2026-12-28).
+//
+// The button: an email cannot run a script, so nothing inside it can copy. "Copy code" opens the site's reset
+// page with the code after the "#" (that part of an address is never sent to a server or kept in its logs); the
+// page copies it and fills it in (src/views/ForgotPassword.tsx).
 //
 // Gmail shows its own "Code requested / Copy code" box above such emails and picks the code by guessing. With
 // the first, plain-text version it picked the word "email" (2026-12-28). The code now stands alone in its own
@@ -39,7 +44,12 @@ export const CODE_EMAIL_HTML = `<!doctype html>
             <td style="border:1px solid ${INK};padding:14px 22px 14px 30px;font-family:${MONO};font-size:32px;line-height:40px;font-weight:500;letter-spacing:8px;color:${INK};">{####}</td>
           </tr></table>
         </td></tr>
-        <tr><td style="padding:24px 0 0 0;font-family:${SANS};font-size:16px;line-height:24px;color:${INK};">Enter it on the JobWatch page that asked for it. It works for one hour and can be used once.</td></tr>
+        <tr><td style="padding:16px 0 0 0;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td style="background:${INK};border-radius:999px;"><a href="https://jobwatch.akashramasani.com/forgot-password#code={####}" target="_blank" style="display:inline-block;padding:10px 22px;font-family:${SANS};font-size:14px;line-height:20px;font-weight:500;color:${PAGE};text-decoration:none;border-radius:999px;">Copy code</a></td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:24px 0 0 0;font-family:${SANS};font-size:16px;line-height:24px;color:${INK};">Enter it on the JobWatch page that asked for it, or press Copy code: the page opens with the code copied and filled in. It works for one hour and can be used once.</td></tr>
         <tr><td style="padding:24px 0 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid ${LINE};font-size:0;line-height:0;">&nbsp;</td></tr></table></td></tr>
         <tr><td style="padding:16px 0 0 0;font-family:${SANS};font-size:14px;line-height:20px;color:${MUTED};">If you did not ask for a code, ignore this message: nothing changes on your account, and nobody can sign in with the code alone.</td></tr>
       </table>

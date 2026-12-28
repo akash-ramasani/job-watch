@@ -4,13 +4,13 @@
 // hairline boxes, 120 / 200 / 280 ms ease-out motion. One HTML document, no framework: the server writes the first
 // state into it, and a small script asks /health?format=json every 10 seconds and rewrites the same elements.
 //
-// Until the move from Firebase is finished this is the health of the new backend only; the note at the foot of the
-// page says so. Take the note out with the switch (docs/aws-migration-plan.md, Phase 8).
+// Since the switch (2026-12-28) this is JobWatch's backend: the page also says when the job boards were last read.
 
 const SITE = "https://jobwatch.akashramasani.com";
 const REPO = "https://github.com/akash-ramasani/job-watch";
 export const REFRESH_MS = 10000;
 export const WORKER_STALE_S = 150; // two missed one-minute heartbeats and a margin
+export const SYNC_STALE_S = 600; // the boards are read every minute; ten minutes without a run is a fault
 
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -28,13 +28,17 @@ export function span(seconds) {
  * into the page by toString), so it uses nothing from this module but `span`.
  * @returns {{ tone: "positive"|"negative"|"neutral", tag: string, heading: string, rows: Record<string, { value: string, tag: string, tone: string }> }}
  */
-export function describe(state, span, workerStaleS) {
+export function describe(state, span, workerStaleS, syncStaleS = 600) {
   const ok = (good, yes = "Working", no = "Down") => ({ tag: good ? yes : no, tone: good ? "positive" : "negative" });
   if (!state) {
     const gone = { value: "no answer", tag: "Unknown", tone: "neutral" };
-    return { tone: "negative", tag: "Unreachable", heading: "The API is not answering", rows: { api: { value: "no answer", tag: "Down", tone: "negative" }, database: gone, worker: gone, tasks: gone, sockets: gone } };
+    return { tone: "negative", tag: "Unreachable", heading: "The API is not answering", rows: { api: { value: "no answer", tag: "Down", tone: "negative" }, database: gone, worker: gone, boards: gone, tasks: gone, sockets: gone } };
   }
-  const db = state.database || {}, w = state.worker || {}, t = state.tasks || {};
+  const db = state.database || {}, w = state.worker || {}, t = state.tasks || {}, sy = state.sync || {};
+  // The boards: read every minute once the schedules are on. "standby" is a server that is not the live one.
+  const syncOn = sy.on !== false;
+  const syncFresh = sy.lastRunSeconds != null && sy.lastRunSeconds < syncStaleS;
+  const added = Number(sy.jobsWritten || 0);
   const apiUp = !state.draining;
   const workerUp = w.lastSeenSeconds != null && w.lastSeenSeconds < workerStaleS;
   const waiting = Number(t.oldestWaitingSeconds || 0);
@@ -42,11 +46,14 @@ export function describe(state, span, workerStaleS) {
     api: { value: state.draining ? "restarting" : `up ${span(state.uptimeSeconds)}`, ...ok(apiUp, "Working", "Restarting") },
     database: { value: db.ok ? `${db.ms} ms` : "no answer", ...ok(!!db.ok) },
     worker: { value: w.lastSeenSeconds == null ? "never seen" : `seen ${span(w.lastSeenSeconds)} ago`, ...ok(workerUp, "Working", "Silent") },
+    boards: !syncOn ? { value: "not reading (standby)", tag: "Standby", tone: "neutral" }
+      : { value: sy.lastRunSeconds == null ? "no run yet" : `read ${span(sy.lastRunSeconds)} ago${added ? `, ${added} new job${added === 1 ? "" : "s"}` : ""}`, ...ok(syncFresh, "Working", "Behind") },
     tasks: { value: waiting >= 1 ? `oldest has waited ${span(waiting)}` : "none waiting", ...ok(waiting < 30, "Working", "Behind") },
     sockets: { value: String(state.sockets ?? 0), tag: "Open", tone: "neutral" },
   };
   if (!db.ok) return { tone: "negative", tag: "Outage", heading: "The database is not answering", rows };
   if (!workerUp) return { tone: "negative", tag: "Degraded", heading: "The worker has gone quiet", rows };
+  if (syncOn && !syncFresh) return { tone: "negative", tag: "Degraded", heading: "The job boards have not been read lately", rows };
   if (waiting >= 30) return { tone: "negative", tag: "Degraded", heading: "Background work is behind", rows };
   if (state.draining) return { tone: "neutral", tag: "Restarting", heading: "A new version is starting", rows };
   return { tone: "positive", tag: "Operational", heading: "All systems working", rows };
@@ -55,8 +62,9 @@ export function describe(state, span, workerStaleS) {
 const SERVICES = [
   ["api", "API", "Answers the website and the extension."],
   ["database", "Database", "PostgreSQL. The time one round trip takes."],
-  ["worker", "Worker", "Runs background work. Reports once a minute."],
-  ["tasks", "Background tasks", "Work waiting for the worker."],
+  ["worker", "Worker", "Reads the job boards, scores new jobs, runs the sweeps. Reports once a minute."],
+  ["boards", "Job boards", "Every board is read on its turn, a run a minute. The last run."],
+  ["tasks", "Background tasks", "Scoring and other work waiting for the worker."],
   ["sockets", "Live connections", "Open WebSockets from the website and the extension."],
 ];
 
@@ -134,11 +142,11 @@ dd a{border-bottom:1px solid var(--line-strong);transition:border-color 120ms va
 `;
 
 // Runs in the browser. `describe` and `span` are the functions above, written into the page as they are.
-function client(describe, span, REFRESH_MS, WORKER_STALE_S) {
+function client(describe, span, REFRESH_MS, WORKER_STALE_S, SYNC_STALE_S) {
   const $ = (id) => document.getElementById(id);
   let checkedAt = Date.now();
   const paint = (state) => {
-    const d = describe(state, span, WORKER_STALE_S);
+    const d = describe(state, span, WORKER_STALE_S, SYNC_STALE_S);
     $("heading").textContent = d.heading;
     $("state").dataset.tone = d.tone;
     $("state-text").textContent = d.tag;
@@ -179,7 +187,7 @@ function client(describe, span, REFRESH_MS, WORKER_STALE_S) {
 
 /** The whole document. `nonce` goes on the script tag and into the Content-Security-Policy header. */
 export function statusHtml(state, nonce) {
-  const d = describe(state, span, WORKER_STALE_S);
+  const d = describe(state, span, WORKER_STALE_S, SYNC_STALE_S);
   const version = String(state?.version || "");
   const tag = (id, r) => `<span class="tag" id="${id}" data-tone="${esc(r.tone)}">${esc(r.tag)}</span>`;
   const rows = SERVICES.map(([key, name, what]) => `
@@ -212,7 +220,7 @@ export function statusHtml(state, nonce) {
     <section class="title">
       <div>
         <h1 id="heading">${esc(d.heading)}</h1>
-        <p class="sub">The JobWatch API. <span id="checked">Checked just now.</span> This page checks again every ${REFRESH_MS / 1000} seconds.</p>
+        <p class="sub">JobWatch's backend. <span id="checked">Checked just now.</span> This page checks again every ${REFRESH_MS / 1000} seconds.</p>
       </div>
       <div class="state" aria-live="polite">
         <span class="tag big" id="state" data-tone="${esc(d.tone)}"><span class="dot" aria-hidden="true"></span><span id="state-text">${esc(d.tag)}</span></span>
@@ -235,14 +243,10 @@ export function statusHtml(state, nonce) {
       </section>
     </div>
 
-    <div class="note">
-      <span class="eyebrow">About this page</span>
-      <span>JobWatch is being moved to this backend. Until the move is finished, the website and the extension run on the previous one, and this page shows the new one only.</span>
-    </div>
   </div>
 </main>
 <script type="application/json" id="first">${first}</script>
-<script nonce="${esc(nonce)}">(${client.toString()})(${describe.toString()}, ${span.toString()}, ${REFRESH_MS}, ${WORKER_STALE_S});</script>
+<script nonce="${esc(nonce)}">(${client.toString()})(${describe.toString()}, ${span.toString()}, ${REFRESH_MS}, ${WORKER_STALE_S}, ${SYNC_STALE_S});</script>
 </body>
 </html>`;
 }

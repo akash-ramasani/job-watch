@@ -67,12 +67,31 @@ async function look() {
   seen = next;
   return seen;
 }
+// When the job boards were last read: the newest sync run (its id is its start time), looked at every 15 s at
+// most. Not asked for on a server that is standing by.
+const OWNER = "7Tojjo8l5PZIYctPmdwncf7PC133";
+let lastSync = { at: 0, value: { on: cfg.schedules, lastRunSeconds: null, jobsWritten: 0 } };
+async function syncState() {
+  if (!app || !cfg.schedules || Date.now() - lastSync.at < 15000) return { ...lastSync.value, lastRunSeconds: lastSync.value.startedMs ? Math.round((Date.now() - lastSync.value.startedMs) / 1000) : lastSync.value.lastRunSeconds };
+  try {
+    const snap = await app.runtime.state.db.collection(`users/${OWNER}/syncRuns`).orderBy("__name__", "desc").limit(3).select("startedAt", "finishedAt", "jobsWritten", "status").get();
+    const done = snap.docs.find((d) => d.get("finishedAt")) || snap.docs[0];
+    const startedMs = done?.get("startedAt")?.toMillis?.() || 0;
+    lastSync = { at: Date.now(), value: { on: true, startedMs, lastRunSeconds: startedMs ? Math.round((Date.now() - startedMs) / 1000) : null, jobsWritten: Number(done?.get("jobsWritten") || 0) } };
+  } catch (e) {
+    log("api.sync-state-error", { error: e.message });
+    lastSync = { ...lastSync, at: Date.now() };
+  }
+  const { startedMs: _s, ...value } = lastSync.value;
+  return value;
+}
 async function healthState() {
   const s = await look();
+  const { startedMs: _started, ...sync } = await syncState();
   return {
     ok: s.database.ok && !draining, draining, version: cfg.gitSha, color: cfg.color, region: cfg.region,
     uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
-    database: s.database, worker: s.worker, tasks: s.tasks, sockets: wss.clients.size,
+    database: s.database, worker: s.worker, sync, tasks: s.tasks, sockets: wss.clients.size,
     functions: app ? app.functions.size : 0,
   };
 }
