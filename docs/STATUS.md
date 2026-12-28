@@ -4,6 +4,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **The code email is drawn like the site, Dec 28** (`infra/lib/email.ts`; the owner asked after the first one
+  arrived as one plain line). It is the only email JobWatch's sign-in sends (password reset and address check share
+  it): wordmark, "Your verification code", the code alone in a bordered monospace block, one line of what to do, a
+  muted note for someone who did not ask. Checked by sending one to a throwaway mailbox: the HTML arrives whole with
+  one code in it. The "Code requested / Copy code" box above it in Gmail is Gmail's own; it had guessed the word
+  "email" as the code from the plain version. Whether it now picks the digits can only be seen in the owner's Gmail.
+  Still from `no-reply@verificationemail.com`: sending from a JobWatch address needs Amazon SES and DNS records for
+  the domain (not set up). The alarm emails from AWS are AWS's own format.
 - **The owner got no reset email, Dec 28: fixed.** `server/compat/migrate-users.mjs` made the Cognito accounts from
   the email on each profile; the owner signs in with a different address than the one on his profile, so "Forgot
   password" for his sign-in address matched no account and (as for any unknown address) sent nothing.

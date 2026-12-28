@@ -2,6 +2,7 @@ import * as cdk from "aws-cdk-lib";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import { Construct } from "constructs";
 import { cfg } from "./config.ts";
+import { CODE_EMAIL_HTML, CODE_EMAIL_SUBJECT } from "./email.ts";
 
 /**
  * Sign-in for the website. Email and password, authenticator-app codes; no text messages (the owner, 2026-12-27:
@@ -36,13 +37,8 @@ export class AuthStack extends cdk.Stack {
       // under any policy, since Cognito allows no minimum below six.)
       passwordPolicy: { minLength: 8, requireLowercase: true, requireDigits: true, requireUppercase: false, requireSymbols: false, tempPasswordValidity: cdk.Duration.days(7) },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
-      // The email with a code (a password reset; verifying an address). Cognito's own wording speaks of "your
-      // new account", which a person resetting a password does not have.
-      userVerification: {
-        emailSubject: "Your JobWatch code",
-        emailBody: "Your JobWatch code is {####}. Enter it on the page that asked for it. It works for one hour. If you did not ask for a code, you can ignore this email.",
-        emailStyle: cognito.VerificationEmailStyle.CODE,
-      },
+      // The email with a code (a password reset; verifying an address), drawn like the site: lib/email.ts.
+      userVerification: { emailSubject: CODE_EMAIL_SUBJECT, emailBody: CODE_EMAIL_HTML, emailStyle: cognito.VerificationEmailStyle.CODE },
       featurePlan: cognito.FeaturePlan.ESSENTIALS,
       deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
