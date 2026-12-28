@@ -176,7 +176,7 @@ heartbeat, the weekly dump, and `server/check.mjs`, the deep checks of section 3
 | 4 | Deploy | A push built, pushed and swapped the image; 820 requests were sent across the swap and none failed |
 | 5 | Recovery | `api` and `worker` killed as a crash would: answering again after 5.1 s. Server rebooted: down about 17 s, everything back by itself |
 | 6 | Restore | Point-in-time restore to a second instance: tables and rows present as of the restorable time. The weekly dump (made by the worker by itself) restored into a scratch database in 0.25 s with the same four tables (`server/restore-check.mjs`) |
-| 7 | Alarms | Stopping `worker` raised its alarm after 136 s. (The first version raised nothing in 5 minutes: CloudWatch is slow to treat silence as a breach, so a silent minute now counts as 0.) The owner's address was subscribed on 2026-12-27 (it must click the confirmation link). **The budget alert has not been seen firing** |
+| 7 | Alarms | Stopping `worker` raised its alarm after 136 s. (The first version raised nothing in 5 minutes: CloudWatch is slow to treat silence as a breach, so a silent minute now counts as 0.) The owner's address is subscribed and confirmed (2026-12-27). **The budget alert has not been seen firing** |
 | 8 | Rebuild | `cdk diff --all`: no differences in any of the six stacks |
 | 9 | Phase 0 tests | Tectonic compiles the warm-up document offline in 1.1 s on the small server (2 cores). **Not done yet:** the same on a `c7g.xlarge`, one feed of each board type from this address, the extension's socket for 24 hours (needs the certificate) |
 

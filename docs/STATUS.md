@@ -14,9 +14,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   (results in `docs/aws-setup-plan.md` 3.1): only 80/443 open, deep check green, task round trip 7 ms, a deploy with 0
   of 820 requests failed, crash back in 5 s, reboot back in 17 s, point-in-time restore and dump restore both read
   back, worker alarm after 136 s, `cdk diff` clean. `https://api.jobwatch.akashramasani.com` answers with a Let's Encrypt
-  certificate (the owner added the DNS record) and `wss://…/live` echoes from the laptop in 80 ms. **Open:** MFA on
-  the root user, the confirmation link in the alarm email (the owner's Gmail address is subscribed), deleting the temporary database copy
-  `jobwatch-restore-check` (about 40 cents a day while it exists), and three Phase 0 tests (boards from this address,
+  certificate (the owner added the DNS record) and `wss://…/live` echoes from the laptop in 80 ms. The root user has a passkey as MFA and no access keys, the alarm
+  emails are confirmed, and the temporary database copy of the restore test is deleted (all Dec 27). **Open:** three
+  Phase 0 tests (boards from this address,
   Tectonic on the final size, the extension's socket for 24 hours). Running cost now: about $37 a month.
 - **AWS setup plan, Dec 27** (`docs/aws-setup-plan.md`; nothing created yet). The owner settled: the `nimesh`
   account, one server (not Fargate), the extension keeps its pairing code, the move before the speed work. Still
