@@ -1,53 +1,79 @@
 # JobWatch on AWS: architecture and migration plan
 
-Written 2026-12-12. Status: proposed, nothing built yet.
+Version 2, written 2026-12-27. Status: proposed, nothing built yet. It replaces the Lambda design of 2026-12-12
+(commit `a9427c6` has it).
 
-This is the plan for moving JobWatch from Firebase (Firestore, Cloud Functions, Firebase Auth, Firebase Storage) to
-AWS. It covers the target design, what changes in this repo, the order of work, the night of the switch, and how to
-go back if it goes wrong.
+**Why a second version.** The owner's brief on 2026-12-27: (1) apply to jobs as fast as possible, (2) the best
+design for that, (3) a bill with a ceiling, (4) no auto scaling. The first design was built around Lambda, which
+scales by itself, starts cold, and cannot run a loop or hold a connection. This one is built around the apply path
+and fixed capacity. The data model, the API shape, the repo changes and the night of the switch carry over.
 
-Numbers marked "measured" were read from the code and the live project on 2026-12-12. AWS prices and a few service
-limits are from memory and are marked "to verify"; Phase 0 checks them before anything depends on them.
+Numbers marked "measured" were read from the code and the live project on the date given. AWS prices are from
+memory and are marked "to verify"; Phase 0 checks them in the AWS calculator before anything depends on them.
 
 ---
 
 ## 1. Summary
 
-**Goal:** one region, one SQL database, the same product. Auto-apply behaves exactly as today, pages load faster,
-and the code that exists only to work around Firestore goes away.
+**Goal:** the shortest time from a job being published to its application being submitted. One region, one SQL
+database, fixed capacity, a flat bill.
 
-**Not in scope:** changing the answer rules, the form fillers, the scoring, or the look of the site.
+**Not in scope:** changing the answer rules, the scoring, or the look of the site. Bot checks, CAPTCHAs and rate
+limits are never worked around to go faster.
+
+### What the measurements say (195 submitted applications, 2026-12-21 to 12-27)
+
+| Stage (median) | Ashby | Greenhouse | Workday | Where the time is spent |
+|---|---|---|---|---|
+| Published → seen by the sync | 1.4 min | 2.4 min | not given by Workday | The board, and a sync that starts once a minute |
+| Seen → scored | 12 s | 12 s | 12 s | A database trigger starts a function |
+| Scored → form opens | 12 s | 12 s | 48 s | The extension is told by push or by polling |
+| Form opens → filled | 33 s | 45 s | 257 s | The browser, plus the wait for the server's answers |
+| Filled → submitted | 8 s | 6 s | 11 s | Checks before Submit, then the site |
+| **Published → submitted** | **3.1 min** | **3.7 min** | **8.9 min** | |
+
+Three things follow:
+
+1. **Most of the time is not server time.** Finding the job and working the form in the browser are the two large
+   parts. Moving the same code to another cloud would save seconds.
+2. **The gains come from four design changes:** read the boards in a continuous loop, score in the same process,
+   push the "apply now" signal over an open connection, and prepare the answers before the form opens. An
+   always-on server makes all four simple; Lambda makes all four awkward.
+3. **Two of them do not need AWS.** Preparing answers early and timing marks inside the form ship first, on
+   Firebase, in Phase 1. The speed-up does not wait for the switch.
+
+**Target (estimate, to confirm with the Phase 0 timing marks):** about 1.5 minutes from published to submitted on
+Ashby, Greenhouse and Lever, down from 3.1 to 3.7. Workday and Oracle walk the site's own pages in the browser;
+expect about a minute off, not a halving.
+
+### The design in one table
 
 | Area | Today | On AWS | Why |
 |---|---|---|---|
-| Region | `us-central1` (Iowa) | `us-west-2` (Oregon) for everything | Closest full region to San Francisco |
-| Database | Firestore | **RDS for PostgreSQL**, `db.t4g.medium`, single-AZ, gp3 | The workload is filters, sorts, counts and joins |
-| Server code | 38 Cloud Functions | **8 Lambda functions** (one API, seven workers) | Same code, fewer deployables |
-| API entry | callable and HTTP functions | **Lambda Function URL** (CloudFront in front if the Phase 0 test passes) | Calls run up to 9 minutes; API Gateway stops at 30 seconds |
-| Schedules | Cloud Scheduler | **EventBridge Scheduler** | Direct equivalent |
-| Database triggers | 4 Firestore triggers | **2 SQS queues**; the other 2 triggers are deleted | Two triggers only maintain summaries that SQL does not need |
-| Live updates | 24 Firestore listeners | **AppSync Events** (managed WebSocket) + refetch | "Something changed" messages; data comes from the API |
+| Region | `us-central1` (Iowa) | `us-west-2` (Oregon) | Closest full region to San Francisco |
+| Server | 38 Cloud Functions, about 10 kept warm | **One EC2 instance, two always-on containers** (`api`, `worker`) | No cold start, open connections, loops, fixed price |
+| Scaling | Functions scale by themselves | **None.** Sizes and pool sizes are set by hand | Owner's rule; work queues when capacity is full |
+| Database | Firestore | **RDS for PostgreSQL**, `db.t4g.small`, single-AZ, fixed storage | Filters, sorts, counts and joins; backups |
+| Board reads | A function every minute | **A loop in `worker`**; busy boards every 15 to 20 s | Removes the one-minute floor |
+| Scoring, PDFs | Firestore triggers | **Task table in PostgreSQL**, fixed worker pools | Enqueued in the same transaction as the data |
+| "Apply now" signal | Web push, or polling every second | **WebSocket from `api`** to the extension | About 1 s; ends the polling reads |
+| Live updates on the site | 24 Firestore listeners | The same WebSocket + refetch | One connection |
 | Sign-in | Firebase Auth | **Cognito user pool** | Email and password, SMS codes, two-step sign-in |
-| Files | Firebase Storage | **S3** (+ CloudFront for avatars) | Direct equivalent |
-| Secrets | Firebase secrets | **Secrets Manager** | Direct equivalent |
-| Web push | Firebase Cloud Messaging | **Standard Web Push** (VAPID) sent from Lambda | No Firebase project left behind |
-| Website | Vercel | **Vercel for now**, region `pdx1` | Not the bottleneck; moving it is an optional last step |
-| Infrastructure | `firebase.json`, console clicks | **AWS CDK** (TypeScript) in `infra/` | Everything reviewable and repeatable |
-| Deploys | `firebase deploy` from the laptop | **GitHub Actions** with an OIDC role | No long-lived AWS keys anywhere |
+| Files | Firebase Storage | **S3** | Direct equivalent |
+| Secrets | Firebase secrets | **SSM Parameter Store** (encrypted) | Free |
+| Web address | function URLs | `api.<domain>` on one Elastic IP, TLS by Caddy | No load balancer, no gateway |
+| Website | Vercel | **Vercel**, region `pdx1` | Not on the apply path |
+| Infrastructure | `firebase.json`, console clicks | **AWS CDK** in `infra/` | Reviewable and repeatable |
+| Deploys | `firebase deploy` from the laptop | **GitHub Actions** (OIDC role), one container image | No long-lived keys in CI |
 
-**Two changes from the short answer given earlier**, now that the code has been measured:
+**Not used, on purpose:** Lambda, API Gateway, AppSync, SQS, EventBridge, NAT gateway, load balancer, Aurora,
+DynamoDB. Each either scales by itself, bills by use, or adds a network hop to the apply path.
 
-1. **No API Gateway.** It has a hard 30-second limit, and JobWatch has calls configured for 60 to 540 seconds
-   (form preparation, resume PDFs, "Sync now"). A Lambda Function URL allows 15 minutes and can stream.
-2. **No RDS Proxy at the start.** At most a few dozen Lambda instances run at once, each holding one or two
-   connections. The proxy would add cost and a network hop for no gain. It is one line in CDK to add later.
-
-**Size of the work:** about 3 to 4 focused weeks, or 5 to 7 weeks of evenings. Most of it is not AWS setup; it is
-moving about 300 server-side and 80 client-side database calls behind a small data layer.
+**Cost:** about $95 to $105 a month, flat (section 12). **Work:** about 4 to 5 focused weeks (section 9).
 
 ---
 
-## 2. What exists today (measured)
+## 2. What exists today (measured 2026-12-12)
 
 ### Server (`functions/`)
 
@@ -123,146 +149,225 @@ flowchart LR
 
   subgraph AWS["AWS us-west-2"]
     CG[Cognito user pool]
-    FU[api Lambda<br/>Function URL]
-    EV[AppSync Events<br/>WebSocket]
-    subgraph VPC["VPC private subnets"]
-      DB[(RDS PostgreSQL)]
-      SY[sync Lambda]
-      HK[housekeeping / sweep / nightly Lambdas]
-      SC[scorer Lambda]
-      RW[resume-warm Lambda]
-      PDF[pdf Lambda<br/>container with Tectonic]
+    subgraph VPC
+      subgraph BOX["EC2 c7g.large, Elastic IP"]
+        CD[Caddy<br/>TLS :443]
+        API[api<br/>routes + WebSocket]
+        WK[worker<br/>poller, scorer, prepare, PDF, sweeps]
+      end
+      DB[(RDS PostgreSQL<br/>data + task table)]
     end
-    Q1[[SQS score-jobs]]
-    Q2[[SQS resume-warm]]
-    SCH[EventBridge Scheduler]
     S3[(S3 files)]
-    SM[Secrets Manager]
-    CW[CloudWatch logs, metrics, alarms]
-    NAT[NAT gateway]
+    PS[Parameter Store]
+    CW[CloudWatch logs, alarms, budget]
   end
 
   OUT[Job boards, OpenAI, Anthropic]
 
   W -- sign in --> CG
   X -- sign in --> CG
-  W -- HTTPS + token --> FU
-  X -- HTTPS + token --> FU
-  M -- HTTPS + token --> FU
-  W <-- changed events --> EV
-  FU --> DB
-  FU --> Q1 & Q2
-  FU --> PDF
-  FU -- publish --> EV
-  SCH --> SY & HK
-  SY --> DB
-  SY --> Q1
-  Q1 --> SC --> DB
-  Q2 --> RW --> DB
-  SC -- publish --> EV
-  FU & PDF & RW --> S3
-  SY & SC & FU --> NAT --> OUT
+  W & X & M -- HTTPS + token --> CD --> API
+  API <-- WebSocket: apply now, changed --> X
+  API <-- WebSocket: changed --> W
+  API --> DB
+  WK --> DB
+  DB -- NOTIFY --> API
+  DB -- NOTIFY --> WK
+  API & WK --> S3
+  WK --> OUT
+  API --> OUT
 ```
 
-### 3.1 Compute: eight Lambda functions
+### 3.1 The apply path
 
-All Node.js 22 on arm64, bundled with esbuild (except `pdf`).
+This is the part the design exists for. Stage by stage, for a board with a public form (Greenhouse, Ashby, Lever):
 
-| Lambda | Replaces | Trigger | Memory / timeout | Notes |
-|---|---|---|---|---|
-| `api` | 21 callable + 9 HTTP functions | Function URL | 1 GB / 15 min | Router; 2 instances kept warm (provisioned concurrency) in place of today's `HOT` |
-| `sync` | `syncJobs` | every 1 minute | 1 GB / 90 s | Reserved concurrency 1 plus a database lock, so runs never overlap |
-| `housekeeping` | `syncHousekeeping` | every 2 minutes | 1 GB / 5 min | Rescore backlog, stage clock, expiry |
-| `sweep` | `sweepApplications` | every 5 minutes | 512 MB / 9 min | |
-| `nightly` | `dailyAggregationReconciliation` | daily 03:00 Pacific | 512 MB / 9 min | Shrinks to expiry and health checks; there are no summaries to repair |
-| `scorer` | `scoreQueuedJobs` | SQS `score-jobs` | 1 GB / 9 min | Batch of 10; concurrency capped to the AI rate limit; dead-letter queue |
-| `resume-warm` | `warmTailoredResume` | SQS `resume-warm` | 1 GB / 5 min | |
-| `pdf` | Tectonic inside `compileResumePdf`, `generateTailoredResume`, `tailoredResumeFile` | invoked by `api` and `resume-warm` | 2 GB / 2 min | Container image with the Tectonic binary and its cache baked in; no download at run time |
+| Stage | Today (median) | What changes | Target (estimate) |
+|---|---|---|---|
+| Find | 1.4 to 2.4 min | Continuous poller; busy boards every 15 to 20 s | 30 to 45 s where the board lists a job promptly |
+| Score | 12 s | Scored in the same process, the moment the job is saved | 3 to 6 s (one AI call) |
+| Signal | 12 s | Pushed over an open WebSocket | about 1 s |
+| Prepare | inside "fill" today | Starts at scoring time, runs while the tab loads | off the path |
+| Fill | 33 to 45 s | Fill data is one lookup; resume upload starts first | 20 to 30 s |
+| Submit | 6 to 8 s | Unchanged checks | 6 to 8 s |
+| **Total** | **3.1 to 3.7 min** | | **about 1.5 min** |
 
-`onApplicationWritten` and `onFeedWritten` have no replacement: they only maintain `applicationIndex` and
-`feedList`, which SQL queries replace.
+**Find: the poller (`worker`).** Each feed has its own timer; there is no batch run and no one-minute start.
 
-**Why one `api` Lambda and not thirty:** one cold start to keep warm, one URL for the extension, one bundle to
-deploy, shared database connection. Handlers stay separate files; only the entry point is shared.
+- *Busy tier:* feeds that produced a match or an application in the last 30 days. Read every 15 to 20 seconds.
+- *Other feeds:* the cadence `boardSchedule.cjs` works out today.
+- Connections to each board host stay open, so a read is one round trip with no TLS handshake.
+- Conditional requests (`If-None-Match`, `If-Modified-Since`) and a body hash: an unchanged feed costs no parsing
+  and no database write.
+- The limits stay: `hostBudget.cjs` budgets per host, back off on 429, nothing is done to get round a limit.
+- A new job is saved, rule-scored and queued for its AI score in **one transaction**.
+- Part of this stage belongs to the board (the delay between its "published" time and its feed showing the job).
+  Phase 0 measures that floor per board; no design removes it.
 
-**Why a Function URL:** API Gateway HTTP APIs stop every request at 30 seconds. Function URLs run for the Lambda's
-full 15 minutes and can stream (the assistant chat benefits). CloudFront goes in front to give a stable address
-(`api.jobwatch.akashramasani.com`) and a place for a firewall **if** the Phase 0 test shows a 120-second call
-passing through it; CloudFront's origin timeout is configurable but limited (to verify). If it does not pass, the
-clients call the Function URL directly, which is stable for the life of the function.
+**Score (`worker`).** A fixed pool of AI calls (4 at a time, set from the provider's rate limit) takes jobs off the
+task table as they are committed. When a score qualifies under the rules of `autoApply.cjs`, the same transaction
+queues a `prepare` task and notifies `api`.
 
-### 3.2 Database: RDS for PostgreSQL
+**Signal (`api`).** The extension keeps one WebSocket open. On the notification, `api` sends
+`{ kind: "apply", jobId, applyUrl }` and the extension opens the tab. A ping every 20 seconds keeps the connection
+and the extension's service worker alive (Chrome and Edge 116 or newer). Web push stays as the wake-up for a
+stopped service worker, and the extension asks `/ext/state` whenever it wakes, so a missed message is caught.
+
+**Prepare (`worker`), new.** It extends what `warmTailoredResume` does today for the resume to the whole form:
+
+1. Read the form's questions from the board's public API.
+2. Answer engine, then AI text for open questions, then the review.
+3. Tailored resume, compiled to PDF (Tectonic is inside the image), and the cover letter when the form wants one.
+4. Store the result in `prepared_applications` and the files in S3; `api` keeps it in memory for 10 minutes.
+
+When the extension calls `prepare*Application`:
+
+- ready: one lookup, tens of milliseconds;
+- still running: the call waits on that same task, so nothing is done twice;
+- the page shows questions the board's API did not (follow-up questions): only those are answered, through the
+  `revealed` path that exists today (about 1 second, measured on Ocrolus).
+
+Workday, Oracle and the other boards have no public form. For them the tailored resume and the company's saved
+answers are prepared; pages are answered as they appear, as today.
+
+Unchanged rules: legal-status answers come only from the Profile; a prepared form is thrown away when the Profile
+changes (`profile_stamp`); a job is prepared once, for the exact posting.
+
+**Fill (extension).**
+
+- The background script asks for the fill data when the signal arrives, not when the page has loaded, and hands it
+  to the form's script as soon as the form exists.
+- The resume upload starts first and runs beside the text fields.
+- Every step writes a timing mark (tab opened, form ready, fill data asked, received, first field, last field,
+  checks done, Submit pressed, confirmed) into `applications.timings`. The stage clock shows them.
+- Fixed waits are shortened only after the marks show which ones matter. The cursor animation runs in visible tabs
+  only, as now.
+
+**What this does not shorten:** bot checks and CAPTCHAs, a board's own listing delay, the page-by-page forms of
+Workday and Oracle, and the time the browser is closed (the 90th percentile of "scored → form opens" is 5 to 61
+minutes for that reason). Applying from a server without the browser is a separate 20-job test (section 13).
+
+### 3.2 Compute: one instance, two containers, fixed size
+
+- **Instance:** `c7g.large` (2 vCPU, 4 GB, arm64, not burstable, so speed does not depend on CPU credits).
+  Amazon Linux 2023, Docker, 30 GB gp3. Shell access by SSM Session Manager; there is no SSH port.
+- **One image, two commands** (Node.js 22; Tectonic and its cache baked in, nothing downloaded at run time).
+
+| Container | Replaces | Does |
+|---|---|---|
+| `caddy` | function URLs | TLS for `api.<domain>`, proxies to `api`, switches between old and new on deploy |
+| `api` | 21 callable + 9 HTTP functions | Every route, the WebSocket, token checks. Keeps Profiles, answers and prepared forms in memory |
+| `worker` | 4 schedules + 4 triggers | Poller, scorer pool (4), prepare and PDF pool (2), housekeeping (2 min), application sweep (5 min), nightly (03:00 Pacific) |
+
+**Why always-on is faster than functions.** Open connections to the boards, the AI providers and the database;
+Profiles and answers already in memory; loops with no start-up time; a socket to push through. A function has none
+of these between calls.
+
+**What "no auto scaling" means here.**
+
+- The instance size and every pool size are numbers in the repo, changed by hand and deployed.
+- When more work arrives than the pools take, it waits in the task table. An alarm fires when a `score` or
+  `prepare` task has waited over 30 seconds; the owner then decides whether to raise a size.
+- Nothing in the design can grow the bill by itself. Only S3 storage, logs and data transfer vary with use, and
+  together they are a few dollars.
+
+**When something fails.**
+
+- A process crashes: Docker restarts it (seconds).
+- The hardware fails: the EC2 auto-recovery alarm moves the instance (minutes), same address, same disk.
+- The instance is lost: CDK builds a new one from the image in ECR. All state is in RDS and S3, so nothing on the
+  box needs saving.
+- An application in progress resumes: its state is in the database, and the extension retries its calls.
+
+**Deploys.** `api`: the new container starts beside the old one, passes a health check, Caddy switches, the old one
+finishes its requests and stops; sockets reconnect. `worker`: the old one stops taking tasks, the new one takes the
+loop locks (PostgreSQL advisory locks, so two workers never run one loop).
+
+**The step up, if ever wanted:** the same image on ECS Fargate behind a load balancer: no server to patch, about
+$70 a month more, no faster.
+
+### 3.3 Database: RDS for PostgreSQL
 
 - **Engine:** PostgreSQL, the current default major version at build time (17 or newer).
-- **Instance:** `db.t4g.medium` (2 vCPU, 4 GB), single-AZ, 50 GB gp3. Move to `db.m7g.large` if CPU credits ever
-  run low; it is a restart, not a migration.
+- **Instance:** `db.t4g.small` (2 vCPU, 2 GB), single-AZ, 20 GB gp3, **storage autoscaling off** (alarm at 70%
+  full). The whole database is under 2 GB. Moving to `db.t4g.medium` is a restart, not a migration.
 - **Safety:** automated backups with 14 days of point-in-time recovery, deletion protection, encryption at rest,
   TLS required.
-- **Extensions:** `pg_stat_statements` (which query costs what: the answer Firestore could not give), `pg_trgm`
-  (fuzzy title and company search).
-- **Connections:** each Lambda instance opens one small pool (max 2) at start and reuses it. No RDS Proxy until
-  concurrent instances times pool size passes about half of `max_connections`.
-- **Not Aurora:** no benefit at 2 GB; slower to provision and more expensive. Not DynamoDB: every new filter would
-  need a new index or a precomputed copy, which is today's problem again.
+- **Extensions:** `pg_stat_statements` (which query costs what), `pg_trgm` (fuzzy title and company search).
+- **Connections:** `api` pool of 10, `worker` pool of 10, opened at start and kept. No RDS Proxy.
+- **Task table** in place of queues and triggers:
 
-### 3.3 Network
+```sql
+create table tasks (
+  id          bigserial primary key,
+  kind        text not null,            -- score | prepare | resume_pdf | rescore | sync_now
+  key         text not null,            -- one live task per (kind, key); a second enqueue is a no-op
+  payload     jsonb not null,
+  run_at      timestamptz not null default now(),
+  attempts    smallint not null default 0,
+  locked_until timestamptz,
+  last_error  text,
+  created_at  timestamptz not null default now(),
+  unique (kind, key)
+);
+create index on tasks (kind, run_at) where locked_until is null;
+```
 
-- One VPC, two availability zones. The database and all Lambdas that touch it sit in private subnets.
-- **One NAT gateway** for outbound calls to job boards and the AI providers. A free S3 gateway endpoint keeps file
-  traffic off the NAT.
-- The NAT gives every outbound request **one fixed IP address**. Some boards may treat an AWS address differently
-  from Google's. Phase 0 tests one feed of each board type (about 30) from that address. Fallback: the fetch half of
-  the sync runs in a Lambda outside the VPC (changing public addresses) and hands results to a writer inside it.
+  A worker takes tasks with `for update skip locked` and is woken by `NOTIFY`, so a task starts within
+  milliseconds of its commit. A task that fails 5 times stays in the table with its error and raises an alarm.
+- **Not Aurora Serverless or DynamoDB on-demand:** both scale and bill by themselves. Not DynamoDB at all: every
+  new filter would need a new index or a precomputed copy, which is today's problem again.
 
-### 3.4 Sign-in: Cognito
+### 3.4 Network
 
-- One user pool. Sign-in with email and password; phone number with an SMS code; two-step sign-in by SMS or an
-  authenticator app. Passkeys can be switched on later.
-- **User ids do not change.** The app keeps today's Firebase ids (`7Tojjo8l…`) as its user id everywhere. Cognito
-  stores it as a fixed attribute, and a pre-token trigger puts it in every token as the `uid` claim. `ADMIN_UID`
-  stays as it is.
-- **Moving the 3 accounts:** created in Cognito with verified email and phone. Firebase password hashes cannot be
-  imported, so a migration trigger checks the password against Firebase the first time each person signs in and
-  then stores it in Cognito. "Forgot password" is the fallback.
+- One VPC. The instance sits in a public subnet with one **Elastic IP**. Its security group allows port 443 in
+  and nothing else.
+- The database sits in private subnets with no route to the internet; its security group allows port 5432 from
+  the instance only.
+- **No NAT gateway and no load balancer.** A free S3 gateway endpoint keeps file traffic inside AWS.
+- Every board read leaves from the one fixed address. Phase 0 reads one feed of each board type (about 30) from
+  it, and three busy boards at the 15-second cadence for an hour, watching for refusals. A board that refuses the
+  address is reported to the owner; it is not approached from other addresses.
+- The database from the laptop (scripts, the nightly audit): an SSM port-forward through the instance.
+
+### 3.5 Sign-in: Cognito
+
+- One user pool. Email and password; phone number with an SMS code; two-step sign-in by SMS or an authenticator
+  app.
+- **User ids do not change.** `users.cognito_sub` maps Cognito's id to today's id (`7Tojjo8l…`); `api` keeps the
+  map in memory. No trigger functions. `ADMIN_UID` stays as it is.
+- **The 3 accounts** are created with verified email and phone and set a new password through "forgot password"
+  (Firebase password hashes cannot be imported).
 - **SMS:** US text messages need a registered sender (toll-free or 10DLC). Approval takes days to weeks (to
   verify), so the request goes in during Phase 0.
-- **Sessions:** the one-desktop-one-phone rule moves to a `sessions` table and the API. A new sign-in revokes the
-  older device's refresh token and sends a "signed out" event to it, as the listener does today.
-- **Extension:** signs in with Cognito's standard browser flow (authorization code with PKCE through
-  `chrome.identity`), once, and then refreshes its own token. This removes the pairing-code functions, the
-  `extensionAuthCodes` collection and the custom-token step. If the one-time sign-in in the extension is not
-  wanted, the alternative is a Cognito custom-auth flow that accepts today's pairing code; it needs three small
-  trigger Lambdas.
-- Firebase's reCAPTCHA for phone sign-in is no longer needed.
+- **Sessions:** the one-desktop-one-phone rule moves to a `sessions` table. A new sign-in revokes the older
+  device's refresh token and sends "signed out" to it over the WebSocket.
+- **Extension:** Cognito's browser flow (authorization code with PKCE through `chrome.identity`), once, then it
+  refreshes its own token. The pairing-code functions and `extensionAuthCodes` go away.
+- Tokens are checked inside `api` against the pool's public keys, cached: no network call on the apply path.
 
-### 3.5 Live updates: AppSync Events
+### 3.6 Live updates: the WebSocket on `api`
 
-- A managed WebSocket service with channels. Browsers subscribe with their Cognito token.
-- Channels: `/user/{uid}/applications`, `/user/{uid}/queue`, `/user/{uid}/session`, `/user/{uid}/profile`,
-  `/user/{uid}/scores`, `/shared/jobs`, `/shared/sync`.
-- A subscribe handler checks that `{uid}` in the channel is the caller's own.
-- **Messages carry no data, only "this changed"** (`{ kind, id, at }`). The page then refetches through the API.
-  Authorization stays in one place, and a lost message is healed by the next refetch (on focus, on reconnect, and
-  on a slow timer).
-- The server publishes after the database commit, from `api`, `sync` and `scorer`.
-- The extension keeps polling, as it does today, but one endpoint (`/ext/state`) replaces its separate Firestore
-  reads.
+- One endpoint, `wss://api.<domain>/live`, opened with the Cognito token. A connection hears only its own user's
+  topics and the shared ones.
+- Topics: `applications`, `queue`, `session`, `profile`, `scores` per user; `jobs` and `sync` shared.
+- **Messages carry no data, only "this changed"** (`{ kind, id, at }`), except the apply signal. The page then
+  refetches through the API. A lost message is healed by the next refetch (on focus, on reconnect, on a slow
+  timer).
+- `worker` reaches the sockets through PostgreSQL `NOTIFY`, sent in the transaction that made the change.
 
-### 3.6 Files: S3
+### 3.7 Files: S3
 
 - One private bucket: `resumes/{uid}/…`, `avatars/{uid}.svg`, `application-records/{uid}/{date}/…json.gz`,
   `tailored-pdfs/{uid}/…`, `traces/{uid}/…`.
-- Downloads use short-lived signed links. Uploads use signed upload links, then a small API call with the file's
-  key (resume parsing no longer receives the file through the function).
-- Avatars are served by CloudFront from the bucket (they are public today).
+- Downloads use short-lived signed links. Uploads use signed upload links, then a small API call with the key.
 - Lifecycle rules: traces deleted after 30 days; old application records moved to a cheaper storage class.
-- `tailoredResumePdfs` documents (PDF bytes inside Firestore) become files in S3 with a row pointing to them.
+- `tailoredResumePdfs` documents (PDF bytes inside Firestore) become files with a row pointing to them.
 
-### 3.7 Everything else
+### 3.8 Everything else
 
-- **Secrets Manager:** OpenAI key, Anthropic key, VAPID keys, the database password (managed and rotated by RDS).
-- **Web push:** the `web-push` library in `api`, with a `push_subscriptions` table. Replaces
-  `admin.messaging().sendEachForMulticast`.
+- **Parameter Store** (encrypted): OpenAI key, Anthropic key, VAPID keys. The database password is managed by RDS.
+- **Web push:** the `web-push` library in `api`, with a `push_subscriptions` table.
 - **Sentry, PostHog, Vercel Analytics:** unchanged.
 
 ---
@@ -303,10 +408,11 @@ clients call the Function URL directly, which is stable for the life of the func
 | `syncState/*`, `system/*`, host budgets | `sync_state (key, data)`, `host_budgets` | The sync lock becomes a database advisory lock |
 | `oracleTraces`, `workdayTraces` | S3 `traces/` (+ a small index table) | Debug data; 30-day life |
 | `chatHistory` | `chat_messages` | |
-| `scoreQueue`, `resumeWarm` | SQS queues | Not tables |
+| `scoreQueue`, `resumeWarm` | `tasks` (section 3.3) | Rows that are deleted when done |
+| (new) | `prepared_applications (user_id, job_id)` | Fills, review, file keys, form hash, `profile_stamp`; section 3.1 |
 | `extensionAuthCodes` | removed | With the extension's own sign-in |
 | `aggregations/*`, `applicationIndex`, feed cache shards, `queueParity` | **removed** | Replaced by queries |
-| `aggregations/mapClusters`, `companyStats`, `syncState/stageClock` | `computed (key, user_id, data, updated_at)` | One row each, written by `housekeeping` |
+| `aggregations/mapClusters`, `companyStats`, `syncState/stageClock` | `computed (key, user_id, data, updated_at)` | One row each, written by `worker` |
 
 ### 4.3 The three tables that matter most
 
@@ -379,7 +485,7 @@ create index on applications (user_id, posting_id);
 create index on applications (user_id, job_id);
 ```
 
-Jobs are deleted by `delete from jobs where expire_at < now()` in `housekeeping`. At 10,000 rows a day no
+Jobs are deleted by `delete from jobs where expire_at < now()` in `worker`'s housekeeping loop. At 10,000 rows a day no
 partitioning is needed.
 
 ### 4.4 What this does to the pages
@@ -404,25 +510,26 @@ partitioning is needed.
 | A person cannot change AI access, account type or trial dates | Those columns are written only by admin routes; a person may deactivate themselves |
 | Invite: readable by its code, used once, not after expiry | One transaction: `update invites … where used = false and (expires_at is null or expires_at > now()) returning *`, then the insert into `users` |
 | Landing-page map is public | One public, cached route |
-| Server-only writes to application records | Only `api` has the S3 permission |
+| Server-only writes to application records | Only the server holds the S3 permission; browsers get signed links |
 
 ---
 
 ## 5. API
 
 - **Same names, same payloads.** Every callable keeps its name and its request and response shape at
-  `POST /fn/{name}` with `{ data }` in and `{ result }` out, the same envelope Firebase callables use. The site and
-  the extension change the base address and where the token comes from, not the calls. This is the main thing
-  that keeps the switch low-risk.
+  `POST /fn/{name}` with `{ data }` in and `{ result }` out, the envelope Firebase callables use. The site and the
+  extension change the base address and where the token comes from, not the calls. This is the main thing that
+  keeps the switch low-risk.
 - **New read routes** replace direct database reads: `/me`, `/settings/{name}`, `/jobs`, `/jobs/{id}`,
   `/applications`, `/applications/{id}`, `/applications/counts`, `/queue`, `/feeds`, `/sync/runs`, `/sessions`,
   `/chat`, `/admin/users`, `/public/map`, and `/ext/state` for the extension.
-- **Tokens:** Cognito access tokens, verified in the Lambda with the pool's public keys (cached). The handler gets
-  `ctx = { uid, isAdmin, store, files, queue, events, log }`.
-- **Long work:** `runSyncNow` and `rescoreJobs` enqueue and return at once; progress arrives on `/shared/sync`.
-  The `prepare*` calls stay as one request (they usually take 2 to 5 seconds and may take over a minute when the AI
-  writes text).
-- **Caching:** list routes send an `ETag`; the public map is cached at the edge.
+- **Handlers** get `ctx = { uid, isAdmin, store, files, tasks, live, log }` and never import a cloud SDK.
+- **The apply calls** (`prepare*Application`, `tailoredResumeFile`, `rescueField`, `reviewApplication`,
+  `recordApplication`) answer from what `worker` prepared (section 3.1). There is no request time limit, so a
+  call that waits on the AI is not cut off.
+- **Long work:** `runSyncNow` and `rescoreJobs` put a task in the table and return at once; progress arrives on
+  the `sync` topic.
+- **Caching:** list routes send an `ETag`; the public map is cached by Vercel.
 - **Version gate:** every response carries `minExtensionVersion`; an older extension stops and asks to be reloaded.
 
 ---
@@ -436,12 +543,10 @@ gain.
 job-watch/
   infra/                       NEW  AWS CDK app
     bin/jobwatch.ts
-    lib/network-stack.ts            VPC, NAT, S3 endpoint
-    lib/data-stack.ts               RDS, S3 bucket, secrets
-    lib/auth-stack.ts               Cognito pool, clients, triggers
-    lib/api-stack.ts                api Lambda, Function URL, CloudFront
-    lib/workers-stack.ts            schedules, queues, worker Lambdas, pdf image
-    lib/realtime-stack.ts           AppSync Events
+    lib/network-stack.ts            VPC, subnets, S3 endpoint, security groups
+    lib/data-stack.ts               RDS, S3 bucket, parameters
+    lib/auth-stack.ts               Cognito pool and clients
+    lib/box-stack.ts                EC2 instance, Elastic IP, ECR, auto-recovery
     lib/observability-stack.ts      alarms, dashboard, budget
     lib/ci-stack.ts                 GitHub OIDC deploy role
   functions/
@@ -453,21 +558,22 @@ job-watch/
     db/
       migrations/*.sql         NEW  schema, in order
       migrate.cjs              NEW  applies them; records them in schema_migrations
-    aws/                       NEW  Lambda entry points: api.mjs (router), sync.mjs, scorer.mjs, …
+    server/                    NEW  entry points: api.mjs (router, WebSocket), worker.mjs (poller, pools, loops), tasks.cjs
     authz.cjs                  NEW  the access rules of section 4.5
     lib/                            unchanged logic (answer engine, boards, scoring, fit, resume)
     index.js                        becomes thin Firebase wrappers around handlers/ (deleted after the switch)
-    Dockerfile.pdf             NEW  Node + Tectonic + warmed cache
+    Dockerfile                 NEW  Node + Tectonic + warmed cache; one image for api and worker
+  compose.yml                  NEW  PostgreSQL, api and worker for the laptop; caddy, api and worker on the instance
     test/                           existing tests, plus store contract tests run against both implementations
   src/
     lib/api.ts                 NEW  typed client: base address, token, errors, retries
     lib/auth/                  NEW  sign-in, sign-up, phone codes, two-step, sessions (Cognito)
-    lib/realtime.ts            NEW  AppSync Events client
+    lib/realtime.ts            NEW  WebSocket client (reconnect, refetch on "changed")
     data/                      NEW  hooks the pages use: useJobs, useApplications, useQueue, usePreferences, …
     firebase.ts, firestore.ts, firebaseStorage.ts, firebaseMessaging.ts, lib/liveStore.ts,
     contexts/DataCacheContext.tsx      deleted after the switch
   extension/
-    lib/backend.js             NEW  token, call(name, data), state(): the only file that knows the backend
+    lib/backend.js             NEW  token, call(name, data), state(), socket: the only file that knows the backend
     background.js                   its 19 Firestore calls and 17 function calls go through backend.js
   scripts/
     migrate/                   NEW  export, load, verify, delta, and the reverse copy for rollback
@@ -475,7 +581,7 @@ job-watch/
     usage-report.mjs                reads CloudWatch and pg_stat_statements instead of Google Cloud Monitoring
     nightly-audit/PROMPT.md         deploy and log commands updated
   mcp-server/                       uses functions/store (no code change beyond the import)
-  .github/workflows/deploy.yml NEW  test, cdk diff, migrate, cdk deploy
+  .github/workflows/deploy.yml NEW  test, build image, migrate, swap containers
   firebase.json, firestore.rules, firestore.indexes.json, storage.rules   deleted after the switch
 ```
 
@@ -501,63 +607,81 @@ that feel, the 29 write paths use optimistic updates.
 
 ## 7. Infrastructure, environments and deploys
 
-- **Accounts:** one AWS account to start, with two stages in it, `dev` and `prod`, as separate CDK stacks with
-  separate databases. `dev` uses the smallest instance and can be stopped when idle.
-- **People:** IAM Identity Center for sign-in; no IAM users, no access keys on the laptop (`aws sso login`).
-- **Deploys:** GitHub Actions assumes a deploy role through OIDC. On every push to `main`: run the tests (unit
-  tests plus the store contract tests against PostgreSQL in a container), `cdk diff`, apply database migrations,
-  `cdk deploy`. The nightly audit stops running `firebase deploy`; it pushes, and the pipeline deploys.
-- **Migrations:** plain `.sql` files, applied in order by a small runner before new code goes out. Each change is
-  made in two steps when needed (add, then remove later), so the old code keeps working during a deploy.
-- **Lambda releases:** `api` is published as a version behind an alias; a deploy shifts the alias, and rolling back
-  is pointing it at the previous version.
+- **Account:** 413790913288 (the `nimesh` CLI profile), region `us-west-2`. On 2026-12-27 it held no resources and
+  had cost $0 for three months.
+- **One stage, `prod`.** Development runs on the laptop with Docker Compose: PostgreSQL, `api` and `worker` from
+  the same image. It costs nothing and matches production.
+- **CDK stacks:** network, data, auth, box, observability, ci.
+- **Access:** the laptop's `macbook-pro-cli` key bootstraps CDK once. After that, deploys come from GitHub Actions
+  through an OIDC role, and the laptop needs only read access and SSM sessions.
+- **Deploy on every push to `main`:** run the tests (unit tests plus the store contract tests against PostgreSQL
+  in a container), build the arm64 image, push it to ECR, apply database migrations, then an SSM command on the
+  instance swaps the containers (section 3.2). Going back is the same command with the previous image tag.
+- **Migrations:** plain `.sql` files, applied in order before new code goes out. A change is made in two steps
+  when needed (add, then remove later), so the old code keeps working during a deploy.
+- **Patching:** Amazon Linux security updates applied weekly by SSM Patch Manager in a set window, with auto-apply
+  paused for the reboot.
 
 ---
 
 ## 8. Watching it
 
-- **Logs:** JSON lines to CloudWatch, 30-day retention, one line per request with route, user, duration, database
+- **Apply clock:** the stage clock gains the new marks (prepared, signalled, form ready, fill data received,
+  filled). This is the number the project is judged by; it is on the dashboard per board, median and 90th
+  percentile.
+- **Logs:** JSON lines to CloudWatch, 14-day retention, one line per request with route, user, duration, database
   time and query count.
-- **Metrics:** applications submitted, sync duration, boards read, boards refused (429), AI calls and tokens,
-  queue depth, database time per route.
-- **Database:** Performance Insights and `pg_stat_statements` show the slowest and most frequent queries.
-- **Alarms** (email and push): no successful sync for 10 minutes; any message in a dead-letter queue; API errors
-  above 2% for 5 minutes; database CPU above 80% or storage below 20%; Lambda throttles.
-- **Money:** an AWS Budget with alerts at 50%, 80% and 100% of the monthly figure, and a cost-anomaly monitor.
+- **Database:** `pg_stat_statements` shows the slowest and most frequent queries.
+- **Alarms** (email and push):
+  - the poller has not completed a round for 2 minutes;
+  - a `score` or `prepare` task has waited over 30 seconds; any task has failed 5 times;
+  - `api` errors above 2% for 5 minutes; the health check fails;
+  - instance CPU above 80% for 10 minutes, memory above 85%, disk above 80%;
+  - database CPU above 80%, storage above 70%, any surplus CPU credit charge.
+- **Money:** an AWS Budget of $120 a month with alerts at 50%, 80% and 100%. The account already has a
+  cost-anomaly monitor.
 - **Nightly audit:** `usage-report.mjs` reports queries and time by route instead of unexplained read counts.
 
 ---
 
 ## 9. The order of work
 
-Each phase ends with something that runs in production or can be checked.
+Each phase ends with something that runs in production or can be checked. About 4 to 5 focused weeks in all.
 
-### Phase 0: accounts, decisions, and five tests (2 to 3 days)
+### Phase 0: account, decisions, and five tests (2 to 3 days)
 
-- AWS account, Identity Center, budget alerts, CDK bootstrap in `us-west-2`, certificate, GitHub OIDC role.
+- Budget alerts, CDK bootstrap in `us-west-2`, the GitHub OIDC role, MFA on the root user.
 - Request the SMS sender registration (long lead time).
 - **Five tests, each small and throwaway:**
-  1. A Function URL call that runs 120 seconds, direct and through CloudFront.
-  2. One feed of each board type (about 30) fetched from the NAT address.
-  3. Tectonic compiling the resume template inside a Lambda container, and its cold-start time.
-  4. The extension signing in to Cognito with PKCE and refreshing its token from the service worker.
-  5. AppSync Events: subscribe with a Cognito token, refuse another person's channel, publish from a Lambda.
-- **Done when:** all five pass or have a chosen fallback, and the open decisions in section 13 are made.
+  1. **Boards from the AWS address:** one feed of each board type; three busy boards every 15 seconds for an
+     hour. Also record each board's own listing delay (the floor of the "find" stage).
+  2. **Tectonic** in the arm64 image on a `c7g.large`: compile time for the resume template beside today's.
+  3. **The extension's WebSocket:** stays connected for 24 hours in Chrome and in Edge, reconnects after sleep,
+     and the signal arrives in about a second.
+  4. **Cognito in the extension:** PKCE sign-in and token refresh from the service worker.
+  5. **Timing marks in the forms (on Firebase, shipped now):** split "form opens → filled" into tab load, wait
+     for fill data, filling, upload and checks, for a few days of real applications.
+- **Done when:** all five pass or have a chosen fallback, prices are checked in the AWS calculator, the targets of
+  section 3.1 are restated from test 5, and the decisions in section 13 are made.
 
-### Phase 1: reshape the code, still on Firebase (5 to 8 days)
+### Phase 1: reshape the code and prepare early, still on Firebase (7 to 10 days)
 
 - Split `index.js` into `handlers/`; add `store/` with the Firestore implementation; add `authz.cjs`.
 - Add `src/data/` hooks over Firebase; move pages onto them. Add `extension/lib/backend.js`.
+- **Prepare early:** the `prepare` step runs when a job qualifies, and the extension asks for fill data at signal
+  time. On Firebase it is started by the existing `resumeWarm` trigger; on AWS it becomes a task.
 - Deployed to production in small steps, as usual.
 - **Done when:** no file outside `functions/store/firestore/`, `src/data/`, `src/lib/auth/` and
   `extension/lib/backend.js` imports or calls Firebase; all tests pass; the nightly replay
-  (`scripts/replay-history.mjs`) shows no changed answers; a day of auto-apply runs clean.
+  (`scripts/replay-history.mjs`) shows no changed answers; a day of auto-apply runs clean; the stage clock shows
+  the shorter "fill" stage.
 
 ### Phase 2: the database (4 to 6 days)
 
-- Schema and migrations. The PostgreSQL store. **Contract tests:** one suite of store tests, run against both
-  implementations, so they are held to the same behavior (transactions, counters, upserts, ordering).
-- `scripts/migrate/`: export from Firestore, load, verify. First full rehearsal into `dev`.
+- Schema and migrations. The PostgreSQL store and the task table. **Contract tests:** one suite of store tests,
+  run against both implementations, so they are held to the same behavior (transactions, counters, upserts,
+  ordering).
+- `scripts/migrate/`: export from Firestore, load, verify. First full rehearsal into the laptop's PostgreSQL.
 - **Verification checks,** all automatic:
   - row counts per table equal document counts;
   - a hash of every application, saved answer, profile and setting equals its source;
@@ -569,33 +693,33 @@ Each phase ends with something that runs in production or can be checked.
 
 ### Phase 3: the AWS runtime (4 to 6 days)
 
-- CDK stacks. The `api` router and worker entry points. Queues, schedules (created **disabled** in `prod`).
-  The `pdf` image. Secrets. Logs, metrics, alarms. The deploy pipeline.
-- **Done when:** in `dev`, on copied data, every route answers; a prepare-only call succeeds for Greenhouse, Ashby,
-  Workday and Oracle; a resume PDF compiles; a sync run writes jobs.
+- CDK stacks. The image. `api` (router, WebSocket) and `worker` (poller, pools, loops; shipped **switched off**
+  in `prod`). Caddy. Parameters. Logs and alarms. The deploy pipeline.
+- **Done when:** on copied data in `prod`, every route answers; a prepare-only call succeeds for Greenhouse,
+  Ashby, Workday and Oracle; a resume PDF compiles; one poller round writes jobs; a deploy drops no request.
 
 ### Phase 4: sign-in (3 to 4 days)
 
-- Cognito pool, clients, triggers. `src/lib/auth/` on Cognito behind the same functions the pages already call.
-  Sessions. Extension sign-in. Import of the 3 accounts into `dev`, then `prod`.
-- **Done when:** in `dev`: sign up with an invite, sign in by email and by phone code, two-step sign-in, the
-  second-device sign-out, password reset, account deletion, and the extension staying signed in for 24 hours.
+- Cognito pool and clients. `src/lib/auth/` on Cognito behind the same functions the pages already call.
+  Sessions. Extension sign-in. The 3 accounts.
+- **Done when:** sign up with an invite, sign in by email and by phone code, two-step sign-in, the second-device
+  sign-out, password reset, account deletion, and the extension staying signed in for 24 hours all work.
 
 ### Phase 5: live updates and the site (3 to 5 days)
 
-- Events published from `api`, `sync`, `scorer`. Hooks switched to the API and TanStack Query behind a build flag
-  (`NEXT_PUBLIC_BACKEND=firebase|aws`). A Vercel preview deployment points at `dev`.
-- **Done when:** every page works on the preview against `dev`; the Applications page updates within 2 seconds of
-  an extension event; the Firebase SDK is absent from the `aws` bundle.
+- "Changed" messages from `api` and `worker`. Hooks switched to the API and TanStack Query behind a build flag
+  (`NEXT_PUBLIC_BACKEND=firebase|aws`). A Vercel preview deployment points at AWS.
+- **Done when:** every page works on the preview; the Applications page updates within 2 seconds of an extension
+  event; the Firebase SDK is absent from the `aws` bundle.
 
 ### Phase 6: shadow run and second rehearsal (3 to 5 calendar days, little work)
 
-- The AWS sync runs in `prod` against the real boards for a **rotating 15% of feeds** (so boards do not see double
-  traffic), writing to the production PostgreSQL. Each night: compare the jobs it found with Firebase's for the same
-  feeds, and compare timings.
+- The AWS poller runs against the real boards for a **rotating 15% of feeds** (so boards do not see double
+  traffic), writing to the production PostgreSQL. Each night: compare the jobs it found, and **when** it found
+  them, with Firebase's for the same feeds.
 - A second full rehearsal of the copy, timed, including the delta step.
-- **Done when:** three nights in a row the sampled feeds match within the noise of timing, no board refuses the AWS
-  address, and the rehearsal's full copy plus checks takes under 30 minutes.
+- **Done when:** three nights in a row the sampled feeds match, AWS sees new jobs sooner than Firebase does, no
+  board refuses the AWS address, and the rehearsal's full copy plus checks takes under 30 minutes.
 
 ### Phase 7: the switch (one night) and a week of watching
 
@@ -608,13 +732,12 @@ See section 10.
   `firebase.json` and the rules files.
 - Update the README, the nightly audit prompt, `usage-report.mjs`, `worker/`, and the MCP server's setup notes.
 - Export a final Firestore backup to S3. After 30 days, delete the Firebase project.
-- **Optional:** move the site from Vercel to AWS (section 13, decision 1).
 
 ---
 
 ## 10. The night of the switch
 
-**Before the night:** Phase 6 is green; the Firebase project is untouched; the previous `api` version is known;
+**Before the night:** Phase 6 is green; the Firebase project is untouched; the previous image tag is known;
 the extension build that can talk to both backends is installed.
 
 | Step | Action | Check |
@@ -625,7 +748,7 @@ the extension build that can talk to both backends is installed.
 | 4 | Copy new files to S3 | File counts equal |
 | 5 | Set Vercel's backend flag to `aws`; redeploy | Site loads; sign in on desktop and phone |
 | 6 | Switch the extension's backend (remote setting) and reload it | Extension shows signed in; `/ext/state` answers |
-| 7 | Enable the AWS schedules | A sync run completes; new jobs appear on the Jobs page |
+| 7 | Switch on `worker`'s loops | A sync run completes; new jobs appear on the Jobs page |
 | 8 | One prepare-only call per board; then one real application, watched from open to submit | Recorded as submitted; appears live on the Applications page |
 | 9 | Start auto-apply | First three applications go through |
 
@@ -634,7 +757,7 @@ within a day, and the shadow run has already filled most of them.
 
 **Going back** (any time in the first 7 days):
 
-1. Stop auto-apply; disable the AWS schedules.
+1. Stop auto-apply; switch off `worker`'s loops.
 2. Run `scripts/migrate/reverse-applications.mjs`: copies applications, saved answers, profile and settings changed
    on AWS back into Firestore. These are the only records a person would miss; jobs and scores regenerate.
 3. Set the backend flag back to `firebase`, switch the extension back, turn the Firebase schedules on.
@@ -648,15 +771,17 @@ back; with 3 accounts that is handled by a reset.
 
 | Risk | How likely | What limits it |
 |---|---|---|
-| A board blocks or throttles the AWS address | Medium | Phase 0 test 2; shadow run; fallback of fetching outside the VPC |
+| A board refuses or throttles the one AWS address | Medium | Phase 0 test 1; shadow run; per-host budgets; the board is reported, not worked around |
+| The single instance is down (hardware, a bad deploy) | Low, and it stops everything for minutes | Auto-recovery, Docker restarts, deploy health check, roll back by image tag, state only in RDS and S3 |
+| Work outgrows the fixed size | Low at 3 accounts | Queue-age alarm; sizes are one-line changes |
+| The extension's socket drops or its service worker is stopped | Medium | Reconnect with backoff, web push wake-up, `/ext/state` on every wake |
+| A prepared form differs from the page | Medium | Compared field by field when the page loads; only differences are re-answered; a mismatch never submits unchecked |
 | SMS sender approval is late | Medium | Requested in Phase 0; email-and-password and authenticator codes work without it |
 | A Firestore behavior is missed (merge writes, counters, transaction retries, server timestamps, TTL) | Medium | Store contract tests against both implementations; queue and count parity checks |
 | The site feels slower on writes without Firestore's instant local echo | Medium | Optimistic updates on all 29 write paths |
 | An old extension talks to the wrong backend | Low | One backend file, remote switch, `minExtensionVersion` |
-| A long call is cut off | Low | Function URL; Phase 0 test 1; `runSyncNow` and `rescoreJobs` made asynchronous |
-| Cold starts slow the extension | Low | Two warm `api` instances; esbuild bundles; arm64 |
 | A legal-status answer changes | Low, but the cost is high | Answers still come only from the Profile; the replay must show zero differences before the switch |
-| Costs surprise (NAT traffic, logs) | Low | Budget alerts, anomaly monitor, 30-day log retention |
+| The database's burstable CPU runs out of credits | Low | Alarm on surplus credits; `db.t4g.medium` is a restart away |
 | The nightly audit or a script breaks mid-move | Medium | Updated in Phase 3 and Phase 8; the audit prompt says which backend is live |
 
 ---
@@ -665,36 +790,40 @@ back; with 3 accounts that is handled by a reset.
 
 | Item | About |
 |---|---|
-| RDS `db.t4g.medium`, 50 GB gp3, backups | $55 |
-| NAT gateway and traffic | $35 to $45 |
-| Lambda (sync every minute, API, workers, 2 warm instances) | $45 to $65 |
-| S3, CloudFront, SQS, Scheduler, AppSync Events, Secrets Manager | $10 to $15 |
-| CloudWatch logs and metrics | $5 to $15 |
+| EC2 `c7g.large`, 30 GB gp3, Elastic IP | $59 |
+| RDS `db.t4g.small`, 20 GB gp3, backups | $27 |
+| S3, ECR, CloudWatch logs and alarms, Parameter Store | $6 to $12 |
 | Cognito (3 users), SMS, toll-free number | under $5 |
-| `dev` stage (small database, stopped when idle) | $10 to $20 |
-| **Total** | **about $165 to $220** |
+| **Total** | **about $95 to $105** |
 
-The Firebase bill was not available when this was written, so this is not a comparison. The move is for speed and
-simpler code; it should not be expected to cost less.
+- **The bill is flat.** Nothing scales, so a busy day costs the same as a quiet one. The budget alarm is at $120.
+- A one-year commitment on the instance (Compute Savings Plan) takes roughly $15 off, once the size has held for
+  a month.
+- **For comparison:** the Lambda design of 2026-12-12 was estimated at $165 to $220. The same containers on
+  Fargate with a load balancer come to about $165 to $175.
+- AI spend (OpenAI, Anthropic) and Vercel are outside this table and do not change with the move.
+- The Firebase bill was not available when this was written, so this is not a comparison with today.
 
 ---
 
 ## 13. Decisions needed from the owner
 
-1. **Website hosting.** Recommended: stay on Vercel through the switch, with its region set to Portland. Moving the
-   site to AWS afterwards (Amplify Hosting, or CloudFront with Lambda) is possible and adds about a week; it does
-   not make the pages faster.
-2. **Phone sign-in by text message.** Recommended: keep it, since it is used today. It needs the sender
+1. **One instance, or Fargate.** Recommended: one `c7g.large`. Equal speed; about $70 a month less; the price is a
+   server that is patched weekly and a few minutes of downtime if its hardware fails.
+2. **The ceiling.** Recommended: a $120 budget alarm on a design that costs about $100. Say if the limit is lower.
+3. **Speed work first.** Recommended: ship the timing marks and "prepare early" on Firebase in Phase 1, before
+   the move, so applications get faster within the first two weeks.
+4. **Phone sign-in by text message.** Recommended: keep it, since it is used today. It needs the sender
    registration. The alternative is passkeys and authenticator codes, with no SMS at all.
-3. **Extension sign-in.** Recommended: the standard browser sign-in inside the extension, once. The alternative
-   keeps today's pairing code at the price of three extra trigger functions.
-4. **Database size.** Recommended: `db.t4g.medium`, single-AZ. Multi-AZ doubles the database cost and protects
-   against an outage of one data center; backups already protect the data.
-5. **How to switch.** Recommended: one night with the site frozen for under an hour, after two rehearsals. The
-   alternative, writing to both databases for a week, is safer on paper and adds about a week of work and a slower
-   write path meanwhile.
-6. **An AWS account.** The AWS CLI on this Mac has no account configured. Phase 0 starts with creating or choosing
-   the account.
+5. **Extension sign-in.** Recommended: the standard browser sign-in inside the extension, once. The alternative
+   keeps today's pairing code, issued by `api`.
+6. **Website hosting.** Recommended: stay on Vercel, with its region set to Portland. It is not on the apply path.
+7. **How to switch.** Recommended: one night with the site frozen for under an hour, after two rehearsals.
+8. **The account.** This plan uses account 413790913288 (the `nimesh` profile). Confirm it is the right home for
+   JobWatch, and that its root user has MFA.
+9. **Applying from a server, without the browser** (Ashby and Greenhouse only). Not part of this plan. It is the
+   one change that could take the "fill" stage from 30 seconds to a few, and it is the one most likely to meet a
+   bot check. The 20-job comparison proposed on Dec 13 would settle it.
 
 ---
 
@@ -704,3 +833,4 @@ simpler code; it should not be expected to cost less.
 - Oracle's email PIN step. Reading the PIN on the server is a separate change (it could be done on either
   platform).
 - Wrong answers. The answer rules move unchanged; the nightly audit keeps doing that work.
+- The hours the browser is closed. Applications are sent by the extension; nothing is sent while it is not running.
