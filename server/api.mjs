@@ -1,16 +1,23 @@
 // api: every request from the site and the extension, and the WebSocket (docs/aws-migration-plan.md, 3.2).
 //
-// Today it is the setup's skeleton: health, version, and an echo socket. The application's routes arrive with
+// Today it is the setup's skeleton: health (a status page for a browser, JSON for a program), version, and an
+// echo socket. The application's routes arrive with
 // Phase 3; what is here already is what they will stand on: the database pool, the drain on deploy, the
 // heartbeat, one JSON log line per request.
 //
 // Deploys run two of these for a few seconds (api-a and api-b behind Caddy). On SIGTERM the old one answers
 // /health/live with 503 so Caddy stops choosing it, keeps serving for DRAIN_MS, then closes.
+import crypto from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
+import nodePath from "node:path";
+import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { log, readConfig } from "./lib/config.mjs";
 import { makePool } from "./lib/db.mjs";
 import { putMetrics } from "./lib/metrics.mjs";
+import { contentSecurityPolicy, statusHtml, wantsHtml } from "./lib/status-page.mjs";
+import { oldestWaitingSeconds } from "./lib/tasks.mjs";
 
 const cfg = readConfig();
 const DRAIN_MS = 6000;
@@ -19,14 +26,39 @@ let draining = false;
 
 const db = await makePool(cfg, { name: `jobwatch-api${cfg.color ? "-" + cfg.color : ""}` });
 
-// The database's state, looked at once every 2 s at most however often /health is asked.
-let dbState = { ok: false, ms: 0, at: 0 };
-async function dbHealth() {
-  if (Date.now() - dbState.at < 2000) return dbState;
+// The backend's state, looked at once every 2 s at most however often /health is asked: one timed round trip
+// to the database, then the worker's last heartbeat and the oldest waiting task.
+let seen = { at: 0, database: { ok: false, ms: 0 }, worker: { lastSeenSeconds: null }, tasks: { oldestWaitingSeconds: 0 } };
+async function look() {
+  if (Date.now() - seen.at < 2000) return seen;
+  const next = { at: Date.now(), database: { ok: false, ms: 0 }, worker: { lastSeenSeconds: null }, tasks: { oldestWaitingSeconds: 0 } };
   const t0 = performance.now();
-  try { await db.query("select 1"); dbState = { ok: true, ms: Math.round((performance.now() - t0) * 10) / 10, at: Date.now() }; }
-  catch (e) { dbState = { ok: false, ms: 0, at: Date.now(), error: e.message }; }
-  return dbState;
+  try {
+    await db.query("select 1");
+    next.database = { ok: true, ms: Math.round((performance.now() - t0) * 10) / 10 };
+    const beat = await db.query("select extract(epoch from now() - updated_at)::int as age from kv where key = 'worker.heartbeat'");
+    next.worker = { lastSeenSeconds: beat.rows[0]?.age ?? null };
+    next.tasks = { oldestWaitingSeconds: Math.round(await oldestWaitingSeconds(db)) };
+  } catch (e) {
+    log("api.health-error", { error: e.message });
+  }
+  seen = next;
+  return seen;
+}
+async function healthState() {
+  const s = await look();
+  return {
+    ok: s.database.ok && !draining, draining, version: cfg.gitSha, color: cfg.color, region: cfg.region,
+    uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+    database: s.database, worker: s.worker, tasks: s.tasks, sockets: wss.clients.size,
+  };
+}
+
+// The status page's fonts and icon: the website's own files, copied into the image (Dockerfile). Read once.
+const ASSET_DIR = nodePath.join(nodePath.dirname(fileURLToPath(import.meta.url)), "assets");
+const ASSETS = new Map();
+for (const [name, type] of [["instrument-sans.woff2", "font/woff2"], ["jetbrains-mono.woff2", "font/woff2"], ["favicon.svg", "image/svg+xml"]]) {
+  try { ASSETS.set(`/assets/${name}`, { type, body: fs.readFileSync(nodePath.join(ASSET_DIR, name)) }); } catch { /* the page falls back to system fonts */ }
 }
 
 const send = (res, status, body) => {
@@ -37,7 +69,8 @@ const send = (res, status, body) => {
 
 const server = http.createServer(async (req, res) => {
   const t0 = performance.now();
-  const path = new URL(req.url || "/", "http://x").pathname;
+  const url = new URL(req.url || "/", "http://x");
+  const path = url.pathname;
   let status = 200;
   try {
     if (path === "/health/live") {
@@ -45,9 +78,21 @@ const server = http.createServer(async (req, res) => {
       return send(res, status, { ok: !draining });
     }
     if (path === "/health") {
-      const d = await dbHealth();
-      status = d.ok && !draining ? 200 : 503;
-      return send(res, status, { ok: status === 200, version: cfg.gitSha, color: cfg.color, uptimeSeconds: Math.round((Date.now() - startedAt) / 1000), database: { ok: d.ok, ms: d.ms }, sockets: wss.clients.size });
+      const state = await healthState();
+      status = state.ok ? 200 : 503;
+      if (!wantsHtml(req.headers.accept, url)) return send(res, status, state);
+      const nonce = crypto.randomBytes(16).toString("base64");
+      const html = statusHtml(state, nonce);
+      res.writeHead(status, {
+        "content-type": "text/html; charset=utf-8", "content-length": Buffer.byteLength(html), "cache-control": "no-store",
+        "content-security-policy": contentSecurityPolicy(nonce), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
+      });
+      return res.end(html);
+    }
+    if (ASSETS.has(path)) {
+      const a = ASSETS.get(path);
+      res.writeHead(200, { "content-type": a.type, "content-length": a.body.length, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" });
+      return res.end(a.body);
     }
     if (path === "/version") return send(res, 200, { version: cfg.gitSha, stage: cfg.stage });
     status = 404;

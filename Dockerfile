@@ -28,6 +28,10 @@ COPY server/package.json server/package-lock.json server/
 RUN cd server && npm ci --omit=dev --no-audit --no-fund
 
 COPY server server
+# The status page (/health in a browser) uses the website's own fonts and icon.
+COPY src/app/fonts/InstrumentSans-Latin.woff2 server/assets/instrument-sans.woff2
+COPY src/app/fonts/JetBrainsMono-Latin.woff2 server/assets/jetbrains-mono.woff2
+COPY public/favicon.svg server/assets/favicon.svg
 COPY infra/box box
 
 ARG GIT_SHA=dev

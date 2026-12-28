@@ -7,3 +7,6 @@ server/test
 !infra/box
 !functions/lib/tectonicInstall.cjs
 !functions/scripts/tectonic-warmup.tex
+!src/app/fonts/InstrumentSans-Latin.woff2
+!src/app/fonts/JetBrainsMono-Latin.woff2
+!public/favicon.svg

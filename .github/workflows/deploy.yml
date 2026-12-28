@@ -14,6 +14,8 @@ on:
       - ".github/workflows/deploy.yml"
       - "functions/lib/tectonicInstall.cjs"
       - "functions/scripts/tectonic-warmup.tex"
+      - "src/app/fonts/**"
+      - "public/favicon.svg"
   workflow_dispatch:
 
 permissions:
