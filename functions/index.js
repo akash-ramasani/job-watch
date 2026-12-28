@@ -1580,7 +1580,9 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     } catch (e) { logger.warn(`Greenhouse schedule: seeding failed: ${e?.message || e}`); }
   }
   for (const h of Object.values(hosts)) {
-    const ids = h.all.map((f) => f.id);
+    // Not the boards that are gone (404 within the last hours, lib/hostBudget.cjs).
+    const ids = h.all.map((f) => f.id).filter((id) => onlyFeedIds || !hostBudget.goneNow(prevCache[id], nowMs));
+    h.gone = h.all.length - ids.length;
     // Ashby answers with a copy up to two minutes old (lib/staleReread.cjs):
     // its hot boards are read every run, and again a moment after an old copy.
     // The second reads come out of the same share, so Ashby is asked no more often.
@@ -1858,6 +1860,8 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           return;
         }
         failedFeeds += 1;
+        // A board that is gone is asked again in some hours, not first in every run (lib/hostBudget.cjs).
+        if (hb && !onlyFeedIds && hostBudget.is404(msg)) cacheUpdates[feedId] = { ...(prevCache[feedId] || {}), x: nowMs };
         // A failing feed of the slower sources is tried at their rate too, not every minute.
         if (!hb && !onlyFeedIds) cacheUpdates[feedId] = { ...(prevCache[feedId] || {}), t: nowMs };
         logger.error(`Feed failed userId=${userId} feedId=${feed.id}: ${msg}`);
@@ -1886,11 +1890,11 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         await hostBudget.stateRef(db, h.host).set(ghDoc).catch(() => {});
         // The same numbers where the Feeds page can read them (the person's own data).
         await stateCol.doc("greenhouse").set({ budget: ghDoc.budget, budgetPerMs: hostBudget.PERIOD_MS, coolUntil: ghDoc.coolUntil || 0, ceil: ghDoc.ceil || 0, last: ghDoc.last, fresh: ghDoc.fresh, updatedAt: now }).catch(() => {});
-        logger.info(`Greenhouse: read ${h.read}/${h.all.length} boards (share ${h.pick.size} for ${last.everySec} s of a budget of ${h.budget} per 2 min), ${h.detail} detail call(s) (${h.detailSaved} saved), ${h.matched} new matching, ${h.refused} refused (429); next budget ${next.budget}`);
+        logger.info(`Greenhouse: read ${h.read}/${h.all.length} boards (${h.gone || 0} gone, not asked; share ${h.pick.size} for ${last.everySec} s of a budget of ${h.budget} per 2 min), ${h.detail} detail call(s) (${h.detailSaved} saved), ${h.matched} new matching, ${h.refused} refused (429); next budget ${next.budget}`);
       }
       if (h.reread) {
         const r = h.reread;
-        logger.info(`${h.host}: ${h.read} board(s) read, ${r.max} hot; old copies from ${r.stale} hot board(s), ${r.asked} read again (${r.fresh} then current, ${r.changed} with a newer list, ${r.failed} failed), ${r.waited} waited for the copy to turn; ${r.old} list(s) used were still old copies`);
+        logger.info(`${h.host}: ${h.read} board(s) read (${h.gone || 0} gone, not asked), ${r.max} hot; old copies from ${r.stale} hot board(s), ${r.asked} read again (${r.fresh} then current, ${r.changed} with a newer list, ${r.failed} failed), ${r.waited} waited for the copy to turn; ${r.old} list(s) used were still old copies`);
       }
       if (h.host !== "greenhouse" && (h.refused > 0 || Number(h.state.budget) > 0)) {
         // Ashby, Lever: nothing is stored (and every board read every run)

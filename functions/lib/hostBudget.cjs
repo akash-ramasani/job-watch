@@ -139,6 +139,16 @@ function budgetNext({ budget, coolUntil = 0, ceil = 0, ceilAt = 0 }, { refused =
 }
 
 const is429 = (msg) => /\bHTTP 429\b/.test(String(msg || ""));
+
+// A board that answers 404 is gone (the company left the host, or renamed its
+// board). It never gets a "last read" time, so the schedule took it for a
+// board never read and put it first in EVERY run: 18 of Greenhouse's 150
+// reads a run and 23 of Ashby's went to such boards (2026-12-28). Its cache
+// entry now carries x (when it last answered 404) and it is asked again only
+// after GONE_RETRY_MS, in case the board comes back.
+const GONE_RETRY_MS = 6 * 60 * 60 * 1000;
+const is404 = (msg) => /\bHTTP 404\b/.test(String(msg || ""));
+const goneNow = (entry, nowMs) => Number(entry?.x) > 0 && nowMs - Number(entry.x) < GONE_RETRY_MS;
 const stateRef = (db, host) => db.collection("system").doc("hostBudget").collection("hosts").doc(host);
 
-module.exports = { HOSTS, DEFAULTS, PERIOD_MS, cfgFor, hostOf, hostOfUrl, budgetNow, budgetNext, CEIL_KEEP, CEIL_PROBE_MS, elapsedFor, shareFor, is429, stateRef };
+module.exports = { HOSTS, DEFAULTS, PERIOD_MS, cfgFor, hostOf, hostOfUrl, budgetNow, budgetNext, CEIL_KEEP, CEIL_PROBE_MS, elapsedFor, shareFor, is429, is404, goneNow, GONE_RETRY_MS, stateRef };
