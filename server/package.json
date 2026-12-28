@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "description": "JobWatch on AWS: the api and worker processes (docs/aws-setup-plan.md). Its own package, so the Cloud Functions package is untouched while both backends run.",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "api": "node api.mjs",
@@ -17,5 +19,8 @@
     "@aws-sdk/lib-storage": "^3.1197.0",
     "pg": "^8.23.1",
     "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
   }
 }

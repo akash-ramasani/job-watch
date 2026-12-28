@@ -80,3 +80,4 @@ scripts/.cache/
 !infra/cdk.json
 !infra/cdk.context.json
 infra/cdk.out
+!server/test/fixtures/*.json

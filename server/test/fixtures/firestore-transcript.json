@@ -1,0 +1,572 @@
+{
+ "missing": [
+  false,
+  "<undefined>",
+  "<undefined>",
+  "a"
+ ],
+ "types": [
+  true,
+  {
+   "arr": [
+    1,
+    "two",
+    {
+     "three": 3
+    }
+   ],
+   "at": {
+    "ts": 1796119200123
+   },
+   "b": true,
+   "bin": {
+    "bytes": "68656c6c6f"
+   },
+   "date": {
+    "ts": 1795996800000
+   },
+   "f": 1.5,
+   "m": {
+    "x": 1,
+    "y": {
+     "deep": "d"
+    }
+   },
+   "n": 3,
+   "s": "text",
+   "z": null
+  },
+  "d",
+  1,
+  "<undefined>",
+  "<undefined>"
+ ],
+ "merge": {
+  "arr": [
+   1,
+   "two",
+   {
+    "three": 3
+   },
+   "four"
+  ],
+  "at": {
+   "ts": 1796119200123
+  },
+  "b": true,
+  "bin": {
+   "bytes": "68656c6c6f"
+  },
+  "date": {
+   "ts": 1795996800000
+  },
+  "f": 1.5,
+  "m": {
+   "w": 2,
+   "x": 1,
+   "y": {
+    "deep": "d",
+    "more": 1
+   }
+  },
+  "n": 5,
+  "s": "text",
+  "stamped": "<now>"
+ },
+ "mergeFields": {
+  "arr": [
+   1,
+   "two",
+   {
+    "three": 3
+   },
+   "four"
+  ],
+  "at": {
+   "ts": 1796119200123
+  },
+  "b": true,
+  "bin": {
+   "bytes": "68656c6c6f"
+  },
+  "date": {
+   "ts": 1795996800000
+  },
+  "extra": 1,
+  "f": 1.5,
+  "m": {
+   "only": true
+  },
+  "n": 5,
+  "s": "text",
+  "stamped": "<now>"
+ },
+ "update": {
+  "arr": [
+   {
+    "three": 3
+   },
+   "four"
+  ],
+  "at": {
+   "ts": 1796119200123
+  },
+  "bin": {
+   "bytes": "68656c6c6f"
+  },
+  "date": {
+   "ts": 1795996800000
+  },
+  "extra": 1,
+  "f": 2,
+  "m": {
+   "added": {
+    "deep": 1
+   },
+   "only": false
+  },
+  "n": 5,
+  "new": {
+   "map": {
+    "k": "v"
+   }
+  },
+  "s": "text",
+  "stamped": "<now>"
+ },
+ "update pairs": {
+  "arr": [
+   {
+    "three": 3
+   },
+   "four"
+  ],
+  "at": {
+   "ts": 1796119200123
+  },
+  "bin": {
+   "bytes": "68656c6c6f"
+  },
+  "date": {
+   "ts": 1795996800000
+  },
+  "extra": 1,
+  "f": 2,
+  "m": {
+   "added": {
+    "replaced": true
+   },
+   "only": false
+  },
+  "n": 5,
+  "new": {
+   "map": {
+    "k": "v"
+   }
+  },
+  "s": "pairs",
+  "stamped": "<now>"
+ },
+ "update missing": {
+  "error": 5
+ },
+ "create existing": {
+  "error": 6
+ },
+ "create new": {
+  "at": "<now>",
+  "x": 1
+ },
+ "set replaces": {
+  "replaced": true
+ },
+ "set merge on missing": {
+  "a": {
+   "b": 1
+  },
+  "l": [],
+  "n": 5
+ },
+ "add": [
+  20,
+  "things",
+  {
+   "added": true
+  }
+ ],
+ "delete": false,
+ "all, by id": [
+  "10",
+  "9",
+  "B|x_1",
+  "_under",
+  "j01",
+  "j02",
+  "j03",
+  "j04",
+  "j05",
+  "j06"
+ ],
+ "== text": [
+  "j02"
+ ],
+ "== number": [
+  "B|x_1",
+  "j01",
+  "j02"
+ ],
+ "== bool": [
+  "_under",
+  "j02",
+  "j05"
+ ],
+ "== null": [
+  "10",
+  "9",
+  "B|x_1",
+  "_under",
+  "j01",
+  "j03",
+  "j05",
+  "j06"
+ ],
+ "!= null": [
+  "j02"
+ ],
+ "== and ==": [
+  "B|x_1",
+  "j01"
+ ],
+ "in": [
+  "10",
+  "B|x_1"
+ ],
+ "array-contains": [
+  "_under",
+  "j01",
+  "j02",
+  "j06"
+ ],
+ ">= number": [
+  "B|x_1",
+  "j01",
+  "j02",
+  "j04",
+  "9",
+  "10"
+ ],
+ "< number": [
+  "j06",
+  "_under"
+ ],
+ ">= time, newest first": [
+  "10",
+  "_under",
+  "j04",
+  "j02",
+  "j01",
+  "B|x_1"
+ ],
+ "< time": [
+  "9",
+  "j05"
+ ],
+ ">= text": [
+  "B|x_1",
+  "10",
+  "_under",
+  "j05",
+  "j02",
+  "j06"
+ ],
+ "order by score": [
+  "j06",
+  "_under",
+  "j05",
+  "j03",
+  "B|x_1",
+  "j01",
+  "j02",
+  "j04",
+  "9",
+  "10"
+ ],
+ "order by score desc, 3": [
+  "10",
+  "9",
+  "j04"
+ ],
+ "order by title": [
+  "j04",
+  "j03",
+  "j01",
+  "9",
+  "B|x_1",
+  "10",
+  "_under",
+  "j05",
+  "j02",
+  "j06"
+ ],
+ "order by time (some have none)": [
+  "9",
+  "j05",
+  "j03",
+  "B|x_1",
+  "j01",
+  "j02",
+  "j04",
+  "_under",
+  "10"
+ ],
+ "order by mixed types": [
+  "j04",
+  "j03",
+  "j06",
+  "j01",
+  "j05",
+  "10",
+  "j02",
+  "B|x_1",
+  "_under"
+ ],
+ "order by mixed types desc": [
+  "_under",
+  "B|x_1",
+  "j02",
+  "10",
+  "j05",
+  "j01",
+  "j06",
+  "j03",
+  "j04"
+ ],
+ "mixed >= 5": [
+  "j01"
+ ],
+ "mixed >= text": [
+  "j02"
+ ],
+ "pages by id": [
+  [
+   "10",
+   "9",
+   "B|x_1",
+   "_under"
+  ],
+  [
+   "j01",
+   "j02",
+   "j03",
+   "j04"
+  ],
+  [
+   "j05",
+   "j06"
+  ]
+ ],
+ "pages by documentId, select": [
+  [
+   {
+    "title": "Ten"
+   },
+   {
+    "title": "Nine"
+   },
+   {
+    "title": "Ops"
+   }
+  ],
+  [
+   [
+    "_under",
+    {
+     "score": 0,
+     "title": "Under"
+    }
+   ],
+   [
+    "j01",
+    {
+     "score": 80,
+     "title": "Engineer"
+    }
+   ]
+  ]
+ ],
+ "after a value": [
+  "j04",
+  "9",
+  "10"
+ ],
+ "at a value, desc": [
+  "j02",
+  "j01",
+  "B|x_1",
+  "j03"
+ ],
+ "after a snapshot, by score": [
+  "j02",
+  "j04",
+  "9",
+  "10"
+ ],
+ "select none": [
+  [
+   "_under",
+   {}
+  ],
+  [
+   "j02",
+   {}
+  ],
+  [
+   "j05",
+   {}
+  ]
+ ],
+ "select nested": [
+  {
+   "a": {
+    "b": 1
+   },
+   "title": "N"
+  }
+ ],
+ "count": [
+  10,
+  6
+ ],
+ "snapshot shape": [
+  1,
+  false,
+  1,
+  "B|x_1",
+  true,
+  "B|x_1",
+  "jobs",
+  [
+   "jobs",
+   "B|x_1"
+  ],
+  [
+   "wa"
+  ],
+  "function",
+  "function"
+ ],
+ "getAll": [
+  [
+   "j02",
+   true,
+   "engineer"
+  ],
+  [
+   "nope",
+   false,
+   "<undefined>"
+  ],
+  [
+   "j01",
+   true,
+   "Engineer"
+  ]
+ ],
+ "getAll, field mask": [
+  {
+   "at": {
+    "ts": 1797811200000
+   },
+   "title": "engineer"
+  },
+  {
+   "at": {
+    "ts": 1798070400000
+   },
+   "title": "Ten"
+  }
+ ],
+ "listDocuments": [
+  "10",
+  "9",
+  "B|x_1",
+  "_under",
+  "j01",
+  "j02",
+  "j03",
+  "j04",
+  "j05",
+  "j06"
+ ],
+ "batch": [
+  81,
+  false,
+  [
+   "j06",
+   "_under",
+   "j07",
+   "j08"
+  ]
+ ],
+ "batch fails whole": [
+  5,
+  false
+ ],
+ "bulk writer": [
+  {
+   "at": "<now>",
+   "i": 0
+  },
+  {
+   "at": "<now>",
+   "i": 1
+  },
+  {
+   "at": "<now>",
+   "i": 2
+  },
+  {
+   "at": "<now>",
+   "i": 3
+  },
+  {
+   "at": "<now>",
+   "i": 4
+  }
+ ],
+ "transaction": [
+  [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  {
+   "list": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "n": 5
+  }
+ ],
+ "transaction: query, then writes": [
+  1,
+  "engineer",
+  false
+ ],
+ "after the transaction": [
+  "tx",
+  true,
+  false
+ ],
+ "transaction rolls back": false,
+ "recursiveDelete": [
+  0,
+  false,
+  5
+ ]
+}
