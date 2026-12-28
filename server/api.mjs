@@ -132,6 +132,10 @@ const pinger = setInterval(() => {
 
 const beat = setInterval(() => { if (!draining) putMetrics(cfg, { ApiHeartbeat: 1 }); }, 60000);
 
+// Open the first database connection before taking requests, so the first number the status page shows is a
+// round trip and not a TLS handshake (44 ms against 1.4 ms, 2026-12-27).
+await db.query("select 1").catch((e) => log("api.db-not-ready", { error: e.message }));
+
 server.listen(cfg.port, () => {
   log("api.started", { port: cfg.port, version: cfg.gitSha, color: cfg.color });
   putMetrics(cfg, { ApiHeartbeat: 1 });

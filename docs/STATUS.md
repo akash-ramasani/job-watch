@@ -4,6 +4,13 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **API status page, Dec 27:** `https://api.jobwatch.akashramasani.com/health` in a browser is a page in the site's
+  own system (`server/lib/status-page.mjs`: Instrument Sans and JetBrains Mono served from the API, the page colour,
+  hairline cards, square tags, the header's wordmark): a headline and tag for the overall state, one row each for the
+  API, database, worker, background tasks and live connections, and the running version. It refreshes itself every
+  10 seconds. Programs still get JSON (`curl`, or `?format=json`), now with the worker's last heartbeat and the oldest
+  waiting task. A note on the page says the site and extension still run on the previous backend: remove it at the
+  switch.
 - **AWS setup built, Dec 27** (account 413790913288, `us-west-2`; Firebase is untouched and still runs everything).
   Six CDK stacks from `infra/`: network, PostgreSQL 18 (`jobwatch`, private), two buckets, the image registry,
   Cognito pool `jobwatch-prod` (email and password, authenticator codes, no text messages), one server
