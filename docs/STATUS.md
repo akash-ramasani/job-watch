@@ -4,6 +4,25 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Apply speed, step 1 (a board publishes → the sync sees it), Dec 28.** The owner is going through the pipeline
+  step by step. Two fixes are live (`f1e5db8`, `6adb8e9`), both inside the request rates already in use:
+  - *Ashby's old copies* (`functions/lib/staleReread.cjs`). Ashby's API is cached ("max-age=60,
+    stale-while-revalidate=60"): a read 60 to 120 s after the last refresh gets the OLD list and only sets off a
+    refresh. From the server, 29 of the 40 busiest boards answered that way (copy 76 s old at the median). The 180
+    boards with the highest learned rate (a fifth of the run's share) are now read every run and read again 2.5 s
+    after an old copy; in production 80 to 146 a run answered old and all but one second read came back current, 0
+    refused. The second reads come out of the same share (900 a run), so the other Ashby boards get 540 first reads
+    a run instead of about 720 (a quiet board's turn about every 7 minutes instead of 4.5). Counts per run are in
+    `syncRuns.ashby` and the worker log. **Not yet measured:** the effect on "published → seen" (median 1.4 min over
+    the last 7 days in `syncState/stageClock`); look again after a working day.
+  - *Boards that are gone* (`hostBudget.goneNow`). A board answering 404 never got a "last read" time, so it came
+    first in every run: 18 of Greenhouse's 150 reads a run and 23 of Ashby's. Now asked again after 6 hours.
+    Greenhouse reads 150 of 150 a run.
+  - **Owner decisions open:** (1) second reads for more Ashby boards on top of the share (asks Ashby up to about
+    20% more often; it has never refused, its limit is unknown); (2) finding Greenhouse's limit from the AWS address
+    (the budget of 299 boards per 2 minutes was learned on Google's shared addresses; it now rises 5% per 6 clean
+    hours; testing faster costs a 5-minute rest per refusal). Not done and not proposed: more addresses to get
+    around Greenhouse's per-caller limit. Rippling: all 30 reads a run answer 403, as on Firebase.
 - **Page speed on AWS, measured before remodelling anything, Dec 28** (the owner asked for "proper database
   tables" to make Jobs and Applications quick). What the pages cost was not the tables: every signed-in page pulled
   3.9 MB of JSON over the WebSocket (the Applications list 3.2 MB in 89 day-documents, `recentJobs` 329 KB,
