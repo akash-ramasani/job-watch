@@ -11,7 +11,7 @@ const Module = require("node:module");
 const util = require("node:util");
 const fsx = require("./firestore.cjs");
 
-const state = { db: null, cfg: null, secrets: {}, s3: null, tokenKey: null, functions: new Map(), triggers: [] };
+const state = { db: null, cfg: null, secrets: {}, s3: null, tokenKey: null, authAdmin: null, functions: new Map(), triggers: [] };
 
 // ── Logging: one JSON line, as Cloud Logging took it ─────────────────────────
 const line = (severity) => (...args) => {
@@ -38,10 +38,48 @@ function mintToken(uid, { ttlSeconds = 3600, claims = {} } = {}) {
   const body = b64u(JSON.stringify({ ...claims, uid, sub: uid, iat: now, exp: now + ttlSeconds, iss: "jobwatch" }));
   return `${head}.${body}.${b64u(crypto.createHmac("sha256", state.tokenKey).update(`${head}.${body}`).digest())}`;
 }
+// ── Cognito's ID tokens (RS256), checked against the pool's published keys ──
+const cognito = { keys: new Map(), fetchedAt: 0, users: new Map() };
+async function cognitoKey(kid) {
+  if (!cognito.keys.has(kid) && Date.now() - cognito.fetchedAt > 60000) {
+    const { region, cognito: c } = state.cfg;
+    const res = await fetch(`https://cognito-idp.${region}.amazonaws.com/${c.poolId}/.well-known/jwks.json`);
+    const { keys } = await res.json();
+    cognito.keys = new Map(keys.map((k) => [k.kid, crypto.createPublicKey({ key: k, format: "jwk" })]));
+    cognito.fetchedAt = Date.now();
+  }
+  return cognito.keys.get(kid) || null;
+}
+/** The pool keeps user names in lower case; a person's id is the users/<id> document's, as it always was. */
+async function uidOf(name) {
+  const lower = String(name || "").toLowerCase();
+  if (!cognito.users.has(lower)) {
+    const refs = await state.db.collection("users").listDocuments();
+    cognito.users = new Map(refs.map((r) => [r.id.toLowerCase(), r.id]));
+  }
+  return cognito.users.get(lower) || lower; // someone who has just signed up has no document yet: their id is the name
+}
+async function verifyCognito(token, head, body, sig, bad) {
+  const h = JSON.parse(Buffer.from(head, "base64url").toString("utf8"));
+  const key = await cognitoKey(h.kid);
+  if (!key) throw bad("The token was not signed by this user pool.");
+  if (!crypto.verify("RSA-SHA256", Buffer.from(`${head}.${body}`), key, Buffer.from(sig, "base64url"))) throw bad("The token's signature is not valid.");
+  const claims = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+  const { region, cognito: c } = state.cfg;
+  if (claims.iss !== `https://cognito-idp.${region}.amazonaws.com/${c.poolId}` || claims.token_use !== "id" || claims.aud !== c.webClientId) throw bad("The token is not for this site.");
+  if (claims.exp < Date.now() / 1000) throw Object.assign(new Error("The token has expired."), { code: "auth/id-token-expired" });
+  // `admin` is this server's own claim (the tools' tokens): a pool token never carries it, whatever it says.
+  return { ...claims, admin: undefined, uid: await uidOf(claims["cognito:username"]), email_verified: claims.email_verified === true || claims.email_verified === "true" };
+}
+
 async function verifyToken(token) {
   const [head, body, sig] = String(token || "").split(".");
   const bad = (m) => Object.assign(new Error(m), { code: "auth/argument-error" });
-  if (!head || !body || !sig || !state.tokenKey) throw bad("The token is not valid.");
+  if (!head || !body || !sig) throw bad("The token is not valid.");
+  let alg = "";
+  try { alg = JSON.parse(Buffer.from(head, "base64url").toString("utf8")).alg; } catch { throw bad("The token is not valid."); }
+  if (alg === "RS256" && state.cfg?.cognito?.poolId) return verifyCognito(token, head, body, sig, bad);
+  if (alg !== "HS256" || !state.tokenKey) throw bad("The token is not valid.");
   const want = crypto.createHmac("sha256", state.tokenKey).update(`${head}.${body}`).digest();
   const got = Buffer.from(sig, "base64url");
   if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) throw bad("The token's signature is not valid.");
@@ -67,8 +105,9 @@ const auth = () => ({
   async getUser(uid) { const s = await state.db.collection("users").doc(uid).get(); if (!s.exists) throw notFound(); return userRecord(s); },
   async getUserByPhoneNumber(phone) { const s = await state.db.collection("users").where("phone", "==", phone).limit(1).get(); if (s.empty) throw notFound(); return userRecord(s.docs[0]); },
   async listUsers() { const s = await state.db.collection("users").get(); return { users: s.docs.map(userRecord), pageToken: undefined }; },
-  async revokeRefreshTokens() {},
-  async deleteUser() {},
+  // Sign-in itself is Cognito's: these two reach it through what the api set up (server/lib/site-api.mjs).
+  async revokeRefreshTokens(uid) { if (state.authAdmin) await state.authAdmin.revokeRefreshTokens(uid); },
+  async deleteUser(uid) { if (state.authAdmin) await state.authAdmin.deleteUser(uid); },
 });
 
 // Storage on S3: the same paths in the files bucket.
@@ -88,6 +127,8 @@ function bucket() {
   });
   return {
     name: Bucket, file,
+    // The address a stored file is fetched from (functions/index.js parseResume), with its download token.
+    downloadUrl: (Key, token) => `${state.cfg.publicUrl}/files/${Key.split("/").map(encodeURIComponent).join("/")}${token ? `?token=${encodeURIComponent(token)}` : ""}`,
     async getFiles({ prefix = "" } = {}) {
       const out = []; let ContinuationToken;
       do { const r = await state.s3.send(new ListObjectsV2Command({ Bucket, Prefix: prefix, ContinuationToken })); for (const o of r.Contents || []) out.push(file(o.Key)); ContinuationToken = r.NextContinuationToken; } while (ContinuationToken);
@@ -157,6 +198,7 @@ function start(o) {
   for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]) if (state.secrets[k] && !process.env[k]) process.env[k] = state.secrets[k]; // some libraries read these two from the environment
   hook();
   state.db = new fsx.Firestore(o.driver, {
+    notify: true, // every changed document is announced on "docs": the live updates hang on this
     wantsBefore: (path) => o.triggers && state.triggers.some((t) => t.kind !== "created" && t.pattern.test(path)),
     onWrite: !o.triggers ? null : async (query, e) => {
       for (const t of state.triggers) {

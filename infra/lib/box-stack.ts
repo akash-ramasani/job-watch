@@ -47,6 +47,10 @@ export class BoxStack extends cdk.Stack {
     props.backups.grantReadWrite(role);
     props.dbAdminSecret.grantRead(role);
     props.dbAppSecret.grantRead(role);
+    // Accounts: making one at sign-up, removing one, signing a person out everywhere. Sign-in itself is between
+    // the browser and Cognito.
+    props.pool.grant(role, "cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword", "cognito-idp:AdminDeleteUser",
+      "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:AdminGetUser", "cognito-idp:AdminUpdateUserAttributes", "cognito-idp:ListUsers");
     role.addToPolicy(new iam.PolicyStatement({
       actions: ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
       resources: [`arn:aws:ssm:${cfg.region}:${cfg.account}:parameter${paramPrefix}*`],

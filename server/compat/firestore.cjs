@@ -88,6 +88,26 @@ function decode(v) {
   return out;
 }
 const sameValue = (a, b) => JSON.stringify(encode(a)) === JSON.stringify(encode(b));
+/** Values as a client sends them: the stored form, plus {"$fv": "serverTimestamp" | "increment" | ...} for transforms. */
+function fromWire(v) {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map(fromWire);
+  const keys = Object.keys(v);
+  if (typeof v.$fv === "string") {
+    switch (v.$fv) {
+      case "serverTimestamp": return FieldValue.serverTimestamp();
+      case "delete": return FieldValue.delete();
+      case "increment": return FieldValue.increment(Number(v.n) || 0);
+      case "arrayUnion": return FieldValue.arrayUnion(...(Array.isArray(v.els) ? v.els.map(fromWire) : []));
+      case "arrayRemove": return FieldValue.arrayRemove(...(Array.isArray(v.els) ? v.els.map(fromWire) : []));
+      default: throw new FirestoreError(INVALID, `unknown transform ${v.$fv}`);
+    }
+  }
+  if (keys.length === 1 && (keys[0] === "$ts" || keys[0] === "$bytes" || keys[0] === "$num")) return decode(v);
+  const out = {};
+  for (const k of keys) out[k] = fromWire(v[k]);
+  return out;
+}
 
 // ── Applying a write to a document's fields (plain JS values, before encoding) ──
 const hasTransform = (v) => v instanceof Transform || (Array.isArray(v) ? v.some(hasTransform) : isMap(v) && Object.values(v).some(hasTransform));
@@ -383,7 +403,12 @@ const splitGetAll = (args) => {
  *                      transaction (before/after are stored jsonb or null). The triggers hang on this.
  */
 class Firestore {
-  constructor(driver, opts = {}) { this._driver = driver; this._onWrite = opts.onWrite || null; this._wantsBefore = opts.wantsBefore || (() => false); }
+  constructor(driver, opts = {}) { this._driver = driver; this._onWrite = opts.onWrite || null; this._wantsBefore = opts.wantsBefore || (() => false); this._notify = !!opts.notify; }
+  /**
+   * Writes from outside the server (the website, the extension): `guard({ op, path, before, after })` sees each
+   * document as it is and as it would become, inside the write's transaction, and throws to refuse it.
+   */
+  writeGuarded(ops, guard) { return this._driver.tx((query) => this._apply(query, ops, guard)); }
   collection(path) { return new CollectionReference(this, path); }
   doc(path) { return new DocumentReference(this, path); }
   batch() { return new WriteBatch(this); }
@@ -430,19 +455,21 @@ class Firestore {
     const plain = ops.length === 1 && ops[0].type === "set" && !ops[0].options?.merge && !ops[0].options?.mergeFields && !hasTransform(ops[0].data) && !this._wantsBefore(ops[0].path);
     if (plain) { // the common case in one statement
       const op = ops[0], data = JSON.stringify(encode(op.data));
-      if (!this._onWrite) { await this._driver.query(UPSERT, [op.path, parentOf(op.path), idOf(op.path), data]); return [{ writeTime: Timestamp.now() }]; }
+      if (!this._onWrite) { await this._driver.query(this._notify ? `with w as (${UPSERT} returning path) select pg_notify('docs', path) from w` : UPSERT, [op.path, parentOf(op.path), idOf(op.path), data]); return [{ writeTime: Timestamp.now() }]; }
     }
     await this._driver.tx((query) => this._apply(query, ops));
     return ops.map(() => ({ writeTime: Timestamp.now() }));
   }
-  async _apply(query, ops) {
+  async _apply(query, ops, guard = null) {
     const now = Timestamp.now();
     for (const op of ops) {
-      const needsOld = op.type !== "delete" && (op.type !== "set" || op.options?.merge || op.options?.mergeFields || hasTransform(op.data));
+      const needsOld = !!guard || (op.type !== "delete" && (op.type !== "set" || op.options?.merge || op.options?.mergeFields || hasTransform(op.data)));
       const wantsBefore = !!this._onWrite && this._wantsBefore(op.path);
       let oldRow = null;
       if (needsOld || wantsBefore) oldRow = (await query("select data from docs where path = $1 for update", [op.path])).rows[0] || null;
-      const next = applyOp(op, oldRow ? decode(oldRow.data) : null, now);
+      const before = oldRow ? decode(oldRow.data) : null;
+      const next = applyOp(op, before, now);
+      if (guard) await guard({ op, path: op.path, before, after: next, query, now });
       const stored = next === null ? null : encode(next);
       if (stored === null) {
         const gone = await query("delete from docs where path = $1 returning data", [op.path]);
@@ -453,6 +480,7 @@ class Firestore {
       } else {
         await query(UPSERT, [op.path, parentOf(op.path), idOf(op.path), JSON.stringify(stored)]);
       }
+      if (this._notify) await query("select pg_notify('docs', $1)", [op.path]); // delivered when the transaction commits
       if (this._onWrite) await this._onWrite(query, { path: op.path, before: oldRow ? oldRow.data : null, after: stored, knowsBefore: needsOld || wantsBefore || stored === null });
     }
   }
@@ -476,4 +504,4 @@ function pgDriver(pool) {
   };
 }
 
-module.exports = { Firestore, pgDriver, Timestamp, FieldValue, FieldPath, Query, Transaction, WriteBatch, DocumentReference, CollectionReference, DocumentSnapshot, QuerySnapshot, FirestoreError, encode, decode, autoId };
+module.exports = { Firestore, pgDriver, Timestamp, FieldValue, FieldPath, Query, Transaction, WriteBatch, DocumentReference, CollectionReference, DocumentSnapshot, QuerySnapshot, FirestoreError, encode, decode, fromWire, updateFields, autoId };

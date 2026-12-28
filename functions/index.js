@@ -5126,7 +5126,10 @@ Rules:
           },
         });
         const encodedPath = encodeURIComponent(storagePath);
-        resumeUrl = `https://firebasestorage.googleapis.com/v0/b/${storageBucket.name}/o/${encodedPath}?alt=media&token=${downloadToken}`;
+        // On AWS the bucket says where its files are fetched from (server/compat/runtime.cjs); on Firebase it is this address.
+        resumeUrl = typeof storageBucket.downloadUrl === "function"
+          ? storageBucket.downloadUrl(storagePath, downloadToken)
+          : `https://firebasestorage.googleapis.com/v0/b/${storageBucket.name}/o/${encodedPath}?alt=media&token=${downloadToken}`;
         parsed.resumeUrl = resumeUrl;
       } catch (storageErr) {
         logger.warn("parseResume: Storage upload failed (non-fatal):", storageErr.message);

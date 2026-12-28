@@ -39,7 +39,8 @@ export class AuthStack extends cdk.Stack {
     this.webClient = this.pool.addClient("Web", {
       userPoolClientName: "web",
       generateSecret: false,
-      authFlows: { userSrp: true },
+      // The site signs in by sending the password over TLS, as it did to Firebase, and refreshes with its token.
+      authFlows: { userSrp: true, userPassword: true },
       disableOAuth: true,
       preventUserExistenceErrors: true,
       enableTokenRevocation: true,

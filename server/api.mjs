@@ -15,7 +15,9 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { log, readConfig } from "./lib/config.mjs";
 import { makePool } from "./lib/db.mjs";
-import { loadFunctions, serveFunction } from "./lib/functions-host.mjs";
+import { dataApi, LiveHub } from "./lib/data-api.mjs";
+import { cors, loadFunctions, readBody, serveFunction } from "./lib/functions-host.mjs";
+import { siteApi } from "./lib/site-api.mjs";
 import { putMetrics } from "./lib/metrics.mjs";
 import { contentSecurityPolicy, statusHtml, wantsHtml } from "./lib/status-page.mjs";
 import { oldestWaitingSeconds } from "./lib/tasks.mjs";
@@ -31,6 +33,20 @@ const db = await makePool(cfg, { name: `jobwatch-api${cfg.color ? "-" + cfg.colo
 // If it cannot be loaded the server still answers its health page, which says so.
 const app = await loadFunctions(cfg, db);
 const served = (path) => { const d = app?.functions.get(path.replace(/^\/(fn\/)?/, "")); return d && (d.kind === "call" || d.kind === "request") ? d : null; };
+
+// What the website and the extension ask for directly: documents (under lib/rules.mjs), live reads, files, sign-up.
+const data = app ? dataApi(app.runtime.state.db) : null;
+const site = siteApi(cfg);
+if (app) app.runtime.state.authAdmin = site.admin;
+const hub = app ? new LiveHub(cfg, data, app.runtime.verifyToken) : null;
+await hub?.start();
+/** { uid, admin } for the request's bearer token, null without one; throws when the token is not good. */
+async function authOf(req) {
+  const bearer = /^Bearer (.+)$/i.exec(req.headers.authorization || "");
+  if (!bearer || !app) return null;
+  const c = await app.runtime.verifyToken(bearer[1]);
+  return { uid: c.uid, admin: c.admin === true };
+}
 
 // The backend's state, looked at once every 2 s at most however often /health is asked: one timed round trip
 // to the database, then the worker's last heartbeat and the oldest waiting task.
@@ -102,6 +118,23 @@ const server = http.createServer(async (req, res) => {
       return res.end(a.body);
     }
     if (path === "/version") return send(res, 200, { version: cfg.gitSha, stage: cfg.stage });
+    if (/^\/(db|files|auth)\//.test(path)) {
+      cors(req, res, true); // signed with a token in a header, never a cookie: any origin may ask, only a token gets data
+      if (req.method === "OPTIONS") { status = 204; res.writeHead(204); return res.end(); }
+      const reply = (s, b) => { status = s; send(res, s, b); return s; };
+      let who;
+      try { who = await authOf(req); } catch { return reply(401, { error: { code: "unauthenticated", message: "Sign in again." } }); }
+      if (path.startsWith("/files/") && req.method === "GET") { status = await site.getFile(who, url, res); return; }
+      const raw = await readBody(req);
+      if (path.startsWith("/files/") && req.method === "PUT") return await site.putFile(who, url, req, raw, reply);
+      if (req.method !== "POST") return reply(405, { error: { code: "invalid-argument", message: "POST only." } });
+      let body;
+      try { body = raw.length ? JSON.parse(raw.toString("utf8")) : {}; } catch { return reply(400, { error: { code: "invalid-argument", message: "Bad JSON." } }); }
+      if (path === "/files/url") return await site.linkFile(who, body, reply);
+      if (path === "/auth/signup") { const r = await site.signup(String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim(), body); return reply(r.status, r.body); }
+      if (path.startsWith("/db/") && data) return await data.http(path.slice(4), who, body, reply);
+      return reply(404, { error: { code: "not-found", message: "not found" } });
+    }
     const fn = served(path);
     if (fn) { status = await serveFunction(fn, req, res, url); return; }
     status = 404;
@@ -119,14 +152,20 @@ server.keepAliveTimeout = 65000;
 // ── WebSocket at /live ───────────────────────────────────────────────────────
 // Phase 5 puts sign-in and topics on it. For now it answers what it is sent, which is what the setup checks
 // and the 24-hour extension test need. A ping every 20 s keeps the line (and an extension's service worker) alive.
-const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 server.on("upgrade", (req, socket, head) => {
   const path = new URL(req.url || "/", "http://x").pathname;
   if (path !== "/live" || draining || wss.clients.size >= 500) { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, (ws) => {
     ws.isAlive = true;
     ws.on("pong", () => { ws.isAlive = true; });
-    ws.on("message", (data) => { ws.send(JSON.stringify({ kind: "echo", at: Date.now(), text: String(data).slice(0, 2000) })); });
+    // Live reads (lib/data-api.mjs LiveHub) speak JSON with a "t"; anything else is echoed (the setup's check).
+    const live = hub ? hub.attach(ws) : null;
+    ws.on("message", (raw) => {
+      const text = String(raw);
+      if (live && text[0] === "{") { try { const m = JSON.parse(text); if (m && typeof m.t === "string") return live(m); } catch { /* echoed below */ } }
+      ws.send(JSON.stringify({ kind: "echo", at: Date.now(), text: text.slice(0, 2000) }));
+    });
     ws.on("error", () => {});
     ws.send(JSON.stringify({ kind: "hello", version: cfg.gitSha, at: Date.now() }));
   });
@@ -163,6 +202,7 @@ async function shutdown(signal) {
   const hardStop = setTimeout(() => process.exit(0), 20000);
   hardStop.unref();
   await new Promise((r) => server.once("close", r));
+  await hub?.stop().catch(() => {});
   await db.end().catch(() => {});
   log("api.stopped", {});
   process.exit(0);

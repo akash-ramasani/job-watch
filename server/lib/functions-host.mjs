@@ -41,7 +41,7 @@ export async function loadFunctions(cfg, pool, { secrets = null, driver = null }
 }
 
 const MAX_BODY = 15 * 1024 * 1024;
-function readBody(req) {
+export function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
     req.on("data", (c) => { size += c.length; if (size > MAX_BODY) { reject(Object.assign(new Error("request body too large"), { status: 413 })); req.destroy(); } else chunks.push(c); });
@@ -49,7 +49,7 @@ function readBody(req) {
     req.on("error", reject);
   });
 }
-function cors(req, res, allow) {
+export function cors(req, res, allow) {
   const origin = req.headers.origin;
   if (!origin) return;
   const ok = allow === true || (Array.isArray(allow) && allow.some((a) => (a instanceof RegExp ? a.test(origin) : a === origin)));
