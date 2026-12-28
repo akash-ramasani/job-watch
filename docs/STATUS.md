@@ -4,6 +4,11 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **The owner got no reset email, Dec 28: fixed.** `server/compat/migrate-users.mjs` made the Cognito accounts from
+  the email on each profile; the owner signs in with a different address than the one on his profile, so "Forgot
+  password" for his sign-in address matched no account and (as for any unknown address) sent nothing.
+  `scripts/aws/sync-signin-emails.mjs --write` set each account's email to the person's Firebase sign-in email
+  (one of three changed). AWS's record shows his request at 06:44 UTC was accepted, which is how the cause was found.
 - **Forgot password is three steps, Dec 28** (the owner asked): the address, the 6-digit code, and only when the
   code is right the new password (typed twice). Cognito has no call that checks a code alone, so
   `verifyPasswordResetCode` in `src/aws/auth.ts` offers the code with a five-character password no policy accepts:
