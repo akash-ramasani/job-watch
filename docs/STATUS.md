@@ -4,6 +4,12 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **AWS setup plan, Dec 27** (`docs/aws-setup-plan.md`; nothing created yet). The owner settled: the `nimesh`
+  account, one server (not Fargate), the extension keeps its pairing code, the move before the speed work. Still
+  open: sign-in by text message (to decide Dec 28; only the Cognito pool waits for it). The setup is built first, at
+  small sizes (about $37 a month), and proven by nine checks before any application code moves; the final sizes
+  (about $180) go in before the shadow run. The owner's part: MFA on the root user, one DNS record at Hostinger
+  (`api.jobwatch.akashramasani.com`), the alarm email's confirmation link.
 - **Where an Ashby / Greenhouse application's time goes, Dec 27** (from the functions' logs, 39 Ashby and 16
   Greenhouse applications of Dec 23-27; nothing changed yet). *Form opens → filled:* the fill waits for the tailored
   resume, which takes about 20 s to make (about 16 s of AI, about 4 s of PDF) and is started with the apply signal, so
@@ -298,8 +304,10 @@ your current location" is Yes for a citizen of another country, No for a U.S. ci
    older but still-open postings (Glean's Founding Forward Deployed Engineer, first published January)?
 6. **Apply-signal reads in Edge**: keep reading every second (about 75,000 reads a day, about $1-2 a month), read
    every 3 seconds, or run the extension in Chrome so push takes over.
-7. **AWS move** (`docs/aws-migration-plan.md` section 13, version 2 of Dec 27): one instance or Fargate, whether Workday can run one form per employer at a time, keep SMS sign-in, extension sign-in style, stay on
-   Vercel, one-night switch, confirm the `nimesh` account, and whether to run the 20-job server-apply test.
+7. **AWS move** (`docs/aws-migration-plan.md` section 13; the setup is `docs/aws-setup-plan.md`): settled Dec 27:
+   the `nimesh` account, one server, the pairing code stays, speed work after the move. Open: sign-in by text message
+   (to decide Dec 28), stay on Vercel, the one-night switch, whether Workday can run one form per employer at a time,
+   and whether to run the 20-job server-apply test.
 8. **Oracle**: cap applications per company (for example 3 an hour, 10 a day) so JPMorgan's bot check is not
    tripped, and turn off the Oracle test runner (it starts forms at random Oracle employers and fills the inbox
    with "Continue to apply" emails).

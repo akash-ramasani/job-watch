@@ -311,7 +311,7 @@ $75 a month more, no faster.
 
 ### 3.3 Database: RDS for PostgreSQL
 
-- **Engine:** PostgreSQL, the current default major version at build time (17 or newer).
+- **Engine:** PostgreSQL, the current default major version at build time (18 on 2026-12-27).
 - **Instance:** `db.t4g.medium` (2 vCPU, 4 GB), single-AZ, 20 GB gp3, **storage autoscaling off** (alarm at 70%
   full). The whole database is under 2 GB, so all of it stays in memory. Changing size is a restart, not a
   migration.
@@ -366,8 +366,10 @@ create index on tasks (kind, run_at) where locked_until is null;
   verify), so the request goes in during Phase 0.
 - **Sessions:** the one-desktop-one-phone rule moves to a `sessions` table. A new sign-in revokes the older
   device's refresh token and sends "signed out" to it over the WebSocket.
-- **Extension:** Cognito's browser flow (authorization code with PKCE through `chrome.identity`), once, then it
-  refreshes its own token. The pairing-code functions and `extensionAuthCodes` go away.
+- **Extension:** today's pairing code stays (the owner, 2026-12-27). The site asks `api` for a one-time code; the
+  extension exchanges it at `api` for its own tokens (a short-lived access token signed with a key in Parameter
+  Store, and a refresh token stored hashed in `sessions`). `extensionAuthCodes` becomes a table; the custom-token
+  step and the refresh against Google go away.
 - Tokens are checked inside `api` against the pool's public keys, cached: no network call on the apply path.
 
 ### 3.6 Live updates: the WebSocket on `api`
@@ -560,6 +562,9 @@ partitioning is needed.
 
 ## 6. Changes in this repo
 
+**The AWS setup itself (what is created in the account, in what order, and how it is proven) is
+`docs/aws-setup-plan.md`.**
+
 The directory names stay. Renaming `functions/` would touch the tests, the nightly audit and every script for no
 gain.
 
@@ -683,7 +688,8 @@ Each phase ends with something that runs in production or can be checked. About 
      more): compile time for the resume template beside today's. The faster one is used.
   3. **The extension's WebSocket:** stays connected for 24 hours in Chrome and in Edge, reconnects after sleep,
      and the signal arrives in about a second.
-  4. **Cognito in the extension:** PKCE sign-in and token refresh from the service worker.
+  4. **The extension's tokens:** the pairing code exchanged at `api`, and the token refreshed from the service
+     worker after a day asleep.
   5. **A copy of the data:** export Firestore once and load it into PostgreSQL on the laptop with a first draft of
      the schema, to find the fields and shapes the schema of section 4 has missed.
 - **Done when:** all five pass or have a chosen fallback, prices are checked in the AWS calculator, and the
@@ -823,7 +829,7 @@ back; with 3 accounts that is handled by a reset.
 
 ---
 
-## 12. Monthly cost (estimate, list prices from memory, to verify in the AWS calculator)
+## 12. Monthly cost (server, database, disk and address prices read from the AWS price API on 2026-12-27)
 
 | Item | About |
 |---|---|
@@ -854,19 +860,19 @@ back; with 3 accounts that is handled by a reset.
 
 ## 13. Decisions needed from the owner
 
-1. **One instance, or Fargate.** Recommended: one `c7g.xlarge`. Equal speed, and one network hop fewer; about $75
-   a month less; the price is a server that is patched weekly and a few minutes of downtime if its hardware fails.
+1. **One instance, or Fargate.** Settled on 2026-12-27 (the owner left it to the plan): one `c7g.xlarge`. Equal
+   speed, and one network hop fewer; about $75 a month less; the price is a server that is patched weekly and a
+   few minutes of downtime if its hardware fails.
 2. **The size.** Settled on 2026-12-27: no monthly limit, speed first. The plan uses the sizes past which more
    money buys no more speed (about $180 a month, section 12).
 3. **Speed work.** Settled on 2026-12-27: after the move (Phase 9).
 4. **Phone sign-in by text message.** Recommended: keep it, since it is used today. It needs the sender
    registration. The alternative is passkeys and authenticator codes, with no SMS at all.
-5. **Extension sign-in.** Recommended: the standard browser sign-in inside the extension, once. The alternative
-   keeps today's pairing code, issued by `api`.
+5. **Extension sign-in.** Settled on 2026-12-27: it stays as it is, a one-time pairing code from the site.
 6. **Website hosting.** Recommended: stay on Vercel, with its region set to Portland. It is not on the apply path.
 7. **How to switch.** Recommended: one night with the site frozen for under an hour, after two rehearsals.
-8. **The account.** This plan uses account 413790913288 (the `nimesh` profile). Confirm it is the right home for
-   JobWatch, and that its root user has MFA.
+8. **The account.** Settled on 2026-12-27: account 413790913288 (the `nimesh` profile). Its root user still needs
+   MFA.
 9. **Applying from a server, without the browser** (Ashby and Greenhouse only). Not part of this plan. It is the
    one change that could take the "fill" stage from 30 seconds to a few, and it is the one most likely to meet a
    bot check. The 20-job comparison proposed on Dec 13 would settle it.
