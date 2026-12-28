@@ -18,11 +18,31 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   - *Boards that are gone* (`hostBudget.goneNow`). A board answering 404 never got a "last read" time, so it came
     first in every run: 18 of Greenhouse's 150 reads a run and 23 of Ashby's. Now asked again after 6 hours.
     Greenhouse reads 150 of 150 a run.
-  - **Owner decisions open:** (1) second reads for more Ashby boards on top of the share (asks Ashby up to about
-    20% more often; it has never refused, its limit is unknown); (2) finding Greenhouse's limit from the AWS address
-    (the budget of 299 boards per 2 minutes was learned on Google's shared addresses; it now rises 5% per 6 clean
-    hours; testing faster costs a 5-minute rest per refusal). Not done and not proposed: more addresses to get
-    around Greenhouse's per-caller limit. Rippling: all 30 reads a run answer 403, as on Firebase.
+  - **Owner said "fix it for all job boards" (Dec 28), so both open decisions were taken:** Ashby's second reads
+    are now ON TOP of its share (`staleReread.plan`, `onTop`; up to 180 more requests a minute on 900; the quiet
+    boards are back to 720 first reads a run). Greenhouse's remembered ceiling (352 per 2 minutes, learned on
+    Google's shared addresses) was cleared at 09:14 UTC (`ceil: 0` in `system/hostBudget/hosts/greenhouse`) so the
+    budget finds the limit from the server's own address: it grows 25 boards a run until a refusal, which rests
+    the host 5 minutes and settles the budget at 85% of that level. Within 10 minutes it passed 250 boards a
+    minute (from 150) with nothing refused; where it settles is in that document (`budget`, `ceil`).
+  - **Workday from the server** (`syncPipeline.cjs` "Workday from the server", `f6467b9`). The server's "429" from
+    Workday is not a rate limit: it is Cloudflare's bot check (`cf-mitigated: challenge`) on a company's site, from
+    the first request. It is not worked around. But it is per company, not everywhere: wd12, wd108 and some of
+    wd115/wd504 answer the server normally. The server now reads every company that answers it, every run,
+    whether the Mac is on or not, and tries 20 unknown companies a run to learn which those are (a company behind
+    the check is tried again after 7 days; marks `s`/`b`/`t` in `syncState/workday`). The rest stay with Chrome
+    (`workdayReader`), whose plan leaves out what the server reads. Extension 1.12.192: Chrome's rounds are every
+    minute instead of every 5, at the same request rate (16 companies a minute), so a busy company is read within
+    a minute or two; each round reports what it did to `system/workdayReader.lastRound`. Before: every Workday
+    company was read from the Mac only, a median 32 minutes since its last read. **The owner must reload the
+    extension** for the one-minute rounds.
+  - **Boards that cannot be read from the server at all** (checked from the laptop and the server): Rippling (19,
+    Cloudflare's bot check; fine from a home address), governmentjobs.com (17 NEOGOV boards, the server's
+    connections time out; schooljobs.com works), 12 PeopleAdmin sites (Incapsula, 503 from both), ApplicantPro
+    (15, 503 from both since about an hour before the move), iCIMS (29, their host names have had no address on
+    any public resolver since Dec 17). Not worked around. Rippling and governmentjobs.com could be read by Chrome
+    the way Workday is; not built.
+
 - **Page speed on AWS, measured before remodelling anything, Dec 28** (the owner asked for "proper database
   tables" to make Jobs and Applications quick). What the pages cost was not the tables: every signed-in page pulled
   3.9 MB of JSON over the WebSocket (the Applications list 3.2 MB in 89 day-documents, `recentJobs` 329 KB,
