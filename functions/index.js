@@ -176,6 +176,7 @@ const feedDiff = require("./lib/feedDiff.cjs");
 const jdExtract = require("./lib/jdExtract.cjs");
 const { withDerivedStatus } = require("./lib/apply/derivedStatus.cjs");
 const boardSchedule = require("./lib/boardSchedule.cjs");
+const staleReread = require("./lib/staleReread.cjs");
 const ghDetailLimiter = pLimit(4);
 // Detail requests for one board in one run. 2026-12-05: 40 a 2-minute run →
 // 20 a one-minute run (the same rate; the rest of a burst waits for the next runs).
@@ -915,6 +916,7 @@ async function syncAllUsersNow() {
             feedsProcessed: summary.feedsProcessed,
             failedFeeds: summary.failedFeeds,
             notModified: summary.notModified ?? null,
+            ashby: summary.ashby ?? null,
             fetchMs: summary.fetchMs ?? null,
             jobsFetched: summary.jobsFetched,
             jobsKeptRecent: summary.jobsKeptRecent,
@@ -1249,6 +1251,7 @@ async function runSyncNowLocked(req, res, userId) {
           feedsProcessed: summary.feedsProcessed,
           failedFeeds: summary.failedFeeds,
           notModified: summary.notModified ?? null,
+          ashby: summary.ashby ?? null,
           fetchMs: summary.fetchMs ?? null,
           jobsFetched: summary.jobsFetched,
           jobsKeptRecent: summary.jobsKeptRecent,
@@ -1578,6 +1581,15 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   }
   for (const h of Object.values(hosts)) {
     const ids = h.all.map((f) => f.id);
+    // Ashby answers with a copy up to two minutes old (lib/staleReread.cjs):
+    // its hot boards are read every run, and again a moment after an old copy.
+    // The second reads come out of the same share, so Ashby is asked no more often.
+    if (h.host === "ashby" && !onlyFeedIds && !h.resting && h.share < ids.length) {
+      const p = staleReread.plan(ids, (id) => prevCache[id], h.share, nowMs, { runMs: h.elapsedMs });
+      h.pick = new Set(p.pick);
+      h.reread = { hot: p.hot, max: p.max, left: p.max, waited: 0, stale: 0, asked: 0, fresh: 0, changed: 0, failed: 0, old: 0 };
+      continue;
+    }
     // The whole host when the share covers it (Ashby and Lever today); else
     // the boards whose turn has come and the likeliest (lib/boardSchedule.cjs),
     // told the real time between runs so its turn maths holds at any cadence.
@@ -1596,8 +1608,11 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   const ghDelays = []; // minutes from first publication to this read, per new matching posting
   // A board's learned rate fields, carried into its next cache entry.
   const rateOf = (e) => (e && Number.isFinite(e.w) ? { w: e.w, wt: e.wt, ...(e.lm ? { lm: e.lm } : {}) } : {});
+  // The hot boards wait on purpose (for a copy to turn old, then for its
+  // refresh): their own lane, so a waiting board holds up no other read.
+  const hotLimiter = pLimit(FEED_CONCURRENCY);
   const tasks = ordered.map((feed) =>
-    limiter(async () => {
+    (hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : limiter)(async () => {
       const feedId = feed.id;
       const srcLower = String(feed.source || "").toLowerCase();
       const isGh = srcLower.includes("greenhouse");
@@ -1634,6 +1649,15 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           maxAgeMs: TTL_DAYS * 86400000,
         });
         const cond = isIdSource ? null : { etag: onlyFeedIds ? null : prevEntry?.e || null, known: onlyFeedIds ? {} : prevEntry?.k || {} };
+        const rr = hb?.reread;
+        if (cond && rr?.hot.has(feedId)) {
+          cond.hot = {
+            // Time for a second read (and its answer) before this run's fetch time is up, and the host not resting.
+            take: () => { if (rr.left <= 0 || hb.restUntil || Date.now() + staleReread.WAIT_MS + 5000 > fetchGate.deadline) return false; rr.left -= 1; return true; },
+            mayWait: (ms) => !hb.restUntil && Date.now() + ms + staleReread.WAIT_MS + 8000 < fetchGate.deadline,
+            note: (what) => { rr[what] = (rr[what] || 0) + 1; },
+          };
+        }
 
         // ID-tracked sources return only jobs whose IDs we have never seen for
         // this feed (already US-filtered and detail-enriched), so the recency
@@ -1650,6 +1674,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
                 ? await ghLimiter(() => (Date.now() < hb.restUntil ? resting() : fetchJobsFromFeed(url, source, recentCutoffMs, cond)))
                 : await (hb && Date.now() < hb.restUntil ? resting() : fetchJobsFromFeed(url, source, recentCutoffMs, cond));
         if (hb) hb.read += 1;
+        if (rr && cond?.stale) rr.old += 1; // the list used was still an old copy
         jobsFetched += rawJobs.length;
         if (cond?.notModified) notModified += 1;
 
@@ -1847,7 +1872,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   // Each host's next budget: smaller after a 429, larger after a clean run that used its whole share.
   if (!onlyFeedIds) {
     for (const h of Object.values(hosts)) {
-      const next = hostBudget.budgetNext({ budget: h.budget, coolUntil: h.coolUntil, ceil: h.state?.ceil, ceilAt: h.state?.ceilAt }, { refused: h.refused, share: h.pick.size, allowed: h.allowed, elapsedMs: h.elapsedMs, restUntil: h.restUntil, nowMs: now.toMillis() }, h.host);
+      const next = hostBudget.budgetNext({ budget: h.budget, coolUntil: h.coolUntil, ceil: h.state?.ceil, ceilAt: h.state?.ceilAt }, { refused: h.refused, share: h.pick.size + (h.reread?.max || 0), allowed: h.allowed, elapsedMs: h.elapsedMs, restUntil: h.restUntil, nowMs: now.toMillis() }, h.host);
       const turnMin = Math.round(boardSchedule.maxAgeFor(h.all.length, Math.max(1, h.share), { runMs: h.elapsedMs }) / 60000);
       // budget: boards per 2 minutes (budgetPerMs). last: this run alone, which
       // stood for last.everySec seconds (share = budget x everySec / 120).
@@ -1862,7 +1887,12 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         // The same numbers where the Feeds page can read them (the person's own data).
         await stateCol.doc("greenhouse").set({ budget: ghDoc.budget, budgetPerMs: hostBudget.PERIOD_MS, coolUntil: ghDoc.coolUntil || 0, ceil: ghDoc.ceil || 0, last: ghDoc.last, fresh: ghDoc.fresh, updatedAt: now }).catch(() => {});
         logger.info(`Greenhouse: read ${h.read}/${h.all.length} boards (share ${h.pick.size} for ${last.everySec} s of a budget of ${h.budget} per 2 min), ${h.detail} detail call(s) (${h.detailSaved} saved), ${h.matched} new matching, ${h.refused} refused (429); next budget ${next.budget}`);
-      } else if (h.refused > 0 || Number(h.state.budget) > 0) {
+      }
+      if (h.reread) {
+        const r = h.reread;
+        logger.info(`${h.host}: ${h.read} board(s) read, ${r.max} hot; old copies from ${r.stale} hot board(s), ${r.asked} read again (${r.fresh} then current, ${r.changed} with a newer list, ${r.failed} failed), ${r.waited} waited for the copy to turn; ${r.old} list(s) used were still old copies`);
+      }
+      if (h.host !== "greenhouse" && (h.refused > 0 || Number(h.state.budget) > 0)) {
         // Ashby, Lever: nothing is stored (and every board read every run)
         // until a first 429; from then on the same budget as Greenhouse.
         await hostBudget.stateRef(db, h.host).set({ ...next, budgetPerMs: hostBudget.PERIOD_MS, runAt: nowMs, last }).catch(() => {});
@@ -1938,6 +1968,9 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     feedsProcessed,
     failedFeeds,
     notModified,
+    // Ashby's old copies (lib/staleReread.cjs): hot boards, how many answered with one, how many second reads
+    // gave the current list, and how many lists used were still old (hot or not).
+    ashby: hosts.ashby?.reread ? (({ max, waited, stale, asked, fresh, changed, failed, old }) => ({ read: hosts.ashby.read, hot: max, waited, stale, asked, fresh, changed, failed, old }))(hosts.ashby.reread) : null,
     fetchMs,
     jobsFetched,
     jobsKeptRecent,
@@ -2203,8 +2236,11 @@ async function fetchJobsFromFeed(url, source, recentCutoffMs, cond = null) {
     return await fetchEightfoldJobsPaginated(url, recentCutoffMs);
   }
 
-  const got = await fetchJsonCond(url, cond?.etag || null);
-  if (cond) { cond.notModified = got.notModified; cond.etag = got.etag; }
+  // A hot board (cond.hot, lib/staleReread.cjs): read again a moment after an old copy.
+  const got = cond?.hot
+    ? await staleReread.read(url, (etag, second) => fetchJsonCond(url, etag, second ? 0 : 2), cond.etag || null, { ...cond.hot, refusal: (e) => hostBudget.is429(e?.message) })
+    : await fetchJsonCond(url, cond?.etag || null);
+  if (cond) { cond.notModified = got.notModified; cond.etag = got.etag; cond.stale = !!got.stale; }
   if (got.notModified) return [];
   const json = got.json;
 
@@ -2320,7 +2356,7 @@ async function fetchJsonCond(url, etag, maxRetries = 2) {
 
     if (resp.status === 304 && etag) {
       await resp.arrayBuffer().catch(() => {});
-      return { notModified: true, json: null, etag };
+      return { notModified: true, json: null, etag, stale: staleReread.staleAnswer(resp.headers), age: staleReread.ageOf(resp.headers) };
     }
     if (!resp.ok) {
       // Greenhouse's 429 is its per-caller limit: retrying only spends more of it.
@@ -2334,7 +2370,7 @@ async function fetchJsonCond(url, etag, maxRetries = 2) {
       throw new Error(`HTTP ${resp.status} ${resp.statusText} for ${url}. Body: ${(body || "").slice(0, 400)}`);
     }
 
-    return { notModified: false, json: await resp.json(), etag: resp.headers.get("etag") || null };
+    return { notModified: false, json: await resp.json(), etag: resp.headers.get("etag") || null, stale: staleReread.staleAnswer(resp.headers), age: staleReread.ageOf(resp.headers) };
   }
 }
 
