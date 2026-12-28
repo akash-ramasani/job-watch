@@ -26,6 +26,9 @@ export class AuthStack extends cdk.Stack {
       selfSignUpEnabled: false, // accounts are made through the API (invite codes), not straight against the pool
       autoVerify: { email: true, phone: false },
       standardAttributes: { email: { required: true, mutable: true }, phoneNumber: { required: false, mutable: true } },
+      // The person's JobWatch id exactly as their data has it (the pool itself keeps names in lower case). Set once,
+      // when the server makes the account; it cannot be changed afterwards, by the person or by anyone.
+      customAttributes: { uid: new cognito.StringAttribute({ mutable: false, minLen: 1, maxLen: 64 }) },
       mfa: cognito.Mfa.OPTIONAL,
       mfaSecondFactor: { sms: false, otp: true },
       enableSmsRole: false,

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { doc, getDoc, getDocs, setDoc, collection, query, orderBy, limit, onSnapshot, where } from "firebase/firestore";
 import { linkWithPhoneNumber, RecaptchaVerifier, type ConfirmationResult } from "firebase/auth";
 import { auth } from "../firebase";
+import { PHONE_SIGN_IN } from "../lib/backend";
 import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import { Copy, Monitor, Puzzle, Smartphone, Tablet } from "lucide-react";
@@ -311,7 +312,7 @@ export default function Settings({ user, userMeta }: SettingsProps) {
               <h3 className={groupTitleCls}>Email address</h3>
               <p className={groupDescriptionCls}>{user?.email}</p>
 
-              <div className={cn("mt-6 border-t pt-6", cardDividerCls)}>
+              {PHONE_SIGN_IN && <div className={cn("mt-6 border-t pt-6", cardDividerCls)}>
                 <h3 className={groupTitleCls}>Phone number</h3>
                 {user?.phoneNumber ? (
                   <p className={cn(groupDescriptionCls, "flex items-center gap-3")}>
@@ -354,7 +355,7 @@ export default function Settings({ user, userMeta }: SettingsProps) {
                     )}
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
           </SectionCard>
         </Reveal>

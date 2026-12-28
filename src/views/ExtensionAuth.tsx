@@ -18,10 +18,11 @@
 import { useEffect, useState } from "react";
 import { auth } from "../firebase";
 import { onAuthStateChanged } from "firebase/auth";
+import { functionUrl } from "../lib/backend";
 import Link from "next/link";
 import type { CreateExtensionCodeResponse, ExtensionAuthStatus } from "../types/landing";
 
-const FUNCTIONS_BASE = "https://us-central1-greenhouse-jobs-scrapper.cloudfunctions.net";
+const FUNCTIONS_BASE = functionUrl("").replace(/\/$/, "");
 
 export default function ExtensionAuth() {
   const [status, setStatus] = useState<ExtensionAuthStatus>("checking"); // checking | authorizing | done | no-session | error

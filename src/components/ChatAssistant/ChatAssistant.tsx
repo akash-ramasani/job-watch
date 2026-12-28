@@ -8,6 +8,7 @@ import remarkGfm from 'remark-gfm';
 import { auth } from '../../firebase';
 import { db } from '../../firestore';
 import { getIdToken } from 'firebase/auth';
+import { functionUrl } from '../../lib/backend';
 import { collection, query, orderBy, limit, addDoc, serverTimestamp, getDocs, writeBatch } from 'firebase/firestore';
 import { track } from '../../lib/analytics';
 import type { AuthUser } from '../../types';
@@ -29,7 +30,7 @@ interface ChatAssistantProps {
   firstName?: string;
 }
 
-const ASSISTANT_URL = 'https://us-central1-greenhouse-jobs-scrapper.cloudfunctions.net/askAssistant';
+const ASSISTANT_URL = functionUrl('askAssistant');
 const HISTORY_LOAD = 60;   // most recent saved messages shown when the chat opens
 const HISTORY_SEND = 30;   // recent messages the assistant sees for context
 

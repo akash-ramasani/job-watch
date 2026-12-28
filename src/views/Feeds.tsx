@@ -1,5 +1,6 @@
 "use client";
 
+import { ON_AWS, functionUrl } from "../lib/backend";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -566,7 +567,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
     try {
       const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || db.app.options.projectId;
       const idToken = await user.getIdToken();
-      fetch(`https://us-central1-${projectId}.cloudfunctions.net/runSyncNow?feedIds=${encodeURIComponent(feedId)}&lookbackHours=72`, {
+      fetch(`${ON_AWS ? functionUrl("runSyncNow") : `https://us-central1-${projectId}.cloudfunctions.net/runSyncNow`}?feedIds=${encodeURIComponent(feedId)}&lookbackHours=72`, {
         headers: { Authorization: `Bearer ${idToken}`, "X-Session-Token": localStorage.getItem("jw_session_token") || "" },
       }).catch(() => {});
     } catch {
@@ -585,7 +586,7 @@ export default function Feeds({ user }: { user: AuthUser }) {
         return;
       }
       const idToken = await user.getIdToken();
-      const endpoint = `https://us-central1-${projectId}.cloudfunctions.net/runSyncNow?userId=${encodeURIComponent(ADMIN_UID)}`;
+      const endpoint = `${ON_AWS ? functionUrl("runSyncNow") : `https://us-central1-${projectId}.cloudfunctions.net/runSyncNow`}?userId=${encodeURIComponent(ADMIN_UID)}`;
       const resp = await fetch(endpoint, { 
         method: "GET",
         headers: {

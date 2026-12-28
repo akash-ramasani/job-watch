@@ -29,6 +29,7 @@ import { auth } from "../firebase";
 // signed in, not from an import at the top, which would make every visitor download it.)
 import { loadFirestore } from "../lib/lazyFirestore";
 import { clientDevice } from "../lib/deviceInfo";
+import { ON_AWS, functionUrl } from "../lib/backend";
 import type { AuthUser, SessionDeviceInfo, UserMeta } from "../types";
 
 export interface SessionGuard {
@@ -46,9 +47,7 @@ type SessionMessage =
 
 const SESSION_KEY       = "jw_session_token";
 const BROADCAST_CHANNEL = "jw_session";
-const REGISTER_URL      =
-  process.env.NEXT_PUBLIC_REGISTER_SESSION_URL ||
-  "https://us-central1-greenhouse-jobs-scrapper.cloudfunctions.net/registerSession";
+const REGISTER_URL      = ON_AWS ? functionUrl("registerSession") : (process.env.NEXT_PUBLIC_REGISTER_SESSION_URL || functionUrl("registerSession"));
 const END_URL           = REGISTER_URL.replace(/registerSession$/, "endSession");
 
 /** True while this tab signs itself out: its own session leaving the live list is not an ejection. */

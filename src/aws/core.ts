@@ -1,0 +1,167 @@
+/* eslint-disable @typescript-eslint/no-unused-vars -- these files stand in for the Firebase SDK: a parameter the SDK took and this build does not need keeps its place */
+// The site's line to the JobWatch API on AWS: requests with the person's token, values in the stored form, and
+// one WebSocket for live reads. src/aws/firestore.ts, functions.ts and storage.ts are built on it.
+import { API_URL } from "../lib/backend";
+
+export { API_URL };
+
+// ── Who is signed in (set by src/aws/auth.ts) ────────────────────────────────
+type TokenSource = () => Promise<string | null>;
+let tokenSource: TokenSource = async () => null;
+const tokenListeners = new Set<() => void>();
+export function setTokenSource(fn: TokenSource) { tokenSource = fn; }
+export const currentToken = () => tokenSource();
+/** Called by auth when the person signs in or out, or the token is renewed: the socket says who it is again. */
+export function tokenChanged() { for (const fn of tokenListeners) fn(); }
+
+export class ApiError extends Error {
+  code: string; status: number; details?: unknown;
+  constructor(code: string, message: string, status = 0, details?: unknown) { super(message); this.name = "FirebaseError"; this.code = code; this.status = status; this.details = details; }
+}
+
+/** POST JSON to the API as the signed-in person. Throws ApiError with the server's code. */
+export async function api<T = unknown>(path: string, body: unknown, init: { method?: string; raw?: BodyInit; headers?: Record<string, string> } = {}): Promise<T> {
+  const token = await currentToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: init.method || "POST",
+      headers: { ...(init.raw === undefined ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+      body: init.raw !== undefined ? init.raw : JSON.stringify(body),
+    });
+  } catch (e) {
+    throw new ApiError("unavailable", (e as Error)?.message || "The server could not be reached.");
+  }
+  const text = await res.text();
+  let json: { error?: { code?: string; status?: string; message?: string; details?: unknown } } & Record<string, unknown> = {};
+  try { json = text ? JSON.parse(text) : {}; } catch { /* not JSON: an error below */ }
+  if (!res.ok || json.error) {
+    const e = json.error || {};
+    throw new ApiError(String(e.code || e.status || (res.status === 401 ? "unauthenticated" : "internal")).toLowerCase().replace(/_/g, "-"), e.message || `Request failed (${res.status}).`, res.status, e.details);
+  }
+  return json as T;
+}
+
+// ── Values ───────────────────────────────────────────────────────────────────
+export class Timestamp {
+  readonly seconds: number; readonly nanoseconds: number;
+  constructor(seconds: number, nanoseconds = 0) { this.seconds = seconds; this.nanoseconds = nanoseconds; }
+  toDate(): Date { return new Date(this.toMillis()); }
+  toMillis(): number { return this.seconds * 1000 + Math.floor(this.nanoseconds / 1e6); }
+  isEqual(o: Timestamp): boolean { return !!o && o.seconds === this.seconds && o.nanoseconds === this.nanoseconds; }
+  valueOf(): string { return `${String(this.seconds + 62135596800).padStart(12, "0")}.${String(this.nanoseconds).padStart(9, "0")}`; }
+  toJSON() { return { seconds: this.seconds, nanoseconds: this.nanoseconds }; }
+  static now(): Timestamp { return Timestamp.fromMillis(Date.now()); }
+  static fromDate(d: Date): Timestamp { return Timestamp.fromMillis(d.getTime()); }
+  static fromMillis(ms: number): Timestamp { const s = Math.floor(ms / 1000); return new Timestamp(s, Math.round((ms - s * 1000) * 1e6)); }
+}
+/** serverTimestamp(), increment(), arrayUnion() ...: said to the server, worked out there. */
+export class FieldTransform { constructor(readonly wire: Record<string, unknown>) {} }
+
+export function toWire(v: unknown): unknown {
+  if (v === null || v === undefined) return null;
+  if (v instanceof FieldTransform) return v.wire;
+  if (v instanceof Timestamp) return { $ts: v.seconds * 1e6 + Math.floor(v.nanoseconds / 1000) };
+  if (v instanceof Date) return { $ts: v.getTime() * 1000 };
+  if (typeof v === "number" && !Number.isFinite(v)) return { $num: String(v) };
+  if (Array.isArray(v)) return v.map((x) => (x === undefined ? null : toWire(x)));
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (typeof o.toMillis === "function" && typeof o.toDate === "function") return { $ts: (o.toMillis as () => number)() * 1000 };
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(o)) if (x !== undefined) out[k] = toWire(x);
+    return out;
+  }
+  return v;
+}
+export function fromWire(v: unknown): unknown {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map(fromWire);
+  const o = v as Record<string, unknown>;
+  const keys = Object.keys(o);
+  if (keys.length === 1) {
+    if (keys[0] === "$ts") { const us = Number(o.$ts); const s = Math.floor(us / 1e6); return new Timestamp(s, Math.round(us - s * 1e6) * 1000); }
+    if (keys[0] === "$num") return Number(o.$num);
+    if (keys[0] === "$bytes") return o.$bytes; // base64 text; nothing on the site reads stored bytes
+  }
+  const out: Record<string, unknown> = {};
+  for (const k of keys) out[k] = fromWire(o[k]);
+  return out;
+}
+
+// ── Live reads: one WebSocket, every subscription on it, back by itself after a drop ──
+export interface WireDoc { path: string; id: string; exists: boolean; data: Record<string, unknown> | null; createTime: number | null; updateTime: number | null }
+export type LiveSpec = { doc: string } | { query: Record<string, unknown> };
+type LiveMessage = { t: string; id?: number; doc?: WireDoc; docs?: WireDoc[]; code?: string };
+interface Sub { spec: LiveSpec; listeners: Set<(m: LiveMessage) => void>; last: LiveMessage | null }
+
+const subs = new Map<number, Sub>();
+const byKey = new Map<string, number>();
+let ws: WebSocket | null = null, ready = false, nextId = 1, retry = 0, opening = false;
+let reconnect: ReturnType<typeof setTimeout> | null = null;
+
+function sendRaw(m: unknown) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }
+async function sayWho() { sendRaw({ t: "auth", token: await currentToken() }); }
+function open() {
+  if (typeof window === "undefined" || opening || (ws && ws.readyState <= WebSocket.OPEN)) return;
+  opening = true; ready = false;
+  const sock = new WebSocket(`${API_URL.replace(/^http/, "ws")}/live`);
+  ws = sock;
+  sock.onopen = () => { opening = false; void sayWho(); };
+  sock.onmessage = (ev) => {
+    let m: LiveMessage;
+    try { m = JSON.parse(String(ev.data)); } catch { return; }
+    if (m.t === "ready" || (m.t === "err" && m.id == null)) {
+      // Signed in (or told we are not): every subscription is asked for again, so nothing is stale after a drop.
+      ready = true; retry = 0;
+      for (const [id, s] of subs) sendRaw({ t: "sub", id, ...s.spec });
+      return;
+    }
+    if (m.id == null) return;
+    const s = subs.get(m.id);
+    if (!s) return;
+    if (m.t === "snap") s.last = m;
+    for (const fn of [...s.listeners]) fn(m);
+  };
+  sock.onclose = () => {
+    opening = false; ready = false;
+    if (ws === sock) ws = null;
+    if (subs.size && !reconnect) reconnect = setTimeout(() => { reconnect = null; open(); }, Math.min(15000, 500 * 2 ** retry++));
+  };
+  sock.onerror = () => { try { sock.close(); } catch { /* closing */ } };
+}
+tokenListeners.add(() => { if (ws && ws.readyState === WebSocket.OPEN) void sayWho(); else if (subs.size) open(); });
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => { if (subs.size) open(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && subs.size) open(); });
+}
+
+/**
+ * Keep a document or a query's result up to date. Two callers asking for the same thing share one subscription,
+ * and the second gets the result already in memory at once (as the Firebase SDK's cache did).
+ */
+export function subscribe(spec: LiveSpec, onMessage: (m: LiveMessage) => void): () => void {
+  const key = JSON.stringify(spec);
+  let id = byKey.get(key);
+  if (id === undefined) {
+    id = nextId++;
+    byKey.set(key, id);
+    subs.set(id, { spec, listeners: new Set(), last: null });
+    if (ready) sendRaw({ t: "sub", id, ...spec }); else open();
+  }
+  const s = subs.get(id)!;
+  s.listeners.add(onMessage);
+  if (s.last) { const last = s.last; queueMicrotask(() => { if (s.listeners.has(onMessage)) onMessage(last); }); }
+  const subId = id;
+  return () => {
+    s.listeners.delete(onMessage);
+    if (s.listeners.size) return;
+    // Kept a moment: a page that leaves and comes straight back does not ask the server twice.
+    setTimeout(() => {
+      if (s.listeners.size || subs.get(subId) !== s) return;
+      subs.delete(subId); byKey.delete(key);
+      sendRaw({ t: "unsub", id: subId });
+      if (!subs.size && ws) { try { ws.close(); } catch { /* closing */ } }
+    }, 2000);
+  };
+}

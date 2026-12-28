@@ -69,7 +69,9 @@ async function verifyCognito(token, head, body, sig, bad) {
   if (claims.iss !== `https://cognito-idp.${region}.amazonaws.com/${c.poolId}` || claims.token_use !== "id" || claims.aud !== c.webClientId) throw bad("The token is not for this site.");
   if (claims.exp < Date.now() / 1000) throw Object.assign(new Error("The token has expired."), { code: "auth/id-token-expired" });
   // `admin` is this server's own claim (the tools' tokens): a pool token never carries it, whatever it says.
-  return { ...claims, admin: undefined, uid: await uidOf(claims["cognito:username"]), email_verified: claims.email_verified === true || claims.email_verified === "true" };
+  // custom:uid is the person's id exactly as their data has it; the server sets it when it makes the account and
+  // the pool lets nobody change it. (An account from before it existed falls back to the users/<id> documents.)
+  return { ...claims, admin: undefined, uid: claims["custom:uid"] || await uidOf(claims["cognito:username"]), email_verified: claims.email_verified === true || claims.email_verified === "true" };
 }
 
 async function verifyToken(token) {

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { getIdToken } from "firebase/auth";
+import { ON_AWS, functionUrl } from "../lib/backend";
 import { db } from "../firestore";
 import { useToast } from "../components/Toast/ToastProvider";
 import { CheckCircle2, Globe } from "lucide-react";
@@ -49,7 +50,7 @@ interface ProfileProps {
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 const PARSE_RESUME_URL =
-  `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/parseResume`;
+  ON_AWS ? functionUrl("parseResume") : `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/parseResume`;
 
 
 // The resume's content, keys sorted, without its save stamps: equal keys mean nothing changed.

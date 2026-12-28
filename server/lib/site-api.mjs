@@ -83,7 +83,7 @@ export function siteApi(cfg) {
     const uid = newUid();
     // The address is taken as the person's own: an invite from the owner is what lets an account do anything,
     // and a sign-in by email needs the address marked verified.
-    await idp.send(new AdminCreateUserCommand({ UserPoolId, Username: uid, MessageAction: "SUPPRESS", UserAttributes: [{ Name: "email", Value: email }, { Name: "email_verified", Value: "true" }] }));
+    await idp.send(new AdminCreateUserCommand({ UserPoolId, Username: uid, MessageAction: "SUPPRESS", UserAttributes: [{ Name: "email", Value: email }, { Name: "email_verified", Value: "true" }, { Name: "custom:uid", Value: uid }] }));
     try {
       await idp.send(new AdminSetUserPasswordCommand({ UserPoolId, Username: uid, Password: password, Permanent: true }));
     } catch (e) {

@@ -3,6 +3,7 @@
 import { useState, useEffect, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { signInWithEmailAndPassword, signInWithPhoneNumber, RecaptchaVerifier, setPersistence, browserLocalPersistence, browserSessionPersistence, type ConfirmationResult } from "firebase/auth";
+import { PHONE_SIGN_IN } from "../lib/backend";
 import { httpsCallable } from "firebase/functions";
 import { auth, functions } from "../firebase";
 import { useToast } from "../components/Toast/ToastProvider";
@@ -55,7 +56,8 @@ export default function Login() {
   // The method used last time: tagged, and opened first (null on the server and while hydrating).
   const lastMethod = useSyncExternalStore(noopSubscribe, readLastMethod, () => null);
   const [picked, setLoginMethod] = useState<LoginMethod | null>(null);
-  const loginMethod: LoginMethod = picked ?? lastMethod ?? "email";
+  // On AWS there is no sign-in by text message yet (lib/backend.ts): email only, and the switch is not shown.
+  const loginMethod: LoginMethod = PHONE_SIGN_IN ? (picked ?? lastMethod ?? "email") : "email";
   // Remember me (on unless unticked): stay signed in after the browser closes; off, only for this tab's session.
   const [remember, setRemember] = useState(true);
   const persist = () => setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
@@ -208,7 +210,8 @@ export default function Login() {
             New here? <Link href="/signup" className="font-semibold text-neutral-900 hover:text-neutral-900">Create account</Link>
           </p>
 
-          <SegmentedControl
+          {!PHONE_SIGN_IN && <div className="mt-8" />}
+          {PHONE_SIGN_IN && <SegmentedControl
             label="Sign in with"
             fullWidth
             scrollable={false}
@@ -226,7 +229,7 @@ export default function Login() {
                 </>
               ),
             }))}
-          />
+          />}
 
           {/* Both methods in one box as tall as the email form, so switching tabs never moves the page: the column is
               centred, and the shorter phone form pulled everything down by half the difference (52px). */}

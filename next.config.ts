@@ -44,8 +44,17 @@ const NOINDEX_HEADER = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 // Plain-text files written for AI crawlers (public/llms.txt, llms-full.txt, index.md).
 const LLM_FILE_CACHE = { key: "Cache-Control", value: "public, max-age=3600, must-revalidate" };
 
+// The AWS build (NEXT_PUBLIC_BACKEND=aws): every "firebase/*" import is answered by src/aws/*, which gives the
+// same functions on the JobWatch API and Amazon Cognito. No page imports change, and the Firebase SDK is not in
+// the bundle. Without the variable the site is built on Firebase, as before.
+const ON_AWS = process.env.NEXT_PUBLIC_BACKEND === "aws";
+const AWS_ALIAS = Object.fromEntries(
+  ["app", "app-check", "auth", "firestore", "functions", "storage", "messaging", "analytics"].map((part) => [`firebase/${part}`, `./src/aws/${part}.ts`]),
+);
+
 const nextConfig: NextConfig = {
   env,
+  ...(ON_AWS ? { turbopack: { resolveAlias: AWS_ALIAS } } : {}),
   poweredByHeader: false,
   async headers() {
     return [
