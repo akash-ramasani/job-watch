@@ -4,6 +4,19 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **AWS setup built, Dec 27** (account 413790913288, `us-west-2`; Firebase is untouched and still runs everything).
+  Six CDK stacks from `infra/`: network, PostgreSQL 18 (`jobwatch`, private), two buckets, the image registry,
+  Cognito pool `jobwatch-prod` (email and password, authenticator codes, no text messages), one server
+  (`35.83.17.90`, small size for now), alarms + dashboard + $220 budget tripwire + audit trail, and the GitHub deploy
+  role. `server/` is the api and worker skeleton (health, echo WebSocket, task table, heartbeat, weekly dump); a push
+  that touches `server/`, `infra/box/` or the `Dockerfile` builds and swaps the image by itself
+  (`.github/workflows/deploy.yml`). The three secrets were copied from Firebase without being printed. Checks run
+  (results in `docs/aws-setup-plan.md` 3.1): only 80/443 open, deep check green, task round trip 7 ms, a deploy with 0
+  of 820 requests failed, crash back in 5 s, reboot back in 17 s, point-in-time restore and dump restore both read
+  back, worker alarm after 136 s, `cdk diff` clean. **Open:** the owner's DNS record (`api.jobwatch` → `35.83.17.90`,
+  then the certificate), MFA on the root user, an address for the alarm emails, deleting the temporary database copy
+  `jobwatch-restore-check` (about 40 cents a day while it exists), and three Phase 0 tests (boards from this address,
+  Tectonic on the final size, the extension's socket for 24 hours). Running cost now: about $37 a month.
 - **AWS setup plan, Dec 27** (`docs/aws-setup-plan.md`; nothing created yet). The owner settled: the `nimesh`
   account, one server (not Fargate), the extension keeps its pairing code, the move before the speed work. Still
   open: sign-in by text message (to decide Dec 28; only the Cognito pool waits for it). The setup is built first, at

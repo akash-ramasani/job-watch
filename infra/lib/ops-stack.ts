@@ -47,6 +47,10 @@ export class OpsStack extends cdk.Stack {
     const apiBeat = m("JobWatch", "ApiHeartbeat", undefined, "Sum");
     const workerBeat = m("JobWatch", "WorkerHeartbeat", undefined, "Sum");
     const taskAge = m("JobWatch", "OldestTaskSeconds", undefined, "Maximum");
+    // A stopped process sends nothing, and CloudWatch is slow to call nothing a breach (it first looks back for
+    // older points: stopping the worker on 2026-12-27 raised no alarm in 5 minutes). Counting a silent minute
+    // as 0 makes it an ordinary "below 1 for 2 minutes" alarm.
+    const silentIsZero = (metric: cw.Metric, label: string) => new cw.MathExpression({ expression: "FILL(m, 0)", usingMetrics: { m: metric }, period: min(1), label });
 
     const alarm = (id: string, description: string, metric: cw.IMetric, o: { threshold: number; periods: number; op?: cw.ComparisonOperator; missing?: cw.TreatMissingData }) => {
       const a = new cw.Alarm(this, id, {
@@ -66,8 +70,8 @@ export class OpsStack extends cdk.Stack {
     alarm("server-cpu", "Server CPU above 80% for 10 minutes", serverCpu, { threshold: 80, periods: 2 });
     alarm("server-memory", "Server memory above 85%", serverMem, { threshold: 85, periods: 2 });
     alarm("server-disk", "Server disk above 80%", serverDisk, { threshold: 80, periods: 1 });
-    alarm("api-heartbeat", "The api container has not reported for 2 minutes", apiBeat, { threshold: 1, periods: 2, op: LOW, missing: GONE });
-    alarm("worker-heartbeat", "The worker container has not reported for 2 minutes", workerBeat, { threshold: 1, periods: 2, op: LOW, missing: GONE });
+    alarm("api-heartbeat", "The api container has not reported for 2 minutes", silentIsZero(apiBeat, "api heartbeats"), { threshold: 1, periods: 2, op: LOW, missing: GONE });
+    alarm("worker-heartbeat", "The worker container has not reported for 2 minutes", silentIsZero(workerBeat, "worker heartbeats"), { threshold: 1, periods: 2, op: LOW, missing: GONE });
     alarm("task-waiting", "A task has waited over 30 seconds for the worker", taskAge, { threshold: 30, periods: 2 });
     alarm("db-cpu", "Database CPU above 80% for 10 minutes", dbCpu, { threshold: 80, periods: 2 });
     alarm("db-storage", "Database storage over 70% full", dbFree, { threshold: cfg.dbStorageGb * GB * 0.3, periods: 1, op: LOW });

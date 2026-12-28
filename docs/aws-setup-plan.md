@@ -1,6 +1,6 @@
 # JobWatch on AWS: the setup plan
 
-Written 2026-12-27. Status: being built (started 2026-12-27); results are recorded in `docs/STATUS.md`.
+Written 2026-12-27. Status: **built on 2026-12-27** at the small sizes; section 3 has each check's result and section 4 what is still open.
 
 This is the first piece of work of `docs/aws-migration-plan.md`: everything JobWatch needs in the AWS account,
 built and proven before any application code moves. It ends with an empty but complete home: a server that
@@ -149,7 +149,7 @@ heartbeat, the weekly dump, and `server/check.mjs`, the deep checks of section 3
 
 ---
 
-## 3. Done when (each is run and its result written into `docs/STATUS.md`)
+## 3. Done when (results of 2026-12-27 in section 3.1)
 
 1. **Outside view:** only ports 80 and 443 answer on the server's address; the database cannot be reached from the
    internet; the certificate is valid.
@@ -166,13 +166,32 @@ heartbeat, the weekly dump, and `server/check.mjs`, the deep checks of section 3
 9. **Phase 0 tests on this server:** one feed of each board type read from its address; Tectonic's compile time
    (on a `c7g.xlarge` for an hour); the extension's WebSocket held for 24 hours.
 
+### 3.1 Results, 2026-12-27 (server `35.83.17.90`, `i-09d8bd27720a7e4ae`; small sizes)
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Outside view | Ports 80 and 443 answer; 22, 5432, 8080 and 2375 do not. The database's name resolves to a private address and cannot be reached. **Certificate: waiting for the DNS record.** |
+| 2 | Health | `server/check.mjs`: PostgreSQL 18.3 over TLS 1.3 as `jobwatch_app`, which owns the tables; both buckets put, get, delete; 5 parameters readable; WebSocket echo in 8 ms. A database round trip from `api` is 1.3 to 2.1 ms |
+| 3 | Tasks | Insert in `api` → done by `worker` → heard back: median 7 ms, longest 11 ms, 10 runs. Heartbeat on the dashboard |
+| 4 | Deploy | A push built, pushed and swapped the image; 820 requests were sent across the swap and none failed |
+| 5 | Recovery | `api` and `worker` killed as a crash would: answering again after 5.1 s. Server rebooted: down about 17 s, everything back by itself |
+| 6 | Restore | Point-in-time restore to a second instance: tables and rows present as of the restorable time. The weekly dump (made by the worker by itself) restored into a scratch database in 0.25 s with the same four tables (`server/restore-check.mjs`) |
+| 7 | Alarms | Stopping `worker` raised its alarm after 136 s. (The first version raised nothing in 5 minutes: CloudWatch is slow to treat silence as a breach, so a silent minute now counts as 0.) **No address is subscribed yet, and the budget alert has not been seen firing** |
+| 8 | Rebuild | `cdk diff --all`: no differences in any of the six stacks |
+| 9 | Phase 0 tests | Tectonic compiles the warm-up document offline in 1.1 s on the small server (2 cores). **Not done yet:** the same on a `c7g.xlarge`, one feed of each board type from this address, the extension's socket for 24 hours (needs the certificate) |
+
+Sign-in pool: settings as designed; a throwaway account was made, found by its email alias, and removed.
+**Found:** this pool compares names without regard to case and stores them in lower case, so a token carries the
+person's id in lower case. `api` maps it back to the stored id (Phase 4); ids themselves do not change.
+
 ---
 
 ## 4. What the owner does
 
 1. Turn on MFA for the account's root user.
-2. Add one DNS record at Hostinger (the value is given once the address exists).
-3. Click the confirmation link in the alarm email.
+2. Add one DNS record at Hostinger: type `A`, name `api.jobwatch`, value `35.83.17.90`. The certificate arrives by
+   itself within a few minutes (`docker restart jobwatch-caddy` on the server asks again at once).
+3. Say which address the alarms go to, and click the confirmation link it receives.
 
 Everything else is built from the repo.
 
