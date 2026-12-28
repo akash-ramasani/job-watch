@@ -269,7 +269,11 @@ const ID_SOURCE_SEEN_RETENTION_DAYS = 45; // prune feedState entries first seen 
 // 33 s at 12, with no 429s; Workday was most of each run's fetch time.
 // 2026-11-18: 12 -> 2, and a slice per run (WORKDAY_PER_RUN): from Nov 15 Workday
 // answered the sync's bursts with 429 and read 21 of 470 tenants in 48 hours.
-const WORKDAY_CONCURRENCY = 2;
+// 2026-12-28: 2 -> 4. The server now calls only the companies that answer it
+// (lib/syncPipeline.cjs, "Workday from the server"), each once a run.
+const WORKDAY_CONCURRENCY = 4;
+// Companies the server has not tried yet (or not for a week), per run: one request each.
+const WORKDAY_PROBES_PER_RUN = 20;
 // Tenants read per scheduled run, the longest unread first (syncState/workday):
 // ~470 tenants at 40 a run, a run every ~2 minutes, is each one about every 25 minutes.
 // 2026-12-05: 40 a 2-minute run -> 20 a one-minute run (the same rate).
@@ -917,6 +921,7 @@ async function syncAllUsersNow() {
             failedFeeds: summary.failedFeeds,
             notModified: summary.notModified ?? null,
             ashby: summary.ashby ?? null,
+            workday: summary.workday ?? null,
             fetchMs: summary.fetchMs ?? null,
             jobsFetched: summary.jobsFetched,
             jobsKeptRecent: summary.jobsKeptRecent,
@@ -1252,6 +1257,7 @@ async function runSyncNowLocked(req, res, userId) {
           failedFeeds: summary.failedFeeds,
           notModified: summary.notModified ?? null,
           ashby: summary.ashby ?? null,
+          workday: summary.workday ?? null,
           fetchMs: summary.fetchMs ?? null,
           jobsFetched: summary.jobsFetched,
           jobsKeptRecent: summary.jobsKeptRecent,
@@ -1457,19 +1463,24 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   const wdRef = stateCol.doc("workday");
   const wdLast = pipeline.parseWorkdayState((await wdRef.get().catch(() => null))?.data?.()?.json);
   const wdAll = feeds.filter((f) => String(f.source || "").toLowerCase() === "workday");
-  const wdPick = new Set((onlyFeedIds ? wdAll : [...wdAll].sort((a, b) => (wdLast[a.id]?.ok || 0) - (wdLast[b.id]?.ok || 0)).slice(0, WORKDAY_PER_RUN)).map((f) => f.id));
+  // The server reads the companies that answer it, every run, and tries a few it does not know yet; the ones
+  // behind a bot check are Chrome's (lib/syncPipeline.cjs, "Workday from the server").
+  const wdPlan = onlyFeedIds ? { read: wdAll.map((f) => f.id), probe: [] } : pipeline.workdayServerPick(wdAll.map((f) => f.id), wdLast, nowMs, { probes: WORKDAY_PROBES_PER_RUN });
+  const wdPick = new Set([...wdPlan.read, ...wdPlan.probe]);
+  const wdOutcome = {}; // feedId -> "read" | "challenged" | "failed" (the server's own try this run)
   const wdRead = {};
   let workdayWaiting = 0;
   // 2026-11-18: Workday refuses the sync's server-side client (429 on nearly
   // every call), so the person's Chrome reads it (exports.workdayReader) and new
-  // postings wait in users/{uid}/workdayInbox. While Chrome has read in the last
-  // 30 minutes the sync takes Workday jobs from the inbox and calls Workday not at all.
+  // postings wait in users/{uid}/workdayInbox. 2026-12-28: that refusal is a bot
+  // check on most companies' sites, not all: the sync reads the rest itself
+  // (wdPlan above) and takes Chrome's postings from the inbox whenever there are any.
   const readerAt = (await db.collection("system").doc("workdayReader").get().catch(() => null))?.data?.()?.lastRunAt?.toMillis?.() || 0;
   const wdLocal = !onlyFeedIds && readerAt > Date.now() - 30 * 60 * 1000;
   const wdInbox = new Map();
   let inboxDocs = [];
-  if (wdLocal) {
-    inboxDocs = (await db.collection("users").doc(userId).collection("workdayInbox").orderBy("at").limit(300).get()).docs;
+  if (!onlyFeedIds) {
+    inboxDocs = (await db.collection("users").doc(userId).collection("workdayInbox").orderBy("at").limit(300).get().catch(() => ({ docs: [] }))).docs;
     for (const d of inboxDocs) {
       const x = d.data();
       wdInbox.set(x.feedId, [...(wdInbox.get(x.feedId) || []), ...(Array.isArray(x.jobs) ? x.jobs : [])]);
@@ -1613,8 +1624,11 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   // The hot boards wait on purpose (for a copy to turn old, then for its
   // refresh): their own lane, so a waiting board holds up no other read.
   const hotLimiter = pLimit(FEED_CONCURRENCY);
+  // Workday's own reads go four at a time (workdayLimiter): a lane of their own, so they queue behind each other only.
+  const workdayLane = pLimit(12);
+  const laneOf = (feed) => (hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : String(feed.source || "").toLowerCase() === "workday" ? workdayLane : limiter);
   const tasks = ordered.map((feed) =>
-    (hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : limiter)(async () => {
+    laneOf(feed)(async () => {
       const feedId = feed.id;
       const srcLower = String(feed.source || "").toLowerCase();
       const isGh = srcLower.includes("greenhouse");
@@ -1622,7 +1636,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
       if (hb && (!hb.pick.has(feedId) || Date.now() < hb.restUntil)) { hb.waiting += 1; return; }
       const feedRef = db.collection("users").doc(userId).collection("feeds").doc(feedId);
 
-      if (srcLower === "workday" && (wdLocal ? !wdInbox.has(feedId) : !wdPick.has(feedId))) { workdayWaiting += 1; return; }
+      if (srcLower === "workday" && !wdInbox.has(feedId) && !wdPick.has(feedId)) { workdayWaiting += 1; return; }
       // The other sources keep their 2-minute rate (Workday postings come from the inbox: no request).
       if (!onlyFeedIds && !hb && srcLower !== "workday" && !pipeline.dueThisRun(lastTried(feedId), nowMs, SLOW_SOURCE_GAP_MS)) { notDue += 1; return; }
       if (Date.now() > fetchGate.deadline) { deferredFeeds += 1; return; }
@@ -1666,8 +1680,23 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         // cutoff below does not apply to them.
         const idSourceArgs = { userId, feedId, url, now, runBudget: idSourceRunBudget, deferSeen };
         const resting = () => Promise.reject(Object.assign(new Error(`${hb.host} resting`), { code: "JW_DEFER" }));
+        // Workday: what Chrome left in the inbox, and the server's own read of a company that answers it.
+        const workdayJobs = async () => {
+          const inbox = wdInbox.get(feedId) || [];
+          if (!wdPick.has(feedId)) return inbox;
+          try {
+            const own = await fetchWorkdayNewJobs(idSourceArgs);
+            wdOutcome[feedId] = "read";
+            return [...inbox, ...own];
+          } catch (e) {
+            if (e?.challenge) wdOutcome[feedId] = "challenged";
+            else if (e?.code !== "JW_DEFER") wdOutcome[feedId] = "failed";
+            if (!wdInbox.has(feedId)) throw e;
+            return inbox; // Chrome's postings are written all the same
+          }
+        };
         const rawJobs = source === "workday"
-          ? (wdLocal ? wdInbox.get(feedId) || [] : await fetchWorkdayNewJobs(idSourceArgs))
+          ? await workdayJobs()
           : source === "oracle"
             ? await fetchOracleNewJobs(idSourceArgs)
             : BOARD_SOURCES.has(source)
@@ -1942,17 +1971,25 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   if (deferredFeeds) logger.info(`sync ${userId}: ${deferredFeeds} board(s) left for the next run (fetch time or Workday rate limit)`);
 
   // Workday tenants read this run go to the back of the line; a 429'd one stays in front.
-  if (Object.keys(wdRead).length) {
+  const wdCount = (what) => Object.values(wdOutcome).filter((x) => x === what).length;
+  if (Object.keys(wdRead).length || Object.keys(wdOutcome).length) {
     try {
       await db.runTransaction(async (tx) => {
         const st = pipeline.parseWorkdayState((await tx.get(wdRef)).data()?.json);
         const keep = {};
-        for (const f of wdAll) { const e = wdRead[f.id] ? pipeline.workdayTouched(st[f.id], wdRead[f.id]) : st[f.id]; if (e) keep[f.id] = e; }
+        for (const f of wdAll) {
+          const o = wdOutcome[f.id];
+          const e = o === "read" ? pipeline.workdayServerRead(st[f.id], nowMs)
+            : o === "challenged" ? pipeline.workdayChallenged(st[f.id], nowMs)
+              : o === "failed" ? pipeline.workdayServerFailed(st[f.id], nowMs)
+                : wdRead[f.id] ? pipeline.workdayTouched(st[f.id], wdRead[f.id]) : st[f.id];
+          if (e) keep[f.id] = e;
+        }
         tx.set(wdRef, { json: JSON.stringify(keep), read: Object.keys(wdRead).length, updatedAt: now }, { merge: true });
       });
     } catch (err) { logger.warn(`workday rotation save failed for ${userId}: ${err?.message || err}`); }
   }
-  logger.info(`sync ${userId}: Workday ${wdLocal ? `from the Mac reader: ${inboxDocs.length} inbox doc(s)` : `read ${Object.keys(wdRead).length}/${wdPick.size}`} this run (${wdAll.length} tenants)${Date.now() < fetchGate.workdayCoolUntil ? ", paused after a 429" : ""}`);
+  logger.info(`sync ${userId}: Workday: the server read ${wdCount("read")} of the ${wdPlan.read.length} companies that answer it and tried ${wdPlan.probe.length} more (${wdCount("challenged")} behind a bot check, ${wdCount("failed")} failed); ${inboxDocs.length} inbox doc(s) from Chrome (${wdLocal ? "reading" : "not seen for 30 minutes"}) this run (${wdAll.length} tenants)${Date.now() < fetchGate.workdayCoolUntil ? ", paused after a 429" : ""}`);
 
   // Saved after the jobs are written: a crash before this re-reads those boards in full.
   try {
@@ -1981,6 +2018,8 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     dropped,
     deferredFeeds,
     workdayRead: Object.keys(wdRead).length,
+    // Workday by who read it: the server's own companies, its tries of others, Chrome's inbox.
+    workday: { open: wdPlan.read.length, read: wdCount("read"), tried: wdPlan.probe.length, challenged: wdCount("challenged"), failed: wdCount("failed"), inbox: inboxDocs.length, chrome: wdLocal },
     workdayWaiting,
     jobsWritten,
     jdStructured,
@@ -2451,6 +2490,12 @@ async function workdayFetchJson(url, { method = "GET", body = null, maxRetries =
         body: body ? JSON.stringify(body) : undefined,
       });
       if (resp.ok) return await resp.json();
+      // A bot check (Cloudflare's challenge page), not a rate limit: this company's site is read by Chrome
+      // (exports.workdayReader). Nothing to wait out, and no other company is affected.
+      if ((resp.status === 429 || resp.status === 403) && (resp.headers.get("cf-mitigated") || /text\/html/i.test(resp.headers.get("content-type") || ""))) {
+        await resp.arrayBuffer().catch(() => {});
+        throw Object.assign(deferErr("Workday answered with a bot check; this company is read by Chrome"), { challenge: true });
+      }
       if (resp.status === 429) {
         // Waiting in the slot made it worse: every tenant sits behind the same throttle.
         await resp.arrayBuffer().catch(() => {});
@@ -6878,10 +6923,19 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
     // half of a round for the tenants whose turn has come, half for the
     // likeliest to hold a new posting of the person's job types
     // (lib/boardSchedule.cjs), so busy tenants are read every round.
-    const byId = new Map(tenants.map((t) => [t.feedId, t]));
+    // Not the companies the server reads itself (lib/syncPipeline.cjs, "Workday from the server").
+    const byId = new Map(tenants.filter((t) => !pipeline.workdayServerReads(state[t.feedId], nowMs)).map((t) => [t.feedId, t]));
     const roundMs = Math.max(60 * 1000, Math.min(30 * 60 * 1000, Number(data.roundMs) || WORKDAY_BROWSER_ROUND_MS));
-    const picked = pipeline.workdayPlan([...byId.keys()], state, WORKDAY_BROWSER_PER_ROUND, nowMs, { roundMs });
+    // The same request rate at any round length (80 per 5 minutes): a shorter round reads the busy companies sooner.
+    const perRound = Math.max(4, Math.round((WORKDAY_BROWSER_PER_ROUND * roundMs) / WORKDAY_BROWSER_ROUND_MS));
+    const picked = pipeline.workdayPlan([...byId.keys()], state, perRound, nowMs, { roundMs });
     return { tenants: picked.map((id) => ({ feedId: id, apiBase: byId.get(id).parsed.apiBase })) };
+  }
+  // What a round did, as Chrome saw it (a 429 there pauses the reader for 15 minutes): kept for the health of the reader.
+  if (data.action === "report") {
+    const n = (v) => Math.max(0, Math.min(10000, Math.round(Number(v) || 0)));
+    await db.collection("system").doc("workdayReader").set({ lastRound: { at: admin.firestore.Timestamp.now(), planned: n(data.planned), read: n(data.read), found: n(data.found), failed: n(data.failed), paused: data.paused === true } }, { merge: true });
+    return { ok: true };
   }
   if (data.action !== "ingest") throw new HttpsError("invalid-argument", "Unknown action.");
   const feedId = String(data.feedId || "");

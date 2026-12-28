@@ -2112,13 +2112,16 @@ async function dailySummary() {
 
 // ─── Workday reader ───────────────────────────────────────────────────────────
 // Workday refuses JobWatch's server (429 on nearly every call from 2026-11-15)
-// but serves Chrome, the way its own careers pages load their lists. Every 5
-// minutes this reads the first list page of the Workday companies read longest
-// ago (the server's plan, admin only), two at a time with a pause between, and
+// but serves Chrome, the way its own careers pages load their lists. Every
+// minute (every 5 before 1.12.192, at the same request rate: 16 companies a
+// minute instead of 80 every 5, so a busy company is read within a minute or
+// two) this reads the first list page of the Workday companies the server's
+// plan names (admin only; not the ones the server reads itself), two at a time with a pause between, and
 // hands each to the server, which keeps only new US postings, asks for their
 // details, and leaves them for the sync (scored and queued like any board).
 // A 429 here stops the reader for 15 minutes.
 const WD_PAUSE_KEY = "jwWdPauseUntil";
+const WD_ROUND_MIN = 1;
 let wdReading = false;
 const wdSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function wdFetch(url, body) {
@@ -2161,7 +2164,7 @@ async function readWorkday() {
   try {
     const { [WD_PAUSE_KEY]: pauseUntil = 0 } = await chrome.storage.local.get(WD_PAUSE_KEY);
     if (Date.now() < pauseUntil) return;
-    const plan = await callFunction("workdayReader", { action: "plan" });
+    const plan = await callFunction("workdayReader", { action: "plan", roundMs: WD_ROUND_MIN * 60000 });
     const list = Array.isArray(plan?.tenants) ? plan.tenants : [];
     let i = 0, stop = false, read = 0, found = 0, failed = 0;
     const worker = async () => {
@@ -2175,9 +2178,11 @@ async function readWorkday() {
     };
     await Promise.all([worker(), worker()]);
     if (list.length) console.log(`[JobWatch] Workday: ${read}/${list.length} companies read, ${found} new, ${failed} failed${stop ? ", paused 15 min after a 429" : ""}`);
+    // What the round did, for the server's record (a pause after a 429 shows there).
+    if (list.length) callFunction("workdayReader", { action: "report", planned: list.length, read, found, failed, paused: stop }).catch(() => {});
   } finally { wdReading = false; }
 }
-chrome.alarms.get("jwWorkday", (a) => { if (!a) chrome.alarms.create("jwWorkday", { delayInMinutes: 1, periodInMinutes: 5 }); });
+chrome.alarms.get("jwWorkday", (a) => { if (!a || a.periodInMinutes !== WD_ROUND_MIN) chrome.alarms.create("jwWorkday", { delayInMinutes: 1, periodInMinutes: WD_ROUND_MIN }); });
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "jwWorkday") readWorkday().catch((e) => console.warn("[JobWatch] Workday reader:", e.message));
 });

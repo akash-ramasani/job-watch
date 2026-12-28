@@ -135,8 +135,10 @@ function seenAfterRun(prevSeen, newlySeen, keptIds, { writeFailed = false, prune
 
 // -------------------------------------------------------------------- Workday
 
-/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm } }. Before
- *  2026-12-05 it was { feedId: lastReadMs }; both read the same. */
+/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm, s, b, t } }. Before
+ *  2026-12-05 it was { feedId: lastReadMs }; both read the same.
+ *  s, b, t (2026-12-28) are the server's own tries: s its last good read, b when
+ *  the company's site last answered it with a bot check, t a try that failed otherwise. */
 function parseWorkdayState(json) {
   let raw = {};
   try { raw = JSON.parse(json || "{}") || {}; } catch (_) { raw = {}; }
@@ -149,6 +151,7 @@ function parseWorkdayState(json) {
     if (Number(v.ok) > 0) e.ok = Number(v.ok);
     if (Number.isFinite(v.w)) { e.w = v.w; e.wt = Number(v.wt) || 0; }
     if (Number(v.lm) > 0) e.lm = Number(v.lm);
+    for (const k of ["s", "b", "t"]) if (Number(v[k]) > 0) e[k] = Number(v[k]);
     if (Object.keys(e).length) out[id] = e;
   }
   return out;
@@ -156,7 +159,61 @@ function parseWorkdayState(json) {
 
 /** A tenant's entry after a read that found n new postings of the person's job types. */
 function workdayAfterRead(entry, n, nowMs) {
-  return { ok: nowMs, ...boardSchedule.observe(entry, n, nowMs) };
+  const kept = {};
+  for (const k of ["s", "b", "t"]) if (Number(entry?.[k]) > 0) kept[k] = Number(entry[k]);
+  return { ...kept, ok: nowMs, ...boardSchedule.observe(entry, n, nowMs) };
+}
+
+// ── Workday from the server ─────────────────────────────────────────────────
+// Most Workday career sites answer the server with a bot check (HTTP 429,
+// "cf-mitigated: challenge", from its first request: checked 2026-12-28 on one
+// company per data center). That check is not worked around: those companies
+// are read by the person's Chrome (exports.workdayReader). The others answer
+// the server like any browser (wd12, wd108, some of wd115 and wd504 on that
+// day), so the server reads them itself, every run, whether the Mac is on or
+// not. Which company is which is learned one request at a time.
+const WD_REPROBE_MS = 7 * 24 * 60 * MIN; // a company behind the check is tried again after this long
+const WD_RETRY_MS = 60 * MIN; // one whose read failed for another reason
+const WD_SERVER_KEEP_MS = 15 * MIN; // Chrome leaves a company alone while the server has read it this lately
+
+/** After the server's own good read. */
+function workdayServerRead(entry, nowMs) {
+  const e = { ...(entry || {}), ok: nowMs, s: nowMs };
+  delete e.b; delete e.t;
+  return e;
+}
+/** After the company's site answered the server with its bot check. */
+function workdayChallenged(entry, nowMs) {
+  const e = { ...(entry || {}), b: nowMs };
+  delete e.t;
+  return e;
+}
+/** After the server's read failed for another reason (a 422, a timeout). */
+function workdayServerFailed(entry, nowMs) {
+  return { ...(entry || {}), t: nowMs };
+}
+/** True when the server reads this company itself (its last try was a good read). */
+function workdayOpen(entry) {
+  return Number(entry?.s) > 0 && Number(entry.s) > (Number(entry.b) || 0);
+}
+/** True while the server is reading this company: Chrome leaves it out of its rounds. */
+function workdayServerReads(entry, nowMs, keepMs = WD_SERVER_KEEP_MS) {
+  return workdayOpen(entry) && nowMs - Number(entry.s) < keepMs;
+}
+/** The server's Workday companies this run: { read: the open ones, all of them;
+ *  probe: up to `probes` it has not tried, or last tried long ago (never tried first). */
+function workdayServerPick(feedIds, state, nowMs, { probes = 20 } = {}) {
+  const read = [], waiting = [];
+  for (const id of feedIds) {
+    const e = state[id] || {};
+    if (workdayOpen(e)) { read.push(id); continue; }
+    const b = Number(e.b) || 0, t = Number(e.t) || 0;
+    if (b && nowMs - b < WD_REPROBE_MS) continue;
+    if (t && nowMs - t < WD_RETRY_MS) continue;
+    waiting.push({ id, at: Math.max(b, t) });
+  }
+  waiting.sort((x, y) => x.at - y.at || (x.id < y.id ? -1 : 1));
+  return { read, probe: waiting.slice(0, Math.max(0, probes)).map((x) => x.id) };
 }
 
 /** A tenant's entry after a read that says nothing about its rate (the server's own read). */
@@ -234,5 +291,6 @@ module.exports = {
   pageFingerprint, isSettled, settle, SETTLED_PAGE_MS,
   firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, signalBoard, minScoreOf, signalFor, signalHits, seenAfterRun,
   parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
+  workdayServerRead, workdayChallenged, workdayServerFailed, workdayOpen, workdayServerReads, workdayServerPick, WD_REPROBE_MS, WD_RETRY_MS, WD_SERVER_KEEP_MS,
   QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,
 };

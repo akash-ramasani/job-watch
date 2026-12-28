@@ -13,16 +13,20 @@
 // refresh gets nothing newer, so two reads a minute is the most a board is
 // worth, and one a minute without the second read is the worst case.
 //
-// Ashby's request rate does not change. The boards that have posted the most
-// jobs of the person's types (the hot boards) are read every run, and each
-// has a second read kept for it out of the same share; the other boards
-// share what is left (lib/boardSchedule.cjs picks them as before).
+// The boards that have posted the most jobs of the person's types (the hot
+// boards) are read every run, and again after an old copy; the other boards
+// share the rest of the run's share (lib/boardSchedule.cjs picks them as
+// before). The second reads are ON TOP of the share (the owner's decision,
+// 2026-12-28; they came out of it for the first hours, which left the quiet
+// boards a turn every 7 minutes instead of 4.5): at most a fifth more
+// requests than before, 180 a minute on 900. Ashby has never refused the
+// sync; if it does, the host's budget shrinks and rests as for any refusal
+// (lib/hostBudget.cjs), and the second reads count in the rate it shrinks from.
 "use strict";
 
 const boardSchedule = require("./boardSchedule.cjs");
 
-// Of a run's share: this part is hot boards. Each may cost two reads, so
-// with 0.2 at most 40% of the share goes to them.
+// Of a run's share: this part is hot boards, each with one second read on top.
 const HOT_SHARE = 0.2;
 // From the old copy to the second read. Ashby's refresh was done within a
 // second in every check; a big board's list takes longer to build.
@@ -59,10 +63,10 @@ function ageOf(headers) {
  * This run's boards for a host whose old copies are read again.
  *   ids: every board of the host; entryOf(id) -> cache entry ({ ok, w, wt, lm });
  *   share: reads this run may make.
- * -> { pick: [ids to read], hot: Set (the boards that may be read twice), max: second reads kept }
- * pick.length + max never exceeds share.
+ * -> { pick: [ids to read], hot: Set (the boards that may be read twice), max: second reads at most }
+ * pick.length never exceeds share; with onTop false, pick.length + max does not either.
  */
-function plan(ids, entryOf, share, nowMs, { hotShare = HOT_SHARE, runMs } = {}) {
+function plan(ids, entryOf, share, nowMs, { hotShare = HOT_SHARE, runMs, onTop = true } = {}) {
   const n = Math.max(0, Math.floor(share * hotShare));
   const ranked = ids
     .map((id) => ({ id, w: Number.isFinite(entryOf(id)?.w) ? boardSchedule.weightNow(entryOf(id), nowMs) : 0 }))
@@ -72,7 +76,7 @@ function plan(ids, entryOf, share, nowMs, { hotShare = HOT_SHARE, runMs } = {}) 
     .map((x) => x.id);
   const hot = new Set(ranked);
   const rest = ids.filter((id) => !hot.has(id));
-  const left = Math.max(0, share - 2 * ranked.length);
+  const left = Math.max(0, share - (onTop ? 1 : 2) * ranked.length);
   const others = left >= rest.length ? rest : boardSchedule.pickBoards(rest, entryOf, left, nowMs, runMs ? { runMs } : {});
   return { pick: [...ranked, ...others], hot, max: ranked.length };
 }

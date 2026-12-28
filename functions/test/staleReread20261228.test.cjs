@@ -29,14 +29,19 @@ test("the plan never asks for more reads than the share, and the hot boards are 
   assert.deepEqual([...p.hot].slice(0, 3), ["b0000", "b0001", "b0002"]);
   assert.ok(p.hot.has("b0179") && !p.hot.has("b0180"));
   assert.equal(new Set(p.pick).size, p.pick.length, "no board twice");
-  assert.equal(p.pick.length + p.max, 900, "first reads plus the second reads kept are the share");
+  assert.equal(p.pick.length, 900, "first reads are the share; the second reads come on top, a fifth at most");
   for (const id of p.hot) assert.ok(p.pick.includes(id), "a hot board is read every run");
+  // Kept inside the share instead (how it ran for its first hours).
+  const inside = sr.plan(ids, entry, 900, NOW, { runMs: 60000, onTop: false });
+  assert.equal(inside.pick.length + inside.max, 900);
 });
 
 test("the plan: no board has posted yet, or the share covers every board", () => {
   const ids = ["a", "b", "c", "d", "e", "f"];
   const none = sr.plan(ids, () => ({ ok: NOW - 60000 }), 4, NOW);
   assert.deepEqual([none.max, none.hot.size, none.pick.length], [0, 0, 4]);
+  const some = sr.plan(ids, (id) => (id < "c" ? { ok: NOW - 60000, w: 2, wt: NOW } : { ok: NOW - 60000 }), 5, NOW);
+  assert.deepEqual([some.max, [...some.hot], some.pick.length], [1, ["a"], 5]);
   const wide = sr.plan(ids, (id) => (id === "a" ? { ok: NOW, w: 3, wt: NOW } : { ok: NOW }), 10, NOW);
   assert.deepEqual([wide.max, [...wide.hot], wide.pick.length], [1, ["a"], 6]);
   // A weight learned long ago has decayed, but still ranks the board above one that never posted.
