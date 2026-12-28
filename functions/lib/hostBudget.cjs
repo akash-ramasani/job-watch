@@ -86,12 +86,18 @@ function budgetNow(state, host, nowMs = Date.now()) {
 }
 
 /** Time this run stands for: since the previous run started. Unknown (first
- *  run) counts as one cadence; a long gap counts as two periods at most, so
- *  the first run after an outage is not a burst. */
-function elapsedFor(prevRunAtMs, nowMs, { cadenceMs = 60 * 1000, periodMs = PERIOD_MS } = {}) {
+ *  run) counts as one cadence. A gap counts as a cadence and a quarter at most:
+ *  the first run after an outage, or after a deploy, is not a burst.
+ *  (It was two periods, four minutes' worth in one run. On 2026-12-28, with
+ *  Greenhouse's budget at 850 per 2 minutes, a deploy left a 4-minute gap, the
+ *  next run set out to read 1,700 boards at once and was refused at the 498th;
+ *  425 a minute, run after run, had not been. A host's limit is on what it is
+ *  asked in a short time, so a missed minute is not made up.) */
+const CATCH_UP = 1.25;
+function elapsedFor(prevRunAtMs, nowMs, { cadenceMs = 60 * 1000 } = {}) {
   const prev = Number(prevRunAtMs) || 0;
   if (!prev || !(nowMs > prev)) return cadenceMs;
-  return Math.max(15 * 1000, Math.min(2 * periodMs, nowMs - prev));
+  return Math.max(15 * 1000, Math.min(CATCH_UP * cadenceMs, nowMs - prev));
 }
 
 /** Boards this run may read: budget x elapsed / period, at least 1. */

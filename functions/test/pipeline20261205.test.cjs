@@ -34,8 +34,11 @@ test("the time a run stands for: one cadence when unknown, capped after an outag
   assert.equal(hb.elapsedFor(0, NOW), MIN);
   assert.equal(hb.elapsedFor(undefined, NOW, { cadenceMs: 2 * MIN }), 2 * MIN);
   assert.equal(hb.elapsedFor(NOW - 61 * 1000, NOW), 61 * 1000);
-  assert.equal(hb.elapsedFor(NOW - 3 * MIN, NOW), 3 * MIN); // one skipped tick is made up
-  assert.equal(hb.elapsedFor(NOW - 3 * 3600 * 1000, NOW), 2 * hb.PERIOD_MS); // not three hours' worth at once
+  // A missed minute is not made up (2026-12-28: four minutes' worth in one run was refused by Greenhouse).
+  assert.equal(hb.elapsedFor(NOW - 3 * MIN, NOW), 75 * 1000);
+  assert.equal(hb.elapsedFor(NOW - 3 * 3600 * 1000, NOW), 75 * 1000); // not three hours' worth at once
+  assert.equal(hb.elapsedFor(NOW - 4 * MIN, NOW, { cadenceMs: 2 * MIN }), 150 * 1000);
+  assert.equal(hb.shareFor(850, hb.elapsedFor(NOW - 4 * MIN, NOW)), 531, "a run after a gap asks a quarter more than a usual run (425), not four times as much");
   assert.equal(hb.elapsedFor(NOW - 2000, NOW), 15 * 1000); // two runs back to back
   assert.equal(hb.elapsedFor(NOW + 5000, NOW), MIN); // a clock that went backwards
 });
