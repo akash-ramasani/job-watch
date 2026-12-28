@@ -4,6 +4,25 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Where the time goes, Dec 7 to 28 (measured Dec 28 from every submitted auto-apply record in
+  `applicationRecords/` on S3: 330 Ashby, 421 Greenhouse, 331 Workday; each record's entries carry a time, so a
+  form splits into its parts).** Median form, by week (Dec 7-13, 14-20, 21-27): Ashby 58, 45, 38 s; Greenhouse 90,
+  54, 54 s; Workday 283, 293, 300 s. Typing dropped after week 1 (Ashby 30 to 6 s a form, Greenhouse 34 to 10,
+  Workday 39 to 10); nothing else moved. Mean seconds a form in Dec 21-27:
+  - *Ashby (43.5):* waiting for the answers and the tailored resume 11.1 (nothing is filled meanwhile; the resume
+    is two AI calls and a PDF, about 14 s from the signal), pauses between fields 7.5, typing 6.3, Submit and its
+    confirmation 5.1, AI help on a field 4.8, AI final check 2.2, the rest 6.5.
+  - *Greenhouse (54.4):* pauses 15.6 (about 0.85 s a field, 18 fields), resume wait 15.2, typing 10.0, lists 6.4,
+    AI final check 3.6, the rest 3.6.
+  - *Workday (291.6):* pauses between fields 82.3 (the same every week), skills 48.4 (20 skills, 3 s each),
+    sign-in and first page 31.9, waiting for the next page 22.7, dates 20.3, search boxes 18.9, AI check of each
+    page 14.9, reading the page 14.0, typing 11.6, the rest 26. My Experience is 173 s of the form at the median.
+  - *Before the form (minutes, median; Dec 14-27, job records older than two weeks are gone):* Ashby seen 1.4 to
+    1.8, scored 0.2, form open 0.2. Greenhouse seen 2.4 to 3.5 (slowest tenth 12 to 18), scored 0.2, form open
+    0.2. Workday gives no publish time; scored 0.2; form open 0.8 to 1.3 with the slowest tenth at 10 to 23,
+    because one Workday form runs at a time.
+  **Not started:** filling the fields while the resume is made, halving Workday's and Greenhouse's pauses, the
+  skills count (the owner's call).
 - **Auto-apply on AWS, first day (Dec 28, checked 15:20 UTC).** Running from the owner's Edge on extension
   1.12.192: four applications submitted since the move (Visa and CACI on Workday, Astra and HUMAN on Ashby), none
   failed. HUMAN, end to end: published 15:13:13, seen 2 min 54 s later, scored and signalled 3.0 s after that
