@@ -221,6 +221,24 @@ export async function sendPasswordResetEmail(_auth: Auth, email: string): Promis
   resetFor = email.trim().toLowerCase();
   await idp("ForgotPassword", { ClientId: CLIENT_ID, Username: resetFor });
 }
+/**
+ * Is this the code that was emailed? Resolves with the address when it is; throws "auth/invalid-verification-code"
+ * (or "auth/code-expired") when it is not. Cognito has no call that only checks a code, so the code is offered
+ * with a password no policy can accept (five characters; a pool's minimum is never below six): a wrong code is
+ * refused for the code, a right one for the password, and a right code is not used up by being refused.
+ * Tried on a throwaway account on 2026-12-28: wrong code -> CodeMismatch; right code -> InvalidPassword, twice;
+ * then the same code with a real password changed it.
+ */
+export async function verifyPasswordResetCode(_auth: Auth, code: string): Promise<string> {
+  if (!resetFor) throw fail("auth/invalid-verification-code", "Ask for a new code first.");
+  try {
+    await idp("ConfirmForgotPassword", { ClientId: CLIENT_ID, Username: resetFor, ConfirmationCode: code.trim(), Password: "AAAAA" });
+  } catch (e) {
+    if ((e as ApiError).code === "auth/password-does-not-meet-requirements") return resetFor; // the code was right
+    throw e;
+  }
+  throw fail("auth/internal-error", "The code could not be checked. Ask for a new one.");
+}
 export async function confirmPasswordReset(_auth: Auth, code: string, newPassword: string): Promise<void> {
   if (!resetFor) throw fail("auth/invalid-verification-code", "Ask for a new code first.");
   await idp("ConfirmForgotPassword", { ClientId: CLIENT_ID, Username: resetFor, ConfirmationCode: code.trim(), Password: newPassword });

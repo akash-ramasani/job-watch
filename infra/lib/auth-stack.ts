@@ -32,8 +32,17 @@ export class AuthStack extends cdk.Stack {
       mfa: cognito.Mfa.OPTIONAL,
       mfaSecondFactor: { sms: false, otp: true },
       enableSmsRole: false,
+      // (The site checks a reset code by offering it with a five-character password, src/aws/auth.ts: that works
+      // under any policy, since Cognito allows no minimum below six.)
       passwordPolicy: { minLength: 8, requireLowercase: true, requireDigits: true, requireUppercase: false, requireSymbols: false, tempPasswordValidity: cdk.Duration.days(7) },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      // The email with a code (a password reset; verifying an address). Cognito's own wording speaks of "your
+      // new account", which a person resetting a password does not have.
+      userVerification: {
+        emailSubject: "Your JobWatch code",
+        emailBody: "Your JobWatch code is {####}. Enter it on the page that asked for it. It works for one hour. If you did not ask for a code, you can ignore this email.",
+        emailStyle: cognito.VerificationEmailStyle.CODE,
+      },
       featurePlan: cognito.FeaturePlan.ESSENTIALS,
       deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
