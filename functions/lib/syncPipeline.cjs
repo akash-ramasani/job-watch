@@ -58,7 +58,11 @@ function queueDocs(jobs, { ownerUid, atMs, chunk = QUEUE_CHUNK } = {}) {
   for (const j of jobs || []) {
     if (!j?.jobDocId || seen.has(j.jobDocId)) continue;
     seen.add(j.jobDocId);
-    rows.push({ jobDocId: j.jobDocId, source: j.source || "", externalId: j.externalId == null ? "" : String(j.externalId), feedUrl: j.feedUrl || "", jobUrl: j.jobUrl || null });
+    // runAt / readAt (ms): when the run that found it started and when its board's answer was taken in, so the
+    // apply signal can say how long each part took (exports.scoreQueuedJobs, 2026-12-28).
+    const marks = {};
+    for (const k of ["runAt", "readAt"]) if (Number(j[k]) > 0) marks[k] = Number(j[k]);
+    rows.push({ jobDocId: j.jobDocId, source: j.source || "", externalId: j.externalId == null ? "" : String(j.externalId), feedUrl: j.feedUrl || "", jobUrl: j.jobUrl || null, ...marks });
   }
   const out = [];
   for (let i = 0; i < rows.length; i += chunk) out.push({ ownerUid, at: atMs, jobs: rows.slice(i, i + chunk) });
@@ -248,10 +252,16 @@ function workdayPlan(feedIds, state, perRound, nowMs, { roundMs = 5 * MIN } = {}
 
 /** Feeds in reading order: the boards auto-apply works from first, and inside
  *  each group the ones read longest ago, so when a run's time is up it is not
- *  always the same boards that wait. lastOk(id) -> ms of the last good read. */
-function orderFeeds(feeds, lastOk, first = new Set(["greenhouse", "ashby", "ashbyhq", "lever", "rippling"])) {
+ *  always the same boards that wait. lastOk(id) -> ms of the last good read.
+ *  weight(id) (optional) -> a board's learned rate of new postings of the
+ *  person's job types: among the first group those boards are read before the
+ *  rest, the busiest first. They are read every run, so "longest ago" put them
+ *  LAST: behind every other Greenhouse board, ten at a time (about 10 seconds
+ *  of a run at 500 boards, 2026-12-28). */
+function orderFeeds(feeds, lastOk, first = new Set(["greenhouse", "ashby", "ashbyhq", "lever", "rippling"]), weight = null) {
   const rank = (f) => (first.has(String(f.source || "").toLowerCase()) ? 0 : 1);
-  return [...feeds].sort((a, b) => rank(a) - rank(b) || (Number(lastOk(a.id)) || 0) - (Number(lastOk(b.id)) || 0));
+  const w = (f) => (weight && rank(f) === 0 ? Math.max(0, Number(weight(f.id)) || 0) : 0);
+  return [...feeds].sort((a, b) => rank(a) - rank(b) || w(b) - w(a) || (Number(lastOk(a.id)) || 0) - (Number(lastOk(b.id)) || 0));
 }
 
 // ── A board whose first page has not changed ────────────────────────────────

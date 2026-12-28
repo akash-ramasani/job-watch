@@ -202,7 +202,10 @@ const SLOW_SOURCE_GAP_MS = 100 * 1000;
 // queue, the start record, the answers, the resume and the review one after another: up to 10 s of an application
 // was functions waking up. About $8 a month each while idle.
 const HOT = { minInstances: 1 };
-const WAVE_MS = 3 * 1000; // 2026-12-10: 10 s → 3 s (a new job waited up to 10 s in the run before it was written and scored)
+// 2026-12-10: 10 s → 3 s (a new job waited up to 10 s in the run before it was written and scored).
+// 2026-12-28: 3 s → 1 s, and a new job of the owner's job types does not wait at all (its board's wave runs at
+// once, see `urgent` in the run). The wait only saved writes, which cost nothing on the server's own database.
+const WAVE_MS = 1000;
 const FEED_CONCURRENCY = 120; // 2026-11-11: 15 → 120; the run waits on the boards' responses, so more at once is what shortens it
 
 const RECENT_WINDOW_MINUTES = 20;
@@ -211,7 +214,9 @@ const TTL_DAYS = 3;
 
 // Job scoring (functions/lib/jobFit.cjs). Each assessment is one ~3-5 s model
 // call; a few in flight keeps a full run inside the function's 540 s limit.
-const SCORING_CONCURRENCY = 4;
+// 2026-12-28: 4 -> 8. A batch with more than 4 jobs for the AI made the fifth wait a whole call (about 2.3 s on
+// the server) before its own began; the 540 s limit is gone with Cloud Functions.
+const SCORING_CONCURRENCY = 8;
 // Share of jobs skipped by the job-type filter that get a full assessment
 // anyway, to measure what the filter misses (settings/scoring.audit*).
 const AUDIT_PERCENT = 3;
@@ -1005,8 +1010,9 @@ async function moveApplySignal(uid, fields = {}, why = "apply") {
 /** Scores jobs for one user, then moves their apply signal if one qualifies. */
 async function scoreAndSignal(uid, jobs, opts = {}) {
   const collect = [];
-  const scored = await scoreNewJobsForUser(uid, jobs, { ...opts, collect });
-  await writeApplySignal(uid, collect).catch((err) => logger.warn(`apply signal failed for ${uid}: ${err?.message || err}`));
+  const { marks = null, ...scoreOpts } = opts;
+  const scored = await scoreNewJobsForUser(uid, jobs, { ...scoreOpts, collect });
+  await writeApplySignal(uid, collect, marks).catch((err) => logger.warn(`apply signal failed for ${uid}: ${err?.message || err}`));
   return scored;
 }
 
@@ -1017,7 +1023,7 @@ async function scoreAndSignal(uid, jobs, opts = {}) {
  * fetches its queue when it moves. At most one write per scored batch per
  * user; one read (the preferences) only when some score is above zero.
  */
-async function writeApplySignal(uid, results) {
+async function writeApplySignal(uid, results, marks = null) {
   if (!pipeline.signalFor(results, 1)) return null;
   const prefs = (await db.collection("users").doc(uid).collection("settings").doc("preferences").get()).data() || {};
   const hits = pipeline.signalHits(results, pipeline.minScoreOf(prefs));
@@ -1025,9 +1031,14 @@ async function writeApplySignal(uid, results) {
   if (!hit) return null;
   // Their tailored resumes start now (exports.warmTailoredResume), before the extension has heard of them.
   const warm = queueResumeWarm(uid, hits.map((h) => h.jobId)).catch(() => {});
-  await moveApplySignal(uid, { jobId: hit.jobId, score: hit.score }, "apply");
+  // How long each part took for this job, from the start of the run that found it (ms): its board read, handed
+  // to the scorer, picked up, scored, and (in the log) the signal written and pushed. Kept on the signal too.
+  const m = marks?.jobs?.[hit.jobId] || null;
+  const scoredAt = Date.now();
+  const t = m && m.runAt ? { run: m.runAt, read: Math.max(0, (m.readAt || m.runAt) - m.runAt), queued: Math.max(0, (marks.queuedAt || 0) - m.runAt), started: Math.max(0, (marks.startedAt || 0) - m.runAt), scored: Math.max(0, scoredAt - m.runAt) } : null;
+  await moveApplySignal(uid, { jobId: hit.jobId, score: hit.score, ...(t ? { t } : {}) }, "apply");
   await warm;
-  logger.info(`apply signal for ${uid}: ${hit.jobId} scored ${hit.score}; resume head start for ${Math.min(5, hits.length)} job(s)`);
+  logger.info(`apply signal for ${uid}: ${hit.jobId} scored ${hit.score}; resume head start for ${Math.min(5, hits.length)} job(s)${t ? `; from the run's start: board read ${t.read} ms, handed to the scorer ${t.queued} ms, scoring began ${t.started} ms, scored ${t.scored} ms, signal sent ${Date.now() - t.run} ms` : ""}`);
   return hit;
 }
 
@@ -1072,16 +1083,19 @@ exports.scoreQueuedJobs = onDocumentCreated(
     const owner = data.ownerUid || ADMIN_UID;
     let scored = 0;
     if (jobs.length) {
-      // The corpus owner first: their auto-apply is what waits on these scores.
-      scored = await scoreAndSignal(owner, jobs, { deadlineMs }).catch((err) => { logger.error(`scoreQueuedJobs: scoring failed for ${owner}: ${err?.message || err}`); return 0; });
-      const ownerMs = Date.now() - t0;
-      // Then every other AI-enabled user, each against their own resume.
-      if (owner === ADMIN_UID) {
-        const others = (await aiEnabledUserIdsCached().catch(() => [])).filter((u) => u !== ADMIN_UID);
-        for (const uid of others) {
-          await scoreAndSignal(uid, jobs, { deadlineMs }).catch((err) => logger.error(`scoreQueuedJobs: fan-out failed for ${uid}: ${err?.message || err}`));
-        }
-      }
+      // When the run that found each job started and when its board was read (lib/syncPipeline.cjs queueDocs), for the signal's timings.
+      const marks = { queuedAt: Number(data.at) || 0, startedAt: t0, jobs: Object.fromEntries(jobs.filter((j) => j?.jobDocId && Number(j.runAt) > 0).map((j) => [j.jobDocId, { runAt: Number(j.runAt), readAt: Number(j.readAt) || 0 }])) };
+      // The corpus owner and every other AI-enabled user at the same time, each against their own resume
+      // (2026-12-28; the others waited for the owner's batch and then for each other).
+      const ownerRun = scoreAndSignal(owner, jobs, { deadlineMs, marks }).catch((err) => { logger.error(`scoreQueuedJobs: scoring failed for ${owner}: ${err?.message || err}`); return 0; });
+      let ownerMs = 0;
+      ownerRun.then(() => { ownerMs = Date.now() - t0; });
+      const others = owner === ADMIN_UID ? (await aiEnabledUserIdsCached().catch(() => [])).filter((u) => u !== ADMIN_UID) : [];
+      const [mine] = await Promise.all([
+        ownerRun,
+        ...others.map((uid) => scoreAndSignal(uid, jobs, { deadlineMs, marks }).catch((err) => logger.error(`scoreQueuedJobs: fan-out failed for ${uid}: ${err?.message || err}`))),
+      ]);
+      scored = mine;
       const waitedMs = t0 - (Number(data.at) || t0);
       logger.info(`scoreQueuedJobs: ${jobs.length} job(s), ${scored} scored for ${owner} in ${ownerMs} ms (waited ${waitedMs} ms in the queue), all users done in ${Date.now() - t0} ms`);
     }
@@ -1458,7 +1472,8 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   const FIRST = new Set(["greenhouse", "ashby", "ashbyhq", "lever", "rippling"]);
   // When a feed was last read or, failing, last tried (t).
   const lastTried = (id) => Math.max(Number(prevCache[id]?.ok) || 0, Number(prevCache[id]?.t) || 0);
-  const ordered = pipeline.orderFeeds(feeds, lastTried, FIRST);
+  // The busiest boards of the budgeted hosts first (lib/syncPipeline.cjs orderFeeds).
+  const ordered = pipeline.orderFeeds(feeds, lastTried, FIRST, (id) => (Number.isFinite(prevCache[id]?.w) ? boardSchedule.weightNow(prevCache[id], nowMs) : 0));
   // Workday: this run's slice, the tenants read longest ago first; a targeted sync reads all it was given.
   const wdRef = stateCol.doc("workday");
   const wdLast = pipeline.parseWorkdayState((await wdRef.get().catch(() => null))?.data?.()?.json);
@@ -1626,7 +1641,14 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   const hotLimiter = pLimit(FEED_CONCURRENCY);
   // Workday's own reads go four at a time (workdayLimiter): a lane of their own, so they queue behind each other only.
   const workdayLane = pLimit(12);
-  const laneOf = (feed) => (hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : String(feed.source || "").toLowerCase() === "workday" ? workdayLane : limiter);
+  // Greenhouse's reads go ten at a time (ghLimiter) and there are hundreds a run: in the shared lane they held most
+  // of its 120 places while waiting their turn, and every other board waited behind them. Their own lane, in order
+  // (busiest boards first).
+  const greenhouseLane = pLimit(hostBudget.cfgFor("greenhouse").concurrency + 6);
+  const laneOf = (feed) => {
+    const s = String(feed.source || "").toLowerCase();
+    return hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : s === "workday" ? workdayLane : s.includes("greenhouse") ? greenhouseLane : limiter;
+  };
   const tasks = ordered.map((feed) =>
     laneOf(feed)(async () => {
       const feedId = feed.id;
@@ -1792,6 +1814,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         const firstPub = isGh ? new Map(rawJobs.map((j) => [String(j?.id), toTimestampOrNull(j?.first_published)])) : null;
         const newIds = new Set();
 
+        let urgent = false;
         recentOnly.forEach((job, i) => {
           const jobRef = jobsCol.doc(job.jobDocId);
 
@@ -1807,6 +1830,8 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           const stageFields = stage ? { firstSeenAt: stage.firstSeenAt, firstSourceUpdatedTs: stage.firstSourceUpdatedTs } : {};
           const isNew = stage ? stage.isNew : true;
           if (isNew) newIds.add(job.jobDocId);
+          // A new job of the owner's job types: written and handed to the scorer now, not at the next wave.
+          if (isNew && schedTargets && !urgent) { try { urgent = shouldAssess(job.title, schedTargets).assess; } catch (_) { urgent = false; } }
           const written = { ...job, fetchedAt: now, expireAt, ...stageFields };
           pendingJobs.push(written);
           if (!firstPendingAt) firstPendingAt = Date.now();
@@ -1828,9 +1853,12 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
               externalId: job.externalId,
               feedUrl: url || feed.url,
               jobUrl: job.jobUrl || null,
+              runAt: nowMs,
+              readAt: Date.now(),
             });
           }
         });
+        if (urgent) runWave();
 
         // Read and queued: remember the list's ETag and when it was read.
         if (source === "workday") wdRead[feedId] = now.toMillis();
