@@ -1,0 +1,103 @@
+// worker: the loops and the task table's consumer (docs/aws-migration-plan.md, 3.2).
+//
+// Today it is the setup's skeleton: it holds the "one worker" lock, takes tasks the moment they are committed,
+// reports a heartbeat and the oldest waiting task every minute, and makes the weekly database dump. The board
+// poller, the scorer and the sweeps arrive with Phase 3 as more task kinds and loops in this same process.
+import { log, readConfig } from "./lib/config.mjs";
+import { listen, makePool } from "./lib/db.mjs";
+import { putMetrics } from "./lib/metrics.mjs";
+import { claim, done, failed, oldestWaitingSeconds } from "./lib/tasks.mjs";
+import { dumpIsDue, runDump } from "./dump.mjs";
+
+const cfg = readConfig();
+const POOL = 4; // tasks in hand at once. A fixed number: more work waits in the table.
+const db = await makePool(cfg, { name: "jobwatch-worker" });
+let stopping = false;
+
+// ── One worker at a time ─────────────────────────────────────────────────────
+// A session lock, held on a connection of its own for as long as this process lives. During a deploy the new
+// worker waits here until the old one has let go, so no loop ever runs twice.
+const lockClient = await db.connect();
+for (;;) {
+  const r = await lockClient.query("select pg_try_advisory_lock(hashtext('jobwatch-worker')) as mine");
+  if (r.rows[0].mine) break;
+  log("worker.waiting-for-lock", {});
+  await new Promise((r) => setTimeout(r, 1000));
+}
+
+// ── Task kinds ───────────────────────────────────────────────────────────────
+const handlers = {
+  // The setup's own task: proves the path from an insert in api to work done here (server/check.mjs times it).
+  async setup_check(task) {
+    return { doneAt: Date.now(), waitedMs: Date.now() - new Date(task.created_at).getTime() };
+  },
+};
+const kinds = Object.keys(handlers);
+
+let inHand = 0;
+async function pump() {
+  while (!stopping && inHand < POOL) {
+    const task = await claim(db, kinds).catch((e) => { log("worker.claim-error", { error: e.message }); return null; });
+    if (!task) return;
+    inHand++;
+    (async () => {
+      const t0 = performance.now();
+      try {
+        const result = await handlers[task.kind](task);
+        await done(db, task, result);
+        log("task.done", { id: Number(task.id), kind: task.kind, key: task.key, ms: Math.round(performance.now() - t0) });
+      } catch (e) {
+        await failed(db, task, e).catch(() => {});
+        log("task.failed", { id: Number(task.id), kind: task.kind, key: task.key, attempts: task.attempts, error: e.message });
+      } finally {
+        inHand--;
+        setImmediate(pump);
+      }
+    })();
+  }
+}
+
+// Woken by the insert trigger; a look every 5 s catches a retry that has come due or a notice lost on reconnect.
+const listener = await listen(cfg, ["tasks"], () => { pump(); }, { name: "jobwatch-worker-listen", onUp: () => { pump(); } });
+const sweep = setInterval(pump, 5000);
+
+// ── Every minute: heartbeat, the oldest waiting task, and the weekly dump when it is due ──
+let dumping = false;
+async function minute() {
+  if (stopping) return;
+  try {
+    const waiting = await oldestWaitingSeconds(db);
+    await putMetrics(cfg, { WorkerHeartbeat: 1, OldestTaskSeconds: waiting });
+    await db.query(
+      `insert into kv (key, value) values ('worker.heartbeat', $1) on conflict (key) do update set value = excluded.value, updated_at = now()`,
+      [JSON.stringify({ at: Date.now(), version: cfg.gitSha, inHand })],
+    );
+    if (!dumping && await dumpIsDue(db)) {
+      dumping = true;
+      runDump(cfg, db).then((r) => log("dump.done", r), (e) => log("dump.failed", { error: e.message })).finally(() => { dumping = false; });
+    }
+  } catch (e) {
+    log("worker.minute-error", { error: e.message });
+  }
+}
+const beat = setInterval(minute, 60000);
+
+log("worker.started", { version: cfg.gitSha, kinds, pool: POOL });
+minute();
+pump();
+
+async function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  log("worker.stopping", { signal, inHand });
+  clearInterval(beat);
+  clearInterval(sweep);
+  await listener.close();
+  for (let i = 0; i < 250 && inHand > 0; i++) await new Promise((r) => setTimeout(r, 100)); // up to 25 s for tasks in hand
+  lockClient.release();
+  await db.end().catch(() => {});
+  log("worker.stopped", {});
+  process.exit(0);
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

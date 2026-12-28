@@ -1,6 +1,6 @@
 # JobWatch on AWS: the setup plan
 
-Written 2026-12-27. Status: agreed design, nothing created yet.
+Written 2026-12-27. Status: being built (started 2026-12-27); results are recorded in `docs/STATUS.md`.
 
 This is the first piece of work of `docs/aws-migration-plan.md`: everything JobWatch needs in the AWS account,
 built and proven before any application code moves. It ends with an empty but complete home: a server that
@@ -8,7 +8,7 @@ deploys, a database that restores, files, secrets, alarms, and a web address wit
 
 **Settled by the owner on 2026-12-27:** the account is 413790913288 (CLI profile `nimesh`); one server, not
 Fargate; the extension keeps today's pairing code; speed work comes after the move; no monthly limit, speed
-first. **Open until 2026-12-28:** sign-in by text message. Only the Cognito step waits for it.
+first. **Sign-in:** AWS only, no text messages for now (they can be added later without rebuilding the pool).
 
 **Checked in the account on 2026-12-27:**
 
@@ -27,7 +27,7 @@ first. **Open until 2026-12-28:** sign-in by text message. Only the Cognito step
 
 ## 1. What gets created
 
-Everything is defined in `infra/` (AWS CDK, TypeScript), named `jobwatch-…` and tagged `project=jobwatch`. Nothing
+Everything is defined in `infra/` (AWS CDK, TypeScript; sizes and names in `infra/lib/config.ts`), named `jobwatch-…` and tagged `project=jobwatch`. Nothing
 is made by hand in the console, so the whole setup can be read, reviewed and rebuilt. The account's default VPC is
 left alone.
 
@@ -44,7 +44,7 @@ left alone.
 |---|---|
 | VPC | `10.20.0.0/16`, zones `us-west-2a` and `us-west-2b` |
 | Public subnets | `10.20.0.0/24`, `10.20.1.0/24` (the server) |
-| Private subnets | `10.20.10.0/24`, `10.20.11.0/24`, no route to the internet (the database) |
+| Private subnets | `10.20.2.0/24`, `10.20.3.0/24`, no route to the internet (the database) |
 | S3 gateway endpoint | file traffic stays inside AWS; free |
 | Server's firewall | in: 443, and 80 for the certificate check and the redirect to HTTPS. Nothing else; no SSH |
 | Database's firewall | in: 5432 from the server only |
@@ -62,7 +62,7 @@ No NAT gateway, no load balancer.
 | Backups | automatic, 14 days of point-in-time recovery; a weekly `pg_dump` to S3 as a second copy |
 | Protection | deletion protection on; TLS required (`rds.force_ssl`) |
 | Settings | `pg_stat_statements` on; queries over 500 ms logged; `pg_trgm` created by the first migration |
-| Passwords | the admin password is made and rotated by RDS (Secrets Manager). The app signs in as `jobwatch_app`, which owns the tables and nothing more |
+| Passwords | both made by AWS and kept in Secrets Manager, readable by the server's role only. The admin is used by migrations alone; the app signs in as `jobwatch_app`, which owns the tables and nothing more |
 | Updates | minor versions, Sundays 03:00 Pacific |
 
 Database name `jobwatch`. The schema is section 4 of the migration plan and arrives with Phase 2; the setup makes
@@ -71,8 +71,8 @@ an empty database with one `setup_check` table.
 ### 1.4 Files (`data` stack)
 
 - **`jobwatch-files-…`**: private, encrypted, versioned (an overwritten application record can be brought back).
-  Rules: `traces/` deleted after 30 days; old versions after 30 days; `application-records/` to a cheaper class
-  after 90 days. Browser uploads and downloads use short-lived signed links from the site's address only.
+  Rules: `traces/` deleted after 30 days; old versions after 30 days. (Application records are a few kilobytes
+  each, below the size where a cheaper storage class pays.) Browser uploads and downloads use short-lived signed links from the site's address only.
 - **`jobwatch-backups-…`**: the weekly database dumps (kept 8 weeks) and, at the end, the final Firestore export.
 - **Image registry (ECR) `jobwatch`**: scanned on push; the newest 15 images kept.
 
@@ -96,20 +96,25 @@ pasted into a chat, or written to a file.
 | Patching | security updates, Sundays 03:00 Pacific, with a reboot when needed |
 | If hardware fails | EC2 automatic recovery: same disk, same address |
 
-Until the application moves, `api` and `worker` are a small **check image** (section 3) built from the same
-Dockerfile the real one will use (Node.js 22 plus Tectonic).
+Until the application moves, `api` and `worker` are the skeleton in `server/` (its own package, so the Cloud
+Functions package is untouched while both backends run): health, an echo WebSocket, the task table, the
+heartbeat, the weekly dump, and `server/check.mjs`, the deep checks of section 3. It is built by the same
+`Dockerfile` the real one will use (Node.js 22, Tectonic with its cache, `pg_dump` 18). The server's own files
+(`infra/box/`: `compose.yml`, `Caddyfile`, `deploy.sh`) travel inside the image.
 
 ### 1.7 Web address
 
 - `api.jobwatch.akashramasani.com` → the Elastic IP: **one A record, added by the owner at Hostinger.**
 - The certificate comes from Let's Encrypt through Caddy and renews by itself.
 
-### 1.8 Sign-in (`auth` stack; built after the text-message decision)
+### 1.8 Sign-in (`auth` stack)
 
 - Cognito user pool `jobwatch-prod`: email and password, authenticator-app codes for two-step sign-in, deletion
-  protection, one public client for the website.
-- **Why it waits:** whether a phone number can be used to sign in is fixed when a pool is created and cannot be
-  changed afterwards. With text messages, the sender registration (days to weeks) is requested the same day.
+  protection, one public client for the website. **No text messages** (the owner, 2026-12-27: sign-in is on AWS
+  only, and the phone is left out for now, to be added later).
+- What a pool fixes for good is chosen so that nothing has to be rebuilt: the user name is the person's JobWatch
+  id (today's Firebase id), so ids never change; a verified email signs in as an alias of it; a phone number is
+  allowed as a second alias and stays unused until a text-message sender is registered.
 - The extension does not use Cognito: the site asks `api` for a one-time pairing code, as today, and `api` gives
   the extension its own tokens (signed with the key of 1.5, refresh tokens stored hashed in `sessions`).
 
@@ -141,7 +146,6 @@ Dockerfile the real one will use (Node.js 22 plus Tectonic).
 | 2 | Server; Docker; Caddy; the check image; logs; the DNS record; secrets copied | `https://api.jobwatch.akashramasani.com/health` answers with a valid certificate |
 | 3 | Alarms, dashboard, budget; GitHub role and workflow; patching | A push to `main` deploys by itself |
 | 4 | The checks of section 3; the three Phase 0 tests that need the server | A written result for every check |
-| after the decision | Cognito pool and client | A test account signs in |
 
 ---
 
@@ -169,7 +173,6 @@ Dockerfile the real one will use (Node.js 22 plus Tectonic).
 1. Turn on MFA for the account's root user.
 2. Add one DNS record at Hostinger (the value is given once the address exists).
 3. Click the confirmation link in the alarm email.
-4. Decide on sign-in by text message (2026-12-28).
 
 Everything else is built from the repo.
 

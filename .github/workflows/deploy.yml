@@ -1,0 +1,90 @@
+# JobWatch on AWS: test, build the arm64 image, push it, swap it in on the server (docs/aws-setup-plan.md).
+# No AWS key is stored in GitHub: the job shows AWS a short-lived token that only `main` of this repository gets,
+# and the role it receives may push an image and run the one deploy command. It cannot change infrastructure.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "infra/box/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/deploy.yml"
+      - "functions/lib/tectonicInstall.cjs"
+      - "functions/scripts/tectonic-warmup.tex"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-west-2
+  IMAGE_REPO: jobwatch
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tests
+        working-directory: server
+        run: npm ci --no-audit --no-fund && npm test
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/arm64
+          provenance: false
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.IMAGE_REPO }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Swap it in on the server
+        run: |
+          set -euo pipefail
+          id=$(aws ssm send-command --document-name jobwatch-deploy --instance-ids "${{ vars.AWS_SERVER_ID }}" \
+                --parameters "tag=${{ github.sha }}" --comment "deploy ${{ github.sha }}" --query Command.CommandId --output text)
+          echo "command $id"
+          for i in $(seq 1 180); do
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "${{ vars.AWS_SERVER_ID }}" --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            sleep 5
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "${{ vars.AWS_SERVER_ID }}" --query StandardOutputContent --output text
+          aws ssm get-command-invocation --command-id "$id" --instance-id "${{ vars.AWS_SERVER_ID }}" --query StandardErrorContent --output text >&2
+          [ "$status" = Success ] || { echo "deploy $status"; exit 1; }
+
+      - name: The new version answers
+        run: |
+          for i in $(seq 1 20); do
+            v=$(curl -fsS --max-time 5 "http://${{ vars.AWS_SERVER_ADDRESS }}/version" || true)
+            echo "$v" | grep -q "${{ github.sha }}" && { echo "$v"; exit 0; }
+            sleep 2
+          done
+          echo "the server does not report ${{ github.sha }}"; exit 1

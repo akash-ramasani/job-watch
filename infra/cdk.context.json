@@ -1,0 +1,9 @@
+{
+  "availability-zones:account=413790913288:region=us-west-2": [
+    "us-west-2a",
+    "us-west-2b",
+    "us-west-2c",
+    "us-west-2d"
+  ],
+  "ssm:account=413790913288:parameterName=/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.1-arm64:region=us-west-2": "ami-071ffb30ef5c0985f"
+}

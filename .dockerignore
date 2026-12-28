@@ -1,0 +1,9 @@
+# Only what the image copies is sent to the build.
+*
+!Dockerfile
+!server
+server/node_modules
+server/test
+!infra/box
+!functions/lib/tectonicInstall.cjs
+!functions/scripts/tectonic-warmup.tex

@@ -1,0 +1,40 @@
+// The containers' settings. On the server they come from /opt/jobwatch/app.env, which every deploy writes
+// from the parameter /jobwatch/prod/config/env (infra/lib/box-stack.ts). Nothing secret is in the environment.
+
+const need = (env, k) => {
+  const v = env[k];
+  if (!v) throw new Error(`setting ${k} is missing`);
+  return v;
+};
+
+/** @param {Record<string, string | undefined>} env */
+export function readConfig(env = process.env) {
+  return {
+    region: env.AWS_REGION || "us-west-2",
+    stage: env.STAGE || "prod",
+    publicUrl: env.PUBLIC_URL || "",
+    siteOrigins: String(env.SITE_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean),
+    db: {
+      host: need(env, "DB_HOST"),
+      port: Number(env.DB_PORT || 5432),
+      name: need(env, "DB_NAME"),
+      appSecret: need(env, "DB_APP_SECRET"),
+      adminSecret: env.DB_ADMIN_SECRET || "",
+      caFile: env.DB_CA_FILE || "/etc/ssl/certs/rds-global-bundle.pem",
+      ssl: env.DB_SSL !== "off", // "off" only for a PostgreSQL container on the laptop
+    },
+    filesBucket: need(env, "FILES_BUCKET"),
+    backupsBucket: need(env, "BACKUPS_BUCKET"),
+    paramPrefix: env.PARAM_PREFIX || "/jobwatch/prod/",
+    cognito: { poolId: env.COGNITO_POOL_ID || "", webClientId: env.COGNITO_WEB_CLIENT_ID || "" },
+    gitSha: env.GIT_SHA || "dev",
+    color: env.COLOR || "",
+    port: Number(env.PORT || 8080),
+    tectonicDir: env.TECTONIC_DIR || "/opt/tectonic",
+  };
+}
+
+/** One JSON line per event, so CloudWatch can filter on fields. */
+export function log(event, fields = {}) {
+  console.log(JSON.stringify({ at: new Date().toISOString(), event, ...fields }));
+}

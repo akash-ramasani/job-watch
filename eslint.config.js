@@ -19,6 +19,9 @@ export default defineConfig([
     'dist',
     '**/node_modules',
     'functions',
+    // AWS: infra/ is CDK (TypeScript, its own tsconfig); server/ is checked by its own tests.
+    'infra',
+    'server',
   ]),
 
   // ── Next.js web app (src/) ─────────────────────────────────────────────────

@@ -75,3 +75,8 @@ next-env.d.ts
 
 # replay-history.mjs: a local copy of the applications (private)
 scripts/.cache/
+
+# AWS infrastructure (infra/): the CDK's settings and its pinned lookups are kept, its build output is not.
+!infra/cdk.json
+!infra/cdk.context.json
+infra/cdk.out

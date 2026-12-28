@@ -1,0 +1,33 @@
+# HTTPS for the API (/opt/jobwatch/Caddyfile). The certificate comes from Let's Encrypt and renews by itself.
+#
+# Both api containers are listed; one runs, except during a deploy. "first" sends everything to the first
+# healthy one, the health check notices within 2 s when the old one starts draining, and a request that meets
+# a closed door is tried on the other for up to 10 s, so a deploy drops nothing.
+(api) {
+	reverse_proxy api-a:8080 api-b:8080 {
+		lb_policy first
+		lb_try_duration 10s
+		lb_try_interval 250ms
+		health_uri /health/live
+		health_interval 2s
+		health_timeout 2s
+		fail_duration 5s
+		flush_interval -1
+	}
+}
+
+api.jobwatch.akashramasani.com {
+	encode zstd gzip
+	import api
+}
+
+# By address, without a certificate: the health page only. Used before the DNS record exists and by checks.
+:80 {
+	@health path /health /health/live /version
+	handle @health {
+		import api
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

@@ -1,0 +1,69 @@
+# The server's containers (/opt/jobwatch/compose.yml, copied out of the image on every deploy).
+# images.env (written by deploy.sh) says which image each one runs; app.env holds their settings.
+# Two api services, one running at a time except during a deploy, when the new one starts beside the old.
+name: jobwatch
+
+x-logs: &logs
+  driver: awslogs
+  options: &logopts
+    awslogs-region: us-west-2
+    tag: "{{.Name}}"
+
+x-api: &api
+  env_file: app.env
+  restart: unless-stopped
+  init: true
+  command: ["node", "server/api.mjs"]
+  stop_grace_period: 45s
+  healthcheck:
+    test: ["CMD", "node", "server/healthcheck.mjs"]
+    interval: 5s
+    timeout: 3s
+    retries: 3
+    start_period: 20s
+    start_interval: 1s
+  logging:
+    <<: *logs
+    options: { <<: *logopts, awslogs-group: /jobwatch/prod/api }
+
+services:
+  caddy:
+    image: public.ecr.aws/docker/library/caddy:2-alpine
+    container_name: jobwatch-caddy
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # the certificate lives here, across deploys
+      - caddy_config:/config
+    logging:
+      <<: *logs
+      options: { <<: *logopts, awslogs-group: /jobwatch/prod/caddy }
+
+  api-a:
+    <<: *api
+    image: ${IMAGE_A}
+    container_name: jobwatch-api-a
+    environment: { COLOR: a }
+
+  api-b:
+    <<: *api
+    image: ${IMAGE_B}
+    container_name: jobwatch-api-b
+    environment: { COLOR: b }
+
+  worker:
+    image: ${IMAGE_WORKER}
+    container_name: jobwatch-worker
+    env_file: app.env
+    restart: unless-stopped
+    init: true
+    command: ["node", "server/worker.mjs"]
+    stop_grace_period: 30s
+    logging:
+      <<: *logs
+      options: { <<: *logopts, awslogs-group: /jobwatch/prod/worker }
+
+volumes:
+  caddy_data:
+  caddy_config:

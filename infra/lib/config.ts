@@ -1,0 +1,25 @@
+// One place for every name and size (docs/aws-setup-plan.md). Nothing here scales by itself:
+// a size changes when this file changes and `cdk deploy` runs.
+export const cfg = {
+  account: "413790913288",
+  region: "us-west-2",
+  zoneA: "us-west-2a", // the server and the database live here
+  zoneB: "us-west-2b", // RDS needs a subnet group over two zones
+  name: "jobwatch",
+  stage: "prod",
+  apiDomain: "api.jobwatch.akashramasani.com",
+  siteOrigins: ["https://jobwatch.akashramasani.com"],
+  repo: "akash-ramasani/job-watch",
+
+  // While the application is being moved. Before the shadow run: "c7g.xlarge" and "t4g.medium".
+  serverSize: "t4g.small",
+  dbSize: "t4g.micro",
+
+  serverDiskGb: 30,
+  dbStorageGb: 20,
+  budgetUsd: 220, // a tripwire, not a limit
+  logDays: 14,
+} as const;
+
+export const paramPrefix = `/${cfg.name}/${cfg.stage}/`;
+export const logGroup = (part: string) => `/${cfg.name}/${cfg.stage}/${part}`;
