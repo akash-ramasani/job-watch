@@ -4,6 +4,26 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Apply speed, step 2 (seen → scored → handed to the extension), Dec 28** (`e979cf6`). Measured on AWS first:
+  the scorer picks a batch up 12 ms after it is queued (it was up to 3 s of a function waking on Firebase) and one
+  AI score takes 2.3 s at the median (1.7 to 3.9 s; Haiku with the profile cached). What was left around it, and
+  what changed:
+  - *The wave.* A new job waited up to 3.25 s in the run before it was written and queued (`WAVE_MS`). Now a new
+    job of the owner's job types is written and queued at once (`urgent` in the run), any other within 1 s.
+  - *Its place in the run.* The boards read every run came LAST within their host ("longest ago first"), behind
+    every other Greenhouse board at ten at a time: about 10 s at 425 boards. Now the boards with the highest
+    learned rate are read first (`orderFeeds` weight), and Greenhouse has its own lane so its queue does not hold
+    the shared lane's places.
+  - *Batches.* 8 AI scores at a time (4), and every user's batch is scored at the same time (the others waited
+    for the owner's batch and then for each other).
+  - *Measuring.* Each apply signal now logs, from its run's start: board read, handed to the scorer, scoring
+    began, scored, signal sent (ms), and keeps them in `syncState/applySignal.t`. No job has scored at or above
+    the owner's minimum (60) since the move, so there is no real sample yet.
+  - **Not changed:** the AI score itself (the floor of this step, about 2.3 s); the extension's part (a push,
+    then `getAutoApplyQueue`: 0.2 s when called twice in a row, 0.8 to 1.1 s otherwise, not yet broken down).
+  - **Owner decision open:** start the tailored resume before the AI score, on the rule score. Over the last 3
+    days, of 152 jobs with a rule score of 60 or more, 102 passed the AI (67%), and they were 51% of all that
+    passed: half the applications would get their resume about 2.3 s sooner for about 17 unused resumes a day.
 - **Apply speed, step 1 (a board publishes → the sync sees it), Dec 28.** The owner is going through the pipeline
   step by step. Two fixes are live (`f1e5db8`, `6adb8e9`), both inside the request rates already in use:
   - *Ashby's old copies* (`functions/lib/staleReread.cjs`). Ashby's API is cached ("max-age=60,
@@ -23,10 +43,13 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
     boards are back to 720 first reads a run). Greenhouse's remembered ceiling (352 per 2 minutes, learned on
     Google's shared addresses) was cleared at 09:14 UTC (`ceil: 0` in `system/hostBudget/hosts/greenhouse`) so the
     budget finds the limit from the server's own address: it grows 25 boards a run until a refusal, which rests
-    the host 5 minutes and settles the budget at 85% of that level. By 09:35 UTC it was at 400 boards a minute
-    (from 150) with nothing refused, on its way to the configured top of 500 a minute (`HOSTS.greenhouse.max`,
-    1,000 per 2 minutes); where it settles is in that document (`budget`, `ceil`). **Look again after a working
-    day:** a refusal in busy hours would show as `ceil` set and `last.refused`.
+    the host 5 minutes and settles the budget at 85% of that level. It ran at 425 boards a minute (from 150) for
+    many runs with nothing refused. The refusal that set the ceiling came from a burst, not from that rate: a
+    deploy left a 4-minute gap, the next run (10:23 UTC) was allowed four minutes' worth at once (1,700 boards)
+    and was refused at the 498th. `ceil` is now 850 per 2 minutes, so the budget settles at 722 (361 boards a
+    minute, 2.4 times the old 150). Fixed the same hour (`hostBudget.elapsedFor`, `27ff6d3`): a run after a gap
+    asks a quarter more than a usual run, never several minutes' worth. **Look again after a working day**
+    (`budget`, `ceil`, `last.refused` in that document).
   - **Workday from the server** (`syncPipeline.cjs` "Workday from the server", `f6467b9`). The server's "429" from
     Workday is not a rate limit: it is Cloudflare's bot check (`cf-mitigated: challenge`) on a company's site, from
     the first request. It is not worked around. But it is per company, not everywhere: wd12, wd108 and some of
