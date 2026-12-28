@@ -36,3 +36,16 @@ test("migrations are numbered files, in order", () => {
   assert.equal(files[0], "001_setup.sql");
   assert.deepEqual(files, [...files].sort());
 });
+
+test("a stored Firebase Storage link becomes this API's address for the same file", async () => {
+  // (the function is defined beside the script that uses it; the script itself needs the database)
+  const src = (await import("node:fs")).readFileSync(new URL("../compat/after-copy.mjs", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("export function rewritten"), src.indexOf("\n}\n", src.indexOf("export function rewritten")) + 2).replace("export ", "");
+  const rewritten = new Function(`${body}; return rewritten;`)();
+  const API = "https://api.example.com";
+  assert.equal(rewritten("https://firebasestorage.googleapis.com/v0/b/proj.firebasestorage.app/o/resumes%2FuID%2Fresume.pdf?alt=media&token=abc-123", API), "https://api.example.com/files/resumes/uID/resume.pdf?token=abc-123");
+  assert.equal(rewritten("https://firebasestorage.googleapis.com/v0/b/proj.appspot.com/o/avatars%2FuID.svg?alt=media&token=t", API), "https://api.example.com/files/avatars/uID.svg");
+  assert.equal(rewritten("https://api.example.com/files/avatars/uID.svg", API), null);
+  assert.equal(rewritten("https://example.com/x.png", API), null);
+  assert.equal(rewritten(null, API), null);
+});
