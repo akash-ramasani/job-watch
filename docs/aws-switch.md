@@ -24,8 +24,11 @@ still until he came back.
 | Expiry | The worker deletes expired jobs, scores and sync runs as Firestore's TTL did (starts with the switch) |
 | The way back | `server/compat/export-changed.mjs` and `scripts/aws/import-to-firestore.mjs` |
 
-**Not checked yet:** saving from the pages in a browser (profile, settings, feeds, invites, the resume upload,
-two-factor set-up) on the AWS build; a password reset by emailed code end to end (it sends a real email); the
+Saving from a page: on the Settings page of the AWS build a company to skip was added in Chrome, was still there
+after a reload, and was removed again (three writes, all accepted).
+
+**Not checked yet:** the other saves in a browser (profile, feeds, invites, the resume upload, two-factor set-up)
+on the AWS build; a password reset by emailed code end to end (it sends a real email); the
 extension itself running in Chrome on AWS; the scripts through the tunnel (needs the Session Manager plugin);
 pushes from AWS; a full day of syncing and scoring on AWS.
 
@@ -38,7 +41,9 @@ complete") and Firebase Analytics are off (PostHog and Vercel Analytics stay).
 1. Raise the sizes: in `infra/lib/config.ts` set `serverSize: "c7g.xlarge"`, `dbSize: "t4g.medium"`, then
    `cd infra && npx cdk deploy jobwatch-data jobwatch-box --profile nimesh` (the database restarts, about 10
    minutes; the server restarts, about 2).
-2. The owner tries the AWS build at `https://jobwatch-on-aws.vercel.app` on the copy: "Forgot password", the code
+2. The owner tries the AWS build at `https://jobwatch-on-aws.vercel.app` (a Vercel preview: it asks for his
+   Vercel sign-in first; made with `vercel deploy --build-env NEXT_PUBLIC_BACKEND=aws` and
+   `vercel alias set <url> jobwatch-on-aws.vercel.app`) on the copy: "Forgot password", the code
    from the email, a new password, then every page and a save on each. What he changes there is thrown away by
    the next copy.
 3. For the scripts: `brew install --cask session-manager-plugin`, then `scripts/aws/tunnel.sh` in one terminal
