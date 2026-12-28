@@ -4,7 +4,8 @@ Version 2, written 2026-12-27. Status: proposed, nothing built yet. It replaces 
 (commit `a9427c6` has it).
 
 **Why a second version.** The owner's brief on 2026-12-27: (1) apply to jobs as fast as possible, (2) the best
-design for that, (3) a bill with a ceiling, (4) no auto scaling. The first design was built around Lambda, which
+design for that, (3) costs kept sensible, (4) no auto scaling. Later the same day: there is no monthly limit,
+speed comes first; so the sizes below are the ones past which more money buys no more speed. The first design was built around Lambda, which
 scales by itself, starts cold, and cannot run a loop or hold a connection. This one is built around the apply path
 and fixed capacity. The data model, the API shape, the repo changes and the night of the switch carry over.
 
@@ -53,7 +54,7 @@ expect about a minute off, not a halving.
 | Region | `us-central1` (Iowa) | `us-west-2` (Oregon) | Closest full region to San Francisco |
 | Server | 38 Cloud Functions, about 10 kept warm | **One EC2 instance, two always-on containers** (`api`, `worker`) | No cold start, open connections, loops, fixed price |
 | Scaling | Functions scale by themselves | **None.** Sizes and pool sizes are set by hand | Owner's rule; work queues when capacity is full |
-| Database | Firestore | **RDS for PostgreSQL**, `db.t4g.small`, single-AZ, fixed storage | Filters, sorts, counts and joins; backups |
+| Database | Firestore | **RDS for PostgreSQL**, `db.t4g.medium`, single-AZ, fixed storage | Filters, sorts, counts and joins; backups |
 | Board reads | A function every minute | **A loop in `worker`**; busy boards every 15 to 20 s | Removes the one-minute floor |
 | Scoring, PDFs | Firestore triggers | **Task table in PostgreSQL**, fixed worker pools | Enqueued in the same transaction as the data |
 | "Apply now" signal | Web push, or polling every second | **WebSocket from `api`** to the extension | About 1 s; ends the polling reads |
@@ -69,7 +70,7 @@ expect about a minute off, not a halving.
 **Not used, on purpose:** Lambda, API Gateway, AppSync, SQS, EventBridge, NAT gateway, load balancer, Aurora,
 DynamoDB. Each either scales by itself, bills by use, or adds a network hop to the apply path.
 
-**Cost:** about $95 to $105 a month, flat (section 12). **Work:** about 4 to 5 focused weeks (section 9).
+**Cost:** about $175 to $185 a month, flat (section 12). **Work:** about 4 to 5 focused weeks (section 9).
 
 ---
 
@@ -150,7 +151,7 @@ flowchart LR
   subgraph AWS["AWS us-west-2"]
     CG[Cognito user pool]
     subgraph VPC
-      subgraph BOX["EC2 c7g.large, Elastic IP"]
+      subgraph BOX["EC2 c7g.xlarge, Elastic IP"]
         CD[Caddy<br/>TLS :443]
         API[api<br/>routes + WebSocket]
         WK[worker<br/>poller, scorer, prepare, PDF, sweeps]
@@ -244,12 +245,20 @@ changes (`profile_stamp`); a job is prepared once, for the exact posting.
   only, as now.
 
 **What this does not shorten:** bot checks and CAPTCHAs, a board's own listing delay, the page-by-page forms of
-Workday and Oracle, and the time the browser is closed (the 90th percentile of "scored → form opens" is 5 to 61
-minutes for that reason). Applying from a server without the browser is a separate 20-job test (section 13).
+Workday and Oracle, and the time the browser is closed. Applying from a server without the browser is a separate
+20-job test (section 13).
+
+**The long waits of that week** (25 of 201 applications waited over 3 minutes between scoring and the form
+opening; looked at on 2026-12-27): 11 were a backlog released on Dec 27, when the same-title rule was removed;
+most of the rest were Workday jobs waiting 5 to 34 minutes for the one-at-a-time Workday lane
+(`WORKDAY_MAX_PARALLEL = 1`), and three Ashby jobs waited about an hour on Dec 27 for a reason not yet known.
+None of these is server capacity. Whether Workday can run one form per employer at the same time is an extension
+question to answer in Phase 1.
 
 ### 3.2 Compute: one instance, two containers, fixed size
 
-- **Instance:** `c7g.large` (2 vCPU, 4 GB, arm64, not burstable, so speed does not depend on CPU credits).
+- **Instance:** `c7g.xlarge` (4 vCPU, 8 GB, arm64, not burstable, so speed does not depend on CPU credits). Four
+  cores so that the poller, `api` and several PDF compiles never share one when a burst of jobs qualifies together.
   Amazon Linux 2023, Docker, 30 GB gp3. Shell access by SSM Session Manager; there is no SSH port.
 - **One image, two commands** (Node.js 22; Tectonic and its cache baked in, nothing downloaded at run time).
 
@@ -257,7 +266,7 @@ minutes for that reason). Applying from a server without the browser is a separa
 |---|---|---|
 | `caddy` | function URLs | TLS for `api.<domain>`, proxies to `api`, switches between old and new on deploy |
 | `api` | 21 callable + 9 HTTP functions | Every route, the WebSocket, token checks. Keeps Profiles, answers and prepared forms in memory |
-| `worker` | 4 schedules + 4 triggers | Poller, scorer pool (4), prepare and PDF pool (2), housekeeping (2 min), application sweep (5 min), nightly (03:00 Pacific) |
+| `worker` | 4 schedules + 4 triggers | Poller, scorer pool (4), prepare and PDF pool (4), housekeeping (2 min), application sweep (5 min), nightly (03:00 Pacific) |
 
 **Why always-on is faster than functions.** Open connections to the boards, the AI providers and the database;
 Profiles and answers already in memory; loops with no start-up time; a socket to push through. A function has none
@@ -284,13 +293,14 @@ finishes its requests and stops; sockets reconnect. `worker`: the old one stops 
 loop locks (PostgreSQL advisory locks, so two workers never run one loop).
 
 **The step up, if ever wanted:** the same image on ECS Fargate behind a load balancer: no server to patch, about
-$70 a month more, no faster.
+$75 a month more, no faster.
 
 ### 3.3 Database: RDS for PostgreSQL
 
 - **Engine:** PostgreSQL, the current default major version at build time (17 or newer).
-- **Instance:** `db.t4g.small` (2 vCPU, 2 GB), single-AZ, 20 GB gp3, **storage autoscaling off** (alarm at 70%
-  full). The whole database is under 2 GB. Moving to `db.t4g.medium` is a restart, not a migration.
+- **Instance:** `db.t4g.medium` (2 vCPU, 4 GB), single-AZ, 20 GB gp3, **storage autoscaling off** (alarm at 70%
+  full). The whole database is under 2 GB, so all of it stays in memory. Changing size is a restart, not a
+  migration.
 - **Safety:** automated backups with 14 days of point-in-time recovery, deletion protection, encryption at rest,
   TLS required.
 - **Extensions:** `pg_stat_statements` (which query costs what), `pg_trgm` (fuzzy title and company search).
@@ -638,7 +648,7 @@ that feel, the 29 write paths use optimistic updates.
   - `api` errors above 2% for 5 minutes; the health check fails;
   - instance CPU above 80% for 10 minutes, memory above 85%, disk above 80%;
   - database CPU above 80%, storage above 70%, any surplus CPU credit charge.
-- **Money:** an AWS Budget of $120 a month with alerts at 50%, 80% and 100%. The account already has a
+- **Money:** an AWS Budget alarm at $220 a month, as a tripwire for something unexpected, not as a limit. The account already has a
   cost-anomaly monitor.
 - **Nightly audit:** `usage-report.mjs` reports queries and time by route instead of unexplained read counts.
 
@@ -655,7 +665,8 @@ Each phase ends with something that runs in production or can be checked. About 
 - **Five tests, each small and throwaway:**
   1. **Boards from the AWS address:** one feed of each board type; three busy boards every 15 seconds for an
      hour. Also record each board's own listing delay (the floor of the "find" stage).
-  2. **Tectonic** in the arm64 image on a `c7g.large`: compile time for the resume template beside today's.
+  2. **Tectonic** in the arm64 image on a `c7g.xlarge` and a `c8g.xlarge` (newer, faster cores, about $10 a month
+     more): compile time for the resume template beside today's. The faster one is used.
   3. **The extension's WebSocket:** stays connected for 24 hours in Chrome and in Edge, reconnects after sleep,
      and the signal arrives in about a second.
   4. **Cognito in the extension:** PKCE sign-in and token refresh from the service worker.
@@ -781,7 +792,7 @@ back; with 3 accounts that is handled by a reset.
 | The site feels slower on writes without Firestore's instant local echo | Medium | Optimistic updates on all 29 write paths |
 | An old extension talks to the wrong backend | Low | One backend file, remote switch, `minExtensionVersion` |
 | A legal-status answer changes | Low, but the cost is high | Answers still come only from the Profile; the replay must show zero differences before the switch |
-| The database's burstable CPU runs out of credits | Low | Alarm on surplus credits; `db.t4g.medium` is a restart away |
+| The database's burstable CPU runs out of credits | Low | Alarm on surplus credits; a non-burstable size is a restart away |
 | The nightly audit or a script breaks mid-move | Medium | Updated in Phase 3 and Phase 8; the audit prompt says which backend is live |
 
 ---
@@ -790,17 +801,26 @@ back; with 3 accounts that is handled by a reset.
 
 | Item | About |
 |---|---|
-| EC2 `c7g.large`, 30 GB gp3, Elastic IP | $59 |
-| RDS `db.t4g.small`, 20 GB gp3, backups | $27 |
+| EC2 `c7g.xlarge`, 30 GB gp3, Elastic IP | $112 |
+| RDS `db.t4g.medium`, 20 GB gp3, backups | $50 |
 | S3, ECR, CloudWatch logs and alarms, Parameter Store | $6 to $12 |
 | Cognito (3 users), SMS, toll-free number | under $5 |
-| **Total** | **about $95 to $105** |
+| **Total** | **about $175 to $185** |
 
-- **The bill is flat.** Nothing scales, so a busy day costs the same as a quiet one. The budget alarm is at $120.
-- A one-year commitment on the instance (Compute Savings Plan) takes roughly $15 off, once the size has held for
+- **The bill is flat.** Nothing scales, so a busy day costs the same as a quiet one.
+- **What each size buys:**
+
+| Build | A month | Speed |
+|---|---|---|
+| Smallest that works: `c7g.large`, `db.t4g.small` | about $100 | The same median. When several jobs qualify in the same seconds, PDFs and prepared forms can wait on the 2 cores for a few seconds |
+| **This plan:** `c7g.xlarge`, `db.t4g.medium` | **about $180** | No waiting on the server in any burst seen so far |
+| Larger: `c7g.2xlarge`, `db.m7g.large` | about $370 | Nothing measurable. No stage is waiting on hardware at that point |
+| This plan + a second instance in another zone and a Multi-AZ database | about $345 | No faster. Minutes of downtime a year become seconds |
+
+- A one-year commitment on the instance (Compute Savings Plan) takes roughly $30 off, once the size has held for
   a month.
 - **For comparison:** the Lambda design of 2026-12-12 was estimated at $165 to $220. The same containers on
-  Fargate with a load balancer come to about $165 to $175.
+  Fargate with a load balancer come to about $255.
 - AI spend (OpenAI, Anthropic) and Vercel are outside this table and do not change with the move.
 - The Firebase bill was not available when this was written, so this is not a comparison with today.
 
@@ -808,9 +828,10 @@ back; with 3 accounts that is handled by a reset.
 
 ## 13. Decisions needed from the owner
 
-1. **One instance, or Fargate.** Recommended: one `c7g.large`. Equal speed; about $70 a month less; the price is a
-   server that is patched weekly and a few minutes of downtime if its hardware fails.
-2. **The ceiling.** Recommended: a $120 budget alarm on a design that costs about $100. Say if the limit is lower.
+1. **One instance, or Fargate.** Recommended: one `c7g.xlarge`. Equal speed, and one network hop fewer; about $75
+   a month less; the price is a server that is patched weekly and a few minutes of downtime if its hardware fails.
+2. **The size.** Settled on 2026-12-27: no monthly limit, speed first. The plan uses the sizes past which more
+   money buys no more speed (about $180 a month, section 12).
 3. **Speed work first.** Recommended: ship the timing marks and "prepare early" on Firebase in Phase 1, before
    the move, so applications get faster within the first two weeks.
 4. **Phone sign-in by text message.** Recommended: keep it, since it is used today. It needs the sender

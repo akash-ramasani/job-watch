@@ -6,8 +6,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 - **AWS plan, version 2, Dec 27** (`docs/aws-migration-plan.md`; a plan only, nothing built). The owner's brief:
   apply as fast as possible, a bill with a ceiling, no auto scaling. Design: one always-on EC2 instance
-  (`c7g.large`) running `api` and `worker` containers, RDS PostgreSQL (`db.t4g.small`), S3, Cognito; no Lambda, queue
-  service, NAT or load balancer; about $95-105 a month, flat. Account 413790913288 (CLI profile `nimesh`, empty on
+  (`c7g.xlarge`) running `api` and `worker` containers, RDS PostgreSQL (`db.t4g.medium`), S3, Cognito; no Lambda, queue
+  service, NAT or load balancer; about $175-185 a month, flat (the owner, later that day: no monthly limit, speed
+  first; these are the sizes past which more money buys no more speed). Account 413790913288 (CLI profile `nimesh`, empty on
   Dec 27). Measured Dec 21-27 (195 applications, median): published to submitted 3.1 min Ashby, 3.7 Greenhouse, 8.9
   Workday; form opens to filled 33 s / 45 s / 257 s; scoring 12 s; signal 12 s. Most of it is not server time, so the
   plan's gains are a continuous board poller, in-process scoring, a WebSocket apply signal, and preparing answers
@@ -287,8 +288,8 @@ your current location" is Yes for a citizen of another country, No for a U.S. ci
    older but still-open postings (Glean's Founding Forward Deployed Engineer, first published January)?
 6. **Apply-signal reads in Edge**: keep reading every second (about 75,000 reads a day, about $1-2 a month), read
    every 3 seconds, or run the extension in Chrome so push takes over.
-7. **AWS move** (`docs/aws-migration-plan.md` section 13, version 2 of Dec 27): one instance or Fargate, the monthly
-   ceiling ($120 alarm proposed), speed work first on Firebase, keep SMS sign-in, extension sign-in style, stay on
+7. **AWS move** (`docs/aws-migration-plan.md` section 13, version 2 of Dec 27): one instance or Fargate, speed work first
+   on Firebase, whether Workday can run one form per employer at a time, keep SMS sign-in, extension sign-in style, stay on
    Vercel, one-night switch, confirm the `nimesh` account, and whether to run the 20-job server-apply test.
 8. **Oracle**: cap applications per company (for example 3 an hour, 10 a day) so JPMorgan's bot check is not
    tripped, and turn off the Oracle test runner (it starts forms at random Oracle employers and fills the inbox
