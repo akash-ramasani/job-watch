@@ -22,7 +22,7 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Dec 27). Measured Dec 21-27 (195 applications, median): published to submitted 3.1 min Ashby, 3.7 Greenhouse, 8.9
   Workday; form opens to filled 33 s / 45 s / 257 s; scoring 12 s; signal 12 s. Most of it is not server time, so the
   plan's gains are a continuous board poller, in-process scoring, a WebSocket apply signal, and preparing answers
-  before the form opens. Timing marks and "prepare early" ship first, on Firebase (Phase 1). Target about 1.5 min on
+  before the form opens. The owner, later that day: the move first, the speed work after it (Phase 9 of the plan). Target about 1.5 min on
   Ashby / Greenhouse / Lever (an estimate until the marks exist).
 - **Bain & Company feed, Dec 27:** `https://careers.bain.com/jobs/SearchJobs/` (avature). Bain's own job search API
   refuses direct calls; its jobs live on an Avature "folder" site, now read by the Avature reader (article--result rows,
@@ -298,8 +298,7 @@ your current location" is Yes for a citizen of another country, No for a U.S. ci
    older but still-open postings (Glean's Founding Forward Deployed Engineer, first published January)?
 6. **Apply-signal reads in Edge**: keep reading every second (about 75,000 reads a day, about $1-2 a month), read
    every 3 seconds, or run the extension in Chrome so push takes over.
-7. **AWS move** (`docs/aws-migration-plan.md` section 13, version 2 of Dec 27): one instance or Fargate, speed work first
-   on Firebase, whether Workday can run one form per employer at a time, keep SMS sign-in, extension sign-in style, stay on
+7. **AWS move** (`docs/aws-migration-plan.md` section 13, version 2 of Dec 27): one instance or Fargate, whether Workday can run one form per employer at a time, keep SMS sign-in, extension sign-in style, stay on
    Vercel, one-night switch, confirm the `nimesh` account, and whether to run the 20-job server-apply test.
 8. **Oracle**: cap applications per company (for example 3 an hour, 10 a day) so JPMorgan's bot check is not
    tripped, and turn off the Oracle test runner (it starts forms at random Oracle employers and fills the inbox

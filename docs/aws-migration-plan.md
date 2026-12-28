@@ -40,10 +40,12 @@ Three things follow:
 2. **The gains come from four design changes:** read the boards in a continuous loop, score in the same process,
    push the "apply now" signal over an open connection, and prepare the answers before the form opens. An
    always-on server makes all four simple; Lambda makes all four awkward.
-3. **Two of them do not need AWS.** Preparing answers early and timing marks inside the form ship first, on
-   Firebase, in Phase 1. The speed-up does not wait for the switch.
+3. **Order (the owner, 2026-12-27): the move first, the speed work after it.** The switch carries today's
+   behavior over unchanged. The loop, the in-process scoring and the WebSocket signal arrive with the move because
+   they are how the new server works; everything that changes what the sync reads or how a form is filled
+   (prepare early, fill before the resume arrives, Ashby's stale-copy read, Greenhouse's budget split) is Phase 9.
 
-**Target (estimate, to confirm with the Phase 0 timing marks):** about 1.5 minutes from published to submitted on
+**Target after Phase 9 (estimate, to confirm with its timing marks):** about 1.5 minutes from published to submitted on
 Ashby, Greenhouse and Lever, down from 3.1 to 3.7. Workday and Oracle walk the site's own pages in the browser;
 expect about a minute off, not a halving.
 
@@ -207,7 +209,7 @@ This is the part the design exists for. Stage by stage, for a board with a publi
     the boards that post matches (`TURN_SHARE` 0.5 → about 0.25, replayed first with
     `scripts/simulate-board-schedule.cjs`) and archive boards that never match. Whether a dedicated AWS address
     gets a different limit from Google's shared ones is a Phase 0 measurement, not a promise.
-  - Both fixes work on Firebase today and ship in Phase 1.
+  - Both fixes are Phase 9. At the switch the poller keeps today's cadence and budgets.
 - *Other feeds:* the cadence `boardSchedule.cjs` works out today.
 - Connections to each board host stay open, so a read is one round trip with no TLS handshake.
 - Conditional requests (`If-None-Match`, `If-Modified-Since`) and a body hash: an unchanged feed costs no parsing
@@ -226,7 +228,7 @@ queues a `prepare` task and notifies `api`.
 and the extension's service worker alive (Chrome and Edge 116 or newer). Web push stays as the wake-up for a
 stopped service worker, and the extension asks `/ext/state` whenever it wakes, so a missed message is caught.
 
-**Prepare (`worker`), new.** It extends what `warmTailoredResume` does today for the resume to the whole form:
+**Prepare (`worker`), new, Phase 9.** Until then the form asks for its answers when it opens, as today. It extends what `warmTailoredResume` does today for the resume to the whole form:
 
 1. Read the form's questions from the board's public API.
 2. Answer engine, then AI text for open questions, then the review.
@@ -246,7 +248,7 @@ answers are prepared; pages are answered as they appear, as today.
 Unchanged rules: legal-status answers come only from the Profile; a prepared form is thrown away when the Profile
 changes (`profile_stamp`); a job is prepared once, for the exact posting.
 
-**Fill (extension).**
+**Fill (extension), Phase 9.**
 
 - The background script asks for the fill data when the signal arrives, not when the page has loaded, and hands it
   to the form's script as soon as the form exists.
@@ -668,7 +670,7 @@ that feel, the 29 write paths use optimistic updates.
 
 ## 9. The order of work
 
-Each phase ends with something that runs in production or can be checked. About 4 to 5 focused weeks in all.
+Each phase ends with something that runs in production or can be checked. About 4 to 5 focused weeks to the switch, then Phase 9.
 
 ### Phase 0: account, decisions, and five tests (2 to 3 days)
 
@@ -682,22 +684,19 @@ Each phase ends with something that runs in production or can be checked. About 
   3. **The extension's WebSocket:** stays connected for 24 hours in Chrome and in Edge, reconnects after sleep,
      and the signal arrives in about a second.
   4. **Cognito in the extension:** PKCE sign-in and token refresh from the service worker.
-  5. **Timing marks in the forms (on Firebase, shipped now):** split "form opens → filled" into tab load, wait
-     for fill data, filling, upload and checks, for a few days of real applications.
-- **Done when:** all five pass or have a chosen fallback, prices are checked in the AWS calculator, the targets of
-  section 3.1 are restated from test 5, and the decisions in section 13 are made.
+  5. **A copy of the data:** export Firestore once and load it into PostgreSQL on the laptop with a first draft of
+     the schema, to find the fields and shapes the schema of section 4 has missed.
+- **Done when:** all five pass or have a chosen fallback, prices are checked in the AWS calculator, and the
+  decisions in section 13 are made.
 
-### Phase 1: reshape the code and prepare early, still on Firebase (7 to 10 days)
+### Phase 1: reshape the code, still on Firebase (5 to 8 days)
 
 - Split `index.js` into `handlers/`; add `store/` with the Firestore implementation; add `authz.cjs`.
 - Add `src/data/` hooks over Firebase; move pages onto them. Add `extension/lib/backend.js`.
-- **Prepare early:** the `prepare` step runs when a job qualifies, and the extension asks for fill data at signal
-  time. On Firebase it is started by the existing `resumeWarm` trigger; on AWS it becomes a task.
 - Deployed to production in small steps, as usual.
 - **Done when:** no file outside `functions/store/firestore/`, `src/data/`, `src/lib/auth/` and
   `extension/lib/backend.js` imports or calls Firebase; all tests pass; the nightly replay
-  (`scripts/replay-history.mjs`) shows no changed answers; a day of auto-apply runs clean; the stage clock shows
-  the shorter "fill" stage.
+  (`scripts/replay-history.mjs`) shows no changed answers; a day of auto-apply runs clean.
 
 ### Phase 2: the database (4 to 6 days)
 
@@ -741,7 +740,7 @@ Each phase ends with something that runs in production or can be checked. About 
   traffic), writing to the production PostgreSQL. Each night: compare the jobs it found, and **when** it found
   them, with Firebase's for the same feeds.
 - A second full rehearsal of the copy, timed, including the delta step.
-- **Done when:** three nights in a row the sampled feeds match, AWS sees new jobs sooner than Firebase does, no
+- **Done when:** three nights in a row the sampled feeds match, AWS sees new jobs no later than Firebase does, no
   board refuses the AWS address, and the rehearsal's full copy plus checks takes under 30 minutes.
 
 ### Phase 7: the switch (one night) and a week of watching
@@ -755,6 +754,21 @@ See section 10.
   `firebase.json` and the rules files.
 - Update the README, the nightly audit prompt, `usage-report.mjs`, `worker/`, and the MCP server's setup notes.
 - Export a final Firestore backup to S3. After 30 days, delete the Firebase project.
+
+### Phase 9: speed (after the move; 1 to 2 weeks, in small releases)
+
+Each item is measured by the stage clock before and after. What was found on 2026-12-27 is in `docs/STATUS.md`.
+
+1. **Timing marks** in the forms (tab opened … confirmed), per field on Greenhouse.
+2. **Fill first, attach the resume when it arrives** (the fill waits 11 to 14 s for it today).
+3. **Start the tailored resume when a job passes the rule score,** and compute the form's answers at scoring time
+   ("prepare", section 3.1).
+4. **Review while the check runs; look for the confirmation every quarter second.**
+5. **Ashby:** read a board again 2 to 3 s after a stale copy.
+6. **Greenhouse:** replay and change the budget split; archive boards that never match.
+7. **Workday:** one form per employer at the same time, if the sites allow it.
+8. Step the form-open-to-Submit time down gradually; no application has yet gone in under about 30 s, and a
+   board's spam check is the open risk.
 
 ---
 
@@ -844,8 +858,7 @@ back; with 3 accounts that is handled by a reset.
    a month less; the price is a server that is patched weekly and a few minutes of downtime if its hardware fails.
 2. **The size.** Settled on 2026-12-27: no monthly limit, speed first. The plan uses the sizes past which more
    money buys no more speed (about $180 a month, section 12).
-3. **Speed work first.** Recommended: ship the timing marks and "prepare early" on Firebase in Phase 1, before
-   the move, so applications get faster within the first two weeks.
+3. **Speed work.** Settled on 2026-12-27: after the move (Phase 9).
 4. **Phone sign-in by text message.** Recommended: keep it, since it is used today. It needs the sender
    registration. The alternative is passkeys and authenticator codes, with no SMS at all.
 5. **Extension sign-in.** Recommended: the standard browser sign-in inside the extension, once. The alternative
