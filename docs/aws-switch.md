@@ -1,7 +1,35 @@
 # The switch from Firebase to AWS
 
-Written 2026-12-27. Status: everything below is built and tested except the switch itself, which has not been
-done. Firebase runs JobWatch until it is.
+Written 2026-12-27. **Status: the switch was run on 2026-12-28, 06:20 to 06:34 UTC (Dec 27, 10:20 PM Pacific),
+at the owner's word. JobWatch runs on AWS.** What happened is in "The switch as run" below; the owner's own steps
+(a new password, reloading the extension) follow it.
+
+## The switch as run (2026-12-28 UTC)
+
+| Time | Step | Result |
+|---|---|---|
+| before | Sizes raised to `c7g.xlarge` and `db.t4g.medium` | Healthy after the restarts |
+| 06:20:48 (T) | Firebase's four schedules paused | All PAUSED; no application in progress; no scoring queued |
+| 06:21 to 06:27 | Export of Firestore, load with `--replace` | 115,918 documents, `"ok": true`, `"differ": []` (42 s to load) |
+| 06:28 | Files, links, accounts | 5,673 files already there; six links repointed; three accounts already there |
+| 06:30 | `live: true`, containers restarted | `schedules.started`; the worker deleted what had expired (860 jobs, 4,465 scores, 234 sync runs that Firestore's TTL had not yet removed) |
+| 06:31 | First sync on AWS | 44 s (Firebase's took 44 s); triggers ran; a new job was scored |
+| 06:33 | Site | `NEXT_PUBLIC_BACKEND=aws` on Vercel production; the live site's scripts name the AWS API and no Firebase host; its login offers email only and "forgot password" speaks of a 6-digit code |
+| 06:34 | Extension 1.12.191 and the scripts set to AWS, pushed | The extension changes when the owner reloads it |
+
+Board errors in the first ten minutes were the ones Firebase had in its last fifteen: Rippling answers 403 and
+ApplicantPro 503 to everyone (also from the owner's laptop), a few boards are gone (404).
+
+**The owner's steps:** (1) on the site, "Forgot password?", the code from the email, a new password, sign in;
+(2) `chrome://extensions`, reload JobWatch (it should read 1.12.191); (3) open the site once so the extension
+takes the sign-in, then Start; (4) tell the other two people to use "Forgot password".
+
+**Still to do after it:** watch one application from open to submitted; a look at Firestore for anything the old
+extension wrote after T (`node scripts/aws/export-firestore.mjs <dir> --since 2026-12-28T06:20:48Z`, then load it
+without `--replace`); install the Session Manager plugin so the scripts and the nightly audit reach the database;
+the MCP server; removing Firebase when the owner says so.
+
+*(The text below is the plan as it was written before the switch.)*
 
 Why it is not done without the owner: it signs everyone out (passwords cannot be copied from Firebase, so each
 person sets a new one from a code sent to their email), and auto-apply stops until the owner has signed in again

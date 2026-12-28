@@ -1,5 +1,19 @@
 # Nightly auto-apply audit (runs at 3:00 AM on the owner's Mac)
 
+> **JobWatch runs on AWS since 2026-12-28** (`docs/aws-switch.md`). Where this file says otherwise, this box wins:
+>
+> - **Data:** `worker/lib/firestore.mjs` opens the AWS database, through a tunnel. Start it first, in the
+>   background: `scripts/aws/tunnel.sh &` and wait for "JobWatch database on localhost:15432". If it says the
+>   Session Manager plugin is missing, or the scripts say the database is not reachable, **stop: write that in the
+>   report under "Needs the owner" and change nothing.** Do not set `JOBWATCH_BACKEND=firebase`: Firestore has not
+>   been written to since the switch and would mislead you.
+> - **Server logs:** `aws logs tail /jobwatch/prod/api --since 24h --profile nimesh --region us-west-2` (also
+>   `/jobwatch/prod/worker`). `firebase functions:log` shows nothing new.
+> - **Shipping server code:** commit and push to `main`; GitHub Actions tests it and deploys it to AWS
+>   (`gh run watch` shows the result). **Never run `firebase deploy`.** After a push, check
+>   `https://api.jobwatch.akashramasani.com/health` reports the new commit.
+> - The extension is loaded from this folder: a change to `extension/` needs the owner to reload it.
+
 You are auditing JobWatch's auto-apply: the applications it sent in the last 24 hours. Goal: every answer
 right, decided by rules from the person's Profile and resume wherever an answer is knowable, the AI only
 for prose. Find what went wrong, fix the cause in code with tests, ship it, and write a report.

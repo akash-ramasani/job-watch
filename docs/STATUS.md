@@ -4,6 +4,16 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **JobWatch runs on AWS since Dec 28, 06:30 UTC (Dec 27, 10:30 PM Pacific).** The switch was run at the owner's
+  word (`docs/aws-switch.md`, "The switch as run"): Firebase's four schedules are paused (not removed), 115,918
+  documents copied and read back identical, AWS live (`live: true` in `infra/lib/config.ts`), the production site
+  built for AWS (`NEXT_PUBLIC_BACKEND=aws` on Vercel), extension 1.12.191 and the scripts set to AWS. First sync on
+  AWS: 44 s, triggers and scoring working, no alarm. **Waiting on the owner:** a new password ("Forgot password?" on
+  the site; the same for the other two people), reloading the extension, then Start. **Open:** one application
+  watched end to end on AWS; a check of Firestore for writes after 06:20:48 UTC; `brew install --cask
+  session-manager-plugin` so the scripts and the 3 AM audit reach the database (the audit's prompt now says to stop
+  and report if they cannot); the MCP server; removing Firebase when the owner says so. Going back:
+  `docs/aws-switch.md`.
 - **AWS: everything is built except the switch itself, Dec 27** (`docs/aws-switch.md` has what is ready, what is
   not checked yet, and the switch step by step). Firebase still runs JobWatch. Added since the entry below: the
   website on AWS behind `NEXT_PUBLIC_BACKEND=aws` (`src/aws/*` answers every `firebase/*` import; Cognito sign-in;
