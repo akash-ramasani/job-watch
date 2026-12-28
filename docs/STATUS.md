@@ -4,6 +4,27 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **46 feeds added from sf-startups-map.vercel.app (Dec 28, 23:44 UTC; the owner asked).** The site lists 796
+  San Francisco startups (its data is `data/startups.json` and `data/details.json`); 244 are hiring. Boards
+  found three ways: named in the site's own job links (71 companies), linked from a company's own careers page
+  or website (4), and the company's name tried on Ashby, Greenhouse and Lever (59 boards answered; kept only
+  when the board states the company's own website: 12, plus Kana, whose Greenhouse board is named "Kana.ai").
+  Of 109 candidates JobWatch already followed 48. **Added 46:** 43 Ashby, 1 Greenhouse (Kana), 1 Lever (Humble),
+  1 Breezy (Treeline), written with `addedBy: "discover"` through `/db/write`. **Not added:** 2 Rippling boards
+  (Feltsense, Different; the server cannot read Rippling), 43 same-named boards that belong to another company
+  or could not be tied to the startup (for example "Harbor" is an animal hospital, "Elite" a physical therapy
+  chain), and the 125 companies whose jobs are only on Y Combinator's job pages, plus Notion, Gusto, Dover and
+  Wellfound pages: JobWatch has no reader for those. Litmus (`litmushiring`) and Hopper (`hopper-inference`)
+  were added although feeds named "Litmus" and "Hopper" exist: those are other companies (litmus.io,
+  hopper.com). **Checked:** the next run read 5,324 feeds (5,278 before), run time unchanged at 43 s, no failed
+  read among the new feeds. **What a new feed brings in:** only postings published from now on (Ashby and
+  Greenhouse keep what changed in the last 20 minutes; Lever and Breezy keep today's on the first read). The
+  253 postings already open on these boards were not saved, except 2 from Treeline: 7 are from the last 3 days,
+  4 from 4 to 7 days, 44 from 8 to 30 days, 198 older. **Not done:** a catch-up of those open postings
+  (`scripts/harvest-week.mjs` needs the tunnel, so `session-manager-plugin`; and it would score and auto-apply,
+  so it waits for the owner's OK). The list with every decision is `private/discovered-feeds-2026-12-28-sf-startups-map.csv`
+  (git-ignored).
+
 - **Health check, Dec 28 at 22:30 UTC (the first full day on AWS).** 26 applications submitted since the move
   (11 Ashby, 8 Greenhouse, 7 Workday), every one on the first try, none failed. Median form today: Ashby 29 s,
   Greenhouse 41 s, Workday 267 s. Published to submitted, median: Ashby 2.1 min, Greenhouse 2.0 min; "seen" for
