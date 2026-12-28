@@ -46,7 +46,8 @@ const kinds = Object.keys(handlers);
 let inHand = 0;
 async function pump() {
   while (!stopping && inHand < POOL) {
-    const task = await claim(db, kinds).catch((e) => { log("worker.claim-error", { error: e.message }); return null; });
+    // Held for 15 minutes: a trigger (scoring a batch of jobs) may run for 9, and a task must never be taken twice.
+    const task = await claim(db, kinds, { lockMs: 15 * 60 * 1000 }).catch((e) => { log("worker.claim-error", { error: e.message }); return null; });
     if (!task) return;
     inHand++;
     (async () => {
@@ -56,8 +57,10 @@ async function pump() {
         await done(db, task, result);
         log("task.done", { id: Number(task.id), kind: task.kind, key: task.key, ms: Math.round(performance.now() - t0) });
       } catch (e) {
-        await failed(db, task, e).catch(() => {});
-        log("task.failed", { id: Number(task.id), kind: task.kind, key: task.key, attempts: task.attempts, error: e.message });
+        // A document trigger runs once, as it did on Firebase (no retry): a failed one is logged and dropped.
+        if (task.kind === "trigger") await done(db, task, { failed: e.message }).catch(() => {});
+        else await failed(db, task, e).catch(() => {});
+        log("task.failed", { id: Number(task.id), kind: task.kind, key: task.key, fn: task.payload?.fn, attempts: task.attempts, error: e.message });
       } finally {
         inHand--;
         setImmediate(pump);

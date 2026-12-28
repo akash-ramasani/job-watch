@@ -11,9 +11,10 @@ export const cfg = {
   siteOrigins: ["https://jobwatch.akashramasani.com"],
   repo: "akash-ramasani/job-watch",
 
-  // While the application is being moved. Before the shadow run: "c7g.xlarge" and "t4g.medium".
-  serverSize: "t4g.small",
-  dbSize: "t4g.micro",
+  // The sizes past which more money buys no more speed (docs/aws-migration-plan.md, section 12). Raised from
+  // "t4g.small" and "t4g.micro" for the switch on 2026-12-27.
+  serverSize: "c7g.xlarge",
+  dbSize: "t4g.medium",
 
   serverDiskGb: 30,
   dbStorageGb: 20,
