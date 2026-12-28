@@ -4,6 +4,18 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Page speed on AWS, measured before remodelling anything, Dec 28** (the owner asked for "proper database
+  tables" to make Jobs and Applications quick). What the pages cost was not the tables: every signed-in page pulled
+  3.9 MB of JSON over the WebSocket (the Applications list 3.2 MB in 89 day-documents, `recentJobs` 329 KB,
+  `myJobScores` 388 KB), uncompressed, and every application event sent the whole 3.2 MB list again to every open
+  tab (the live hub re-sent a query's full result). Fixed: the socket is compressed (3,922 KB arrives as 660 KB, in
+  434 ms instead of 1,205 ms from the owner's laptop), and a query's result goes whole once and then as the changed
+  documents only (`delta` in `server/lib/data-api.mjs` and `src/aws/core.ts`; a page loaded before the change still
+  gets whole results). The database itself is not the slow part at the final sizes: `applicationCounts` 87 ms,
+  `getAutoApplyQueue` 842 ms of which 206 ms is the database (13 reads of the large summary documents).
+  **Not done:** real typed tables with the pages asking for 50 rows. That means rewriting how the two largest pages
+  and the functions get their data (the summary documents `allJobs`, `myJobScores`, `applicationIndex` go away);
+  after the fix above it would save a few hundred milliseconds on first load. The owner decides whether to do it.
 - **"Copy code" in the code email, and the health page after the switch, Dec 28** (the owner asked). An email
   cannot run a script, so the button is a link to `/forgot-password#code=…` (after the `#`: never sent to a server);
   the page copies the code, fills it in and removes it from the address. In the browser that asked for the code it
