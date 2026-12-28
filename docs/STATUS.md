@@ -9,9 +9,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   found three ways: named in the site's own job links (71 companies), linked from a company's own careers page
   or website (4), and the company's name tried on Ashby, Greenhouse and Lever (59 boards answered; kept only
   when the board states the company's own website: 12, plus Kana, whose Greenhouse board is named "Kana.ai").
-  Of 109 candidates JobWatch already followed 48. **Added 46:** 43 Ashby, 1 Greenhouse (Kana), 1 Lever (Humble),
+  JobWatch already followed 41 of these companies. **Added 46:** 43 Ashby, 1 Greenhouse (Kana), 1 Lever (Humble),
   1 Breezy (Treeline), written with `addedBy: "discover"` through `/db/write`. **Not added:** 2 Rippling boards
-  (Feltsense, Different; the server cannot read Rippling), 43 same-named boards that belong to another company
+  (Feltsense, Different; the server cannot read Rippling), 45 same-named boards that belong to another company
   or could not be tied to the startup (for example "Harbor" is an animal hospital, "Elite" a physical therapy
   chain), and the 125 companies whose jobs are only on Y Combinator's job pages, plus Notion, Gusto, Dover and
   Wellfound pages: JobWatch has no reader for those. Litmus (`litmushiring`) and Hopper (`hopper-inference`)
