@@ -75,6 +75,11 @@ export class BoxStack extends cdk.Stack {
         `PARAM_PREFIX=${paramPrefix}`,
         `COGNITO_POOL_ID=${props.pool.userPoolId}`,
         `COGNITO_WEB_CLIENT_ID=${props.webClient.userPoolClientId}`,
+        `SCHEDULES=${cfg.live ? "on" : "off"}`,
+        `TRIGGERS=${cfg.live ? "on" : "off"}`,
+        `PUSH=${cfg.live ? "on" : "off"}`,
+        // The HTTP functions answer these origins only (functions/index.js CORS_ORIGINS reads this).
+        `ALLOWED_ORIGINS=${[...cfg.siteOrigins, "https://greenhouse-jobs-scrapper.web.app", "https://greenhouse-jobs-scrapper.firebaseapp.com", "https://greenhouse-jobs-scrapper.vercel.app", ...cfg.previewOrigins].join(",")}`,
         "",
       ].join("\n"),
     });

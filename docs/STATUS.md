@@ -4,6 +4,18 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **AWS: everything is built except the switch itself, Dec 27** (`docs/aws-switch.md` has what is ready, what is
+  not checked yet, and the switch step by step). Firebase still runs JobWatch. Added since the entry below: the
+  website on AWS behind `NEXT_PUBLIC_BACKEND=aws` (`src/aws/*` answers every `firebase/*` import; Cognito sign-in;
+  the access rules as tested code in `server/lib/rules.mjs`; live updates over the WebSocket), the extension's AWS
+  branch (`BACKEND` in `extension/background.js`, still "firebase"; extension 1.12.190), the worker's expiry of old
+  jobs, the scripts' way in (`scripts/aws/tunnel.sh`, `JOBWATCH_BACKEND=aws`), the way back
+  (`server/compat/export-changed.mjs`, `scripts/aws/import-to-firestore.mjs`), three Cognito accounts with random
+  passwords. Checked live: `server/test/e2e-site.mjs` (9 steps) and `server/test/e2e-extension.mjs` (5 steps) pass
+  against the API; all seven signed-in pages load in Chrome on the AWS build; 57 feeds of 29 board types read from
+  the AWS address. **The switch waits for the owner** (it signs everyone out; each person sets a new password from
+  an emailed code; he reloads the extension). An idea that was refused and dropped: an admin SQL endpoint on the
+  public API for the scripts; they use a Session Manager tunnel instead.
 - **Moving everything to AWS, Dec 27 (in progress; Firebase still runs everything).** The owner asked for the whole
   move. Changed approach, recorded at the top of `docs/aws-migration-plan.md`: the functions move unchanged on a
   layer that gives them Firestore's API on PostgreSQL (`server/compat/`), and the tables are remodelled after the

@@ -17,6 +17,11 @@ export const cfg = {
 
   serverDiskGb: 30,
   dbStorageGb: 20,
+  // false until the switch: AWS then reads no boards, runs no triggers and sends no pushes (Firebase is doing
+  // that work, and it must not be done twice). The switch sets it true (docs/aws-switch.md).
+  live: false,
+  // Where the site may be served from besides its own address: the AWS-mode preview on Vercel.
+  previewOrigins: ["https://jobwatch-on-aws.vercel.app"],
   budgetUsd: 220, // a tripwire, not a limit
   logDays: 14,
 } as const;

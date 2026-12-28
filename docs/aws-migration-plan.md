@@ -33,10 +33,10 @@ SQL before anything could move (Phase 1 and 2 below) was most of the 4 to 5 week
 | Functions served from AWS | Done: 37 functions load; callables and HTTP functions answer at `https://api.jobwatch.akashramasani.com/<name>`; schedules and triggers are built and **switched off** |
 | Rehearsal copy | Done: 116,239 documents (25 collections) in 92 s, identical on read-back; 5,673 files to S3 |
 | The real code on the copy | Works: `applicationCounts`, `getAutoApplyQueue`, `getAdminUsersList`; a full Greenhouse application computed for a live posting (38 fields, 32 answered, 10 s); a tailored resume PDF made (20 s, the AI's time) |
-| The website on AWS | **Not started.** It reads and writes Firestore from the browser (45 listeners, about 85 reads and writes) and signs in with Firebase Auth: it needs a data API with the access rules of `firestore.rules`, live updates over the WebSocket, and sign-in on Cognito |
-| The extension on AWS | **Not started.** Its sign-in and its direct Firestore reads move to the API |
-| Scripts, nightly audit, MCP server | **Not started** |
-| Shadow run, then the switch | **Not started.** Until the switch Firebase does all the work; nothing on AWS reads boards, scores or applies |
+| The website on AWS | Built behind `NEXT_PUBLIC_BACKEND=aws` (`src/aws/*`); all seven signed-in pages load in Chrome on the copy; saving from the pages not yet tried in a browser |
+| The extension on AWS | Built behind `BACKEND` in `extension/background.js`; its AWS code passes against the live API; not yet run in Chrome |
+| Scripts, nightly audit, MCP server | Scripts: `JOBWATCH_BACKEND=aws` through `scripts/aws/tunnel.sh` (not run yet: needs the Session Manager plugin). The audit prompt and the MCP server change with the switch |
+| The switch | **Waits for the owner**: `docs/aws-switch.md` |
 
 Numbers marked "measured" were read from the code and the live project on the date given. AWS prices are from
 memory and are marked "to verify"; Phase 0 checks them in the AWS calculator before anything depends on them.
