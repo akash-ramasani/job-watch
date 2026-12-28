@@ -48,6 +48,14 @@ export class CiStack extends cdk.Stack {
       resources: ["*"],
     }));
 
+    // The image is built on Amazon's public copy of the Node.js base image. Signed-in pulls are not held to the
+    // small anonymous allowance GitHub's shared runners exhaust ("toomanyrequests", 2026-12-27).
+    role.addToPolicy(new iam.PolicyStatement({
+      sid: "SignInToThePublicRegistry",
+      actions: ["ecr-public:GetAuthorizationToken", "sts:GetServiceBearerToken"],
+      resources: ["*"],
+    }));
+
     new cdk.CfnOutput(this, "DeployRole", { value: role.roleArn, description: "GitHub repository variable AWS_DEPLOY_ROLE" });
   }
 }
