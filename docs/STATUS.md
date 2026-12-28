@@ -4,6 +4,21 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Auto-apply on AWS, first day (Dec 28, checked 15:20 UTC).** Running from the owner's Edge on extension
+  1.12.192: four applications submitted since the move (Visa and CACI on Workday, Astra and HUMAN on Ashby), none
+  failed. HUMAN, end to end: published 15:13:13, seen 2 min 54 s later, scored and signalled 3.0 s after that
+  (board read 1.0 s into the run, queued 1.2 s, scored 4.0 s), queue fetched 1.5 s after the signal, form open
+  1.9 s later, filled in 20 s, submitted 7 s later: 3 min 28 s from the board, 33.5 s from seen. Workday takes
+  about 5 min 25 s from the signal, and its form started 25 s (Visa) and 64 s (CACI) after the signal: not traced
+  yet. Edge refuses web push ("Registration failed - permission denied"), so the extension reads the signal every
+  second, which is what gave the 1.5 s. Nine signals named ten jobs: 4 applied; 3 were postings already applied
+  to in November that the board edited (Reddit, Pathward, Exiger SET); 2 were JPMorgan Chase, which the owner hid
+  on the Jobs page; 1 was skipped by the 30-day rule (`STALE_MS`): Exiger "Senior Software Engineer (L4)",
+  scored 93, first published Nov 5, first seen Dec 28, never applied to. **Open:** (a) the owner's word on the
+  30-day rule; (b) no signal or resume head start for a job the queue will skip (hidden company, posting already
+  applied to): 5 of 9 signals woke the extension for nothing; (c) two Workday retries sit at "ready" and are not
+  started: Wolters Kluwer (81, at the front of the queue since 10:04) and Cadence (asked for by the owner Dec 23);
+  (d) the Workday start delay. Chrome's Workday reader reports its rounds (last: 14 of 16 read, 1 new job).
 - **Apply speed, step 2 (seen → scored → handed to the extension), Dec 28** (`e979cf6`). Measured on AWS first:
   the scorer picks a batch up 12 ms after it is queued (it was up to 3 s of a function waking on Firebase) and one
   AI score takes 2.3 s at the median (1.7 to 3.9 s; Haiku with the profile cached). What was left around it, and
