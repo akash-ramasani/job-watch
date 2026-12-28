@@ -3,6 +3,14 @@
 # Both api containers are listed; one runs, except during a deploy. "first" sends everything to the first
 # healthy one, the health check notices within 2 s when the old one starts draining, and a request that meets
 # a closed door is tried on the other for up to 10 s, so a deploy drops nothing.
+{
+	# Only one of the two api containers runs outside a deploy; the health checker would otherwise log
+	# "no such host" for the other one every 2 seconds.
+	log {
+		exclude http.handlers.reverse_proxy.health_checker.active
+	}
+}
+
 (api) {
 	reverse_proxy api-a:8080 api-b:8080 {
 		lb_policy first

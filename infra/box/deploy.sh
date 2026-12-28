@@ -12,6 +12,9 @@ cd /opt/jobwatch
 
 aws ssm get-parameter --region "$REGION" --name /jobwatch/prod/config/env --query Parameter.Value --output text > app.env.new
 mv app.env.new app.env
+# A Caddyfile that does not parse stops the deploy here, before anything on the server has changed.
+docker run --rm -v /opt/jobwatch/box/Caddyfile:/etc/caddy/Caddyfile:ro public.ecr.aws/docker/library/caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>caddy-validate.log \
+  || { echo "the new Caddyfile is not valid; nothing was changed"; tail -5 caddy-validate.log; exit 1; }
 cp box/compose.yml compose.yml
 caddy_changed=1; cmp -s box/Caddyfile Caddyfile && caddy_changed=0
 # Written in place: the running caddy container has this very file mounted.
