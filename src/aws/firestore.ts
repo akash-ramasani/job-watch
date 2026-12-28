@@ -94,7 +94,8 @@ export class QuerySnapshot<T = DocumentData> {
     this.docs.forEach((d, i) => {
       const was = old.get(d.ref.path);
       if (!was) out.push({ type: "added", doc: d, oldIndex: -1, newIndex: i });
-      else if (was.w.updateTime !== d._wire.updateTime || JSON.stringify(was.w.data) !== JSON.stringify(d._wire.data)) out.push({ type: "modified", doc: d, oldIndex: was.i, newIndex: i });
+      // An unchanged document is the very object it was (core.ts keeps it), so nothing has to be compared field by field.
+      else if (was.w !== d._wire && (was.w.updateTime !== d._wire.updateTime || JSON.stringify(was.w.data) !== JSON.stringify(d._wire.data))) out.push({ type: "modified", doc: d, oldIndex: was.i, newIndex: i });
     });
     return out;
   }

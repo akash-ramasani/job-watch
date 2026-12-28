@@ -91,7 +91,11 @@ export function dataApi(db) {
  * the other api container reach every socket.
  *   -> { t: "auth", token }                      <- { t: "ready", uid }
  *   -> { t: "sub", id, doc: path }               <- { t: "snap", id, doc }
- *   -> { t: "sub", id, query: {...} }            <- { t: "snap", id, docs }
+ *   -> { t: "sub", id, query: {...} }            <- { t: "snap", id, docs }  the whole result, once
+ *                                                <- { t: "delta", id, set: [docs], del: [paths], order? }  afterwards:
+ *                                                   only the documents that changed (measured 2026-12-28: the
+ *                                                   Applications page's list is 3.2 MB, and every application
+ *                                                   event sent all of it again to every open tab)
  *   -> { t: "unsub", id }                        <- { t: "err", id, code }
  */
 export class LiveHub {
@@ -117,7 +121,12 @@ export class LiveHub {
     if (m.t === "unsub") { const sub = s.subs.get(m.id); if (sub) { clearTimeout(sub.timer); s.subs.delete(m.id); } return; }
     if (m.t === "sub") {
       if (s.subs.size >= 200 || m.id == null) return this.send(s, { t: "err", id: m.id, code: "invalid-argument" });
-      const sub = m.doc ? { id: m.id, doc: clean(m.doc), last: null, timer: null } : { id: m.id, query: m.query, parent: clean(m.query?.parent), last: null, timer: null };
+      const q = m.query || {};
+      const sub = m.doc ? { id: m.id, doc: clean(m.doc), last: null, timer: null }
+        // `whole`: every document of the collection in id order, so a changed document can be fetched by itself.
+        : { id: m.id, query: q, parent: clean(q.parent), sent: null, order: null, pending: new Set(), timer: null, whole: !(q.filters?.length) && !(q.orders?.length) && q.limit == null,
+          // A page loaded before 2026-12-28 does not know "delta" and does not ask for it: it gets whole results.
+          delta: m.delta === true };
       s.subs.set(m.id, sub);
       return this.run(s, sub);
     }
@@ -126,11 +135,44 @@ export class LiveHub {
     try {
       // A sign-in that has run out stops getting data; the client signs in again with a fresh token.
       const auth = s.auth && (!s.auth.exp || s.auth.exp * 1000 > Date.now() - 300000) ? s.auth : null;
-      const out = sub.doc ? { t: "snap", id: sub.id, doc: (await this.api.getDocs(auth, [sub.doc]))[0] } : { t: "snap", id: sub.id, docs: await this.api.runQuery(auth, sub.query) };
-      const text = JSON.stringify(out);
-      if (text === sub.last) return; // nothing this subscription sees has changed
-      sub.last = text;
-      if (s.subs.get(sub.id) === sub && s.ws.readyState === 1) s.ws.send(text);
+      const mine = () => s.subs.get(sub.id) === sub && s.ws.readyState === 1;
+      if (sub.doc) {
+        const text = JSON.stringify({ t: "snap", id: sub.id, doc: (await this.api.getDocs(auth, [sub.doc]))[0] });
+        if (text === sub.last) return; // nothing this subscription sees has changed
+        sub.last = text;
+        if (mine()) s.ws.send(text);
+        return;
+      }
+      const sig = (d) => `${d.updateTime}:${d.exists ? JSON.stringify(d.data).length : -1}`;
+      const changed = [...sub.pending]; sub.pending.clear();
+      if (sub.delta && sub.sent && sub.whole && changed.length && changed.length <= 100) {
+        // Only the documents that were written are read again.
+        const set = [], del = [];
+        for (const d of await this.api.getDocs(auth, changed)) {
+          if (!d.exists) { if (sub.sent.delete(d.path)) del.push(d.path); }
+          else if (sub.sent.get(d.path) !== sig(d)) { sub.sent.set(d.path, sig(d)); set.push(d); }
+        }
+        if (!set.length && !del.length) return;
+        const order = [...sub.sent.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // id order, as the query gives it
+        const moved = order.length !== sub.order.length || order.some((p, i) => p !== sub.order[i]);
+        sub.order = order;
+        if (mine()) s.ws.send(JSON.stringify({ t: "delta", id: sub.id, set, del, ...(moved ? { order } : {}) }));
+        return;
+      }
+      const docs = await this.api.runQuery(auth, sub.query);
+      const now = new Map(docs.map((d) => [d.path, sig(d)]));
+      const order = docs.map((d) => d.path);
+      if (!sub.sent) {
+        sub.sent = now; sub.order = order;
+        if (mine()) s.ws.send(JSON.stringify({ t: "snap", id: sub.id, docs }));
+        return;
+      }
+      const set = docs.filter((d) => sub.sent.get(d.path) !== now.get(d.path));
+      const del = [...sub.sent.keys()].filter((p) => !now.has(p));
+      const moved = order.length !== sub.order.length || order.some((p, i) => p !== sub.order[i]);
+      sub.sent = now; sub.order = order;
+      if (!set.length && !del.length && !moved) return;
+      if (mine()) s.ws.send(JSON.stringify(sub.delta ? { t: "delta", id: sub.id, set, del, ...(moved ? { order } : {}) } : { t: "snap", id: sub.id, docs }));
     } catch (e) {
       if (s.subs.get(sub.id) === sub) s.subs.delete(sub.id); // a refused subscription is over; the client may ask again
       this.send(s, { t: "err", id: sub.id, code: e instanceof Denied ? "permission-denied" : e.code === "invalid-argument" ? "invalid-argument" : "internal" });
@@ -141,6 +183,7 @@ export class LiveHub {
     const parent = path.slice(0, path.lastIndexOf("/"));
     for (const s of this.sockets) for (const sub of s.subs.values()) {
       if (sub.doc ? sub.doc !== path : sub.parent !== parent) continue;
+      if (!sub.doc) sub.pending.add(path);
       if (sub.timer) continue; // several writes in a moment are one refresh
       sub.timer = setTimeout(() => { sub.timer = null; this.run(s, sub); }, 60);
     }

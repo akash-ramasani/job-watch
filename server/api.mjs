@@ -173,7 +173,9 @@ server.keepAliveTimeout = 65000;
 // ── WebSocket at /live ───────────────────────────────────────────────────────
 // Phase 5 puts sign-in and topics on it. For now it answers what it is sent, which is what the setup checks
 // and the 24-hour extension test need. A ping every 20 s keeps the line (and an extension's service worker) alive.
-const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+// Compressed: the lists the pages keep live are JSON with the same keys in every row (3.2 MB for the Applications
+// list, about a tenth of that on the wire).
+const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024, perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 6 } } });
 server.on("upgrade", (req, socket, head) => {
   const path = new URL(req.url || "/", "http://x").pathname;
   if (path !== "/live" || draining || wss.clients.size >= 500) { socket.destroy(); return; }

@@ -92,8 +92,30 @@ export function fromWire(v: unknown): unknown {
 // ── Live reads: one WebSocket, every subscription on it, back by itself after a drop ──
 export interface WireDoc { path: string; id: string; exists: boolean; data: Record<string, unknown> | null; createTime: number | null; updateTime: number | null }
 export type LiveSpec = { doc: string } | { query: Record<string, unknown> };
-type LiveMessage = { t: string; id?: number; doc?: WireDoc; docs?: WireDoc[]; code?: string };
-interface Sub { spec: LiveSpec; listeners: Set<(m: LiveMessage) => void>; last: LiveMessage | null }
+type LiveMessage = { t: string; id?: number; doc?: WireDoc; docs?: WireDoc[]; code?: string; set?: WireDoc[]; del?: string[]; order?: string[] };
+interface Sub { spec: LiveSpec; listeners: Set<(m: LiveMessage) => void>; last: LiveMessage | null; docs: Map<string, WireDoc> | null; order: string[] }
+
+/**
+ * A query's result arrives whole once ("snap"), then as changes ("delta": the documents that changed, the paths
+ * that went, and the new order when it moved). The result is kept here and listeners always get it whole; a
+ * document that did not change is the same object as before, which is how firestore.ts tells what changed.
+ */
+function applyQueryMessage(s: Sub, m: LiveMessage): LiveMessage | null {
+  if (m.t === "snap" && m.docs) {
+    s.docs = new Map(m.docs.map((d) => [d.path, d]));
+    s.order = m.docs.map((d) => d.path);
+    return m;
+  }
+  if (m.t !== "delta" || !s.docs) return null;
+  for (const p of m.del || []) s.docs.delete(p);
+  for (const d of m.set || []) s.docs.set(d.path, d);
+  if (m.order) s.order = m.order;
+  else {
+    const known = new Set(s.order);
+    s.order = [...s.order.filter((p) => s.docs!.has(p)), ...(m.set || []).map((d) => d.path).filter((p) => !known.has(p))];
+  }
+  return { t: "snap", id: m.id, docs: s.order.map((p) => s.docs!.get(p)).filter((d): d is WireDoc => !!d) };
+}
 
 const subs = new Map<number, Sub>();
 const byKey = new Map<string, number>();
@@ -114,14 +136,17 @@ function open() {
     if (m.t === "ready" || (m.t === "err" && m.id == null)) {
       // Signed in (or told we are not): every subscription is asked for again, so nothing is stale after a drop.
       ready = true; retry = 0;
-      for (const [id, s] of subs) sendRaw({ t: "sub", id, ...s.spec });
+      for (const [id, s] of subs) sendRaw({ t: "sub", id, delta: true, ...s.spec });
       return;
     }
     if (m.id == null) return;
     const s = subs.get(m.id);
     if (!s) return;
-    if (m.t === "snap") s.last = m;
-    for (const fn of [...s.listeners]) fn(m);
+    let out: LiveMessage | null = m;
+    if ("query" in s.spec && (m.t === "snap" || m.t === "delta")) out = applyQueryMessage(s, m);
+    if (!out) return;
+    if (out.t === "snap") s.last = out;
+    for (const fn of [...s.listeners]) fn(out);
   };
   sock.onclose = () => {
     opening = false; ready = false;
@@ -146,8 +171,8 @@ export function subscribe(spec: LiveSpec, onMessage: (m: LiveMessage) => void): 
   if (id === undefined) {
     id = nextId++;
     byKey.set(key, id);
-    subs.set(id, { spec, listeners: new Set(), last: null });
-    if (ready) sendRaw({ t: "sub", id, ...spec }); else open();
+    subs.set(id, { spec, listeners: new Set(), last: null, docs: null, order: [] });
+    if (ready) sendRaw({ t: "sub", id, delta: true, ...spec }); else open();
   }
   const s = subs.get(id)!;
   s.listeners.add(onMessage);

@@ -78,7 +78,7 @@ try {
   await until((m) => m.t === "ready" && m.uid === uid);
   ws.send(JSON.stringify({ t: "sub", id: 1, doc: `users/${uid}` }));
   ws.send(JSON.stringify({ t: "sub", id: 2, doc: `users/${ADMIN}` }));
-  ws.send(JSON.stringify({ t: "sub", id: 3, query: { parent: `users/${uid}/settings` } }));
+  ws.send(JSON.stringify({ t: "sub", id: 3, delta: true, query: { parent: `users/${uid}/settings` } }));
   assert.equal((await until((m) => m.t === "snap" && m.id === 1)).doc.data.fullName, "E2E Test");
   assert.equal((await until((m) => m.id === 2)).code, "permission-denied");
   assert.deepEqual((await until((m) => m.t === "snap" && m.id === 3)).docs, []);
@@ -87,7 +87,7 @@ try {
   await call("/db/write", { ops: [{ type: "update", path: `users/${uid}`, data: { fullName: "E2E Changed" } }, { type: "set", path: `users/${uid}/settings/preferences`, data: { theme: "light" } }] }, token);
   assert.equal((await until((m) => m.t === "snap" && m.id === 1)).doc.data.fullName, "E2E Changed");
   const live = Date.now() - w0;
-  assert.deepEqual((await until((m) => m.t === "snap" && m.id === 3)).docs.map((d) => d.id), ["preferences"]);
+  assert.deepEqual((await until((m) => m.t === "delta" && m.id === 3)).set.map((d) => d.id), ["preferences"]); // a query gets only what changed
   ws.close();
   step("a live read gets the document at once and the change when it is written; another person's is refused", `write to screen ${live} ms`);
 

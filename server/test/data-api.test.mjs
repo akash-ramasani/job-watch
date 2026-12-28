@@ -121,7 +121,7 @@ test("live reads: the first result at once, a new one when a covered document ch
 
   await say({ t: "sub", id: 2, doc: "users/me/applications/a1" });
   assert.equal(got.pop().doc.data.company, "Acme");
-  await say({ t: "sub", id: 3, query: { parent: "users/me/applications", orders: [{ field: "at", dir: "desc" }] } });
+  await say({ t: "sub", id: 3, delta: true, query: { parent: "users/me/applications", orders: [{ field: "at", dir: "desc" }] } });
   assert.deepEqual(got.pop().docs.map((d) => d.id), ["a2", "a1"]);
   await say({ t: "sub", id: 4, query: { parent: "users/other/applications" } });
   assert.deepEqual(got.pop(), { t: "err", id: 4, code: "permission-denied" });
@@ -133,6 +133,9 @@ test("live reads: the first result at once, a new one when a covered document ch
   await settle();
   assert.deepEqual(got.map((m) => m.id).sort(), [2, 3]);
   assert.equal(got.find((m) => m.id === 2).doc.data.company, "Acme Inc");
+  // The query gets only the document that changed, not its whole result again.
+  const d3 = got.find((m) => m.id === 3);
+  assert.deepEqual([d3.t, d3.set.map((d) => [d.id, d.data.company]), d3.del, d3.order], ["delta", [["a1", "Acme Inc"]], [], undefined]);
   got.length = 0;
 
   // A change elsewhere, or one that changes nothing this subscription sees: silence.
@@ -144,7 +147,26 @@ test("live reads: the first result at once, a new one when a covered document ch
   await db.doc("users/me/applications/a3").set({ status: "ready", at: Timestamp.fromMillis(3000) });
   hub.changed("users/me/applications/a3");
   await settle();
-  assert.deepEqual(got.map((m) => [m.id, m.docs?.map((d) => d.id)]), [[3, ["a3", "a2", "a1"]]]);
+  assert.deepEqual(got.map((m) => [m.id, m.t, m.set.map((d) => d.id), m.order.map((p) => p.split("/").pop())]), [[3, "delta", ["a3"], ["a3", "a2", "a1"]]], "a new document comes alone, with the new order");
+  got.length = 0;
+  // A whole collection (no filter, order or limit), as the Applications page keeps: the written document is read by itself.
+  await say({ t: "sub", id: 5, delta: true, query: { parent: "users/me/applications" } });
+  await say({ t: "sub", id: 6, query: { parent: "users/me/applications" } }); // a page from before deltas: whole results
+  assert.deepEqual(got.pop().docs.map((d) => d.id), ["a1", "a2", "a3"]);
+  got.length = 0;
+  await db.doc("users/me/applications/a2").update({ company: "Beta LLC" });
+  await db.doc("users/me/applications/a0").set({ status: "ready" });
+  hub.changed("users/me/applications/a2"); hub.changed("users/me/applications/a0");
+  await settle();
+  const whole = got.find((m) => m.id === 5);
+  assert.deepEqual([whole.t, whole.set.map((d) => d.id).sort(), whole.del, whole.order.map((p) => p.split("/").pop())], ["delta", ["a0", "a2"], [], ["a0", "a1", "a2", "a3"]]);
+  got.length = 0;
+  await db.doc("users/me/applications/a0").delete();
+  hub.changed("users/me/applications/a0");
+  await settle();
+  assert.deepEqual(got.filter((m) => m.id === 5).map((m) => [m.t, m.set.length, m.del.map((p) => p.split("/").pop())]), [["delta", 0, ["a0"]]]);
+  assert.deepEqual(got.filter((m) => m.id === 6).map((m) => [m.t, m.docs.map((d) => d.id)]), [["snap", ["a1", "a2", "a3"]]], "the older page got the whole result again");
+  await say({ t: "unsub", id: 5 }); await say({ t: "unsub", id: 6 });
   got.length = 0;
   await say({ t: "unsub", id: 3 });
   await db.doc("users/me/applications/a3").delete();
