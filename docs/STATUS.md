@@ -19,7 +19,7 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   not traced). **Still unstarted:** the Wolters Kluwer retry (stopped Dec 23 on "My Information: Save and
   Continue did not move on"). Cadence was dismissed by the 7-day expiry at 20:36. The queue lists these four
   items (Verkada twice, as a retry and as backlog) and starts none of them. **Not done:** stop re-reading the
-  61 boards that have failed every read since before the move (they are 85% of the error lines).
+  61 boards that have failed every read since before the move (they are 88% of the error lines).
 
 - **Where the time goes, Dec 7 to 28 (measured Dec 28 from every submitted auto-apply record in
   `applicationRecords/` on S3: 330 Ashby, 421 Greenhouse, 331 Workday; each record's entries carry a time, so a
