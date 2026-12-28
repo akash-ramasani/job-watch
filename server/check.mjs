@@ -21,7 +21,7 @@ const ms = (t0) => Math.round((performance.now() - t0) * 10) / 10;
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 async function check(name, fn) {
   const t0 = performance.now();
-  try { out.checks[name] = { ok: true, ms: ms(t0), ...(await fn()) }; }
+  try { const got = await fn(); out.checks[name] = { ok: true, ms: ms(t0), ...got }; }
   catch (e) { out.checks[name] = { ok: false, ms: ms(t0), error: e.message }; }
 }
 
