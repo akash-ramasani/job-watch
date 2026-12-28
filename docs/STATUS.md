@@ -4,6 +4,23 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Health check, Dec 28 at 22:30 UTC (the first full day on AWS).** 26 applications submitted since the move
+  (11 Ashby, 8 Greenhouse, 7 Workday), every one on the first try, none failed. Median form today: Ashby 29 s,
+  Greenhouse 41 s, Workday 267 s. Published to submitted, median: Ashby 2.1 min, Greenhouse 2.0 min; "seen" for
+  Greenhouse is now 1.2 min median and 4.6 for the slowest tenth (it was 2.4 to 3.5 and 12 to 18 in the two weeks
+  before the step-1 changes). Server: every alarm OK, box CPU 4% average, database CPU 5% with 17.8 of 20 GB
+  free, sync runs 43 s median (longest 47), Greenhouse budget 797 per two minutes with a ceiling of 938 and no
+  refused run in the last 239. The API logged no errors in 12 hours. The worker logged 31,180 "Feed failed"
+  lines in 12 hours, all from boards already listed below as unreadable from the server (Rippling 15 boards,
+  iCIMS 29, governmentjobs.com 17, PeopleAdmin 14, ApplicantPro 15) plus occasional timeouts (Lever 66 boards
+  and Ashby 226 boards, about 1% of their reads). **Waiting on a person:** Verkada "Backend Engineer - Intercom"
+  (Greenhouse, score 86; the form requires an undergraduate transcript file, tried 3 times), Citizens "Sr Data
+  Engineer" (Oracle, score 60; Submit refused twice, Oracle said fields need fixing but the record lists none;
+  not traced). **Still unstarted:** the Wolters Kluwer retry (stopped Dec 23 on "My Information: Save and
+  Continue did not move on"). Cadence was dismissed by the 7-day expiry at 20:36. The queue lists these four
+  items (Verkada twice, as a retry and as backlog) and starts none of them. **Not done:** stop re-reading the
+  61 boards that have failed every read since before the move (they are 85% of the error lines).
+
 - **Where the time goes, Dec 7 to 28 (measured Dec 28 from every submitted auto-apply record in
   `applicationRecords/` on S3: 330 Ashby, 421 Greenhouse, 331 Workday; each record's entries carry a time, so a
   form splits into its parts).** Median form, by week (Dec 7-13, 14-20, 21-27): Ashby 58, 45, 38 s; Greenhouse 90,
