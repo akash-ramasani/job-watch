@@ -23,8 +23,10 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
     boards are back to 720 first reads a run). Greenhouse's remembered ceiling (352 per 2 minutes, learned on
     Google's shared addresses) was cleared at 09:14 UTC (`ceil: 0` in `system/hostBudget/hosts/greenhouse`) so the
     budget finds the limit from the server's own address: it grows 25 boards a run until a refusal, which rests
-    the host 5 minutes and settles the budget at 85% of that level. Within 10 minutes it passed 250 boards a
-    minute (from 150) with nothing refused; where it settles is in that document (`budget`, `ceil`).
+    the host 5 minutes and settles the budget at 85% of that level. By 09:35 UTC it was at 400 boards a minute
+    (from 150) with nothing refused, on its way to the configured top of 500 a minute (`HOSTS.greenhouse.max`,
+    1,000 per 2 minutes); where it settles is in that document (`budget`, `ceil`). **Look again after a working
+    day:** a refusal in busy hours would show as `ceil` set and `last.refused`.
   - **Workday from the server** (`syncPipeline.cjs` "Workday from the server", `f6467b9`). The server's "429" from
     Workday is not a rate limit: it is Cloudflare's bot check (`cf-mitigated: challenge`) on a company's site, from
     the first request. It is not worked around. But it is per company, not everywhere: wd12, wd108 and some of
@@ -33,7 +35,10 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
     the check is tried again after 7 days; marks `s`/`b`/`t` in `syncState/workday`). The rest stay with Chrome
     (`workdayReader`), whose plan leaves out what the server reads. Extension 1.12.192: Chrome's rounds are every
     minute instead of every 5, at the same request rate (16 companies a minute), so a busy company is read within
-    a minute or two; each round reports what it did to `system/workdayReader.lastRound`. Before: every Workday
+    a minute or two; each round reports what it did to `system/workdayReader.lastRound`. After the first pass
+    (25 minutes): the server reads 47 of the 508 companies (wd12 and wd108, which are not behind Cloudflare); 453
+    answer it with the bot check, including a few that answered at first and began checking after some minutes of
+    reads. So Workday still depends on the Mac for nine companies in ten. Before: every Workday
     company was read from the Mac only, a median 32 minutes since its last read. **The owner must reload the
     extension** for the one-minute rounds.
   - **Boards that cannot be read from the server at all** (checked from the laptop and the server): Rippling (19,
