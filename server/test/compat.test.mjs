@@ -11,7 +11,7 @@ const { Firestore, Timestamp, FieldValue, FieldPath, encode, decode } = require(
 /** The adapter on an in-memory PostgreSQL (PGlite), with the real migration. */
 export async function memoryDb(opts) {
   const pg = new PGlite();
-  await pg.exec(fs.readFileSync(new URL("../db/migrations/002_docs.sql", import.meta.url), "utf8"));
+  for (const f of ["002_docs.sql", "003_docs_meta.sql"]) await pg.exec(fs.readFileSync(new URL(`../db/migrations/${f}`, import.meta.url), "utf8"));
   const driver = { query: (sql, params) => pg.query(sql, params), tx: (fn) => pg.transaction((tx) => fn((sql, params) => tx.query(sql, params))) };
   return { db: new Firestore(driver, opts), pg };
 }
@@ -46,6 +46,12 @@ test("a range with an order and a list filter, as the assistant's job search ask
   const snap = await col.where("sourceUpdatedTs", ">=", day(15)).orderBy("sourceUpdatedTs", "desc").select("title", "stateCodes").where("stateCodes", "array-contains", "CA").limit(10).get();
   assert.deepEqual(snap.docs.map((d) => [d.id, d.data()]), [["b", { title: "B", stateCodes: ["CA", "NY"] }], ["a", { title: "A", stateCodes: ["CA"] }]]);
   assert.deepEqual((await col.where("status", "in", ["x"]).get()).size, 0);
+  // A field too long for the row's summary is still filtered and selected right.
+  const long = "L".repeat(2000);
+  await col.doc("e").set({ sourceUpdatedTs: day(25), stateCodes: ["CA"], title: long, big: { a: "x".repeat(1000), n: 7 } });
+  assert.deepEqual((await col.where("title", "==", long).select("title").get()).docs.map((d) => [d.id, d.data().title.length]), [["e", 2000]]);
+  assert.deepEqual((await col.where("big.n", "==", 7).get()).docs.map((d) => d.id), ["e"]);
+  assert.deepEqual((await col.orderBy("title", "desc").limit(1).get()).docs.map((d) => d.id), ["e"]);
   const scores = db.collection("users/u/jobScores");
   await scores.doc("1").set({ score: 70 }); await scores.doc("2").set({ score: 90 });
   assert.deepEqual((await scores.where("score", ">=", 60).orderBy("score", "desc").limit(5).get()).docs.map((d) => d.id), ["2", "1"]);

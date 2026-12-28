@@ -23,7 +23,7 @@ test("schedules: every N minutes, and once a day at a local time", () => {
 
 test("functions/index.js loads on this server and its functions answer", { skip: !installed && "functions/node_modules is not installed" }, async () => {
   const pg = new PGlite();
-  for (const f of ["001_setup.sql", "002_docs.sql"]) await pg.exec(fs.readFileSync(new URL(`../db/migrations/${f}`, import.meta.url), "utf8"));
+  for (const f of ["001_setup.sql", "002_docs.sql", "003_docs_meta.sql"]) await pg.exec(fs.readFileSync(new URL(`../db/migrations/${f}`, import.meta.url), "utf8"));
   const driver = { query: (sql, params) => pg.query(sql, params), tx: (fn) => pg.transaction((tx) => fn((sql, params) => tx.query(sql, params))) };
   const app = await loadFunctions(cfg, null, { driver, secrets: { EXT_TOKEN_KEY: "test-key", OPENAI_API_KEY: "sk-test", ANTHROPIC_API_KEY: "sk-ant-test", JW_PUSH_VAPID_PRIVATE: "never-given" } });
   assert.ok(app, "loaded");

@@ -231,7 +231,13 @@ class Query {
     const expr = (field) => {
       if (isId(field)) return null;
       const k = segmentsOf(field).join("\u0000");
-      if (!exprs.has(k)) exprs.set(k, `jsonb_extract_path(data, ${segmentsOf(field).map((s) => `${p(s)}::text`).join(", ")})`);
+      if (!exprs.has(k)) {
+        // The top-level field comes from the row's small `meta` where it fits (migration 003), so a filter does
+        // not read whole documents.
+        const [top, ...rest] = segmentsOf(field);
+        const base = `fs_top(meta, data, ${p(top)}::text)`;
+        exprs.set(k, rest.length ? `jsonb_extract_path(${base}, ${rest.map((s) => `${p(s)}::text`).join(", ")})` : base);
+      }
       return exprs.get(k);
     };
     const key = (field) => { const e = expr(field); return e ? [`fs_rank(${e})`, `coalesce(fs_num(${e}), 0)`, `coalesce(fs_str(${e}), '') collate "C"`] : [`id collate "C"`]; };
@@ -293,7 +299,7 @@ class Query {
     const flat = sel && sel.every((f) => segmentsOf(f).length === 1);
     // select() with only top-level fields is cut down in the database, so a job's long text is not read to list titles.
     const data = !sel ? "data" : !sel.length ? "'{}'::jsonb" : flat
-      ? `(select coalesce(jsonb_object_agg(k, data -> k), '{}'::jsonb) from jsonb_array_elements_text(${p(JSON.stringify(sel.map((f) => segmentsOf(f)[0])))}::jsonb) k where data ? k)` : "data";
+      ? `(select coalesce(jsonb_object_agg(k, fs_top(meta, data, k)), '{}'::jsonb) from jsonb_array_elements_text(${p(JSON.stringify(sel.map((f) => segmentsOf(f)[0])))}::jsonb) k where meta ? k)` : "data";
     const r = await query(`select path, ${data} as data, created_at, updated_at from docs where ${where} order by ${order}${this._q.limit != null ? ` limit ${Math.max(0, this._q.limit | 0)}` : ""}`, params);
     const docs = r.rows.map((row) => {
       if (sel && sel.length && !flat) { const full = decode(row.data); let out = {}; for (const f of sel) { const v = getAt(full, segmentsOf(f)); if (v !== undefined) out = setAt(out, segmentsOf(f), v); } row = { ...row, data: encode(out) }; }
