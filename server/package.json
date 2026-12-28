@@ -5,7 +5,7 @@
   "description": "JobWatch on AWS: the api and worker processes (docs/aws-setup-plan.md). Its own package, so the Cloud Functions package is untouched while both backends run.",
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
     "api": "node api.mjs",
     "worker": "node worker.mjs"
   },
