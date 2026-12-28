@@ -4,6 +4,18 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Moving everything to AWS, Dec 27 (in progress; Firebase still runs everything).** The owner asked for the whole
+  move. Changed approach, recorded at the top of `docs/aws-migration-plan.md`: the functions move unchanged on a
+  layer that gives them Firestore's API on PostgreSQL (`server/compat/`), and the tables are remodelled after the
+  switch. Done and checked: the layer answers 55 recorded steps exactly as real Firestore; `functions/index.js` loads
+  on the AWS server (37 functions) and answers at `https://api.jobwatch.akashramasani.com/<name>`; a rehearsal copy
+  of 116,239 documents read back identical, and 5,673 files are in S3; on that copy the real code returned the
+  owner's application counts and auto-apply queue, computed a full Greenhouse application for a live posting and
+  made a tailored resume PDF. Schedules, triggers and pushes on AWS are **off** (settings `SCHEDULES`, `TRIGGERS`,
+  `PUSH`). **Next, in order:** the website's data API and access rules, live updates, sign-in on Cognito; the
+  extension; the scripts and nightly audit; a shadow run; the switch. Tools: `node server/compat/call.mjs <function>
+  '<json>' --uid <uid>` inside an api container calls a function as a person; `scripts/aws/export-firestore.mjs`,
+  `scripts/aws/copy-storage.mjs` and `server/compat/load.mjs` redo the copy.
 - **API status page, Dec 27:** `https://api.jobwatch.akashramasani.com/health` in a browser is a page in the site's
   own system (`server/lib/status-page.mjs`: Instrument Sans and JetBrains Mono served from the API, the page colour,
   hairline cards, square tags, the header's wordmark): a headline and tag for the overall state, one row each for the

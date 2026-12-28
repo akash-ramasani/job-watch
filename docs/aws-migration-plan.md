@@ -9,6 +9,35 @@ speed comes first; so the sizes below are the ones past which more money buys no
 scales by itself, starts cold, and cannot run a loop or hold a connection. This one is built around the apply path
 and fixed capacity. The data model, the API shape, the repo changes and the night of the switch carry over.
 
+## How the move is being done (changed 2026-12-27, when the owner said "move everything to AWS")
+
+**The functions move as they are; the tables are remodelled afterwards.** Rewriting about 300 database calls into
+SQL before anything could move (Phase 1 and 2 below) was most of the 4 to 5 weeks. Instead:
+
+- `server/compat/firestore.cjs` is Firestore's server API on PostgreSQL: one table, `docs`, a row per document
+  with its fields as jsonb. It is held to Firestore's own behavior by a 55-step script recorded from real
+  Firestore (`server/test/compat-scenario.mjs`, its answers in `server/test/fixtures/firestore-transcript.json`).
+- `server/compat/runtime.cjs` gives `functions/index.js` its `firebase-admin` and `firebase-functions` on that
+  table, S3 and the server's own tokens. The file and everything under `functions/lib` run on AWS **unchanged**,
+  from the same commit that Firebase deploys, so the two backends cannot drift while both exist.
+- Data is copied as documents (`scripts/aws/export-firestore.mjs`, `server/compat/load.mjs`): no mapping to get
+  wrong, and the loader reads everything back and compares it.
+- Sections 4 (data model) and the store refactor of section 6 become the work **after** the switch, one
+  collection at a time behind the same layer. What that costs meanwhile: the summary documents Firestore needed
+  (`allJobs`, `applicationIndex`, feed shards) stay for now, and pages are no faster than today until then.
+
+| Step | State on 2026-12-27 |
+|---|---|
+| AWS setup (`docs/aws-setup-plan.md`) | Done |
+| Firestore's API on PostgreSQL | Done; all 55 steps answer as Firestore does |
+| Functions served from AWS | Done: 37 functions load; callables and HTTP functions answer at `https://api.jobwatch.akashramasani.com/<name>`; schedules and triggers are built and **switched off** |
+| Rehearsal copy | Done: 116,239 documents (25 collections) in 92 s, identical on read-back; 5,673 files to S3 |
+| The real code on the copy | Works: `applicationCounts`, `getAutoApplyQueue`, `getAdminUsersList`; a full Greenhouse application computed for a live posting (38 fields, 32 answered, 10 s); a tailored resume PDF made (20 s, the AI's time) |
+| The website on AWS | **Not started.** It reads and writes Firestore from the browser (45 listeners, about 85 reads and writes) and signs in with Firebase Auth: it needs a data API with the access rules of `firestore.rules`, live updates over the WebSocket, and sign-in on Cognito |
+| The extension on AWS | **Not started.** Its sign-in and its direct Firestore reads move to the API |
+| Scripts, nightly audit, MCP server | **Not started** |
+| Shadow run, then the switch | **Not started.** Until the switch Firebase does all the work; nothing on AWS reads boards, scores or applies |
+
 Numbers marked "measured" were read from the code and the live project on the date given. AWS prices are from
 memory and are marked "to verify"; Phase 0 checks them in the AWS calculator before anything depends on them.
 
