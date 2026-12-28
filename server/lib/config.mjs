@@ -31,6 +31,12 @@ export function readConfig(env = process.env) {
     color: env.COLOR || "",
     port: Number(env.PORT || 8080),
     tectonicDir: env.TECTONIC_DIR || "/opt/tectonic",
+    // The functions (functions/index.js) served by this server. Schedules, document triggers and web push stay
+    // off until the switch: Firebase is still doing that work, and it must not be done twice.
+    functionsDir: env.FUNCTIONS_DIR || "/app/functions",
+    schedules: env.SCHEDULES === "on",
+    triggers: env.TRIGGERS === "on",
+    push: env.PUSH === "on",
   };
 }
 

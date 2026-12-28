@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { log, readConfig } from "./lib/config.mjs";
 import { makePool } from "./lib/db.mjs";
+import { loadFunctions, serveFunction } from "./lib/functions-host.mjs";
 import { putMetrics } from "./lib/metrics.mjs";
 import { contentSecurityPolicy, statusHtml, wantsHtml } from "./lib/status-page.mjs";
 import { oldestWaitingSeconds } from "./lib/tasks.mjs";
@@ -25,6 +26,11 @@ const startedAt = Date.now();
 let draining = false;
 
 const db = await makePool(cfg, { name: `jobwatch-api${cfg.color ? "-" + cfg.color : ""}` });
+
+// The application: functions/index.js, served at the paths Cloud Functions gave it (/<name>, and /fn/<name>).
+// If it cannot be loaded the server still answers its health page, which says so.
+const app = await loadFunctions(cfg, db);
+const served = (path) => { const d = app?.functions.get(path.replace(/^\/(fn\/)?/, "")); return d && (d.kind === "call" || d.kind === "request") ? d : null; };
 
 // The backend's state, looked at once every 2 s at most however often /health is asked: one timed round trip
 // to the database, then the worker's last heartbeat and the oldest waiting task.
@@ -51,6 +57,7 @@ async function healthState() {
     ok: s.database.ok && !draining, draining, version: cfg.gitSha, color: cfg.color, region: cfg.region,
     uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
     database: s.database, worker: s.worker, tasks: s.tasks, sockets: wss.clients.size,
+    functions: app ? app.functions.size : 0,
   };
 }
 
@@ -95,6 +102,8 @@ const server = http.createServer(async (req, res) => {
       return res.end(a.body);
     }
     if (path === "/version") return send(res, 200, { version: cfg.gitSha, stage: cfg.stage });
+    const fn = served(path);
+    if (fn) { status = await serveFunction(fn, req, res, url); return; }
     status = 404;
     return send(res, 404, { error: "not found" });
   } catch (e) {

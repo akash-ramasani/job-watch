@@ -5,8 +5,12 @@
 server/node_modules
 server/test
 !infra/box
-!functions/lib/tectonicInstall.cjs
-!functions/scripts/tectonic-warmup.tex
+!functions
+functions/node_modules
+functions/test
+functions/.tectonic
+functions/.env*
+functions/*.log
 !src/app/fonts/InstrumentSans-Latin.woff2
 !src/app/fonts/JetBrainsMono-Latin.woff2
 !public/favicon.svg

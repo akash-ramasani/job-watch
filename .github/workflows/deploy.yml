@@ -12,8 +12,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - ".github/workflows/deploy.yml"
-      - "functions/lib/tectonicInstall.cjs"
-      - "functions/scripts/tectonic-warmup.tex"
+      - "functions/**"
       - "src/app/fonts/**"
       - "public/favicon.svg"
   workflow_dispatch:
@@ -42,8 +41,9 @@ jobs:
           node-version: 22
 
       - name: Tests
-        working-directory: server
-        run: npm ci --no-audit --no-fund && npm test
+        run: |
+          (cd functions && npm ci --ignore-scripts --no-audit --no-fund)
+          cd server && npm ci --no-audit --no-fund && npm test
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:

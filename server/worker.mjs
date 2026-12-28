@@ -5,13 +5,14 @@
 // poller, the scorer and the sweeps arrive with Phase 3 as more task kinds and loops in this same process.
 import { log, readConfig } from "./lib/config.mjs";
 import { listen, makePool } from "./lib/db.mjs";
+import { loadFunctions, runTrigger, startSchedules } from "./lib/functions-host.mjs";
 import { putMetrics } from "./lib/metrics.mjs";
 import { claim, done, failed, oldestWaitingSeconds } from "./lib/tasks.mjs";
 import { dumpIsDue, runDump } from "./dump.mjs";
 
 const cfg = readConfig();
 const POOL = 4; // tasks in hand at once. A fixed number: more work waits in the table.
-const db = await makePool(cfg, { name: "jobwatch-worker" });
+const db = await makePool(cfg, { name: "jobwatch-worker", max: 12 });
 let stopping = false;
 
 // ── One worker at a time ─────────────────────────────────────────────────────
@@ -32,6 +33,13 @@ const handlers = {
     return { doneAt: Date.now(), waitedMs: Date.now() - new Date(task.created_at).getTime() };
   },
 };
+
+// ── The application's own background work (functions/index.js) ───────────────
+// Loaded always, so a deploy that breaks it shows at once; run only when switched on (SCHEDULES, TRIGGERS in the
+// settings), which happens at the switch: until then Firebase reads the boards and scores.
+const app = await loadFunctions(cfg, db);
+if (app) handlers.trigger = runTrigger;
+const schedules = app && cfg.schedules ? startSchedules(app.functions) : null;
 const kinds = Object.keys(handlers);
 
 let inHand = 0;
@@ -92,7 +100,9 @@ async function shutdown(signal) {
   log("worker.stopping", { signal, inHand });
   clearInterval(beat);
   clearInterval(sweep);
+  schedules?.stop();
   await listener.close();
+  for (let i = 0; i < 250 && schedules?.running(); i++) await new Promise((r) => setTimeout(r, 100)); // a schedule in mid-run finishes
   for (let i = 0; i < 250 && inHand > 0; i++) await new Promise((r) => setTimeout(r, 100)); // up to 25 s for tasks in hand
   lockClient.release();
   await db.end().catch(() => {});

@@ -470,4 +470,4 @@ function pgDriver(pool) {
   };
 }
 
-module.exports = { Firestore, pgDriver, Timestamp, FieldValue, FieldPath, DocumentReference, CollectionReference, DocumentSnapshot, QuerySnapshot, FirestoreError, encode, decode, autoId };
+module.exports = { Firestore, pgDriver, Timestamp, FieldValue, FieldPath, Query, Transaction, WriteBatch, DocumentReference, CollectionReference, DocumentSnapshot, QuerySnapshot, FirestoreError, encode, decode, autoId };

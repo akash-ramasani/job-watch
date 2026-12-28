@@ -24,6 +24,12 @@ COPY functions/scripts/tectonic-warmup.tex functions/scripts/tectonic-warmup.tex
 RUN node -e "require('./functions/lib/tectonicInstall.cjs').installTectonic('/opt/tectonic').then(() => process.exit(0), (e) => { console.error(e); process.exit(1); })" \
  && chown -R node:node /opt/tectonic
 
+# The application itself: functions/ as it is (server/compat/runtime.cjs gives it its Firebase on this server).
+# Its packages are installed without their install scripts: the only one fetches Tectonic, which is above.
+COPY functions/package.json functions/package-lock.json functions/
+RUN cd functions && npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY functions functions
+
 COPY server/package.json server/package-lock.json server/
 RUN cd server && npm ci --omit=dev --no-audit --no-fund
 
@@ -35,7 +41,9 @@ COPY public/favicon.svg server/assets/favicon.svg
 COPY infra/box box
 
 ARG GIT_SHA=dev
-ENV GIT_SHA=$GIT_SHA NODE_ENV=production TECTONIC_DIR=/opt/tectonic PORT=8080
+ENV GIT_SHA=$GIT_SHA NODE_ENV=production PORT=8080 \
+    TECTONIC_DIR=/opt/tectonic TECTONIC_BIN=/opt/tectonic/bin/tectonic TECTONIC_CACHE_DIR=/opt/tectonic/cache \
+    FUNCTIONS_DIR=/app/functions
 USER node
 EXPOSE 8080
 CMD ["node", "server/api.mjs"]
