@@ -4,6 +4,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Forgot password is three steps, Dec 28** (the owner asked): the address, the 6-digit code, and only when the
+  code is right the new password (typed twice). Cognito has no call that checks a code alone, so
+  `verifyPasswordResetCode` in `src/aws/auth.ts` offers the code with a five-character password no policy accepts:
+  a wrong code is refused for the code, a right one for the password, and it is not used up (tried on a throwaway
+  account: wrong code refused; right code accepted twice, then the same code set a real password). The whole page was
+  run in Chrome with a throwaway mailbox: wrong code stays on step 2 with "That code is not right", right code opens
+  step 3, two different passwords are refused, the new password signs in. The email now reads "Your JobWatch code"
+  (it said "your new account"). This also checks the reset by emailed code end to end, which was open.
 - **JobWatch runs on AWS since Dec 28, 06:30 UTC (Dec 27, 10:30 PM Pacific).** The switch was run at the owner's
   word (`docs/aws-switch.md`, "The switch as run"): Firebase's four schedules are paused (not removed), 115,918
   documents copied and read back identical, AWS live (`live: true` in `infra/lib/config.ts`), the production site
