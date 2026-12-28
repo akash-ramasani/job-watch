@@ -225,6 +225,17 @@ function start(o) {
   return state.functions;
 }
 
+/**
+ * For the maintenance scripts (worker/lib/firestore.mjs): the database and the files as functions/lib expects
+ * them, without loading functions/index.js. A library that requires "firebase-admin" gets this runtime's.
+ */
+function attach(o) {
+  state.cfg = o.cfg;
+  hook();
+  state.db = new fsx.Firestore(o.driver, { notify: true });
+  return { db: state.db, bucket: bucket() };
+}
+
 /** The event a trigger's handler gets, from a task's payload. */
 function triggerEvent(payload) {
   const d = state.functions.get(payload.fn);
@@ -235,4 +246,4 @@ function triggerEvent(payload) {
   return { handler: d.handler, event: { params, document: payload.path, data: d.kind === "created" ? snap(payload.after) : d.kind === "deleted" ? snap(payload.before) : { before: snap(payload.before), after: snap(payload.after) } } };
 }
 
-module.exports = { start, state, logger, HttpsError, mintToken, verifyToken, triggerEvent, pathPattern, SHIMS };
+module.exports = { start, attach, state, logger, HttpsError, mintToken, verifyToken, triggerEvent, pathPattern, SHIMS };

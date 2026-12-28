@@ -8,6 +8,7 @@ import { listen, makePool } from "./lib/db.mjs";
 import { loadFunctions, runTrigger, startSchedules } from "./lib/functions-host.mjs";
 import { putMetrics } from "./lib/metrics.mjs";
 import { claim, done, failed, oldestWaitingSeconds } from "./lib/tasks.mjs";
+import { expireDocuments } from "./lib/ttl.mjs";
 import { dumpIsDue, runDump } from "./dump.mjs";
 
 const cfg = readConfig();
@@ -70,7 +71,7 @@ const listener = await listen(cfg, ["tasks"], () => { pump(); }, { name: "jobwat
 const sweep = setInterval(pump, 5000);
 
 // ── Every minute: heartbeat, the oldest waiting task, and the weekly dump when it is due ──
-let dumping = false;
+let dumping = false, minutes = 0;
 async function minute() {
   if (stopping) return;
   try {
@@ -80,6 +81,12 @@ async function minute() {
       `insert into kv (key, value) values ('worker.heartbeat', $1) on conflict (key) do update set value = excluded.value, updated_at = now()`,
       [JSON.stringify({ at: Date.now(), version: cfg.gitSha, inHand })],
     );
+    // Expired jobs, scores and sync runs go, as Firestore's TTL removed them. With the schedules, from the switch:
+    // before it this database is a copy for checks, and Firebase's own TTL is the one that counts.
+    if (cfg.schedules && minutes++ % 5 === 0) {
+      const gone = await expireDocuments((sql, params) => db.query(sql, params));
+      if (Object.values(gone).some((n) => n > 0)) log("ttl.expired", gone);
+    }
     if (!dumping && await dumpIsDue(db)) {
       dumping = true;
       runDump(cfg, db).then((r) => log("dump.done", r), (e) => log("dump.failed", { error: e.message })).finally(() => { dumping = false; });

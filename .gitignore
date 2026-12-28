@@ -81,3 +81,4 @@ scripts/.cache/
 !infra/cdk.context.json
 infra/cdk.out
 !server/test/fixtures/*.json
+worker/rds-global-bundle.pem

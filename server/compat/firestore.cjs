@@ -109,6 +109,23 @@ function fromWire(v) {
   return out;
 }
 
+// A script may hand over values made by the real firebase-admin (it imports FieldValue from there): its
+// transforms and times are taken for what they are, by their class names, never stored as plain maps.
+const FOREIGN = { ServerTimestampTransform: () => FieldValue.serverTimestamp(), DeleteTransform: () => FieldValue.delete(), NumericIncrementTransform: (v) => FieldValue.increment(v.operand), ArrayUnionTransform: (v) => FieldValue.arrayUnion(...(v.elements || []).map(own)), ArrayRemoveTransform: (v) => FieldValue.arrayRemove(...(v.elements || []).map(own)) };
+function own(v) {
+  if (v === null || typeof v !== "object" || v instanceof Transform || v instanceof Timestamp || v instanceof Date || Buffer.isBuffer(v) || v instanceof Uint8Array) return v;
+  if (Array.isArray(v)) return v.map(own);
+  const kind = v.constructor && v.constructor.name;
+  if (kind && Object.prototype.hasOwnProperty.call(FOREIGN, kind)) return FOREIGN[kind](v);
+  if (typeof v.toMillis === "function" && typeof v.toDate === "function") return new Timestamp(Math.floor(v.toMillis() / 1000), Number.isFinite(v.nanoseconds) ? v.nanoseconds : (v.toMillis() % 1000) * 1e6);
+  if (kind && kind !== "Object" && /Transform$|^FieldValue$/.test(kind)) throw new FirestoreError(INVALID, `a ${kind} from another library cannot be stored`);
+  const out = {};
+  for (const [k, x] of Object.entries(v)) out[k] = own(x);
+  return out;
+}
+/** A write as given, with every value in this module's own types. */
+const ownOp = (op) => (op.data !== undefined ? { ...op, data: own(op.data) } : op.fields ? { ...op, fields: op.fields.map(([f, v]) => [f, own(v)]) } : op);
+
 // ── Applying a write to a document's fields (plain JS values, before encoding) ──
 const hasTransform = (v) => v instanceof Transform || (Array.isArray(v) ? v.some(hasTransform) : isMap(v) && Object.values(v).some(hasTransform));
 
@@ -452,6 +469,7 @@ class Firestore {
   }
   /** Writes outside a transaction: one write alone, or several together or not at all. */
   async _write(ops) {
+    ops = ops.map(ownOp);
     const plain = ops.length === 1 && ops[0].type === "set" && !ops[0].options?.merge && !ops[0].options?.mergeFields && !hasTransform(ops[0].data) && !this._wantsBefore(ops[0].path);
     if (plain) { // the common case in one statement
       const op = ops[0], data = JSON.stringify(encode(op.data));
@@ -462,7 +480,8 @@ class Firestore {
   }
   async _apply(query, ops, guard = null) {
     const now = Timestamp.now();
-    for (const op of ops) {
+    for (const given of ops) {
+      const op = ownOp(given);
       const needsOld = !!guard || (op.type !== "delete" && (op.type !== "set" || op.options?.merge || op.options?.mergeFields || hasTransform(op.data)));
       const wantsBefore = !!this._onWrite && this._wantsBefore(op.path);
       let oldRow = null;

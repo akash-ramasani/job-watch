@@ -71,3 +71,38 @@ test("every changed document is reported inside its own transaction (what trigge
     ["users/u/applications/x", { status: "submitted" }, null],
   ]);
 });
+
+test("expired jobs, scores and sync runs are removed, as Firestore's TTL did; nothing else is", async () => {
+  const { expireDocuments } = await import("../lib/ttl.mjs");
+  const { db, pg } = await memoryDb();
+  const now = Date.parse("2026-12-28T00:00:00Z"), at = (h) => Timestamp.fromMillis(now + h * 3600000);
+  await db.doc("users/u/jobs/old").set({ expireAt: at(-1) });
+  await db.doc("users/u/jobs/new").set({ expireAt: at(5) });
+  await db.doc("users/u/jobs/none").set({ title: "no expiry" });
+  await db.doc("users/u/jobs/text").set({ expireAt: "2020-01-01" }); // not a time: Firestore's TTL ignores it too
+  await db.doc("users/v/jobScores/old").set({ expireAt: at(-48) });
+  await db.doc("users/u/syncRuns/old").set({ expireAt: at(-1) });
+  await db.doc("users/u/applications/old").set({ expireAt: at(-1) }); // no policy on applications
+  await db.doc("users/u/myjobs/old").set({ expireAt: at(-1) }); // a different collection that only ends the same
+  assert.deepEqual(await expireDocuments((sql, params) => pg.query(sql, params), { now }), { jobs: 1, jobScores: 1, syncRuns: 1 });
+  assert.deepEqual((await pg.query("select path from docs order by path")).rows.map((r) => r.path), ["users/u/applications/old", "users/u/jobs/new", "users/u/jobs/none", "users/u/jobs/text", "users/u/myjobs/old"]);
+  assert.deepEqual(await expireDocuments((sql, params) => pg.query(sql, params), { now }), { jobs: 0, jobScores: 0, syncRuns: 0 });
+});
+
+test("values made by the real firebase-admin (a script's FieldValue, its Timestamp) are understood, not stored as maps", async () => {
+  class ServerTimestampTransform {}
+  class NumericIncrementTransform { constructor(n) { this.operand = n; } }
+  class ArrayUnionTransform { constructor(...e) { this.elements = e; } }
+  class DeleteTransform {}
+  class TheirTimestamp { constructor(ms) { this.ms = ms; this.nanoseconds = (ms % 1000) * 1e6; } toMillis() { return this.ms; } toDate() { return new Date(this.ms); } }
+  class OddTransform {}
+  const { db } = await memoryDb();
+  const ref = db.doc("users/u/settings/x");
+  await ref.set({ n: 1, list: ["a"], gone: true, at: new TheirTimestamp(1798425363331) });
+  await ref.set({ n: new NumericIncrementTransform(2), list: new ArrayUnionTransform("b"), gone: new DeleteTransform(), stamped: new ServerTimestampTransform(), nested: { when: new TheirTimestamp(5) } }, { merge: true });
+  const d = (await ref.get()).data();
+  assert.deepEqual([d.n, d.list, "gone" in d], [3, ["a", "b"], false]);
+  assert.ok(d.at instanceof Timestamp && d.at.toMillis() === 1798425363331 && d.nested.when.toMillis() === 5);
+  assert.ok(d.stamped instanceof Timestamp && Math.abs(d.stamped.toMillis() - Date.now()) < 5000);
+  await assert.rejects(ref.update({ x: new OddTransform() }), /cannot be stored/);
+});
