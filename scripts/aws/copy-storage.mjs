@@ -2,6 +2,7 @@
 // Copy every file in Firebase Storage to the AWS files bucket, under the same path.
 //   AWS_PROFILE=nimesh node scripts/aws/copy-storage.mjs [--since <ISO time>] [--dry]
 // Read-only on Firebase. A file already in S3 with the same size is left alone, so it can be run again.
+process.env.JOBWATCH_BACKEND = "firebase"; // this script reads Firebase itself, whatever the scripts' default is
 import { createRequire } from "node:module";
 import { bucket } from "../../worker/lib/firestore.mjs";
 

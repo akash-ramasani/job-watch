@@ -31,7 +31,7 @@ const FIREBASE_CONFIG = {
 // Which backend this build of the extension talks to: "firebase" until JobWatch's switch to AWS, then "aws"
 // (docs/aws-migration-plan.md). Everything that differs is in this block and in the five helpers that branch on
 // ON_AWS: the token refresh, fsGet / fsPatch / fsQuery / fsAdd, and the pairing.
-const BACKEND = "firebase";
+const BACKEND = "aws"; // since the switch on 2026-12-28 ("firebase" is the way back, docs/aws-switch.md)
 const ON_AWS = BACKEND === "aws";
 const AWS = { api: "https://api.jobwatch.akashramasani.com", region: "us-west-2", clientId: "32rm9t09c5mfjqda0ulccsggan" };
 const FUNCTIONS_BASE = ON_AWS ? AWS.api : `https://us-central1-${FIREBASE_CONFIG.projectId}.cloudfunctions.net`;

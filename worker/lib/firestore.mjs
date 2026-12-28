@@ -10,9 +10,11 @@ import { getStorage } from "firebase-admin/storage";
 const KEY_PATH = new URL("../service-account.json", import.meta.url);
 const STORAGE_BUCKET = "greenhouse-jobs-scrapper.firebasestorage.app";
 
-// Which backend the scripts open. "firebase" until JobWatch's switch to AWS; then this default becomes "aws".
-// JOBWATCH_BACKEND overrides it for one run.
-export const BACKEND = process.env.JOBWATCH_BACKEND || "firebase";
+// Which backend the scripts open: AWS since the switch on 2026-12-28 (start scripts/aws/tunnel.sh first).
+// JOBWATCH_BACKEND=firebase opens the old Firestore for one run (it is no longer written to).
+// Read when the database is first opened, so a script that must read Firebase can say so in its first line.
+export const backend = () => process.env.JOBWATCH_BACKEND || "aws";
+export const BACKEND = backend();
 
 // On AWS the database is private: it is reached through the tunnel `scripts/aws/tunnel.sh` opens (AWS Session
 // Manager, port 15432 on this machine), signed in as the application's role with the password AWS keeps, read
@@ -56,11 +58,11 @@ async function app() {
 }
 
 export async function db() {
-  if (BACKEND === "aws") return (await aws()).db;
+  if (backend() === "aws") return (await aws()).db;
   return getFirestore(await app());
 }
 export async function bucket() {
-  if (BACKEND === "aws") return (await aws()).bucket;
+  if (backend() === "aws") return (await aws()).bucket;
   return getStorage(await app()).bucket();
 }
 

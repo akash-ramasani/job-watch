@@ -8,6 +8,7 @@
 // Collections are found by name: the root's, each user's and each system document's, then the first 30 documents
 // of every collection found, and so on down. Each name is then read whole as a collection group, so no document
 // is asked one by one for its children.
+process.env.JOBWATCH_BACKEND = "firebase"; // this script reads Firebase itself, whatever the scripts' default is
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";

@@ -9,7 +9,7 @@ import { db } from "../../worker/lib/firestore.mjs";
 
 const key = process.argv[2], write = process.argv.includes("--write");
 if (!key) { console.error("usage: import-to-firestore.mjs <s3 key> [--write]"); process.exit(2); }
-if (process.env.JOBWATCH_BACKEND === "aws") { console.error("This writes to Firestore: run it without JOBWATCH_BACKEND=aws."); process.exit(2); }
+process.env.JOBWATCH_BACKEND = "firebase"; // this script writes to Firestore itself, whatever the scripts' default is
 const require = createRequire(new URL("../../server/package.json", import.meta.url));
 const { S3Client, GetObjectCommand } = require("@aws-sdk/client-s3");
 const { decode } = require("./compat/firestore.cjs");

@@ -2,6 +2,7 @@
 //   node server/test/compat-record.mjs
 // It works under one scratch document (awsCompatTests/<run>) in the Firebase project and deletes it at the end.
 // Needs worker/service-account.json, so it runs on the owner's machine only; the fixture is what CI compares with.
+process.env.JOBWATCH_BACKEND = "firebase"; // this script reads Firebase itself, whatever the scripts' default is
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
