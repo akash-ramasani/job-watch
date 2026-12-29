@@ -305,23 +305,34 @@ function seedWorkday(state, apps, feedIds, nowMs) {
 // On the company state of 2026-12-29 at 34 a minute it puts a company's turn between 3 and 30 minutes (0.1:
 // between 2 and 60).
 const WD_ALLOW = 1;
-/** The tenants Chrome reads this round: never read first, then the ones with the highest
- *  time unread x sqrt(rate) (boardSchedule.pickMixed with no hot boards, and why). */
+// No company goes unread longer than this. For weeks every company was read at least every 55 minutes and none
+// refused the browser (22,000 reads in the 23 hours before 2026-12-29 09:13 UTC). On the first night at 6 a
+// minute, companies went unread for up to two hours, and two of about 440 such reads were answered 429 (10:21
+// and 11:00 UTC, different companies, both unread for over an hour). So the old bound is kept, and the rate
+// outside working hours is what it takes to keep it (WD_RATE_OTHER below). A company unread for WD_TURN_MS is
+// read before any other, the longest unread first, so that none reaches the bound: at 9 a minute for 461
+// companies that is every company in turn, about every 51 minutes; at 34 a minute no company gets that far.
+const WD_MAX_AGE_MS = 55 * MIN;
+const WD_TURN_MS = 45 * MIN;
+/** The tenants Chrome reads this round: never read first, then any unread for WD_TURN_MS, then the ones with
+ *  the highest time unread x sqrt(rate) (boardSchedule.pickMixed with no hot boards, and why). */
 function workdayPlan(feedIds, state, perRound, nowMs) {
-  return boardSchedule.pickMixed(feedIds, (id) => state[id], perRound, nowMs, { hot: 0, allow: WD_ALLOW });
+  return boardSchedule.pickMixed(feedIds, (id) => state[id], perRound, nowMs, { hot: 0, allow: WD_ALLOW, maxAgeMs: WD_TURN_MS });
 }
 
 // ── How many companies Chrome reads a minute ────────────────────────────────
 // It was 16 a minute at every hour, a number set in November when Workday's refusals of the server were taken
 // for a rate limit (they were a bot check on the server's address, 2026-12-28). Of the Workday postings the
 // person applied to, 89% were first seen on a weekday between 06:00 and 18:00 Pacific and 3% at a weekend. So
-// the reads go where the postings are: WD_RATE_DAY a minute in those hours and WD_RATE_OTHER otherwise, which
-// is the same number of requests a week as 16 all the time (34 x 3,600 + 6 x 6,480 = 16 x 10,080).
+// the reads go where the postings are: WD_RATE_DAY a minute in those hours and WD_RATE_OTHER otherwise. At 34
+// and 6 that was the same number of requests a week as 16 all the time; 6 left companies unread for two hours
+// and brought the first refusals (WD_MAX_AGE_MS above), so it is 9: every company within 55 minutes at any
+// hour, and 12% more requests a week than 16 all the time (34 x 3,600 + 9 x 6,480 = 180,720 against 161,280).
 // The same browser fills the Workday forms, so a refusal there matters more than a slow read: after a round
 // that was refused (Chrome pauses 15 minutes on a 429), or one where most reads failed, the rate goes back to
 // what ran for weeks, WD_RATE_SAFE at most, for WD_SLOW_MS.
 const WD_RATE_DAY = 34;
-const WD_RATE_OTHER = 6;
+const WD_RATE_OTHER = 9;
 const WD_RATE_SAFE = 16;
 const WD_DAY_HOURS = [6, 18]; // Pacific, Monday to Friday
 const WD_SLOW_MS = 24 * 60 * MIN;
@@ -405,7 +416,7 @@ module.exports = {
   parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
   workdayServerRead, workdayChallenged, workdayServerFailed, workdayOpen, workdayServerReads, workdayServerPick, WD_REPROBE_MS, WD_RETRY_MS, WD_SERVER_KEEP_MS,
   workdayHanded, workdayResting, workdayRestMs, WD_HANDED_MAX, WD_HANDED_REST_MS, WD_HANDED_REST_MAX_MS,
-  workdayRate, workdayTrouble, pacificClock, WD_RATE_DAY, WD_RATE_OTHER, WD_RATE_SAFE, WD_SLOW_MS, WD_ALLOW,
+  workdayRate, workdayTrouble, pacificClock, WD_RATE_DAY, WD_RATE_OTHER, WD_RATE_SAFE, WD_SLOW_MS, WD_ALLOW, WD_MAX_AGE_MS, WD_TURN_MS,
   workdayRefused, workdayRefusedRestMs, workdayHeld, WD_REFUSED_REST_MS, WD_REFUSED_REST_MAX_MS,
   QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,
 };

@@ -16,6 +16,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   doubling to a day (`c`, `cn` in `syncState/workday`), and a round retries one such company at most. The
   cap of that morning (`slowUntil`) was cleared by hand after the deploy so the 34-a-minute rounds start at
   14:00 UTC as approved.
+  **A second refusal at 11:00 UTC, from another company, changed the reading of it:** both refusals were of
+  companies unread for over an hour (64 to 129 minutes), which could not happen before Dec 29 (every company
+  was read at least every 55 minutes): 2 refusals in about 440 such reads, against none in 22,000. So the
+  rate outside working hours is 9 a minute, not 6, and no company goes unread past 55 minutes
+  (`WD_RATE_OTHER`, `WD_MAX_AGE_MS`, `WD_TURN_MS`): outside working hours that is every company in turn,
+  about every 51 minutes, as before Dec 29. It is 12% more requests a week than 16 all the time (the 34 / 6
+  split was the same). The extension was reloaded to 1.12.199 at 11:04 UTC (no application was in flight) and
+  the cap cleared at 11:04:38.
 - **Finding a job sooner: what changed on Dec 29 (the owner: "do all of it and deploy"), and what it rests on.**
   *No push exists.* Greenhouse, Ashby, Lever and Workday tell only the employer's own account when a job is
   posted. Checked: no host publishes a sitemap (404 on all four); Greenhouse's own cross-company search
@@ -30,7 +38,8 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
      were handed out in every round: 3 of the 16 reads a minute. A hand-out is counted, a good read clears the
      count; after three in a row the company rests 5 minutes, doubling to an hour.
   2. **Workday's rate goes by the Pacific clock** (`workdayRate`): 34 companies a minute on weekdays 06:00 to
-     18:00, 6 otherwise: the same requests a week as 16 all the time. 89% of the Workday postings applied to
+     18:00, 6 otherwise (9 since 11:20 UTC the same day, see the bullet above): the same requests a week as 16
+     all the time. 89% of the Workday postings applied to
      were first seen in those hours, 3% at a weekend. The same browser fills the Workday forms, so after a
      round that was refused (429) or mostly failed the rate is 16 at most for 24 hours
      (`syncState/workday.slowUntil`, `slowWhy`; `rate` and `resting` are in the same document, the last

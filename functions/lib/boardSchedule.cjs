@@ -156,7 +156,8 @@ const MIXED_HOT_MIN_W = 0.2;   // a hot board has a learned rate (one matching p
 const MIXED_ALLOW = 0.1;       // added to every rate: a board with none learned still gets its reads (0.03 and 0.3 were close)
 
 /** This run's boards by the mixed rule, at most `budget`: boards never read, then the hot ones, then any
- *  unread for maxAgeMs, then the rest by time unread x sqrt(rate). entryOf(id) -> { ok, w, wt }. */
+ *  unread for maxAgeMs (the longest unread first), then the rest by time unread x sqrt(rate).
+ *  entryOf(id) -> { ok, w, wt }. */
 function pickMixed(ids, entryOf, budget, nowMs, { hot = MIXED_HOT, hotShare = MIXED_HOT_SHARE, allow = MIXED_ALLOW, maxAgeMs = MAX_AGE_CAP_MS } = {}) {
   const n = Math.max(0, Math.floor(budget));
   const rows = ids.map((id) => {
@@ -168,7 +169,8 @@ function pickMixed(ids, entryOf, budget, nowMs, { hot = MIXED_HOT, hotShare = MI
     .sort((a, b) => b.w - a.w || (a.id < b.id ? -1 : 1)).slice(0, hotN).map((r) => r.id));
   const tier = (r) => (!r.last ? 3 : hotIds.has(r.id) ? 2 : nowMs - r.last >= maxAgeMs ? 1 : 0);
   const index = (r) => (!r.last ? 0 : (nowMs - r.last) * Math.sqrt(Math.max(0, r.w) + allow));
-  return rows.map((r) => ({ id: r.id, t: tier(r), s: tier(r) === 2 ? r.w : index(r) }))
+  const score = (r, t) => (t === 2 ? r.w : t === 1 ? nowMs - r.last : index(r));
+  return rows.map((r) => { const t = tier(r); return { id: r.id, t, s: score(r, t) }; })
     .sort((a, b) => b.t - a.t || b.s - a.s || (a.id < b.id ? -1 : 1))
     .slice(0, n).map((x) => x.id);
 }
