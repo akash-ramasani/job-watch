@@ -207,7 +207,9 @@
         hl.focus(elOf(f.path), `Filling: ${f.label || f.path}`);
         const r = await applyWithRetry(f, pkg);
         fillResults[f.path] = { label: f.label, kind: f.kind, source: f.source || "", value: f.values || f.value, ok: !!r.ok, error: r.error || "", picked: r.picked || r.actual || "", seen: r.ok ? undefined : r.seen, pass };
-        await sleep(220);
+        // The two pauses of a field show its mark to someone watching. In the runner's own tab they are kept
+        // short: 60 fields of a Workday form spent 18 s in them (2026-12-29).
+        await sleep(AUTO ? 60 : 220);
         hl.mark(!!r.ok);
         if (r.ok) {
           answersLog[f.path] = { label: f.label, answer: String(answerOf(f, r, pkg) ?? ""), type: f.kind, source: f.source || "", step: lastStep };
@@ -218,7 +220,7 @@
           if (pass === 3) failures.push({ ...f, error: r.error, seen: r.seen });
           warn(`fill failed (pass ${pass}): ${f.label} — ${r.error || "unknown"}`, r.seen || "");
         }
-        await sleep(80);
+        await sleep(AUTO ? 30 : 80);
       }
       pending = still;
     }
@@ -511,7 +513,15 @@
           if (sec.onlyExisting) break;
           const added = await gen("workdayAdd", sec.name).catch((e) => ({ ok: false, error: e.message }));
           if (!added?.ok) { warn(`${sec.name}: could not add entry ${i + 1}`, added?.error); break; }
-          await sleep(1500); // Workday redraws the section after Add: type once it settles
+          // Workday redraws the section after Add: type once the new entry is there and has settled. It waited a
+          // flat 1.5 s (11 s of a form with seven or eight entries); now until the entry shows, then a moment
+          // more, and 1.5 s at most as before.
+          const wantBlocks = blocks().length + 1;
+          for (const t0 = Date.now(); Date.now() - t0 < 1500;) {
+            await sleep(150);
+            fields = await gen("scan", { readOptions: false }).catch(() => fields);
+            if (blocks().length >= wantBlocks) { await sleep(300); break; }
+          }
         }
         fields = await gen("scan", { readOptions: true });
         const name = blocks()[i];
@@ -649,7 +659,8 @@
       };
     }).filter(Boolean) : [];
     const btnText = String(stepButton()?.innerText || stepButton()?.value || "").replace(/\s+/g, " ").trim();
-    const checked = V && walk ? await V.run({ items, say: (t) => banner(`JobWatch: ${t}`), submit: stepButton, submitLabel: /submit|apply|send/i.test(btnText) ? "Ready to submit" : "Ready to continue", maxRescues: 8 }) : [];
+    // In the runner's own tab nobody watches the check: without its animation (content/highlight.js runCheck).
+    const checked = V && walk ? await V.run({ items, say: (t) => banner(`JobWatch: ${t}`), submit: stepButton, submitLabel: /submit|apply|send/i.test(btnText) ? "Ready to submit" : "Ready to continue", maxRescues: 8, quiet: !!AUTO }) : [];
     if (walk) log("check before the step's button:", checked.map((c) => `${c.state}: ${c.item.label}${c.note ? ` (${c.note})` : ""}`));
     currentWork = "";
     after = await scanNow().then((x) => (x.length ? x : after));

@@ -4,6 +4,28 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Extension 1.12.200 (Dec 29, the owner: "do everything"): two Workday forms at once, a first retry after 3
+  minutes, and the first Workday form speed-ups.** None of it has run on a real form yet: look at the first
+  Workday applications of the day (`applicationRecords` on S3, the stage clock's Workday "form open").
+  1. **Two Workday forms at once**, each on a different company's site (`WORKDAY_MAX_PARALLEL` 2; the runner
+     already kept one tab per site). One at a time left 46% of Workday applications waiting over a minute for
+     their turn, 24% over 5 minutes. It was 1 since Nov 11, when Workday shared the quick boards' three slots;
+     it has had its own lane since Dec 11. The Queue tab plays two out (`QueueList.tsx` `LANE_SLOTS`).
+     To go back: `WORKDAY_MAX_PARALLEL = 1`.
+  2. **An application that stopped on an error is tried again after 3 minutes**, then 30 minutes and 2 hours
+     (four tries; `AUTO_ERROR_RETRY_MS`). One that needs the person keeps 30 minutes and 2 hours (three
+     tries). A job that had already stopped after three tries before the update stays stopped.
+  3. **Workday, the check before each step's button runs without its animation in the runner's own tab**
+     (`highlight.js` `runCheck` `quiet`; the tab is never hidden to the page, so 74 fields spent 46 s in a
+     scroll and a frame nobody saw). What is read, fixed and reported is the same (scratch test with a
+     stand-in page); the short settle after a fix or an AI answer is kept.
+  4. **Workday, shorter pauses between fields in the runner's own tab** (60 + 30 ms, from 220 + 80), **the
+     skills box picks each skill as soon as Workday shows it** (the waits end on the list and on the pick, up
+     to the old times; about 1.3 s a skill on a quick page in the stand-in test, from about 3), and **after
+     Add the section is typed into once its new entry shows** (1.5 s at most, as before).
+  **Expected on a Workday form** (from the Dec 21-28 timings): about 46 s less for the check, 15 s for the
+  pauses, 20 s for skills, 5 s for added sections: near 300 s down to about 215. **Not done on Workday:**
+  dates (20 s), the step loop's polling (18 s), the AI page check beside the walk (10 s).
 - **Before the form, the next three pieces (Dec 29, the owner: "do everything").**
   1. **The late score, traced and fixed.** 18 of 515 applications in two weeks were scored 10 to 22 minutes
      after they were seen. The trace of one (a Workday posting of Dec 28, 23:32 UTC): its AI answer could not

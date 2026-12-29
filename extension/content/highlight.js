@@ -227,9 +227,11 @@
 
   // ── Gliding down the page ──────────────────────────────────────────────
   const wait = (ms) => (window.__jwWait ? window.__jwWait(ms) : new Promise((r) => setTimeout(r, ms)));
+  // A check nobody watches (runCheck's quiet): no smooth scroll and no waiting for it.
+  let QUIET = false;
   /** Wait until the page stops scrolling (a smooth scroll takes ~0.3-0.6 s). */
   async function settled(maxMs = 900) {
-    if (REDUCED || document.hidden) return;
+    if (REDUCED || document.hidden || QUIET) return;
     const t0 = Date.now();
     let last = window.scrollY, still = 0;
     while (Date.now() - t0 < maxMs) {
@@ -249,7 +251,7 @@
     if (!force && inView) return;
     const mid = r.top + Math.min(r.height, vh * 0.6) / 2;
     if (!force && r.top >= 0 && r.bottom <= vh && mid < vh / 2) return; // on screen and above the middle: no scroll back up
-    try { el.scrollIntoView({ behavior: REDUCED || document.hidden ? "auto" : "smooth", block: r.height > vh * 0.8 ? "start" : "center" }); } catch (_) { el.scrollIntoView(); }
+    try { el.scrollIntoView({ behavior: REDUCED || document.hidden || QUIET ? "auto" : "smooth", block: r.height > vh * 0.8 ? "start" : "center" }); } catch (_) { el.scrollIntoView(); }
     await settled();
   }
 
@@ -636,13 +638,21 @@
     if (a && a !== document.body && (!block || block.contains(a) || a.closest?.("[role=listbox]"))) { try { a.blur(); } catch (_) { /* gone */ } }
   }
 
-  async function runCheck({ items = [], say = () => {}, submit = null, maxRescues = 8, submitLabel = "Ready to submit", holdAtSubmit = false } = {}) {
+  // quiet: the check without its animation (the smooth scroll to each field, the wait for the frame to land, the
+  // pauses that set its pace). A hidden tab always ran it that way. A Workday auto-apply tab is never hidden to
+  // the page (focus emulation, in a minimized window), so every field cost about 0.45 s of animation nobody saw:
+  // 46 s of a 5-minute form (74 fields, 2026-12-29). What is read, fixed and reported is the same either way.
+  async function runCheck({ items = [], say = () => {}, submit = null, maxRescues = 8, submitLabel = "Ready to submit", holdAtSubmit = false, quiet: unwatched = false } = {}) {
     if (!ensure()) return [];
     // Page order, top to bottom, whatever order the answers came in.
     const list = items.filter((i) => i.block?.isConnected).sort((a, b) => (a.block === b.block ? 0 : a.block.compareDocumentPosition(b.block) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     const results = [];
-    const quiet = document.hidden;
+    const quiet = !!unwatched || document.hidden;
+    QUIET = quiet;
     const pause = (ms) => (quiet ? Promise.resolve() : wait(ms));
+    // After a fix or an AI answer the page needs a moment to take it before it is read again: kept when the
+    // check is only unwatched (in a hidden tab the read that follows is slow enough, as before).
+    const settle = (ms) => (document.hidden ? Promise.resolve() : wait(ms));
     let rescues = 0;
     const reqTotal = list.filter((i) => i.required).length;
     let reqOk = 0;
@@ -682,7 +692,7 @@
           for (let k = 0; k < 2 && j.st !== "ok"; k++) {
             r = await Promise.resolve(it.fill()).catch((e) => ({ ok: false, error: e.message }));
             letGo(it.block);
-            await pause(180);
+            await settle(180);
             j = await judge();
             // The board shows the option in its own words: the fill took.
             if (j.st === "wrong" && r?.ok) j = { ...j, st: "ok" };
@@ -698,7 +708,7 @@
           say(`Checking ${i + 1} of ${list.length}: asking AI about ${name}`);
           const r = await Promise.resolve(it.rescue(j.err || "")).catch((e) => ({ ok: false, why: e.message }));
           letGo(it.block);
-          await pause(200);
+          await settle(200);
           j = await judge();
           if (r?.ok && (j.st === "wrong" || j.st === "blank")) j = { ...j, st: "ok" };
           if (r?.ok && it.person) it.person = false;
@@ -735,6 +745,7 @@
         if (holdAtSubmit) window.__jwHL.hold(btn); // auto-apply presses it next: the pointer waits on it
       }
     } finally {
+      QUIET = false;
       hide(600);
       clearTicks();
       window.__jwVerifying = false;

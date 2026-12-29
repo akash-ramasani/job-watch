@@ -822,18 +822,24 @@
     const el = r.el;
     const picked = [];
     const base = (t) => nrm(t).replace(/\s*\([^)]*\)$/, "");
+    // Each wait below ends when what it waits for is there (the list answering the search, the pick showing among
+    // the chosen), up to the time it used to take every time: 20 skills took about 60 s of a 5-minute form, 3 s
+    // each (2026-12-29).
+    const findHit = (opts, v) => opts.find((o) => nrm(optText(o)) === nrm(v)) || opts.find((o) => base(optText(o)) === nrm(v));
     for (const v of values) {
       el.scrollIntoView({ block: centerOrStay() });
       el.focus();
       realClick(el);
-      await sleep(150);
+      await sleep(100);
       await typeInto(el, v, { keys: true });
-      await sleep(300);
+      await sleep(200);
       const before = openOptions().map(optText).join("|");
       press(el, "Enter");
-      await sleep(400);
-      const opts = await waitOptions(2500, before || null);
-      const hit = opts.find((o) => nrm(optText(o)) === nrm(v)) || opts.find((o) => base(optText(o)) === nrm(v));
+      await sleep(150);
+      let opts = await waitOptions(2500, before || null);
+      let hit = findHit(opts, v);
+      // Not there at the first look: the list may still be the one before, or half drawn. One more look, later.
+      if (!hit) { await sleep(400); opts = openOptions(); hit = findHit(opts, v); }
       if (hit) {
         // Count what Workday shows as chosen, before and after: a click it did not
         // take is not a pick (CoStar showed "0 items selected" after ten "picks").
@@ -843,14 +849,14 @@
         hit.scrollIntoView({ block: "nearest" });
         for (const tryPick of [() => realClick(optTarget(hit)), () => realClick(hit), () => { hit.focus?.(); press(optTarget(hit), "Enter"); press(hit, "Enter"); }, () => optTarget(hit).click?.()]) {
           tryPick();
-          await sleep(600);
+          for (const t0 = Date.now(); Date.now() - t0 < 600 && count() <= before;) await sleep(60);
           if (count() > before) { picked.push(optText(hit)); break; }
           if (!hit.isConnected) break;
         }
       }
       setNative(el, "");
       await closeList(el);
-      await sleep(200);
+      await sleep(100);
     }
     // Nothing exact in this company's skills list (Samsung, University of Miami):
     // a second pass takes close forms holding the whole skill name ("Python 3",

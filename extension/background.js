@@ -819,16 +819,35 @@ const AUTO_SIGNAL_IDLE_MS = 15 * 60 * 1000; // with the apply signal: the queue 
 const AUTO_POLL_MS = 20 * 1000; // nothing to do: check whether the job list changed this often (2026-11-11: 60 s → 20 s, new jobs start sooner)
 const AUTO_RETRY_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000]; // after the 1st and 2nd failure
 const AUTO_MAX_TRIES = 3;
+// An application that stopped on an ERROR (the page did not load, Submit was not confirmed, a step timed out) is
+// tried again 3 minutes later, then after 30 minutes and after 2 hours: four tries. What stops a form that way has
+// usually passed in minutes, and the first retry used to wait 30 (the retried ones were submitted 14 to 32 minutes
+// after their first start on Ashby and Greenhouse, 38 minutes or more on Workday; 2026-12-29, the owner: "do
+// everything"). One that NEEDS THE PERSON keeps 30 minutes and 2 hours, three tries: what blocks it is still
+// there 3 minutes later, and the same blocker twice parks it for the person.
+const AUTO_ERROR_RETRY_MS = [3 * 60 * 1000, 30 * 60 * 1000, 2 * 60 * 60 * 1000];
+const AUTO_TRIES_TOP = Math.max(AUTO_MAX_TRIES, AUTO_ERROR_RETRY_MS.length + 1);
+// Not for a job that had already stopped after three tries when this came in: it stays stopped (dozens would
+// have started again together the moment the extension updated).
+const AUTO_ERROR_LADDER_FROM = Date.parse("2026-12-29T12:00:00Z");
+/** How many tries a stopped job gets in all, by how it stopped. */
+const maxTriesOf = (r) => (r?.status === "error" && (r.at || 0) >= AUTO_ERROR_LADDER_FROM ? AUTO_ERROR_RETRY_MS.length + 1 : AUTO_MAX_TRIES);
+/** The wait before the next try, after `tries` tries that ended in `status`. */
+const retryWaitOf = (status, tries) => { const l = status === "error" ? AUTO_ERROR_RETRY_MS : AUTO_RETRY_MS; return l[Math.max(Number(tries) || 1, 1) - 1] || l[l.length - 1]; };
 const AUTO_MAX_OPEN = 3; // "needs you" tabs left open at once
 const AUTO_PARALLEL = 3; // Greenhouse, Ashby, Lever… jobs applied to at the same time, each in its own tab
 // Workday, Oracle and Rippling (several minutes a job, one at a time each) run in lanes of their own beside those
 // three, so a quick Greenhouse or Ashby job never waits behind them (the owner, 2026-12-11).
 const SLOW_LANES = new Set(["workday", "oracle", "rippling"]);
-const AUTO_MAX_RUNNING = AUTO_PARALLEL + SLOW_LANES.size;
+// Workday: two forms at once, each on a different company's site (autoNextJob keeps one tab per site: two on one
+// site share its sign-in and one stalls). A form takes about 5 minutes and there was one at a time, so of the
+// Workday applications of Dec 15-28, 46% waited over a minute for their turn, 24% over 5 minutes and 8% over 30.
+// Each tab has its own focus emulation and its own verification email by site. It was 1 since 2026-11-11, when
+// Workday shared the three slots with the quick boards and one job held a slot for 25 minutes; it has had a
+// lane of its own since 2026-12-11.
+const WORKDAY_MAX_PARALLEL = 2;
+const AUTO_MAX_RUNNING = AUTO_PARALLEL + SLOW_LANES.size + (WORKDAY_MAX_PARALLEL - 1);
 const laneOf = (j) => (SLOW_LANES.has(jobBoard(j)) ? jobBoard(j) : "fast");
-// Workday forms take up to 25 minutes; at most this many of the slots go to
-// them, so a new Greenhouse/Ashby job (about a minute) never waits behind them.
-const WORKDAY_MAX_PARALLEL = 1;
 // Rippling's boards are all ats.rippling.com, behind one Cloudflare Turnstile
 // check: one application there at a time (each takes about a minute).
 const RIPPLING_MAX_PARALLEL = 1;
@@ -940,13 +959,13 @@ async function autoDue(j, st) {
   // Stopped because Gmail's sign-in had lapsed: again the moment Gmail answers, and not before (each try would ask
   // the company for another email nobody can read).
   if (r.gmailWait) return !!r.dueNow || (Date.now() - (r.at || 0) > 60000 && await gmailWorks());
-  if ((r.tries || 1) >= AUTO_MAX_TRIES || r.closed) return false;
+  if ((r.tries || 1) >= maxTriesOf(r) || r.closed) return false;
   if (r.status === "error") return !!r.dueNow || Date.now() >= (r.retryAt || 0);
   if (r.status === "needs_attention") {
-    // Tried again on its own (30 min, then 2 h; three tries in all), or at
+    // Tried again on its own (30 min, then 2 h; three tries in all; an error has its own waits, retryWaitOf), or at
     // once when the person saved a new answer. Its old tab is closed: the job
     // reopens fresh as an auto-apply job.
-    const due = !!r.dueNow || autoQueue.answersUpdatedAt > r.at || (!r.personOnly && Date.now() >= r.at + (AUTO_RETRY_MS[(r.tries || 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]));
+    const due = !!r.dueNow || autoQueue.answersUpdatedAt > r.at || (!r.personOnly && Date.now() >= r.at + retryWaitOf("needs_attention", r.tries || 1));
     if (!due) return false;
     if (r.tabId) {
       // The person is in that tab right now (finishing it by hand): leave it.
@@ -1463,7 +1482,7 @@ async function autoFinishNow(result, tabId, jobId) {
   if (/myworkday(jobs|site)\.com/i.test(cur.applyUrl || "") && cur.tabId != null) chrome.debugger.detach({ tabId: cur.tabId }).catch(() => {});
   // A test run (autoApplyTest): traced, tab closed, never retried or submitted.
   if (cur.test) {
-    st.results[cur.jobId] = { status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: AUTO_MAX_TRIES, test: true };
+    st.results[cur.jobId] = { status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: AUTO_TRIES_TOP, test: true };
     st.running = st.running.filter((j) => j !== cur);
     st.nextAt = Date.now() + AUTO_GAP_MS[0];
     await saveAuto(st);
@@ -1482,7 +1501,7 @@ async function autoFinishNow(result, tabId, jobId) {
   const personOnly = result.status === "needs_attention" && (PERSON_ONLY.test(note) || sameBlocker);
   st.results[cur.jobId] = {
     status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: gmailWait ? tries : cur.retryToken && prev?.retryToken !== cur.retryToken ? 1 : tries, submit: !!cur.submit, ...(cur.retryToken ? { retryToken: cur.retryToken } : {}), ...(personOnly ? { personOnly: true } : {}), ...(gmailWait ? { gmailWait: true } : {}), ...(gmailWaits ? { gmailWaits } : {}),
-    ...(result.status === "error" ? { retryAt: Date.now() + (result.retryInMs || AUTO_RETRY_MS[Math.max(tries, 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]), closed: CLOSED_POSTING.test(note) } : {}),
+    ...(result.status === "error" ? { retryAt: Date.now() + (result.retryInMs || retryWaitOf("error", tries)), closed: CLOSED_POSTING.test(note) } : {}),
     ...(["needs_attention", "review"].includes(result.status) ? { tabId: cur.tabId || null } : {}),
   };
   st.running = st.running.filter((j) => j !== cur);
@@ -1720,8 +1739,8 @@ async function autoTick() {
         if (!next) {
           if (st.running.length) return null; // the others are still working
           // Nothing due: wait for new jobs (or a retry's time) instead of stopping.
-          const retryAts = Object.values(st.results).filter((r) => ["error", "needs_attention"].includes(r.status) && !r.closed && (r.tries || 1) < AUTO_MAX_TRIES)
-            .map((r) => (r.status === "error" ? r.retryAt || 0 : r.at + (AUTO_RETRY_MS[(r.tries || 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1])));
+          const retryAts = Object.values(st.results).filter((r) => ["error", "needs_attention"].includes(r.status) && !r.closed && (r.tries || 1) < maxTriesOf(r))
+            .map((r) => (r.status === "error" ? r.retryAt || 0 : r.at + retryWaitOf("needs_attention", r.tries || 1)));
           // Look again in a minute: new jobs start the moment the list changes.
           st.nextAt = Math.min(Date.now() + AUTO_POLL_MS, ...retryAts.map((t) => Math.max(t, Date.now() + 60000)));
           if (!st.idle) {
@@ -1830,9 +1849,9 @@ async function reportStops() {
       .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 100)
       .map(([jobId, r]) => {
         const tries = r.tries || (r.gmailWait ? 0 : 1);
-        const out = tries >= AUTO_MAX_TRIES || r.personOnly;
+        const out = tries >= maxTriesOf(r) || r.personOnly;
         const wait = r.gmailWait ? "gmail" : r.status === "review" ? "review" : r.closed ? "closed" : out ? (r.status === "needs_attention" ? "person" : "stopped") : "retry";
-        const retryAt = wait !== "retry" ? 0 : r.status === "error" ? r.retryAt || 0 : (r.at || 0) + (AUTO_RETRY_MS[tries - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]);
+        const retryAt = wait !== "retry" ? 0 : r.status === "error" ? r.retryAt || 0 : (r.at || 0) + retryWaitOf("needs_attention", tries);
         return { jobId, status: r.status, wait, note: String(r.note || "").slice(0, 300), at: r.at || 0, tries, retryAt };
       });
     const key = JSON.stringify(items);
@@ -1904,7 +1923,7 @@ async function requeueRefusedNow({ browserRestarted = false } = {}) {
     // Its tries are kept: a reload used to delete the result, so the 3-try
     // limit never held and person-only jobs (assessments, references) ran
     // again on every version. Now only jobs with tries left go again, now.
-    if (r.personOnly || (r.tries || 1) >= AUTO_MAX_TRIES) continue;
+    if (r.personOnly || (r.tries || 1) >= maxTriesOf(r)) continue;
     closeTab(r.tabId); r.tabId = null;
     r.dueNow = true; // autoDue: try it now, with the new code
     n++;
@@ -1979,7 +1998,7 @@ async function autoStatus() {
   const results = Object.entries(st.results || {}).map(([jobId, r]) => ({ jobId, ...r })).sort((a, b) => b.at - a.at);
   const count = (s) => results.filter((r) => r.status === s).length;
   const left = autoQueue.list.filter((j) => !st.results[j.jobId]).length;
-  const retrying = results.filter((r) => ["error", "needs_attention"].includes(r.status) && !r.closed && (r.tries || 1) < AUTO_MAX_TRIES).length;
+  const retrying = results.filter((r) => ["error", "needs_attention"].includes(r.status) && !r.closed && (r.tries || 1) < maxTriesOf(r)).length;
   const stopped = results.filter((r) => ["needs_attention", "error"].includes(r.status) && r.at >= Date.now() - 864e5);
   return { on: !!st.on, pausedUntil: st.pausedUntil > Date.now() ? st.pausedUntil : 0, idle: !!st.idle, aiDownSince: st.aiDownSince || 0, nextAt: st.nextAt || 0, current: st.running[0] || null, running: st.running, reasons: stopReasons(stopped), submitted: lc ? (lc.submittedToday ?? lc.submitted24h) : count("submitted"), review: lc ? lc.ready : count("review"), needs: lc ? lc.needsYou : count("needs_attention"), errors: lc ? lc.errors : count("error"), ledgerRetrying: lc ? lc.retrying : 0, skipped: count("skipped"), retrying, left: autoQueue.at ? left : null, recent: results.slice(0, 8) };
 }

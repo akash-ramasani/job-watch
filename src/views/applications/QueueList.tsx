@@ -4,8 +4,9 @@
  *
  * The queue is the one the extension last fetched (getAutoApplyQueue saves it to users/{uid}/syncState/autoQueue):
  * priority retries first, then jobs first seen in the last two hours, then the best match, then the newest. The
- * extension runs up to three quick applications at once (Greenhouse, Ashby, Lever…) and, beside them, one at a time
- * on Workday, on Oracle and on Rippling, each in a lane of its own, so a quick job never waits behind a slow one. An
+ * extension runs up to three quick applications at once (Greenhouse, Ashby, Lever…) and, beside them, two at a time
+ * on Workday (never two on one company's site) and one at a time on Oracle and on Rippling, each in a lane of its
+ * own, so a quick job never waits behind a slow one. An
  * Oracle site gets ten minutes between applications. The order here plays that out with each board's usual time
  * per application, so it is the real order and the times are estimates.
  *
@@ -31,9 +32,11 @@ export interface QueueStop { jobId: string; status?: string; wait?: "gmail" | "r
 interface StopsDoc { at?: string; items?: QueueStop[] }
 export interface QueueRow extends QueueItem { now?: boolean; startsInMin: number; since?: number; stop?: QueueStop }
 
-// extension/background.js: AUTO_PARALLEL, SLOW_LANES and ORACLE_SITE_GAP_MS.
+// extension/background.js: AUTO_PARALLEL, SLOW_LANES, WORKDAY_MAX_PARALLEL and ORACLE_SITE_GAP_MS.
 const SLOTS = 3;
 const ONE_AT_A_TIME = new Set(["workday", "rippling", "oracle"]);
+// How many run at once in a lane of its own (one, unless said here). Workday: two, on different sites.
+const LANE_SLOTS: Record<string, number> = { workday: 2 };
 const ORACLE_SITE_GAP_MIN = 10;
 const laneOf = (source: string) => (ONE_AT_A_TIME.has(source) ? source : "fast");
 const siteOf = (url?: string) => { try { return new URL(String(url)).hostname; } catch { return ""; } };
@@ -84,7 +87,7 @@ export function orderQueue(q: QueueDoc | null, rows: ApplicationRow[] | null, st
   for (const r of rows || []) {
     const started = ms(r.lastStartedAt) || ms(r.startedAt);
     if (r.status !== "in_progress" || !started || nowMs - started > IN_FLIGHT_MS) continue;
-    running.push({ jobId: String(r.jobId || r.id), source: String(r.source || "").replace("ashbyhq", "ashby"), title: r.jobTitle || "", companyName: r.companyName || "", score: -1, now: true, startsInMin: 0, since: started });
+    running.push({ jobId: String(r.jobId || r.id), source: String(r.source || "").replace("ashbyhq", "ashby"), title: r.jobTitle || "", companyName: r.companyName || "", applyUrl: r.jobUrl || undefined, score: -1, now: true, startsInMin: 0, since: started });
   }
   const runningIds = new Set(running.map((r) => r.jobId));
   const queued = (q?.items || []).filter((j) => {
@@ -96,11 +99,14 @@ export function orderQueue(q: QueueDoc | null, rows: ApplicationRow[] | null, st
   const pending = queued.filter((j) => !holds(stops.get(j.jobId), nowMs));
   const held: QueueRow[] = queued.filter((j) => holds(stops.get(j.jobId), nowMs)).map((j) => ({ ...j, startsInMin: -1, stop: stops.get(j.jobId) }));
   // Play the runner out: a free slot or lane takes the first job in queue order that can start.
-  const busy = running.map((r) => ({ lane: laneOf(r.source), endsAt: Math.max(0.5, minutesOf(r.source) - (nowMs - (r.since || nowMs)) / 60000) }));
+  const busy = running.map((r) => ({ lane: laneOf(r.source), site: siteOf(r.applyUrl), endsAt: Math.max(0.5, minutesOf(r.source) - (nowMs - (r.since || nowMs)) / 60000) }));
   const oracleFreeAt = new Map<string, number>(); // site -> minute its next application may start
   const free = (j: QueueItem, t: number) => {
     const lane = laneOf(j.source);
-    if (lane === "fast" ? busy.filter((b) => b.lane === "fast").length >= SLOTS : busy.some((b) => b.lane === lane)) return false;
+    const inLane = busy.filter((b) => b.lane === lane);
+    if (inLane.length >= (lane === "fast" ? SLOTS : LANE_SLOTS[lane] ?? 1)) return false;
+    // Workday: one application per company's site at a time.
+    if (lane === "workday" && siteOf(j.applyUrl) && inLane.some((b) => b.site === siteOf(j.applyUrl))) return false;
     return j.source !== "oracle" || (oracleFreeAt.get(siteOf(j.applyUrl)) ?? 0) <= t;
   };
   const left = [...pending];
@@ -114,7 +120,7 @@ export function orderQueue(q: QueueDoc | null, rows: ApplicationRow[] | null, st
       const [j] = left.splice(k, 1);
       out.push({ ...j, startsInMin: t });
       const ends = t + minutesOf(j.source);
-      busy.push({ lane: laneOf(j.source), endsAt: ends });
+      busy.push({ lane: laneOf(j.source), site: siteOf(j.applyUrl), endsAt: ends });
       if (j.source === "oracle") oracleFreeAt.set(siteOf(j.applyUrl), ends + ORACLE_SITE_GAP_MIN);
     }
     if (!left.length) break;
@@ -154,7 +160,7 @@ export function QueueList({ rows, savedAt, needle }: { rows: QueueRow[]; savedAt
   return (
     <>
       <div className="px-6 pt-4 text-sm text-gray-500">
-        In the order auto-apply will start them: up to three quick ones at once (Greenhouse, Ashby, Lever), and beside them one at a time on Workday, Oracle and Rippling. Times are estimates. A job that auto-apply already tried is listed last, with what it is waiting for.
+        In the order auto-apply will start them: up to three quick ones at once (Greenhouse, Ashby, Lever), and beside them two at a time on Workday (different companies) and one at a time on Oracle and Rippling. Times are estimates. A job that auto-apply already tried is listed last, with what it is waiting for.
         {at && !Number.isNaN(at.getTime()) && <> Queue as the extension last fetched it, {at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</>}
       </div>
       {shown.length === 0 ? (
