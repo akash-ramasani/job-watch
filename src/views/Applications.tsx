@@ -27,7 +27,7 @@ import { ActionButton, Badge, EmptyState, JobRowSkeleton, Page, ScrollRow, Searc
 import { useApplicationIndexState } from "../hooks/useApplicationIndex";
 import { cachedRecord, readAhead, rememberRecord } from "../lib/liveStore";
 import { BOARD_NAME, DAILY_FROM, type DayCount } from "./applications/shared";
-import { QueueList, orderQueue, useAutoQueue } from "./applications/QueueList";
+import { QueueList, orderQueue, useAutoQueue, useAutoStops } from "./applications/QueueList";
 
 // The chart library is large: it is downloaded after the list is on the page. The placeholder is the chart's height,
 // so the list below does not move when it arrives.
@@ -439,7 +439,8 @@ export default function Applications({ user }: { user: AuthUser }) {
 
   // The Queue tab: what auto-apply will apply to next, in the order it will start them (applications/QueueList).
   const autoQueue = useAutoQueue(user?.uid);
-  const queueRows = useMemo(() => orderQueue(autoQueue, rows), [autoQueue, rows]);
+  const autoStops = useAutoStops(user?.uid);
+  const queueRows = useMemo(() => orderQueue(autoQueue, rows, autoStops), [autoQueue, rows, autoStops]);
   const counts = useMemo<Record<TabKey, number>>(() => ({ ...(Object.fromEntries(TABS.map((t) => [t.key, shown.filter(t.match).length])) as Record<TabKey, number>), queue: queueRows.length }), [shown, queueRows]);
   const list = useMemo(() => {
     const t = TABS.find((x) => x.key === tab) || TABS[0];

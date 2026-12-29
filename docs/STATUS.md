@@ -4,6 +4,28 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **A lapsed Gmail sign-in no longer parks a job in silence (Dec 29, 01:20 UTC; extension 1.12.193).** The owner
+  asked why Washington State University's "Web/Mobile Application Developer" (Workday, score 71) sat in the Queue
+  tab at "In about 4 min". JobWatch had started it twice (23:42 and 00:13 UTC, the first 33 s after it scored).
+  WSU needed a new Workday account, Workday emailed a verification link, and the extension could not read Gmail:
+  Google answered the silent sign-in with `interaction_required` (not checked: when Gmail last worked). The
+  job ended twice as "Workday verification email: interaction_required", the same
+  note twice made it person-only, and nothing reached the server (a Workday job that stops before its form has
+  no application record), so the page kept its estimate. **Changed:** (1) a Gmail refusal on Workday's
+  verification or reset email, like Oracle's PIN before, uses no try: the job waits (`gmailWait` on its result)
+  and starts again once a silent Gmail token works (asked at most every five minutes) or the moment Reconnect is
+  pressed in the popup; at most three such waits per job, then it is an ordinary stop. Results parked by the old
+  note are converted on the first read, so WSU comes back by itself. (2) One "reconnect Gmail" notification for
+  all boards; the popup's Gmail pill says "Reconnect needed" with the count of waiting applications (it said
+  "Connected" whenever an address was saved). (3) The extension writes what each stopped job waits on to
+  `users/{uid}/syncState/autoStops` (one write when it changes: gmail, retry at a time, person, tries used up,
+  closed, on Review) and the Queue tab lists those jobs last with that reason instead of a start time; this also
+  explains the queued retries that never start. **Needs the owner:** press Reconnect under Gmail in the popup.
+  If it lapses about weekly, the Google Cloud OAuth app is probably still in "Testing" (Google ends such
+  sign-ins after 7 days); publishing it ends that. Not checked: which of the two it was. Tests: the runner's
+  own functions read out of `background.js` (parked job converted, not started while Google refuses, due when it
+  answers, no try used, three waits then counted, one notice) and the page's ordering with and without stops.
+
 - **46 feeds added from sf-startups-map.vercel.app (Dec 28, 23:44 UTC; the owner asked).** The site lists 796
   San Francisco startups (its data is `data/startups.json` and `data/details.json`); 244 are hiring. Boards
   found three ways: named in the site's own job links (71 companies), linked from a company's own careers page

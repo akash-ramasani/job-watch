@@ -309,9 +309,11 @@ function renderGmail(res) {
     if (res.clientId && !$("gmail-client").value) $("gmail-client").value = res.clientId;
     // Connected: the inbox shows on hover (or focus) over the badge, so the card stays short.
     const pill = $("gmail-pill");
-    pill.textContent = res.connected ? "Connected" : "Not connected";
-    pill.className = `auto-pill${res.connected ? " on has-tip" : ""}`;
-    if (res.connected && res.email) {
+    // Lapsed: Google refuses the saved sign-in (GMAIL_STATUS asks it). Said as it is, with the button to fix it.
+    const lapsed = !!(res.connected && res.lapsed);
+    pill.textContent = lapsed ? "Reconnect needed" : res.connected ? "Connected" : "Not connected";
+    pill.className = `auto-pill${res.connected && !lapsed ? " on has-tip" : ""}`;
+    if (res.connected && res.email && !lapsed) {
       const tip = document.createElement("span");
       tip.className = "pill-tip"; tip.setAttribute("role", "tooltip"); tip.textContent = res.email;
       pill.appendChild(tip);
@@ -320,15 +322,19 @@ function renderGmail(res) {
     const mismatch = res.connected && res.profileEmail && res.profileEmail.toLowerCase() !== res.email.toLowerCase();
     // Connected: just the pill and Reconnect (the saved client ID stays in the hidden input).
     $("gmail-setup").style.display = res.connected ? "none" : "";
-    $("gmail-status").style.color = mismatch ? "#525700" : "";
+    $("gmail-status").style.color = lapsed ? "#dc2626" : mismatch ? "#525700" : "";
     // Which inbox is connected, always shown once it is.
-    // Only a problem is spelled out (a different inbox from the Profile's); the pill says Connected.
-    $("gmail-status").textContent = mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
-    // Connected: the panel is one line (its tag and a small Reconnect); the full button is for connecting.
-    $("btn-gmail").style.display = res.connected && !mismatch ? "none" : "";
+    // Only a problem is spelled out (a lapsed sign-in, a different inbox from the Profile's); the pill says Connected.
+    const n = Number(res.waiting) || 0;
+    $("gmail-status").textContent = lapsed
+      ? `Google no longer accepts the saved sign-in to ${res.email}. Press Reconnect: until then the emails Workday, Oracle and Greenhouse send cannot be read${n ? `, and ${n} application${n === 1 ? " is" : "s are"} waiting on it` : ""}.`
+      : mismatch ? `Connected to ${res.email}, but applications use ${res.profileEmail}. Reconnect with ${res.profileEmail}, or change the email on your Profile page.` : "";
+    // Connected: the panel is one line (its tag and a small Reconnect); the full button is for connecting or reconnecting.
+    const full = !res.connected || mismatch || lapsed;
+    $("btn-gmail").style.display = full ? "" : "none";
     $("btn-gmail").textContent = res.connected ? "Reconnect" : "Connect Gmail";
-    $("btn-gmail").className = `btn ${res.connected ? "btn-secondary" : "btn-primary"}`;
-    $("btn-gmail-re").style.display = res.connected && !mismatch ? "" : "none";
+    $("btn-gmail").className = `btn ${res.connected && !lapsed ? "btn-secondary" : "btn-primary"}`;
+    $("btn-gmail-re").style.display = full ? "none" : "";
 }
 function refreshGmail() {
   chrome.runtime.sendMessage({ type: "GMAIL_STATUS" }, (res) => {

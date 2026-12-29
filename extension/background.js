@@ -852,6 +852,33 @@ async function orcGmailOk() {
   orcGmailCheckedAt = Date.now();
   try { await gmailToken(false); orcGmailDownAt = 0; return true; } catch (_) { return false; }
 }
+// Google refusing the saved Gmail sign-in, as its OAuth page and chrome.identity word it. Not the job's doing: a job
+// that stopped on it waits (no try used) and starts again by itself once Gmail answers (Washington State University,
+// 2026-12-28: its new Workday account's verification email could not be read, twice, and the job was parked for the
+// person under "Workday verification email: interaction_required" with nothing said anywhere).
+const GMAIL_LAPSED = /interaction[ _]required|login_required|consent_required|account_selection_required|invalid_grant|access_denied|Gmail is not connected/i;
+// A result's note that means "Gmail's sign-in lapsed": the page scripts' own wording, and the notes saved before 1.12.193.
+const GMAIL_WAIT_NOTE = /^Gmail needs reconnecting|^Workday (verification|reset) email: .*(interaction[ _]required|login_required|consent_required|account_selection_required|invalid_grant|access_denied|Gmail is not connected)/i;
+// A job waits on Gmail this many times; after that the same note is an ordinary stop (three tries, then the person).
+// Gmail giving a token while its inbox still cannot be read would otherwise start the job again without end.
+const GMAIL_WAIT_MAX = 3;
+const GMAIL_DOWN_KEY = "jwGmailDown"; // { at, error }: set when Google refuses the silent sign-in, removed when a token comes
+let gmailCheckedAt = 0;
+let gmailOkLast = false;
+/** Whether Gmail answers now (a silent token), asked of Google at most every five minutes. */
+async function gmailWorks() {
+  if (Date.now() - gmailCheckedAt < 5 * 60 * 1000) return gmailOkLast;
+  gmailCheckedAt = Date.now();
+  try { await gmailToken(false); gmailOkLast = true; } catch (_) { gmailOkLast = false; }
+  return gmailOkLast;
+}
+/** Gmail was just connected again from the popup: the jobs that waited on it are due now. */
+async function gmailReconnected() {
+  gmailCheckedAt = Date.now(); gmailOkLast = true;
+  orcGmailDownAt = 0;
+  await withAutoLock(async () => { const st = await autoState(); if (st.on) { st.nextAt = 0; st.idle = false; await saveAuto(st); } });
+  autoTick();
+}
 /** The board a queued job is on, for the per-board limits: its source, or
  *  its apply link when the source is missing. */
 const jobBoard = (j) => (j?.source === "rippling" || /^https:\/\/ats\.rippling\.com\//i.test(j?.applyUrl || "") ? "rippling" : String(j?.source || ""));
@@ -910,6 +937,9 @@ async function autoDue(j, st) {
     if (r.tabId) await chrome.tabs.remove(r.tabId).catch(() => {});
     return true;
   }
+  // Stopped because Gmail's sign-in had lapsed: again the moment Gmail answers, and not before (each try would ask
+  // the company for another email nobody can read).
+  if (r.gmailWait) return !!r.dueNow || (Date.now() - (r.at || 0) > 60000 && await gmailWorks());
   if ((r.tries || 1) >= AUTO_MAX_TRIES || r.closed) return false;
   if (r.status === "error") return !!r.dueNow || Date.now() >= (r.retryAt || 0);
   if (r.status === "needs_attention") {
@@ -953,6 +983,15 @@ async function autoState() {
     if (r.status !== "review" || !/not submitted(, check|: the answer check failed)/.test(r.note || "")) continue;
     if (r.tabId) chrome.tabs.remove(r.tabId).catch(() => {});
     Object.assign(r, { status: "needs_attention", tabId: null, dueNow: true });
+  }
+  // Parked for the person by a lapsed Gmail sign-in before 1.12.193 (its tries used up on it): a Gmail wait now, with
+  // its tries back, so it starts by itself when Gmail answers. Only those: a result this version saved carries
+  // gmailWaits, and one that used up its waits (GMAIL_WAIT_MAX) stays the ordinary stop it became.
+  for (const r of Object.values(out.results)) {
+    if (r.gmailWait || r.gmailWaits != null || !["needs_attention", "error"].includes(r.status) || !GMAIL_WAIT_NOTE.test(r.note || "")) continue;
+    if (r.tabId) chrome.tabs.remove(r.tabId).catch(() => {});
+    Object.assign(r, { status: "error", gmailWait: true, gmailWaits: 0, tries: 0, tabId: null, retryAt: 0 });
+    delete r.personOnly; delete r.dueNow;
   }
   for (const [id, r] of Object.entries(out.results)) if ((["submitted", "skipped"].includes(r.status) || (r.status === "review" && !r.tabId)) && (r.at || 0) < dayAgo) delete out.results[id];
   // Roles submitted lately (company + title): kept three days, past AUTO_CLEAR.
@@ -1402,11 +1441,17 @@ async function autoFinishNow(result, tabId, jobId) {
       const span = pause >= 3600e3 ? `${Math.round(pause / 3600e3)} hour${pause >= 7200e3 ? "s" : ""}` : `${Math.round(pause / 60e3)} minutes`;
       try { chrome.notifications.create(`jwOrcBlocked:${h}`, { type: "basic", iconUrl: "icons/icon128.png", title: `JobWatch: ${cur.companyName || h} paused for ${span}`, message: said ? "Its site asked to wait (too many attempts). Its applications are tried again after that." : "Its site showed a bot check (CAPTCHA). Its applications wait and are tried again later.", priority: 0 }); } catch (_) { /* a nicety */ }
     }
-    if (ORC_GMAIL.test(result.note || "")) {
-      if (!orcGmailDownAt) { try { chrome.notifications.create("jwGmailLapsed", { type: "basic", iconUrl: "icons/icon128.png", title: "JobWatch: reconnect Gmail", message: "Oracle applications need the PIN Oracle emails, and Gmail's sign-in has lapsed. Open the JobWatch popup and reconnect Gmail; they carry on after.", priority: 1 }); } catch (_) { /* a nicety */ } }
-      orcGmailDownAt = orcGmailCheckedAt = Date.now();
-      result = { ...result, status: "error", keepTries: true };
-    }
+    if (ORC_GMAIL.test(result.note || "")) orcGmailDownAt = orcGmailCheckedAt = Date.now();
+  }
+  // Gmail's sign-in lapsed (Oracle's PIN, Workday's verification or reset email): not this job's failure. No try is
+  // used, and the job starts again when Gmail answers (autoDue, gmailWait).
+  const gmailNote = !cur.test && GMAIL_WAIT_NOTE.test(result.note || "");
+  const gmailWaits = (st.results[cur.jobId]?.gmailWaits || 0) + (gmailNote ? 1 : 0);
+  const gmailWait = gmailNote && gmailWaits <= GMAIL_WAIT_MAX;
+  if (gmailWait) {
+    result = { ...result, status: "error", keepTries: true };
+    gmailCheckedAt = Date.now(); gmailOkLast = false;
+    gmailLapsedNotice(String(result.note || "")).catch(() => {});
   }
   const prev = st.results[cur.jobId];
   const tries = (prev?.tries || 0) + (result.keepTries ? 0 : 1);
@@ -1436,7 +1481,7 @@ async function autoFinishNow(result, tabId, jobId) {
   const sameBlocker = result.status === "needs_attention" && prev?.status === "needs_attention" && !!note && String(prev.note || "") === note;
   const personOnly = result.status === "needs_attention" && (PERSON_ONLY.test(note) || sameBlocker);
   st.results[cur.jobId] = {
-    status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: cur.retryToken && prev?.retryToken !== cur.retryToken ? 1 : tries, submit: !!cur.submit, ...(cur.retryToken ? { retryToken: cur.retryToken } : {}), ...(personOnly ? { personOnly: true } : {}),
+    status: result.status, note, title: cur.title, companyName: cur.companyName, url: cur.applyUrl, at: Date.now(), tries: gmailWait ? tries : cur.retryToken && prev?.retryToken !== cur.retryToken ? 1 : tries, submit: !!cur.submit, ...(cur.retryToken ? { retryToken: cur.retryToken } : {}), ...(personOnly ? { personOnly: true } : {}), ...(gmailWait ? { gmailWait: true } : {}), ...(gmailWaits ? { gmailWaits } : {}),
     ...(result.status === "error" ? { retryAt: Date.now() + (result.retryInMs || AUTO_RETRY_MS[Math.max(tries, 1) - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]), closed: CLOSED_POSTING.test(note) } : {}),
     ...(["needs_attention", "review"].includes(result.status) ? { tabId: cur.tabId || null } : {}),
   };
@@ -1759,7 +1804,44 @@ async function autoTick() {
     console.warn("[JobWatch] auto-apply tick failed:", err.message);
   } finally {
     autoBusy = false;
+    reportStops(); // not waited on: one small write, and only when a stop changed
   }
+}
+
+// ── What each stopped job waits on, for the Applications page's Queue tab ────────────────────────────────────────────
+// The server builds the queue without knowing what this browser already tried: a job that stopped before its form
+// opened (a Workday sign-in, an Oracle PIN) has no application record, so the page went on saying "In about 4 min"
+// for a job the runner had parked (Washington State University, 2026-12-28). The runner's own stops go to
+// users/{uid}/syncState/autoStops, one document written when they change; the page reads it beside the queue.
+// wait: gmail (starts when Gmail is reconnected) | retry (at retryAt) | person | stopped (tries used up) | closed | review.
+const STOPS_SENT_KEY = "jwStopsSent";
+async function reportStops() {
+  try {
+    const st = await autoState();
+    await loadQueue();
+    const queued = new Map(autoQueue.list.map((j) => [j.jobId, j]));
+    const items = Object.entries(st.results || {})
+      .filter(([jobId, r]) => {
+        if (r.test || !["error", "needs_attention", "review"].includes(r.status)) return false;
+        const j = queued.get(jobId);
+        // Starts again at once (autoDue): a new retry mark, or Submit now allowed for a form left on Review.
+        return !(j && ((j.retryToken && r.retryToken !== j.retryToken) || (j.submit && r.status === "review" && !r.submit)));
+      })
+      .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 100)
+      .map(([jobId, r]) => {
+        const tries = r.tries || (r.gmailWait ? 0 : 1);
+        const out = tries >= AUTO_MAX_TRIES || r.personOnly;
+        const wait = r.gmailWait ? "gmail" : r.status === "review" ? "review" : r.closed ? "closed" : out ? (r.status === "needs_attention" ? "person" : "stopped") : "retry";
+        const retryAt = wait !== "retry" ? 0 : r.status === "error" ? r.retryAt || 0 : (r.at || 0) + (AUTO_RETRY_MS[tries - 1] || AUTO_RETRY_MS[AUTO_RETRY_MS.length - 1]);
+        return { jobId, status: r.status, wait, note: String(r.note || "").slice(0, 300), at: r.at || 0, tries, retryAt };
+      });
+    const key = JSON.stringify(items);
+    const { [STOPS_SENT_KEY]: sent } = await chrome.storage.session.get(STOPS_SENT_KEY);
+    if (sent === key) return;
+    const { idToken, uid } = await getFreshToken();
+    const ok = await fsPatch(`users/${uid}/syncState/autoStops`, { at: new Date().toISOString(), version: chrome.runtime.getManifest().version, items }, idToken);
+    if (ok) await chrome.storage.session.set({ [STOPS_SENT_KEY]: key });
+  } catch (e) { console.warn("[JobWatch] the queue's stops were not reported:", e?.message); }
 }
 
 // Made only when missing: creating it again on every worker start reset its
@@ -1916,17 +1998,38 @@ async function gmailToken(interactive = false) {
   if (!g.clientId) throw new Error("Gmail is not connected (no OAuth client ID).");
   const params = new URLSearchParams({ client_id: g.clientId, response_type: "token", redirect_uri: chrome.identity.getRedirectURL("gmail"), scope: GMAIL_SCOPE, include_granted_scopes: "true", prompt: interactive ? "select_account consent" : "none" });
   if (g.email) params.set("login_hint", g.email);
-  const back = await chrome.identity.launchWebAuthFlow({ url: `https://accounts.google.com/o/oauth2/v2/auth?${params}`, interactive });
-  const frag = new URLSearchParams(String(back || "").split("#")[1] || "");
-  const token = frag.get("access_token");
-  if (!token) throw new Error(frag.get("error") || "Google did not return a Gmail token.");
-  const next = { ...g, token, exp: Date.now() + Number(frag.get("expires_in") || 3600) * 1000 };
+  let token = "";
+  let expiresIn = 3600;
+  try {
+    const back = await chrome.identity.launchWebAuthFlow({ url: `https://accounts.google.com/o/oauth2/v2/auth?${params}`, interactive });
+    const frag = new URLSearchParams(String(back || "").split("#")[1] || "");
+    token = frag.get("access_token") || "";
+    expiresIn = Number(frag.get("expires_in") || 3600);
+    if (!token) throw new Error(frag.get("error") || "Google did not return a Gmail token.");
+  } catch (err) {
+    // The silent sign-in was refused: the person is told once, and the popup says so (GMAIL_STATUS) until a token
+    // comes again.
+    if (!interactive && GMAIL_LAPSED.test(err?.message || "")) await gmailLapsedNotice(String(err?.message || "")).catch(() => {});
+    throw err;
+  }
+  const next = { ...g, token, exp: Date.now() + expiresIn * 1000 };
   if (!next.email) {
     const prof = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()).catch(() => ({}));
     next.email = prof.emailAddress || "";
   }
   await chrome.storage.local.set({ jwGmail: next });
+  chrome.storage.local.remove(GMAIL_DOWN_KEY).catch(() => {});
+  chrome.notifications.clear("jwGmailLapsed", () => { void chrome.runtime.lastError; });
   return token;
+}
+/** Remembers that Google refused the sign-in (for the popup), and says so: one notice in six hours, not one per job. */
+async function gmailLapsedNotice(note) {
+  const { [GMAIL_DOWN_KEY]: was } = await chrome.storage.local.get(GMAIL_DOWN_KEY);
+  if (was?.noticedAt && Date.now() - was.noticedAt < 6 * 3600e3) return;
+  await chrome.storage.local.set({ [GMAIL_DOWN_KEY]: { at: was?.at || Date.now(), error: was?.error || note.slice(0, 200), noticedAt: Date.now() } });
+  try {
+    chrome.notifications.create("jwGmailLapsed", { type: "basic", iconUrl: "icons/icon128.png", title: "JobWatch: reconnect Gmail", message: "Gmail's sign-in has lapsed, so the emails Workday, Oracle and Greenhouse send (verification links, PINs, security codes) cannot be read. Open the JobWatch popup and press Reconnect under Gmail. The applications that wait on it start again by themselves.", priority: 2, requireInteraction: true });
+  } catch (_) { /* a nicety */ }
 }
 function b64urlText(data) {
   try { return decodeURIComponent(escape(atob(String(data || "").replace(/-/g, "+").replace(/_/g, "/")))); } catch { return ""; }
@@ -2711,7 +2814,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const g = await gmailState();
         // The address Greenhouse emails the code to is the one on the form: the profile's.
         const { jwCachedUserDoc } = await chrome.storage.local.get("jwCachedUserDoc");
-        sendResponse({ ok: true, clientId: g.clientId || "", email: g.email || "", profileEmail: jwCachedUserDoc?.email || "", connected: !!(g.clientId && g.email), redirectUrl: chrome.identity.getRedirectURL("gmail") });
+        // Lapsed: Google refused the saved sign-in (a job found out, or the check below). Asked of Google here at most
+        // every five minutes, so the popup stops saying "Connected" within minutes of a lapse, not at the next job.
+        if (g.clientId && g.email && !(g.token && g.exp > Date.now() + 60000)) await gmailWorks();
+        const { [GMAIL_DOWN_KEY]: down } = await chrome.storage.local.get(GMAIL_DOWN_KEY);
+        const waiting = Object.values((await autoState()).results || {}).filter((r) => r.gmailWait).length;
+        sendResponse({ ok: true, clientId: g.clientId || "", email: g.email || "", profileEmail: jwCachedUserDoc?.email || "", connected: !!(g.clientId && g.email), lapsed: !!(g.clientId && g.email && down), lapsedAt: down?.at || 0, waiting, redirectUrl: chrome.identity.getRedirectURL("gmail") });
         return;
       }
       if (message.type === "GMAIL_CONNECT") {
@@ -2722,6 +2830,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await chrome.storage.local.set({ jwGmail: { clientId } });
           await gmailToken(true);
           sendResponse({ ok: true, email: (await gmailState()).email });
+          gmailReconnected().catch(() => {});
         } catch (err) { sendResponse({ ok: false, error: err.message }); }
         return;
       }

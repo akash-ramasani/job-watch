@@ -691,6 +691,12 @@
     AUTO = null; // the tab is the person's from here on
     sendMsg({ type: "AUTO_RESULT", status, note: String(note || "").slice(0, 300) });
   }
+  // Google refusing the saved Gmail sign-in (background.js GMAIL_LAPSED, kept in step): said as what the person
+  // must do. The runner makes the job wait for Gmail instead of using up a try (background.js GMAIL_WAIT_NOTE).
+  const GMAIL_LAPSED = /interaction[ _]required|login_required|consent_required|account_selection_required|invalid_grant|access_denied|Gmail is not connected/i;
+  const gmailStop = (what, note, err) => (GMAIL_LAPSED.test(String(err || ""))
+    ? ["error", `Gmail needs reconnecting in the JobWatch popup: ${what} could not be read (${String(err).slice(0, 80)})`]
+    : ["needs_attention", note]);
   // What the account steps did so far, kept across page loads in this tab.
   const AUTH_KEY = "jwWdAuth";
   const authMem = () => { try { return JSON.parse(sessionStorage.getItem(AUTH_KEY) || "{}"); } catch { return {}; } };
@@ -802,7 +808,7 @@
     for (let i = 0; i < 18; i++) { // three minutes
       await sleep(10000);
       const m = await sendMsg({ type: "WORKDAY_VERIFY_LINK", kind: "reset", since: mem.resetAt });
-      if (!m?.ok) return autoReport("needs_attention", `Workday reset email: ${m?.error || "Gmail unavailable"}`);
+      if (!m?.ok) return autoReport(...gmailStop("Workday's password reset email", `Workday reset email: ${m?.error || "Gmail unavailable"}`, m?.error));
       if (m.link) {
         trace("auth", { phase: "reset email found", afterSeconds: Math.round((Date.now() - mem.resetAt) / 1000) });
         authSave({ ...mem, mode: "reset" });
@@ -845,7 +851,7 @@
     banner("Auto-apply: Workday sent a verification email. Opening its link from Gmail…");
     for (let i = 0; i < 18; i++) { // three minutes
       const r = await sendMsg({ type: "WORKDAY_VERIFY_LINK", since: mem.at || Date.now() - 600000, open: true });
-      if (!r?.ok) return autoReport("needs_attention", `Workday verification email: ${r?.error || "Gmail unavailable"}`);
+      if (!r?.ok) return autoReport(...gmailStop("Workday's verification email", `Workday verification email: ${r?.error || "Gmail unavailable"}`, r?.error));
       if (r.link) {
         trace("auth", { phase: "verification email found", afterSeconds: Math.round((Date.now() - (mem.at || Date.now())) / 1000) });
         authSave({ ...mem, mode: "signin", verified: true });
