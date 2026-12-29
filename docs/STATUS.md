@@ -28,6 +28,23 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   **What happened:** the owner reloaded the extension at 01:30 UTC while it was still being written (it read
   1.12.193 without the three-waits guard and without the notice at the first refusal, hence 1.12.194 for the
   finished code). That reload converted WSU to a Gmail wait, Gmail answered, and WSU's form opened at 01:31.
+  **WSU was submitted at 01:37:22 UTC, with two wrong answers of JobWatch's own** (read from its record and
+  Review page): (a) the master's degree went out as "Master of Health Science (MHS)". The degree list was not
+  read, "Master of Science" was not among the options the dropdown showed, and the last fallback name "Master"
+  took the first "Master of…" not on the block list (J&J's "Master of Medical Science", twice on Dec 23, is the
+  same fault; 3 of 762 submitted Workday applications). **Fixed (1.12.195):** a "Master of X" / "Bachelor of X"
+  option fits only when X is the person's own subject or science, engineering, technology or computing;
+  otherwise the field is left for the person. Checked against all 69 degree options submitted so far: none is
+  newly refused. Not known: why WSU's dropdown showed no "Master of Science" (the first pass's record was lost
+  in the reload). (b) "…please list all relevant position titles you have held with the average weekly hours
+  worked" went out as the number of years. The years rule answered a paragraph question (the only such case in
+  762). **Fixed** (`answer-engine.mjs`, test `wsu20261228`): a years question that asks for titles held or
+  weekly hours goes to the AI. (c) Three questions JobWatch had left for the person ("Only you can answer")
+  were answered in the tab by hand during the run: its record shows no action of its own on them, and each
+  value appeared between two of its reads. JobWatch then pressed Submit because nothing was left empty. What
+  they say was told to the owner and is not written here (this repository is public). **Not done, proposed:**
+  a list whose options are whole sentences is matched to the Profile's Yes or No, so such a question is not
+  left for a person at all.
 
 - **46 feeds added from sf-startups-map.vercel.app (Dec 28, 23:44 UTC; the owner asked).** The site lists 796
   San Francisco startups (its data is `data/startups.json` and `data/details.json`); 244 are hiring. Boards

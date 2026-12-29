@@ -1785,6 +1785,10 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // "Years of experience with Go, and describe the projects" wants prose, not
   // a number: let the AI write it.
   if (key === "yearsExperience" && !isSelect && /describe|briefly|tell us|explain|detail/.test(norm(label))) key = null;
+  // Nor is a list of the jobs held, or their weekly hours, a number of years: "For the posting required qualifications
+  // that identify specific years of experience, please list all relevant position titles you have held with the
+  // average weekly hours worked." went out "5.8" (Washington State University, 2026-12-28).
+  if (key === "yearsExperience" && !isSelect && /\b(position|job) titles?\b|\btitles? (that )?(you )?(have |ve )?held\b|\b(weekly|average) hours\b|\bhours (worked|per week|a week|each week)\b/.test(norm(label))) key = null;
   // A date picker only ever means a start date here; anything else parks.
   // ("What is your OPT start date?" got the job's start date, 2026-12-10: a status date is never the start date.)
   if (kinds[0] === "date" && key !== "availability" && key !== "visaExpiration" && key !== "stemExpiration" && key !== "graduationDate") key = kinds[0] === "date" && /start|available|join/.test(norm(label)) && !/\b(opt|ead|visa|authori[sz]ation|status|cpt|sevis|i-?20)\b/.test(norm(label)) ? "availability" : null;

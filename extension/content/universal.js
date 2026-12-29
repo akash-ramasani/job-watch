@@ -329,7 +329,17 @@
       // showed first and a Master's got it (nightly audit 2026-12-22).
       const otherLevel = { Master: "|\\b(undergraduate|bachelor\\w*|associate\\w*|doctor\\w*|ph\\.?d|high school)\\b", Bachelor: "|\\b(master\\w*|graduate|doctor\\w*|ph\\.?d|associate\\w*|high school)\\b" }[want] || "";
       const avoid = "\\b(laws?|llm|jd|juris|medic\\w*|md|music|fine arts|divinity|nursing|education|social work|public (health|administration)|taxation|commerce|accountancy|leadership|management|theology|pharmacy|dental|veterinary|in progress|attendance)\\b" + otherLevel + (/business|mba/.test(d) ? "" : "|\\bbusiness\\b|\\bmba\\b|m\\.?b\\.?a\\b");
-      return mk("select", RANKED[0] || want, { alternates: RANKED.slice(1), avoid });
+      // Nor a degree that names a field which is not the person's: the list of words above cannot name them all
+      // ("Master of Medical Science" at J&J, then "Master of Health Science (MHS)" at Washington State University,
+      // 2026-12-28, each the first "Master of…" left when "Master of Science" was not among the options read). A
+      // "Master of X" / "Bachelor of X" fits only when X is the person's own subject or science, engineering,
+      // technology or computing; any other leaves the field for the person.
+      const ownSubject = (d.match(/\b(?:of|in) ([a-z]+)/) || [])[1] || "";
+      const subjects = [...new Set(["science", "engineering", "technology", "computer", "computing", "applied science", "information", ...(ownSubject ? [ownSubject] : [])])].join("|");
+      // "Bachelors of Arts or Science" (KLA) still names science: a list of fields joined by "or", "and" or "/" counts.
+      const fits = `(?!([a-z]+ ?(or|and|/) ?)*(${subjects})s?\\b)`;
+      const namedField = { Master: `|\\bmasters? (of|in) ${fits}`, Bachelor: `|\\bbachelors? (of|in) ${fits}` }[want] || "";
+      return mk("select", RANKED[0] || want, { alternates: RANKED.slice(1), avoid: avoid + namedField });
     }
     if (/field of study|major|discipline/.test(l)) {
       if (!ed.field) return null;
