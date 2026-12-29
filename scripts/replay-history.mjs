@@ -14,6 +14,8 @@
 //   node scripts/replay-history.mjs --pull            # fetch every application to .cache/apps.jsonl first
 //   node scripts/replay-history.mjs [apps.jsonl]      # run (default: scripts/.cache/apps.jsonl)
 //   add --diffs to list every replay difference, --check <id> to list a check's hits under today's rules
+//   add --api to read through JobWatch's API instead of the database tunnel (scripts/lib/admin-api.mjs): the
+//   applications for --pull, and the Profile and resume. For a Mac without the Session Manager plugin.
 //
 // Read-only: nothing is written to the database.
 import fs from "node:fs";
@@ -23,7 +25,12 @@ import { createRequire } from "node:module";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(here, "../functions/index.js"));
-const { db, ADMIN_UID, getProfile, getResume } = await import("../worker/lib/firestore.mjs");
+// --api: no tunnel. The nightly audit of 2026-12-28 stopped here for want of one, and five nights went unread.
+const viaApi = process.argv.includes("--api");
+const api = viaApi ? await import("./lib/admin-api.mjs") : null;
+const { db, ADMIN_UID, getProfile, getResume } = viaApi
+  ? { db: null, ADMIN_UID: api.ADMIN_UID, getProfile: () => api.getDoc(`users/${api.ADMIN_UID}`), getResume: () => api.getDoc(`users/${api.ADMIN_UID}/resume/profile`) }
+  : await import("../worker/lib/firestore.mjs");
 const { buildProfileForJob } = require("./lib/apply/ashby.cjs");
 const { withDerivedStatus } = require("./lib/apply/derivedStatus.cjs");
 const { applicationResume } = require("./lib/apply/applicationResume.cjs");
@@ -31,16 +38,20 @@ const E = await import("../functions/lib/apply/answer-engine.mjs");
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
-const file = args.find((a) => !a.startsWith("--") && a !== args[args.indexOf("--check") + 1]) || path.join(here, ".cache/apps.jsonl");
+// (Without --check, indexOf is -1 and args[0] was taken for the check's name: a file given first was ignored and the
+// cached one read instead, found 2026-12-28.)
+const checkName = flag("--check") ? args[args.indexOf("--check") + 1] : null;
+const file = args.find((a) => !a.startsWith("--") && a !== checkName) || path.join(here, ".cache/apps.jsonl");
 
 if (flag("--pull")) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const d = await db();
-  const snap = await d.collection(`users/${ADMIN_UID}/applications`).get();
+  const rows = viaApi
+    ? await api.listDocs(`users/${ADMIN_UID}/applications`)
+    : (await (await db()).collection(`users/${ADMIN_UID}/applications`).get()).docs.map((x) => ({ id: x.id, ...x.data() }));
   const out = fs.createWriteStream(file);
-  for (const x of snap.docs) { const v = x.data(); delete v.records; out.write(JSON.stringify({ id: x.id, ...v }) + "\n"); }
+  for (const v of rows) { delete v.records; out.write(JSON.stringify(v) + "\n"); }
   await new Promise((r) => out.end(r));
-  console.log(`pulled ${snap.size} applications to ${file}`);
+  console.log(`pulled ${rows.length} applications to ${file}`);
 }
 
 const user = withDerivedStatus(await getProfile());

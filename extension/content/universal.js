@@ -225,6 +225,17 @@
   }
 
   /** Compute and fill what is empty on the page now. Returns the scanned fields. */
+  // Workday keeps the country an earlier application in the same account chose: Equinix's My Information opened on
+  // "India" for a Redwood City job and went out that way (2026-12-21; found 2026-12-28). The Country box is asked
+  // again on every application and changed only when it shows another country than the answer.
+  const savedCountry = (f) => !!AUTO && isWorkday && !!f.filled && f.type === "select" && /^country$/i.test(String(f.label || "").trim()) && !/phone/i.test(`${f.domId || ""} ${f.fkit || ""}`);
+  /** Whether a fill is still wanted: a saved Country that already shows the answer (or shows nothing readable) is left as it is. */
+  const fillWanted = (d, f) => {
+    if (!d || !savedCountry(d)) return true;
+    const k = (x) => nrm(Array.isArray(x) ? x[0] : x).replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+    const cur = k(d.current), want = k(f.value);
+    return !!cur && !!want && !(cur === want || cur.startsWith(want) || want.startsWith(cur));
+  };
   async function fillPage(domFields, { onlyIds = null } = {}) {
     // Workday question steps: required questions only; optional ones stay blank
     // (the person's call, 2026-11-10). A box Workday flags on Save and Continue
@@ -258,6 +269,7 @@
     if (pkg.jobTitle) header.jobTitle = pkg.jobTitle;
     if (pkg.companyName) header.companyName = pkg.companyName;
     for (const r of pkg.review || []) attention.set(r.label, { path: r.path || "", note: r.note || "needs you" });
+    pkg.fills = pkg.fills.filter((f) => fillWanted(domFields.find((d) => d.id === f.path), f));
     stepFills.push(...pkg.fills.map((f) => ({ path: f.path, label: f.label, kind: f.kind, source: f.source || "", value: f.values || f.value, match: f.match, note: f.note })));
     stepReview.push(...(pkg.review || []));
     log(`computed: ${pkg.answered} fills for ${pkg.total} fields, review=${pkg.review?.length || 0}`, pkg.review);
@@ -1498,7 +1510,7 @@
       // salary still read "75", the hourly rate, from a Nov 11 run, and the
       // check held it, 2026-11-13). Each field once per step (done).
       // Rippling: a box its résumé parser wrote (scan marks it parsed) takes the profile's answer.
-      const stale = (f) => (AUTO && isWorkday && f.filled && /questionnaire/i.test(`${f.domId || ""} ${f.fkit || ""}`) && f.type !== "file") || !!f.parsed;
+      const stale = (f) => (AUTO && isWorkday && f.filled && /questionnaire/i.test(`${f.domId || ""} ${f.fkit || ""}`) && f.type !== "file") || !!f.parsed || savedCountry(f);
       const fresh = fields.filter((f) => !done.has(f.id) && (!f.filled || refill.has(f.id) || stale(f)));
       // (Auto-apply's first step goes on even when Workday filled all of it: the
       // application is computed and recorded once, then Save and Continue.)

@@ -866,6 +866,11 @@ function classify(label, kind = "") {
   if (any("country of residence", "country do you live", "country are you located") || l === "country" || l === "country:") return "country";
   if (/fluent in english|english fluency|proficien.{0,15}english/.test(l)) return "fluentEnglish";
   if (/essential functions/.test(l)) return "essentialFunctions";
+  // "Do you require any reasonable accommodations for your interviews?" had no rule: the AI wrote "Yes. I can work
+  // on-site as the role requires." four times (Herald, 2026-11-15 to 12-02; found 2026-12-28). Not a place to stay.
+  if (/\b(do|will|would) you (currently |now )?(require|need|request)\b.{0,90}\baccommodations?\b/.test(l)
+    && /reasonable|disabilit|interview|application|hiring|recruit|selection|assessment/.test(l)
+    && !/\bwith or without\b|\bby answering\b|\byou agree\b|relocat|housing|hotel|travel|lodging/.test(l)) return "needsAccommodation";
   if (/(contact|reach out to).{0,30}\bemployer\b/.test(l)) return "contactEmployer";
   if (/how should we (communicate|contact)|preferred (method of )?(contact|communication)/.test(l)) return "contactMethod";
   if (/provide .{0,30}references|professional references/.test(l)) return "referencesWilling";
@@ -1012,7 +1017,7 @@ function classify(label, kind = "") {
 /** Long-text questions whose honest answer is one short fact, not prose. */
 /** Stand-ins for a missing social link: the site itself, no profile claimed. */
 export const BARE_LINKS = { linkedin: "https://www.linkedin.com/", github: "https://www.github.com/" };
-const LONGTEXT_FACT_KEYS = new Set(["scheduleFlexibility", "otherNames", "jobBoardName", "memberships", "outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemExpiration", "stemCurrent", "eadBased", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
+const LONGTEXT_FACT_KEYS = new Set(["needsAccommodation", "scheduleFlexibility", "otherNames", "jobBoardName", "memberships", "outsideActivities", "sponsorshipType", "graduationDate", "sponsorshipDetails", "visaExpiration", "stemExpiration", "stemCurrent", "eadBased", "stemEligible", "currentVisaStatus", "salaryExpectation", "fullAddress", "availability", "noticePeriod", "heardAboutUs", "currentCompany", "conditionalFollowup", "referral", "workSample", "publications", "location", "cityState", "linkedin", "github", "portfolio", "university", "currentTitle",
   "requiresSponsorship", "workAuthorized", "willingToWorkHybrid", "preferredLanguage", "referredYesNo", "notApplicable", "ownWorkStatement", "testScore",
   // "How many years of software engineering experience do you have?" as a paragraph box: the number, not prose.
   "yearsExperience",
@@ -2272,6 +2277,17 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
         : unanswered("acknowledgement select has no agree option");
     }
     return out([{ name, value: "Yes" }], SOURCE.RULE, 0.9, "acknowledgement");
+  }
+
+  // Whether an accommodation is needed: No when the Profile's self-identification says there is no disability;
+  // anything else is the person's to answer.
+  if (key === "needsAccommodation") {
+    if (!/^no\b/i.test(String(profile.eeoDisability || profile.disability || ""))) return unanswered("Only you can answer: whether an accommodation is needed");
+    if (isSelect) {
+      const m = matchOption(primary, "No");
+      return m ? out([{ name, value: m.value }], SOURCE.PROFILE, 0.9) : unanswered('no "No" option');
+    }
+    return out([{ name, value: "No" }], SOURCE.PROFILE, 0.9);
   }
 
   // English fluency / ADA essential-functions: deterministic "Yes" for this

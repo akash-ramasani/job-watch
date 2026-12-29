@@ -12,6 +12,17 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   school name; a list of options written as whole sentences was left for the person. On the stored questions
   9 of 10,477 answers change, all intended. The 22 older kinds in `scripts/replay-history.mjs` all read 0 under
   today's rules. The findings themselves are in `private/application-audit-2026-12-28.md` (git-ignored).
+  **Second round (the owner: "fix everything"):** (1) an accommodation question asked without the words
+  "essential functions" had no rule and went to the AI: now answered from the Profile's own box, or left for
+  the person (11 stored questions change, all intended). (2) A retry of a job that had expired stopped three
+  times on "no tailored resume" (Wolters Kluwer): Workday answers the server's posting request with a bot check,
+  so `tailoredResumeFile` now falls back to the resume already saved for that posting. (3) Workday keeps the
+  Country an earlier application in the same account chose: the box is asked again each time and changed only
+  when it shows another country (extension 1.12.196, `fillWanted`; not run on a live form). (4)
+  `scripts/replay-history.mjs --api` reads through JobWatch's API (`scripts/lib/admin-api.mjs`), so the answer
+  checks no longer need the tunnel; its file argument is fixed. Ran tonight: 4,847 submitted, every check 0
+  under today's rules. **Still needs the owner:** `brew install --cask session-manager-plugin` for the other
+  nightly scripts, and `claude setup-token` for the nightly sign-in.
 
 - **A lapsed Gmail sign-in no longer parks a job in silence (Dec 29, 01:20 UTC; extension 1.12.194).** The owner
   asked why Washington State University's "Web/Mobile Application Developer" (Workday, score 71) sat in the Queue

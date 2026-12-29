@@ -23,6 +23,8 @@ the report under "Needs the owner".
 
 ## Data (read-only)
 
+- No tunnel (the Session Manager plugin is not installed)? `node scripts/replay-history.mjs --api --pull` and
+  `--api --diffs` read the same data through JobWatch's API instead, so the answer checks still run that night.
 - `node scripts/replay-history.mjs --pull` refreshes `scripts/.cache/apps.jsonl` (every application of the
   owner: `answersLog` = { key: { label, answer, type, source, order } } (every field of the form: source "prefilled" is
   what the site filled itself from the résumé import or an earlier application, "empty" a field left blank),

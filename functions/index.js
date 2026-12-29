@@ -6389,7 +6389,20 @@ exports.tailoredResumeFile = onCall(
       if (!posting?.description) posting = null;
       if (posting) jobId = `posting|${(ledger.formKeyFromUrl(String(applyUrl))?.formKey || String(applyUrl)).replace(/\//g, "_").slice(0, 300)}`;
     }
-    if (!jobId || (!held && !posting)) throw new HttpsError("not-found", "This job is not in JobWatch, so it has no tailored resume.");
+    if (!jobId || (!held && !posting)) {
+      // Not held, and the board would not give the posting (Workday answers the server with a bot check): the resume
+      // already written for this posting, when there is one. A retry of a job that had expired stopped three times
+      // on "no tailored resume" with its resume of five days before still saved (Wolters Kluwer, 2026-12-28).
+      const pid = String(externalId || ledger.formKeyFromUrl(String(applyUrl || ""))?.postingId || "").toLowerCase();
+      if (pid.length >= 4 && companyName) {
+        const snap = await db.collection("users").doc(uid).collection("tailoredResumes").where("companyName", "==", String(companyName)).limit(300).get();
+        const own = new RegExp(`(^|\\|)${pid.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(_|$)`);
+        const hit = snap.docs.filter((d) => d.data()?.resume && own.test(d.id.toLowerCase()))
+          .sort((a, b) => (b.data().createdAt?.toMillis?.() || 0) - (a.data().createdAt?.toMillis?.() || 0))[0];
+        if (hit) return tailoredResumePdf(uid, { jobId: hit.id, saved: hit.data(), title: String(title || "") });
+      }
+      throw new HttpsError("not-found", "This job is not in JobWatch, so it has no tailored resume.");
+    }
     return tailoredResumePdf(uid, { jobId: String(jobId), posting });
   }
 );

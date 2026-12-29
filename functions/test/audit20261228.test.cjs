@@ -50,3 +50,13 @@ test("sponsorship options written as sentences take the Profile's answer (Washin
   // No answer on the Profile: left for the person, never guessed.
   assert.equal(await ans(L, O, { ...P, requiresSponsorship: "" }), null);
 });
+
+test("an accommodation question asked without 'essential functions' follows the Profile (Herald)", async () => {
+  const L = "Do you require any reasonable accommodations for your interviews? We want to make sure the interviewing experience is as comfortable for you as possible.";
+  assert.equal(await ans(L, YN), "No");
+  assert.equal(await ans("Will you need accommodations to interview with us?"), "No");
+  assert.equal(await ans(L, YN, { ...P, eeoDisability: "" }), null);
+  assert.equal(await ans(L, YN, { ...P, eeoDisability: "Yes, I have a disability" }), null);
+  // A place to stay is not this question.
+  assert.notEqual(await ans("Will you need hotel accommodations for the onsite interview?", YN), "No");
+});
