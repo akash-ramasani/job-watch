@@ -28,6 +28,15 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   Job Alert" and "Corporate Website", and the rule left the required box empty ("no fitting board in the
   category"). Extension 1.12.197: with no board of the person's and no "Other" in the category, the company's own
   careers site is taken (`heardLeaf`, `OWN_SITE`).
+  **Checked live (1.12.197, 02:58 UTC):** My Information passed in 50 s (it had taken six minutes and failed);
+  the owner, watching, saw it type "LinkedIn" after "Indeed" had already been picked. Cause: `fillTypeahead`
+  looked for Workday's pick 0.4 s after Enter; this site answers after about a second, so the pick was missed,
+  the next name typed, and the late pick then judged against that next name and removed, for every name, and
+  the whole fill was repeated twelve times a page by the retry and the check. **1.12.198:** it waits for the
+  pick or a changed list (up to 2.5 s), a pick that is any of the names asked for is taken, and a search the
+  list refused is not repeated. **Not checked live:** Edge was closed at 03:02 UTC with that run on My
+  Experience, so 1.12.198 has not run on a form, and the Wolters Kluwer application is unfinished. Edge loads
+  1.12.198 when it opens; the retry is still marked.
 
 - **A lapsed Gmail sign-in no longer parks a job in silence (Dec 29, 01:20 UTC; extension 1.12.194).** The owner
   asked why Washington State University's "Web/Mobile Application Developer" (Workday, score 71) sat in the Queue
