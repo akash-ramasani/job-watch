@@ -7016,7 +7016,8 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
     const n = (v) => Math.max(0, Math.min(10000, Math.round(Number(v) || 0)));
     // refused: the companies whose sites answered 429 this round (extension 1.12.199 names them).
     const refused = [...new Set((Array.isArray(data.refused) ? data.refused : []).map(String))].slice(0, 20);
-    const round = { planned: n(data.planned), read: n(data.read), found: n(data.found), failed: n(data.failed), paused: data.paused === true, ...(refused.length ? { refused: refused.length } : {}) };
+    // (refused is written even when 0: the document is merged, and a count left from an earlier round read as this one's.)
+    const round = { planned: n(data.planned), read: n(data.read), found: n(data.found), failed: n(data.failed), paused: data.paused === true, refused: refused.length };
     await db.collection("system").doc("workdayReader").set({ lastRound: { at: admin.firestore.Timestamp.now(), ...round } }, { merge: true });
     if (refused.length) {
       const nowMs = Date.now();

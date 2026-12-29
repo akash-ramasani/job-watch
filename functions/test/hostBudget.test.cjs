@@ -35,21 +35,16 @@ test("after a refusal the budget stays under the refused level, and probes highe
   assert.equal(st.budget, 600);
   assert.equal(st.ceil, 1000);
   assert.equal(st.ceilN, 1);
-  for (let i = 0; i < 29; i++) st = budgetNext(st, { share: st.budget, nowMs: t0 + (i + 1) * 120000 }, "greenhouse");
-  assert.equal(st.budget, Math.floor(1000 * CEIL_KEEP)); // 850 after 58 minutes: held, not climbing back into the limit
-  // Refused once: a first sighting of the limit, tried 5% higher after an hour.
+  for (let i = 0; i < 30; i++) st = budgetNext(st, { share: st.budget, nowMs: t0 + (i + 1) * 120000 }, "greenhouse");
+  assert.equal(st.budget, Math.floor(1000 * CEIL_KEEP)); // 850 after an hour: held, not climbing back into the limit
+  // Refused at the steady rate: that is the limit. An hour later it is left alone; six hours later it is tried 5% higher.
   st = budgetNext(st, { share: st.budget, nowMs: t0 + CEIL_SEEK_MS + 1 }, "greenhouse");
+  assert.equal(st.ceil, 1000);
+  st = budgetNext(st, { share: st.budget, nowMs: t0 + CEIL_PROBE_MS + 1 }, "greenhouse");
   assert.ok(st.ceil > 1000 && st.budget > 850);
-  const t1 = t0 + CEIL_SEEK_MS + 2;
-  const again = budgetNext({ ...st, budget: 880 }, { refused: 1, share: 880, nowMs: t1 }, "greenhouse");
+  const again = budgetNext({ ...st, budget: 880 }, { refused: 1, share: 880, nowMs: t0 + CEIL_PROBE_MS + 2 }, "greenhouse");
   assert.equal(again.ceil, 880); // a lower refusal lowers the remembered level
   assert.equal(again.ceilN, 2);
-  // Refused twice: that is the limit. An hour later it is left alone; six hours later it is tried again.
-  let held = budgetNext(again, { share: again.budget, nowMs: t1 + CEIL_SEEK_MS + 1 }, "greenhouse");
-  assert.equal(held.ceil, 880);
-  held = budgetNext(held, { share: held.budget, nowMs: t1 + CEIL_PROBE_MS + 1 }, "greenhouse");
-  assert.equal(held.ceil, 924);
-  assert.equal(held.ceilN, 2);
 });
 
 test("a level learned before the count (no ceilN) is sought hourly", () => {

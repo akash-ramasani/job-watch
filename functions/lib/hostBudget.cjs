@@ -116,13 +116,15 @@ function shareFor(budget, elapsedMs, { periodMs = PERIOD_MS } = {}) {
 // budget may try a little higher.
 const CEIL_KEEP = 0.85;
 const CEIL_PROBE_MS = 6 * 60 * 60 * 1000;
-// Until a level has been refused CEIL_SURE times it is a first sighting, not the limit: Greenhouse's 850 came
-// from one burst after a deploy (2026-12-28), and 425 boards a minute had run for an hour with nothing refused.
-// So it is tried 5% higher every hour, which finds the real limit in a day; a refusal costs a rest of coolMs
-// with no reads at all, so once the level has been refused a second time the tries go back to every six hours.
-// ceilN counts the refusals.
+// A level remembered from before refusals were counted (no ceilN) is a first sighting, not the limit:
+// Greenhouse's 850 came from one burst after a deploy (2026-12-28), and 425 boards a minute had run for an hour
+// with nothing refused. So it is tried 5% higher every hour until a run at the steady rate is refused; a refusal
+// costs a rest of coolMs with no reads at all, so from then on (ceilN counts the refusals) the tries are every
+// six hours again. On 2026-12-29 the hourly tries went 797 -> 837 -> 879 -> 923 and the run at 784 per 2 minutes
+// (392 boards a minute) was refused at 11:10 UTC: Greenhouse's limit for this server is between 373 and 392
+// boards a minute, and the budget settles at 85% of the refused level, where it was before.
 const CEIL_SEEK_MS = 60 * 60 * 1000;
-const CEIL_SURE = 2;
+const CEIL_SURE = 1;
 
 /** Next budget after this run: { budget, coolUntil, ceil?, ceilAt? }.
  *  refused: 429s this run; share: boards this run set out to read; allowed:
