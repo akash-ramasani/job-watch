@@ -322,7 +322,9 @@ test("Workday rates start from the person's applications, once per tenant", () =
   assert.equal(state.unfollowed, undefined);
 });
 
-test("the Workday plan: never-read first, then due turns, then the likeliest; busy tenants every round", () => {
+// Since 2026-12-29 the plan goes by time unread x sqrt(rate) (boardSchedule.pickMixed with no hot boards): a busy
+// tenant is read several times as often as a quiet one, no longer in every round whatever the others have waited.
+test("the Workday plan: never-read first, then by time unread and the square root of the rate", () => {
   const ids = Array.from({ length: 470 }, (_, i) => `t${i}`);
   const state = {};
   // Read on strict turns until now: t0 the longest ago (about 29 minutes), t469 just now.
@@ -333,22 +335,27 @@ test("the Workday plan: never-read first, then due turns, then the likeliest; bu
   assert.equal(plan.length, 80);
   assert.equal(new Set(plan).size, 80);
   assert.equal(plan[0], "t5");
-  for (const id of ["t460", "t461", "t462"]) assert.ok(plan.includes(id), `${id} was read last round and is read again`);
+  assert.ok(plan.includes("t0") && plan.includes("t60"), "the tenants unread the longest are read");
   assert.ok(!plan.includes("t400"), "a quiet tenant read a few minutes ago waits");
+  // 5 minutes x sqrt(40 + 1) = 32 for the busy ones: behind a quiet tenant unread for 23 minutes or more (x sqrt(2)),
+  // ahead of every other. About 100 tenants have waited that long, so this round is theirs.
+  assert.ok(!plan.includes("t460"));
+  assert.ok(p.workdayPlan(ids, state, 120, NOW).includes("t460"), "the busy ones come next");
 
-  // Simulated rounds of 5 minutes: every tenant is still read within the cap, the busy ones nearly every round.
+  // Simulated rounds of 5 minutes: every tenant is read within the cap, the busy ones several times as often.
   let t = NOW;
   const reads = Object.fromEntries(ids.map((id) => [id, 0]));
   let worstGap = 0;
   for (let round = 0; round < 60; round++) {
-    for (const id of p.workdayPlan(ids, state, 80, t)) {
+    for (const id of p.workdayPlan(ids, Object.fromEntries(ids.map((x) => [x, state[x] ? { ...state[x], ...(state[x].w != null ? { wt: t } : {}) } : undefined])), 80, t)) {
       if (state[id]?.ok) worstGap = Math.max(worstGap, t - state[id].ok);
       state[id] = { ...(state[id] || {}), ok: t };
       reads[id] += 1;
     }
     t += 5 * MIN;
   }
-  assert.ok(reads.t460 >= 50, `busy tenant read ${reads.t460} of 60 rounds`);
+  const quiet = reads.t200;
+  assert.ok(reads.t460 >= 3 * quiet && reads.t460 >= 30, `busy tenant read ${reads.t460} of 60 rounds, a quiet one ${quiet}`);
   assert.ok(Math.min(...Object.values(reads)) >= 3, "no tenant is starved");
   assert.ok(worstGap <= boardSchedule.MAX_AGE_CAP_MS + 5 * MIN, `longest wait ${Math.round(worstGap / MIN)} min`);
 });

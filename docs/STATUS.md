@@ -4,6 +4,79 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Finding a job sooner: what changed on Dec 29 (the owner: "do all of it and deploy"), and what it rests on.**
+  *No push exists.* Greenhouse, Ashby, Lever and Workday tell only the employer's own account when a job is
+  posted. Checked: no host publishes a sitemap (404 on all four); Greenhouse's own cross-company search
+  (my.greenhouse.io) needs a sign-in and its alerts are one email a day; Workday's alerts are daily or weekly;
+  third-party "new jobs" feeds read the same public lists on a timer. Headers on one board each: Greenhouse
+  `max-age=0, private` (the live list, an ETag, no rate-limit header), Lever the live list, Ashby
+  `max-age=60, stale-while-revalidate=60`. `jobs.ashbyhq.com/robots.txt` disallows `/api/`, so the hosted
+  page's own data is not an alternative to the posting API. So the gain is in how the boards are read again.
+  *Live now:*
+  1. **Workday from the browser: a company whose reads keep failing rests** (`syncPipeline.cjs` "A company
+     Chrome cannot read"). A failed read left no "last read" time, so three companies (umd, nxp, westernunion)
+     were handed out in every round: 3 of the 16 reads a minute. A hand-out is counted, a good read clears the
+     count; after three in a row the company rests 5 minutes, doubling to an hour.
+  2. **Workday's rate goes by the Pacific clock** (`workdayRate`): 34 companies a minute on weekdays 06:00 to
+     18:00, 6 otherwise: the same requests a week as 16 all the time. 89% of the Workday postings applied to
+     were first seen in those hours, 3% at a weekend. The same browser fills the Workday forms, so after a
+     round that was refused (429) or mostly failed the rate is 16 at most for 24 hours
+     (`syncState/workday.slowUntil`, `slowWhy`; `rate` and `resting` are in the same document, the last
+     round in `system/workdayReader.lastRound`). No extension release: the server decides the round.
+  3. **Workday's round is chosen by time unread x the square root of the rate** (`workdayPlan`,
+     `boardSchedule.pickMixed` with no hot boards, allowance 1).
+  4. **Greenhouse reads by the mixed rule** (`hostBudget.HOSTS.greenhouse.rule`, `pickMixed`): the 80 boards
+     with the highest learned rate every run (a quarter of a run at most), the rest by time unread x sqrt(rate).
+     On the board state of that morning a quiet board's turn is every 9 to 10 minutes (it was 11.3 to 12.9) and
+     80 boards are read every run.
+  5. **Greenhouse's ceiling is tried 5% higher every hour until it has been refused twice** (`ceilN`), then
+     every six hours as before. The 797 came from one burst after a deploy. The host's configured top is still
+     1,000 boards per 2 minutes (`max`): if nothing is refused up to there, raising it is the next decision.
+  6. **A new Greenhouse posting counts once** towards its board's rate and towards "found within 2 minutes"
+     (on the read that first stores it). Until now it counted again on every read whose list had changed in its
+     first 15 minutes, so five large boards carry rates in the hundreds or thousands (they decay by half a
+     week; they are among the 80 either way). `fresh` is clean from the Pacific day Dec 29 on.
+  *What the replays of the shipped rules said* (scratch replays of the postings applied to in the last 14 days;
+  (a) rates learned from the applications of the 35 days before, (b) the rates stored in production, fixed,
+  which hold those days' own postings; average / median / slowest tenth, minutes; under about 0.3 is noise):
+  Greenhouse at 339 reads a minute, the old rule (a) 2.7 / 0.9 / 8.0, 53% within a minute, (b) 1.8 / 1.0 / 4.1,
+  51%; the mixed rule (a) 2.3 / 1.5 / 5.7, 44%, (b) 1.75 / 1.2 / 4.0, 47%. So production should see the same
+  or a better average and tail, and 4 to 9 points fewer found in the first minute. At 425 a minute both rules
+  give about 1.3 / 0.9 / 2.9 on (b). Workday at 34 / 6, the old rule (a) 8.1 / 3.0 / 18.9, (b) 8.3 / 3.9 /
+  24.7; the square-root rule (a) 6.2 / 4.0 / 11.9, (b) 7.3 / 3.8 / 11.0; at 16 all day the old rule gave 12.4
+  / 7.0 / 32 and at the 13 good reads of that morning about 15.8 / 7.0 / 45.
+  *The costs, plainly:* a Workday posting outside weekday working hours (one in nine) is found in about 30
+  minutes on average, not about 16 to 20, and a quiet company is read every two hours then; on Greenhouse fewer
+  postings are found in their first minute.
+  *Look again after a working day:* `system/hostBudget/hosts/greenhouse` (`budget`, `ceil`, `ceilN`,
+  `last.turnMin`, `last.refused`, `fresh`), `syncState/workday` (`rate`, `resting`, `slowUntil`),
+  `system/workdayReader.lastRound` (34 planned by day, whether a round finishes inside its minute), and the
+  stage clock's Greenhouse "seen" at the slowest tenth.
+  *To go back:* Greenhouse, drop `rule: "mixed"`; Workday, `WD_RATE_DAY` and `WD_RATE_OTHER` to 16.
+  **Not done, the owner's call:** second reads for every old Ashby copy (about 180 more requests a minute) or
+  every Ashby board every minute; two Workday forms at once; why Ashby's busiest boards still take about a
+  minute (the second read can miss a refresh when its wait would pass 20 s).
+- **The landing page shows no pricing for now (Dec 29, the owner).** Commented out, not deleted:
+  `<PricingSection />`, its import and the header link in `src/views/LandingPage.tsx`, and the two links to it
+  in `src/components/landing/sections.js` (marked "pricing hidden for now": the Developers section's "See
+  pricing" and the footer's "Pricing"). The Pricing paragraphs are out of `public/index.md`, `llms.txt` and
+  `llms-full.txt` (they are served as text, where a comment would still be read); `git show` of this commit
+  has them. The page's structured data still says the app is free.
+- **Before the form: where the minutes go (Dec 29, 06:30 UTC; Dec 28 was the first full working day on AWS, 30
+  applications).** Runs start every 60 s (720 of 720 in the working day) and take 43 s. Dec 28, median /
+  slowest tenth, minutes: *Ashby* posted → seen 1.5 / 2.9, scored 0.0, form open 0.1; *Greenhouse* seen 1.7 /
+  7.5, scored 0.0, form open 0.1; *Workday* seen not measurable (the clock assumes 3), scored 0.1, form open
+  0.6 / 12.6. *Workday finding:* the browser reads 16 companies a minute over 464 (the server reads 44 itself);
+  by learned rate the top 20 were last read 1 to 5 min ago, 21 to 60 4 to 14 min, 61 to 150 23 to 41 min, the
+  rest 44 to 55 min; of 191 Workday applications in 14 days 10% came from the server's companies, 19% from the
+  top 20, 32% from 21 to 60, 28% from 61 to 150, 10% from the rest. *Workday queue:* one form at a time: 46% of
+  Workday applications wait over a minute for the form, 24% over 5 minutes, 8% over 30. *Greenhouse:* 339 of
+  1,963 boards a minute (budget 677 per 2 min, ceiling 797 from one burst, nothing refused since); by the
+  board's rank, top 100 (39% of applications) seen in 1.5 min, 101 to 300 (25%) 4.2, 301 to 700 (32%) 7.3,
+  the rest 17.8. *Ashby:* 2,089 boards, 900 a run plus about 142 second reads; boards ranked 181 to 500 (38%)
+  2.0 / 2.9. *Scoring:* 18 of 515 took over 2 minutes, most 10 to 12 (the backlog's 10-minute wait after a
+  first score that did not happen; cause not traced). *Form open, Ashby and Greenhouse:* 5 to 8% wait over 5
+  minutes (a retry's 30 minutes, or the browser closed).
 - **Where the time goes, measured again with the gaps named (Dec 29, 03:40 UTC; forms of Dec 21 to 28: 74
   Ashby, 72 Greenhouse, 74 Workday, from the S3 records).** Median form: Ashby 38 s, Greenhouse 54 s, Workday
   300 s. New in this pass, per form: *Workday* idles 131 s between actions, of which the check before each

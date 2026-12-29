@@ -1621,8 +1621,12 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     // The whole host when the share covers it (Ashby and Lever today); else
     // the boards whose turn has come and the likeliest (lib/boardSchedule.cjs),
     // told the real time between runs so its turn maths holds at any cadence.
+    // Greenhouse: the busiest boards every run, the rest by time unread x sqrt(rate) (pickMixed, and why).
     h.pick = new Set(onlyFeedIds ? ids : h.resting ? [] : h.share >= ids.length ? ids
-      : boardSchedule.pickBoards(ids, (id) => prevCache[id], h.share, nowMs, { runMs: h.elapsedMs }));
+      : hostBudget.cfgFor(h.host).rule === "mixed" ? boardSchedule.pickMixed(ids, (id) => prevCache[id], h.share, nowMs)
+        : boardSchedule.pickBoards(ids, (id) => prevCache[id], h.share, nowMs, { runMs: h.elapsedMs }));
+    // How long the boards read this run had waited (ms): what "every board at least every N min" is said from.
+    h.waits = [...h.pick].map((id) => Number(prevCache[id]?.ok) || 0).filter((t) => t > 0).map((t) => nowMs - t);
   }
   // The person's job types: a board's rate counts new postings of these (lib/boardSchedule.cjs).
   let schedTargets = null;
@@ -1879,7 +1883,10 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           if (isGh) {
             const since = (prevEntry?.ok || now.toMillis() - 86400000) - 15 * 60 * 1000;
             const fresh = new Set(rawJobs.filter((j) => (Date.parse(j?.first_published || "") || 0) >= since).map((j) => String(j.id)));
-            const hits = recentOnly.filter((j) => fresh.has(String(j.externalId)) && shouldAssess(j.title, schedTargets).assess);
+            // Once: on the read that first stored it. (Until 2026-12-29 a posting counted again on every read
+            // whose list had changed in its first 15 minutes, so a large board that is edited all day carried a
+            // rate in the thousands, and "Today: found within 2 minutes" counted its postings several times.)
+            const hits = recentOnly.filter((j) => fresh.has(String(j.externalId)) && newIds.has(j.jobDocId) && shouldAssess(j.title, schedTargets).assess);
             const n = hits.length;
             const pub = new Map(rawJobs.map((j) => [String(j.id), Date.parse(j?.first_published || "") || 0]));
             for (const j of hits) { const t = pub.get(String(j.externalId)); if (t) ghDelays.push((now.toMillis() - t) / 60000); }
@@ -1933,8 +1940,13 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   // Each host's next budget: smaller after a 429, larger after a clean run that used its whole share.
   if (!onlyFeedIds) {
     for (const h of Object.values(hosts)) {
-      const next = hostBudget.budgetNext({ budget: h.budget, coolUntil: h.coolUntil, ceil: h.state?.ceil, ceilAt: h.state?.ceilAt }, { refused: h.refused, share: h.pick.size + (h.reread?.max || 0), allowed: h.allowed, elapsedMs: h.elapsedMs, restUntil: h.restUntil, nowMs: now.toMillis() }, h.host);
-      const turnMin = Math.round(boardSchedule.maxAgeFor(h.all.length, Math.max(1, h.share), { runMs: h.elapsedMs }) / 60000);
+      const next = hostBudget.budgetNext({ budget: h.budget, coolUntil: h.coolUntil, ceil: h.state?.ceil, ceilAt: h.state?.ceilAt, ceilN: h.state?.ceilN }, { refused: h.refused, share: h.pick.size + (h.reread?.max || 0), allowed: h.allowed, elapsedMs: h.elapsedMs, restUntil: h.restUntil, nowMs: now.toMillis() }, h.host);
+      // The longest a board waits for its turn. Under the mixed rule no turn is fixed: it is what the boards
+      // read this run had waited, at the 95th of 100 (a board whose reads were failing is not the measure).
+      const waited = [...(h.waits || [])].sort((a, b) => a - b);
+      const turnMin = hostBudget.cfgFor(h.host).rule === "mixed" && waited.length
+        ? Math.max(1, Math.round(waited[Math.floor(0.95 * (waited.length - 1))] / 60000))
+        : Math.round(boardSchedule.maxAgeFor(h.all.length, Math.max(1, h.share), { runMs: h.elapsedMs }) / 60000);
       // budget: boards per 2 minutes (budgetPerMs). last: this run alone, which
       // stood for last.everySec seconds (share = budget x everySec / 120).
       const last = { at: Date.now(), read: h.read, matched: h.matched, turnMin, detail: h.detail, detailSaved: h.detailSaved, refused: h.refused, waiting: h.waiting, share: h.pick.size, boards: h.all.length, everySec: Math.round(h.elapsedMs / 1000) };
@@ -6914,8 +6926,7 @@ exports.sweepApplications = onSchedule(
  *   { action: "ingest", feedId, page, details? } -> { need: [externalPath] } while details
  *     are missing, else { found }; new postings go to users/{uid}/workdayInbox for the sync.
  */
-const WORKDAY_BROWSER_PER_ROUND = 80;
-const WORKDAY_BROWSER_ROUND_MS = 5 * 60 * 1000; // how often the extension asks for a plan
+const WORKDAY_BROWSER_ROUND_MS = 5 * 60 * 1000; // a round's length when the extension does not say (it asks every minute)
 
 // The admin's job types for the Workday rates, remembered 10 minutes per instance.
 let _wdTargets = { at: 0, v: null };
@@ -6960,22 +6971,40 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
         logger.info(`Workday schedule: starting rates for ${n} tenant(s) from ${rows.length} applications`);
       } catch (e) { logger.warn(`Workday schedule: seeding failed: ${e?.message || e}`); }
     }
-    // By value (2026-12-05; before: strict turns, every tenant every ~30 min):
-    // half of a round for the tenants whose turn has come, half for the
-    // likeliest to hold a new posting of the person's job types
-    // (lib/boardSchedule.cjs), so busy tenants are read every round.
+    // By value (2026-12-05; before: strict turns, every tenant every ~30 min), and since 2026-12-29 by time
+    // unread x sqrt(rate) (lib/syncPipeline.cjs workdayPlan): a company that posts jobs of the person's types
+    // often is read several times as often as a quiet one, and none waits past the cap.
     // Not the companies the server reads itself (lib/syncPipeline.cjs, "Workday from the server").
-    const byId = new Map(tenants.filter((t) => !pipeline.workdayServerReads(state[t.feedId], nowMs)).map((t) => [t.feedId, t]));
+    // Nor the ones whose reads from Chrome keep failing, while they rest ("A company Chrome cannot read").
+    const resting = tenants.filter((t) => pipeline.workdayResting(state[t.feedId], nowMs)).length;
+    const byId = new Map(tenants.filter((t) => !pipeline.workdayServerReads(state[t.feedId], nowMs) && !pipeline.workdayResting(state[t.feedId], nowMs)).map((t) => [t.feedId, t]));
     const roundMs = Math.max(60 * 1000, Math.min(30 * 60 * 1000, Number(data.roundMs) || WORKDAY_BROWSER_ROUND_MS));
-    // The same request rate at any round length (80 per 5 minutes): a shorter round reads the busy companies sooner.
-    const perRound = Math.max(4, Math.round((WORKDAY_BROWSER_PER_ROUND * roundMs) / WORKDAY_BROWSER_ROUND_MS));
-    const picked = pipeline.workdayPlan([...byId.keys()], state, perRound, nowMs, { roundMs });
+    // Companies a minute by the Pacific clock, fewer for a day after a refusal (lib/syncPipeline.cjs workdayRate);
+    // the same rate at any round length.
+    const perMin = pipeline.workdayRate(nowMs, { slowUntil: st.data()?.slowUntil });
+    const perRound = Math.max(2, Math.round((perMin * roundMs) / 60000));
+    const picked = pipeline.workdayPlan([...byId.keys()], state, perRound, nowMs);
+    // Each hand-out is counted; the company's next good read clears the count (workdayAfterRead).
+    if (picked.length) {
+      await db.runTransaction(async (tx) => {
+        const cur = pipeline.parseWorkdayState((await tx.get(wdRef)).data()?.json);
+        for (const id of picked) cur[id] = pipeline.workdayHanded(cur[id], nowMs);
+        tx.set(wdRef, { json: JSON.stringify(cur), resting, rate: perMin, updatedAt: admin.firestore.Timestamp.now() }, { merge: true });
+      }).catch((e) => logger.warn(`Workday schedule: hand-outs not saved: ${e?.message || e}`));
+    }
     return { tenants: picked.map((id) => ({ feedId: id, apiBase: byId.get(id).parsed.apiBase })) };
   }
   // What a round did, as Chrome saw it (a 429 there pauses the reader for 15 minutes): kept for the health of the reader.
   if (data.action === "report") {
     const n = (v) => Math.max(0, Math.min(10000, Math.round(Number(v) || 0)));
-    await db.collection("system").doc("workdayReader").set({ lastRound: { at: admin.firestore.Timestamp.now(), planned: n(data.planned), read: n(data.read), found: n(data.found), failed: n(data.failed), paused: data.paused === true } }, { merge: true });
+    const round = { planned: n(data.planned), read: n(data.read), found: n(data.found), failed: n(data.failed), paused: data.paused === true };
+    await db.collection("system").doc("workdayReader").set({ lastRound: { at: admin.firestore.Timestamp.now(), ...round } }, { merge: true });
+    // Refused, or most reads failed: the rate that ran for weeks, for a day (lib/syncPipeline.cjs workdayRate).
+    if (pipeline.workdayTrouble(round)) {
+      const until = Date.now() + pipeline.WD_SLOW_MS;
+      await wdRef.set({ slowUntil: until, slowWhy: round }, { merge: true });
+      logger.warn(`Workday from Chrome: a round was ${round.paused ? "refused (429)" : `mostly failed (${round.failed} of ${round.planned})`}; at most ${pipeline.WD_RATE_SAFE} companies a minute until ${new Date(until).toISOString()}`);
+    }
     return { ok: true };
   }
   if (data.action !== "ingest") throw new HttpsError("invalid-argument", "Unknown action.");

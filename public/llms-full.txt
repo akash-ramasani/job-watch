@@ -75,10 +75,6 @@ Also recognised when you paste a career-site URL:
 - PageUp, PeopleAdmin, NEOGOV, Cornerstone, Interfolio, SilkRoad
 - ApplicantPro, Avature, BrassRing, Phenom, JazzHR, Breezy HR
 
-## Pricing
-
-The home page lists a Free plan at $0 and says no credit card is required. It lists two paid plans, Pro and Team, as "Coming Soon"; they cannot be bought today.
-
 ## Accounts and privacy
 
 - An account is needed for everything except the home page and the sign-in pages.

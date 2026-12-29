@@ -6,7 +6,7 @@ JobWatch is a web app at https://jobwatch.akashramasani.com with a companion Chr
 
 ## Public pages
 
-- [JobWatch home](https://jobwatch.akashramasani.com/): What JobWatch does, how it works, features and pricing
+- [JobWatch home](https://jobwatch.akashramasani.com/): What JobWatch does, how it works and its features
 - [Home page as Markdown](https://jobwatch.akashramasani.com/index.md): The same content as the home page, in plain Markdown
 - [Create an account](https://jobwatch.akashramasani.com/signup): Sign up for a free account (an invite code is needed)
 - [Sign in](https://jobwatch.akashramasani.com/login): Sign in to an existing account

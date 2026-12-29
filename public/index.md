@@ -40,11 +40,6 @@ JobWatch reads each job board's public listings every minute and stores the post
 
 After you sign in, JobWatch scores new postings against your resume and hides jobs unrelated to your field. The JobWatch Auto Apply extension for Chrome can auto-apply on Ashby, Greenhouse, Lever, Workday, Rippling and Oracle Recruiting Cloud with a tailored resume, and autofill applications on other job boards.
 
-## Pricing
-
-- **Free**: $0. No credit card required.
-- **Pro** and **Team**: listed as coming soon.
-
 ## More
 
 - [Short summary for AI tools](https://jobwatch.akashramasani.com/llms.txt)

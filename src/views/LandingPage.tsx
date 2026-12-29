@@ -13,7 +13,7 @@ import {
   SecuritySection,
   DevelopersSection,
   TestimonialsSection,
-  PricingSection,
+  // PricingSection, // pricing is hidden for now (2026-12-29): see the three places marked "pricing" below
   CtaSection,
   FooterSection,
 } from "../components/landing/sections";
@@ -40,7 +40,7 @@ export default function LandingPage() {
           { href: "#features", label: "Features" },
           { href: "#how-it-works", label: "How it works" },
           { href: "#integrations", label: "Companies" },
-          { href: "#pricing", label: "Pricing" },
+          // { href: "#pricing", label: "Pricing" }, // pricing is hidden for now
         ]}
         actions={
           <>
@@ -62,7 +62,11 @@ export default function LandingPage() {
       <SecuritySection />
       <DevelopersSection />
       <TestimonialsSection />
-      <PricingSection />
+      {/* Pricing is hidden for now (the owner, 2026-12-29). To bring it back: this line, the import and the header
+          link above, the two links marked "pricing hidden for now" in components/landing/sections.js (the
+          Developers section's "See pricing" and the footer's "Pricing"), and the Pricing paragraphs in
+          public/index.md, public/llms.txt and public/llms-full.txt (git show of the commit that hid them). */}
+      {/* <PricingSection /> */}
       <CtaSection />
       <FooterSection />
     </main>

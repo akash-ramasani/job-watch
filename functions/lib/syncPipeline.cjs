@@ -139,10 +139,11 @@ function seenAfterRun(prevSeen, newlySeen, keptIds, { writeFailed = false, prune
 
 // -------------------------------------------------------------------- Workday
 
-/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm, s, b, t } }. Before
+/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm, s, b, t, p, pf } }. Before
  *  2026-12-05 it was { feedId: lastReadMs }; both read the same.
  *  s, b, t (2026-12-28) are the server's own tries: s its last good read, b when
- *  the company's site last answered it with a bot check, t a try that failed otherwise. */
+ *  the company's site last answered it with a bot check, t a try that failed otherwise.
+ *  p, pf (2026-12-28): when Chrome was last handed the company, and how many times in a row with no read since. */
 function parseWorkdayState(json) {
   let raw = {};
   try { raw = JSON.parse(json || "{}") || {}; } catch (_) { raw = {}; }
@@ -155,13 +156,14 @@ function parseWorkdayState(json) {
     if (Number(v.ok) > 0) e.ok = Number(v.ok);
     if (Number.isFinite(v.w)) { e.w = v.w; e.wt = Number(v.wt) || 0; }
     if (Number(v.lm) > 0) e.lm = Number(v.lm);
-    for (const k of ["s", "b", "t"]) if (Number(v[k]) > 0) e[k] = Number(v[k]);
+    for (const k of ["s", "b", "t", "p", "pf"]) if (Number(v[k]) > 0) e[k] = Number(v[k]);
     if (Object.keys(e).length) out[id] = e;
   }
   return out;
 }
 
-/** A tenant's entry after a read that found n new postings of the person's job types. */
+/** A tenant's entry after a read that found n new postings of the person's job types.
+ *  (p and pf are not kept: a good read ends a run of failed ones.) */
 function workdayAfterRead(entry, n, nowMs) {
   const kept = {};
   for (const k of ["s", "b", "t"]) if (Number(entry?.[k]) > 0) kept[k] = Number(entry[k]);
@@ -220,6 +222,31 @@ function workdayServerPick(feedIds, state, nowMs, { probes = 20 } = {}) {
   return { read, probe: waiting.slice(0, Math.max(0, probes)).map((x) => x.id) };
 }
 
+// ── A company Chrome cannot read ────────────────────────────────────────────
+// A read from Chrome that fails (the site moved, answers an error, times out) leaves no "last read" time, so
+// the company stayed the one unread the longest and was handed to Chrome again in EVERY round: on 2026-12-28
+// three companies took 3 of the 16 reads a minute, each failing every time. Now a hand-out is counted (pf) and
+// a good read clears the count; after WD_HANDED_MAX hand-outs in a row with no read the company rests, 5
+// minutes at first and twice as long after each further failed try, an hour at most. So a site that is down
+// for a few minutes is back in the rounds soon, and one that is gone costs one read an hour.
+const WD_HANDED_MAX = 3;
+const WD_HANDED_REST_MS = 5 * MIN;
+const WD_HANDED_REST_MAX_MS = 60 * MIN;
+/** After Chrome was handed this company to read. */
+function workdayHanded(entry, nowMs) {
+  return { ...(entry || {}), p: nowMs, pf: (Number(entry?.pf) || 0) + 1 };
+}
+/** How long a company rests after its last hand-out (0: it does not). */
+function workdayRestMs(entry) {
+  const over = (Number(entry?.pf) || 0) - WD_HANDED_MAX;
+  return over < 0 ? 0 : Math.min(WD_HANDED_REST_MAX_MS, WD_HANDED_REST_MS * Math.pow(2, Math.min(over, 10)));
+}
+/** True while Chrome's reads of this company keep failing and it is resting: left out of the rounds. */
+function workdayResting(entry, nowMs) {
+  const rest = workdayRestMs(entry);
+  return rest > 0 && nowMs - (Number(entry?.p) || 0) < rest;
+}
+
 /** A tenant's entry after a read that says nothing about its rate (the server's own read). */
 function workdayTouched(entry, nowMs) {
   return { ...(entry || {}), ok: nowMs };
@@ -242,10 +269,53 @@ function seedWorkday(state, apps, feedIds, nowMs) {
   return n;
 }
 
-/** The tenants Chrome reads this round: never read first, then those whose
- *  turn has come, then the likeliest to hold a new posting (boardSchedule). */
-function workdayPlan(feedIds, state, perRound, nowMs, { roundMs = 5 * MIN } = {}) {
-  return boardSchedule.pickBoards(feedIds, (id) => state[id], perRound, nowMs, { runMs: roundMs });
+// Added to every company's rate in the plan below. Workday's stored rates are larger than Greenhouse's (median
+// 1.8 against 0.26, the busiest 200), so the allowance is too: the rate assumed for a company never observed.
+// On the company state of 2026-12-29 at 34 a minute it puts a company's turn between 3 and 30 minutes (0.1:
+// between 2 and 60).
+const WD_ALLOW = 1;
+/** The tenants Chrome reads this round: never read first, then the ones with the highest
+ *  time unread x sqrt(rate) (boardSchedule.pickMixed with no hot boards, and why). */
+function workdayPlan(feedIds, state, perRound, nowMs) {
+  return boardSchedule.pickMixed(feedIds, (id) => state[id], perRound, nowMs, { hot: 0, allow: WD_ALLOW });
+}
+
+// ── How many companies Chrome reads a minute ────────────────────────────────
+// It was 16 a minute at every hour, a number set in November when Workday's refusals of the server were taken
+// for a rate limit (they were a bot check on the server's address, 2026-12-28). Of the Workday postings the
+// person applied to, 89% were first seen on a weekday between 06:00 and 18:00 Pacific and 3% at a weekend. So
+// the reads go where the postings are: WD_RATE_DAY a minute in those hours and WD_RATE_OTHER otherwise, which
+// is the same number of requests a week as 16 all the time (34 x 3,600 + 6 x 6,480 = 16 x 10,080).
+// The same browser fills the Workday forms, so a refusal there matters more than a slow read: after a round
+// that was refused (Chrome pauses 15 minutes on a 429), or one where most reads failed, the rate goes back to
+// what ran for weeks, WD_RATE_SAFE at most, for WD_SLOW_MS.
+const WD_RATE_DAY = 34;
+const WD_RATE_OTHER = 6;
+const WD_RATE_SAFE = 16;
+const WD_DAY_HOURS = [6, 18]; // Pacific, Monday to Friday
+const WD_SLOW_MS = 24 * 60 * MIN;
+const PACIFIC = (() => { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", hour: "numeric", hourCycle: "h23" }); } catch (_) { return null; } })();
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** The Pacific weekday (0 = Sunday) and hour (0-23) of a moment. */
+function pacificClock(ms) {
+  try {
+    const parts = PACIFIC.formatToParts(new Date(ms));
+    const day = WEEKDAYS.indexOf(parts.find((x) => x.type === "weekday").value);
+    const hour = Number(parts.find((x) => x.type === "hour").value) % 24;
+    if (day >= 0 && Number.isFinite(hour)) return { day, hour };
+  } catch (_) { /* no time zone data: standard time below */ }
+  const d = new Date(ms - 8 * 60 * MIN);
+  return { day: d.getUTCDay(), hour: d.getUTCHours() };
+}
+/** Companies a minute Chrome may read now. slowUntil: the end of the rest after a refusal (ms), if any. */
+function workdayRate(nowMs, { slowUntil = 0 } = {}) {
+  const { day, hour } = pacificClock(nowMs);
+  const rate = day >= 1 && day <= 5 && hour >= WD_DAY_HOURS[0] && hour < WD_DAY_HOURS[1] ? WD_RATE_DAY : WD_RATE_OTHER;
+  return nowMs < (Number(slowUntil) || 0) ? Math.min(rate, WD_RATE_SAFE) : rate;
+}
+/** True when a round Chrome reports calls for the safe rate: it was refused, or at least 8 reads and half of them failed. */
+function workdayTrouble({ planned = 0, failed = 0, paused = false } = {}) {
+  return paused === true || (failed >= 8 && failed * 2 >= planned);
 }
 
 // ---------------------------------------------------------------- read order
@@ -302,5 +372,7 @@ module.exports = {
   firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, signalBoard, minScoreOf, signalFor, signalHits, seenAfterRun,
   parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
   workdayServerRead, workdayChallenged, workdayServerFailed, workdayOpen, workdayServerReads, workdayServerPick, WD_REPROBE_MS, WD_RETRY_MS, WD_SERVER_KEEP_MS,
+  workdayHanded, workdayResting, workdayRestMs, WD_HANDED_MAX, WD_HANDED_REST_MS, WD_HANDED_REST_MAX_MS,
+  workdayRate, workdayTrouble, pacificClock, WD_RATE_DAY, WD_RATE_OTHER, WD_RATE_SAFE, WD_SLOW_MS, WD_ALLOW,
   QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,
 };

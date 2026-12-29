@@ -179,8 +179,8 @@ export function landingJsonLd() {
         operatingSystem: "Web, Chrome",
         image: absoluteUrl(OG_IMAGE.url),
         featureList: LANDING_FEATURES.map((f) => `${f.title}: ${f.description}`),
-        // The landing page's pricing section lists a Free plan at $0. The paid
-        // plans there are marked "Coming Soon", so they are not offered here.
+        // JobWatch is free to use. (The landing page's pricing section, hidden since 2026-12-29, lists a Free
+        // plan at $0 and marks the paid plans "Coming Soon", so they are not offered here.)
         offers: {
           "@type": "Offer",
           name: "Free",

@@ -118,6 +118,61 @@ function pickBoards(ids, entryOf, budget, nowMs, { maxAgeMs = null, runMs = RUN_
   return all.slice(0, Math.max(0, budget)).map((x) => x.id);
 }
 
+// ── The mixed rule ──────────────────────────────────────────────────────────
+// pickBoards above reads the likeliest boards nearly every run and gives every other board a turn: the best rule
+// for the first minute and the worst for what is left, because a board that is neither among the likeliest nor
+// due waits its whole turn (11.5 minutes at 339 reads a minute for 1,950 boards).
+//
+// For the lowest AVERAGE wait on a fixed number of reads, a board's reads should go with the SQUARE ROOT of its
+// rate (the freshness result for a crawler; reads in proportion to the rate wait as long on average as plain
+// turns do). As a rule for one run: read the boards with the highest
+//
+//   time unread x sqrt(rate)
+//
+// The mixed rule keeps the first minute for the busiest boards (the MIXED_HOT with the highest rate, every run)
+// and gives the rest of the run by that index. With hot = 0 it is the square-root rule alone.
+//
+// Replayed 2026-12-29 on the postings the person applied to, with their first-publication times: Greenhouse, 154
+// postings in 14 days at 339 reads a minute, twice. (a) Rates learned from the applications of the 35 days before
+// (few events, so it shows a rule on boards it knows little about; half the postings came from boards with none
+// before). (b) The rates stored in production that day, kept fixed (they hold these days' own postings, which
+// flatters any rule that follows the rate). Average / slowest tenth / found within one minute:
+//   pickBoards   (a) 2.7 min / 8.0 / 53%    (b) 1.8 / 4.1 / 51%
+//   mixed, 80    (a) 2.3 min / 5.7 / 44%    (b) 1.75 / 4.0 / 47%
+//   sqrt alone   (a) 2.0 min / 4.5 / 36%    (b) 1.9 / 3.8 / 33%
+// and the same order over 21 days. So the mixed rule is never worse on the average or the tail and gives up 4
+// to 9 points of the first minute. 40 hot boards gave up more of it; 120 and 160 were worse on the average
+// with production's rates. No clock factor: it is the same for every board, so it changes no order. No burst
+// factor: with the index it made the replay slightly worse.
+//
+// Workday from Chrome (464 companies; the postings applied to in 14 days, by when they were first seen; 34 reads
+// a minute on weekdays 06-18 Pacific and 6 otherwise), average / median / slowest tenth: (a) pickBoards 8.1 min
+// / 3.0 / 18.9, sqrt alone 6.2 / 4.0 / 11.9; (b) pickBoards 8.3 / 3.9 / 24.7, sqrt alone with Workday's
+// allowance 7.3 / 3.8 / 11.0. Hot boards made it worse (at 6 a minute they take the reads the turns need). So
+// Workday uses hot = 0 (lib/syncPipeline.cjs workdayPlan).
+const MIXED_HOT = 80;          // boards read every run
+const MIXED_HOT_SHARE = 0.25;  // of a run's reads at most, so a budget cut after a refusal still reaches the others
+const MIXED_HOT_MIN_W = 0.2;   // a hot board has a learned rate (one matching posting in about seven weeks, or more)
+const MIXED_ALLOW = 0.1;       // added to every rate: a board with none learned still gets its reads (0.03 and 0.3 were close)
+
+/** This run's boards by the mixed rule, at most `budget`: boards never read, then the hot ones, then any
+ *  unread for maxAgeMs, then the rest by time unread x sqrt(rate). entryOf(id) -> { ok, w, wt }. */
+function pickMixed(ids, entryOf, budget, nowMs, { hot = MIXED_HOT, hotShare = MIXED_HOT_SHARE, allow = MIXED_ALLOW, maxAgeMs = MAX_AGE_CAP_MS } = {}) {
+  const n = Math.max(0, Math.floor(budget));
+  const rows = ids.map((id) => {
+    const e = entryOf(id) || null;
+    return { id, last: Number(e?.ok) || 0, known: Number.isFinite(e?.w), w: weightNow(e, nowMs) };
+  });
+  const hotN = Math.max(0, Math.min(hot, Math.floor(n * hotShare)));
+  const hotIds = new Set(rows.filter((r) => r.last && r.known && r.w >= MIXED_HOT_MIN_W)
+    .sort((a, b) => b.w - a.w || (a.id < b.id ? -1 : 1)).slice(0, hotN).map((r) => r.id));
+  const tier = (r) => (!r.last ? 3 : hotIds.has(r.id) ? 2 : nowMs - r.last >= maxAgeMs ? 1 : 0);
+  const index = (r) => (!r.last ? 0 : (nowMs - r.last) * Math.sqrt(Math.max(0, r.w) + allow));
+  return rows.map((r) => ({ id: r.id, t: tier(r), s: tier(r) === 2 ? r.w : index(r) }))
+    .sort((a, b) => b.t - a.t || b.s - a.s || (a.id < b.id ? -1 : 1))
+    .slice(0, n).map((x) => x.id);
+}
+
 /** A starting weight from history: `count` matching postings over `days` days ending now. */
 function seedWeight(count, days) {
   const rate = Math.max(0, count) / Math.max(1, days * 24); // per hour
@@ -151,4 +206,4 @@ function addFreshness(stats, delaysMin, day) {
   return s;
 }
 
-module.exports = { clock, weightNow, observe, chance, pickBoards, maxAgeFor, ratePerHour, seedWeight, seedsFromHistory, addFreshness, HALF_LIFE_H, PRIOR_W, TURN_SHARE, MAX_AGE_CAP_MS, RUN_MS, BURST_MS, CLOCK, WEEKEND };
+module.exports = { pickMixed, MIXED_HOT, MIXED_HOT_SHARE, MIXED_HOT_MIN_W, MIXED_ALLOW, clock, weightNow, observe, chance, pickBoards, maxAgeFor, ratePerHour, seedWeight, seedsFromHistory, addFreshness, HALF_LIFE_H, PRIOR_W, TURN_SHARE, MAX_AGE_CAP_MS, RUN_MS, BURST_MS, CLOCK, WEEKEND };

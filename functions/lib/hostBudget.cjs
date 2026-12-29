@@ -33,7 +33,9 @@ const DEFAULTS = {
 // brings it down to what was being asked, less 40%.
 const OPEN = { ...DEFAULTS, start: 100000, max: 100000, min: 50 };
 const HOSTS = {
-  greenhouse: { ...DEFAULTS },
+  // rule "mixed": which boards a run reads (lib/boardSchedule.cjs pickMixed): the busiest every run, the rest
+  // by time unread x sqrt(rate). The other hosts keep pickBoards (their share covers nearly every board).
+  greenhouse: { ...DEFAULTS, rule: "mixed" },
   // Ashby (about 1,730 boards) was read whole every 2 minutes with no refusal.
   // At one run a minute that stays the request rate: each run reads the half
   // most worth reading (lib/boardSchedule.cjs), so busy boards are seen every
@@ -114,18 +116,26 @@ function shareFor(budget, elapsedMs, { periodMs = PERIOD_MS } = {}) {
 // budget may try a little higher.
 const CEIL_KEEP = 0.85;
 const CEIL_PROBE_MS = 6 * 60 * 60 * 1000;
+// Until a level has been refused CEIL_SURE times it is a first sighting, not the limit: Greenhouse's 850 came
+// from one burst after a deploy (2026-12-28), and 425 boards a minute had run for an hour with nothing refused.
+// So it is tried 5% higher every hour, which finds the real limit in a day; a refusal costs a rest of coolMs
+// with no reads at all, so once the level has been refused a second time the tries go back to every six hours.
+// ceilN counts the refusals.
+const CEIL_SEEK_MS = 60 * 60 * 1000;
+const CEIL_SURE = 2;
 
 /** Next budget after this run: { budget, coolUntil, ceil?, ceilAt? }.
  *  refused: 429s this run; share: boards this run set out to read; allowed:
  *  what shareFor gave it (omit: the whole budget, a run per period);
  *  elapsedMs: the time this run stood for (omit: one period). ceil / ceilAt:
  *  the rate (per period) last refused and when. */
-function budgetNext({ budget, coolUntil = 0, ceil = 0, ceilAt = 0 }, { refused = 0, share = 0, allowed = null, elapsedMs = null, restUntil = 0, nowMs = Date.now() }, host) {
+function budgetNext({ budget, coolUntil = 0, ceil = 0, ceilAt = 0, ceilN = 0 }, { refused = 0, share = 0, allowed = null, elapsedMs = null, restUntil = 0, nowMs = Date.now() }, host) {
   const cfg = cfgFor(host);
   const e = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : PERIOD_MS;
   let c = Number(ceil) > 0 ? Number(ceil) : 0;
   let cAt = Number(ceilAt) || 0;
-  const mem = () => (c ? { ceil: Math.round(c), ceilAt: cAt } : {});
+  let n = Math.max(0, Math.round(Number(ceilN) || 0));
+  const mem = () => (c ? { ceil: Math.round(c), ceilAt: cAt, ...(n ? { ceilN: n } : {}) } : {});
   if (refused > 0) {
     // Shrink from the rate really asked for: a host reading all its boards
     // under an open budget was at share / elapsed, far below the stored number.
@@ -133,9 +143,10 @@ function budgetNext({ budget, coolUntil = 0, ceil = 0, ceilAt = 0 }, { refused =
     const level = Math.min(budget, asked);
     c = c ? Math.min(c, level) : level;
     cAt = nowMs;
+    n += 1;
     return { budget: clamp(level * cfg.shrink, cfg), coolUntil: Math.max(restUntil, coolUntil), ...mem() };
   }
-  if (c && nowMs - cAt >= CEIL_PROBE_MS) { c *= 1.05; cAt = nowMs; }
+  if (c && nowMs - cAt >= (n >= CEIL_SURE ? CEIL_PROBE_MS : CEIL_SEEK_MS)) { c *= 1.05; cAt = nowMs; }
   const cap = c ? Math.max(cfg.min, Math.floor(c * CEIL_KEEP)) : cfg.max;
   // Grow only when the whole allowance was used and nothing was refused; the
   // step is per period, so a one-minute run adds half of it.
@@ -157,4 +168,4 @@ const is404 = (msg) => /\bHTTP 404\b/.test(String(msg || ""));
 const goneNow = (entry, nowMs) => Number(entry?.x) > 0 && nowMs - Number(entry.x) < GONE_RETRY_MS;
 const stateRef = (db, host) => db.collection("system").doc("hostBudget").collection("hosts").doc(host);
 
-module.exports = { HOSTS, DEFAULTS, PERIOD_MS, cfgFor, hostOf, hostOfUrl, budgetNow, budgetNext, CEIL_KEEP, CEIL_PROBE_MS, elapsedFor, shareFor, is429, is404, goneNow, GONE_RETRY_MS, stateRef };
+module.exports = { HOSTS, DEFAULTS, PERIOD_MS, cfgFor, hostOf, hostOfUrl, budgetNow, budgetNext, CEIL_KEEP, CEIL_PROBE_MS, CEIL_SEEK_MS, CEIL_SURE, elapsedFor, shareFor, is429, is404, goneNow, GONE_RETRY_MS, stateRef };
