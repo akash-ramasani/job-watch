@@ -2028,7 +2028,11 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     try {
       await db.runTransaction(async (tx) => {
         const st = pipeline.parseWorkdayState((await tx.get(wdRef)).data()?.json);
-        const keep = {};
+        // A full run keeps the followed companies only (an unfollowed one drops out). A targeted run knows
+        // only the feeds it was given: it keeps every company's entry (it used to write back just its own, so
+        // a targeted sync of one Workday feed would have left the state holding that one company; found
+        // 2026-12-29, not known to have happened).
+        const keep = onlyFeedIds ? { ...st } : {};
         for (const f of wdAll) {
           const o = wdOutcome[f.id];
           const e = o === "read" ? pipeline.workdayServerRead(st[f.id], nowMs)

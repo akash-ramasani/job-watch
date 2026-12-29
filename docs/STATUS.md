@@ -4,6 +4,26 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Left from the owner's "do everything" of Dec 29, and why.**
+  1. *Score a Workday posting the moment the browser finds it* (it waits up to a minute, 30 s on average, for
+     the next run to take it from the inbox). Not a small change after all: the inbox is taken inside the
+     minute's run, and a second run started on arrival would race it on three whole-document writes (the
+     Workday state, the board cache, the drop counts) and on the fetch deadline they share. Doing it safely
+     means making the per-feed part of `syncUserRecentJobs` a function of its own and testing it against the
+     in-process database (`server/test`, pglite). Not done the same night as everything else.
+  2. *The 19 Rippling boards through the browser.* Four applications came from Rippling in seven weeks. A second
+     browser reader (an endpoint, the extension's reader, an inbox) is not worth that; say so if it is wanted.
+  3. *Workday form: dates (20 s), the step loop's polling (18 s), the AI page check beside the walk (10 s).* To be
+     measured again on the first real forms of 1.12.200 before more is changed in that script.
+  4. *Seen and fixed on the way:* a targeted sync (`?feedIds=`) of a Workday feed would have written the
+     Workday state back holding only that feed (`keep` in the run's last transaction); it now keeps every
+     company's entry. Not known to have happened.
+  5. *Workday's refusals of Dec 29, as of 11:38 UTC:* six in all (10:21, 11:00, 11:16, 11:17, 11:30 and one
+     more), every one a company on the wd3 data center that had gone unread for one to two and a half hours;
+     the three asked again after their 15-minute rest answered as usual. 179 companies were still unread past
+     55 minutes then (the first night's 6 a minute); at 9 a minute that clears in about 20 minutes. **Look:**
+     no `cn` marks in `syncState/workday` once every company is inside 55 minutes; if wd3 companies still
+     refuse then, it is not the idle time.
 - **Extension 1.12.201 (Dec 29): Ashby and Greenhouse fill the form while the tailored resume is made, and the
   resume goes in last.** The answers used to wait for the resume (`withTailoredResume`): 11 to 15 s with the form
   open and nothing typed. Now the page asks for the answers with `deferResume`, gets them at once
