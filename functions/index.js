@@ -206,6 +206,8 @@ const HOT = { minInstances: 1 };
 // 2026-12-28: 3 s → 1 s, and a new job of the owner's job types does not wait at all (its board's wave runs at
 // once, see `urgent` in the run). The wait only saved writes, which cost nothing on the server's own database.
 const WAVE_MS = 1000;
+// How often a run looks in the Workday inbox again while it reads the boards (syncUserRecentJobs lateInbox).
+const LATE_INBOX_MS = 2000;
 const FEED_CONCURRENCY = 120; // 2026-11-11: 15 → 120; the run waits on the boards' responses, so more at once is what shortens it
 
 const RECENT_WINDOW_MINUTES = 20;
@@ -1658,8 +1660,9 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     return hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : s === "workday" ? workdayLane : s.includes("greenhouse") ? greenhouseLane
       : hosts.ashby?.reread && hostBudget.hostOf(s) === "ashby" ? ashbyLane : limiter;
   };
-  const tasks = ordered.map((feed) =>
-    laneOf(feed)(async () => {
+  // One read of one feed. late: { jobs, done } for Workday postings that reached the inbox while this run was
+  // under way (lateInbox below): the same steps for those postings alone, with no request to the company.
+  const readFeedNow = async (feed, late = null) => {
       const feedId = feed.id;
       const srcLower = String(feed.source || "").toLowerCase();
       const isGh = srcLower.includes("greenhouse");
@@ -1667,7 +1670,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
       if (hb && (!hb.pick.has(feedId) || Date.now() < hb.restUntil)) { hb.waiting += 1; return; }
       const feedRef = db.collection("users").doc(userId).collection("feeds").doc(feedId);
 
-      if (srcLower === "workday" && !wdInbox.has(feedId) && !wdPick.has(feedId)) { workdayWaiting += 1; return; }
+      if (!late && srcLower === "workday" && !wdInbox.has(feedId) && !wdPick.has(feedId)) { workdayWaiting += 1; return; }
       // The other sources keep their 2-minute rate (Workday postings come from the inbox: no request).
       if (!onlyFeedIds && !hb && srcLower !== "workday" && !pipeline.dueThisRun(lastTried(feedId), nowMs, SLOW_SOURCE_GAP_MS)) { notDue += 1; return; }
       if (Date.now() > fetchGate.deadline) { deferredFeeds += 1; return; }
@@ -1684,7 +1687,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         // every run was most of the sync's CPU.
         if (source.includes("greenhouse")) url = url.replace(/([?&])content=true&?/, "$1").replace(/[?&]$/, "");
 
-        feedsProcessed += 1;
+        if (!late) feedsProcessed += 1;
 
         const isIdSource = source === "workday" || source === "oracle" || BOARD_SOURCES.has(source);
         const prevEntry = prevCache[feedId] || null;
@@ -1720,6 +1723,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
         const resting = () => Promise.reject(Object.assign(new Error(`${hb.host} resting`), { code: "JW_DEFER" }));
         // Workday: what Chrome left in the inbox, and the server's own read of a company that answers it.
         const workdayJobs = async () => {
+          if (late) return late.jobs;
           const inbox = wdInbox.get(feedId) || [];
           if (!wdPick.has(feedId)) return inbox;
           try {
@@ -1918,7 +1922,9 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
             : { ...(cond?.etag ? { e: cond.etag } : {}), ok: now.toMillis(), ...(k ? { k } : {}), ...sched };
           if (hb) { hb.detail += cond?.detailCalls || 0; hb.detailSaved += cond?.detailSaved || 0; }
         }
-        finishedFeeds.add(feedId);
+        // (A late pass says so on its own mark: the feed's first pass may not have finished, and its postings
+        // must not be taken for written because these were.)
+        if (late) late.done = true; else finishedFeeds.add(feedId);
 
         // Feed docs are written only when their health changes (the feed-list
         // cache trigger picks that up), not on every run.
@@ -1945,10 +1951,49 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
           await feedRef.set({ lastError: msg, lastErrorAt: now }, { merge: true });
         }
       }
-    })
-  );
+  };
+  // One pass of a feed at a time (its first pass and a late one never overlap).
+  const feedChain = new Map();
+  const readFeed = (feed, late = null) => {
+    const run = (feedChain.get(feed.id) || Promise.resolve()).then(() => readFeedNow(feed, late));
+    feedChain.set(feed.id, run.catch(() => {}));
+    return run;
+  };
+  const tasks = ordered.map((feed) => laneOf(feed)(() => readFeed(feed)));
 
-  try { await Promise.all(tasks); } finally { clearInterval(waveTimer); }
+  // ── Workday postings that arrive while the run is under way ──
+  // Chrome puts what it finds in the inbox at any moment, and the inbox was read once, as the run began: a
+  // posting found a second later waited for the next run, up to a minute and 30 s on average, before it was
+  // written and scored. The inbox is now looked at again every LATE_INBOX_MS while the boards are read, and a
+  // posting that has come in goes through the same steps at once, inside this run (so there is one writer of
+  // the run's state, as before). One that is not done here stays in the inbox for the next run, as before.
+  const lateDocs = []; // { doc, late: { jobs, done } }
+  let lateStop = null;
+  const lateOver = new Promise((r) => { lateStop = r; });
+  const lateInbox = (async () => {
+    if (onlyFeedIds) return;
+    const seen = new Set(inboxDocs.map((d) => d.id));
+    const feedOf = new Map(feeds.map((f) => [f.id, f]));
+    for (;;) {
+      const over = await Promise.race([lateOver.then(() => true), new Promise((r) => setTimeout(() => r(false), LATE_INBOX_MS))]);
+      if (over || Date.now() > fetchGate.deadline) return;
+      let docs = [];
+      try { docs = (await db.collection("users").doc(userId).collection("workdayInbox").orderBy("at").limit(300).get()).docs; } catch (_) { continue; }
+      for (const d of docs) {
+        if (seen.has(d.id)) continue;
+        seen.add(d.id);
+        const x = d.data() || {};
+        const feed = feedOf.get(x.feedId);
+        const jobs = Array.isArray(x.jobs) ? x.jobs : [];
+        if (!feed || !jobs.length) continue; // the next run's own rules for it
+        const late = { jobs, done: false };
+        lateDocs.push({ doc: d, late });
+        await workdayLane(() => readFeed(feed, late)).catch((err) => logger.warn(`sync ${userId}: late Workday postings of ${x.feedId} not taken: ${err?.message || err}`));
+      }
+    }
+  })();
+
+  try { await Promise.all(tasks); lateStop(); await lateInbox; } finally { lateStop(); clearInterval(waveTimer); }
   // Each host's next budget: smaller after a 429, larger after a clean run that used its whole share.
   if (!onlyFeedIds) {
     for (const h of Object.values(hosts)) {
@@ -2008,8 +2053,11 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   // deleting them unwritten lost them for good (review, 2026-12-05). Postings
   // that could not be written for two days (a feed no longer followed, one
   // that keeps failing) go then, so they never block the inbox.
-  const inboxDone = inboxDocs.filter((d) => {
+  const lateOf = new Map(lateDocs.map((l) => [l.doc.id, l.late]));
+  const inboxDone = [...inboxDocs, ...lateDocs.map((l) => l.doc)].filter((d) => {
     const x = d.data() || {};
+    // Taken while the run was under way: done when its own pass ran to the end.
+    if (lateOf.has(d.id)) return lateOf.get(d.id).done && !failedWriteFeeds.has(x.feedId);
     if (finishedFeeds.has(x.feedId) && !failedWriteFeeds.has(x.feedId)) return true;
     const at = x.at?.toMillis ? x.at.toMillis() : (Date.parse(x.at || "") || Number(x.at) || 0);
     return at > 0 && Date.now() - at > 2 * 86400000;
@@ -2019,7 +2067,8 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     for (const d of inboxDone) del.delete(d.ref);
     await del.commit().catch((err) => logger.warn(`workday inbox cleanup failed for ${userId}: ${err?.message || err}`));
   }
-  if (inboxDocs.length > inboxDone.length) logger.info(`sync ${userId}: ${inboxDocs.length - inboxDone.length} Workday inbox doc(s) kept for the next run`);
+  if (inboxDocs.length + lateDocs.length > inboxDone.length) logger.info(`sync ${userId}: ${inboxDocs.length + lateDocs.length - inboxDone.length} Workday inbox doc(s) kept for the next run`);
+  if (lateDocs.length) logger.info(`sync ${userId}: ${lateDocs.length} Workday inbox doc(s) arrived during the run, ${lateDocs.filter((l) => l.late.done).length} taken at once`);
   if (deferredFeeds) logger.info(`sync ${userId}: ${deferredFeeds} board(s) left for the next run (fetch time or Workday rate limit)`);
 
   // Workday tenants read this run go to the back of the line; a 429'd one stays in front.
@@ -2075,7 +2124,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     deferredFeeds,
     workdayRead: Object.keys(wdRead).length,
     // Workday by who read it: the server's own companies, its tries of others, Chrome's inbox.
-    workday: { open: wdPlan.read.length, read: wdCount("read"), tried: wdPlan.probe.length, challenged: wdCount("challenged"), failed: wdCount("failed"), inbox: inboxDocs.length, chrome: wdLocal },
+    workday: { open: wdPlan.read.length, read: wdCount("read"), tried: wdPlan.probe.length, challenged: wdCount("challenged"), failed: wdCount("failed"), inbox: inboxDocs.length, late: lateDocs.length, chrome: wdLocal },
     workdayWaiting,
     jobsWritten,
     jdStructured,

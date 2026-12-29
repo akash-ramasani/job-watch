@@ -5,12 +5,16 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 ## Where things stand
 
 - **Left from the owner's "do everything" of Dec 29, and why.**
-  1. *Score a Workday posting the moment the browser finds it* (it waits up to a minute, 30 s on average, for
-     the next run to take it from the inbox). Not a small change after all: the inbox is taken inside the
-     minute's run, and a second run started on arrival would race it on three whole-document writes (the
-     Workday state, the board cache, the drop counts) and on the fetch deadline they share. Doing it safely
-     means making the per-feed part of `syncUserRecentJobs` a function of its own and testing it against the
-     in-process database (`server/test`, pglite). Not done the same night as everything else.
+  1. *Score a Workday posting the moment the browser finds it.* **Done after all, another way** (11:50 UTC):
+     the inbox was read once, as a run began, so a posting found a second later waited for the next run (up to
+     a minute, 30 s on average). The run now looks in the inbox again every 2 s while it reads the boards and
+     takes what has come in through the same steps, inside the run (`syncUserRecentJobs` `lateInbox`,
+     `readFeed`): one writer of the run's state, as before, and a posting not taken stays in the inbox for
+     the next run. A run lasts about 43 of every 60 seconds, so the wait is about 4 s on average. A second run
+     started on arrival would have raced the minute's run on three whole-document writes, which is why it is
+     done inside. Tested end to end against the in-process database (`server/test/late-inbox.test.mjs`: the
+     whole scheduled function, a slow local board, a posting added 1.2 s in: written within 4.5 s, scored,
+     removed from the inbox, the Workday state intact). The run's record counts them (`syncRuns.workday.late`).
   2. *The 19 Rippling boards through the browser.* Four applications came from Rippling in seven weeks. A second
      browser reader (an endpoint, the extension's reader, an inbox) is not worth that; say so if it is wanted.
   3. *Workday form: dates (20 s), the step loop's polling (18 s), the AI page check beside the walk (10 s).* To be
