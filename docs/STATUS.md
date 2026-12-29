@@ -53,6 +53,14 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   `system/workdayReader.lastRound` (34 planned by day, whether a round finishes inside its minute), and the
   stage clock's Greenhouse "seen" at the slowest tenth.
   *To go back:* Greenhouse, drop `rule: "mixed"`; Workday, `WD_RATE_DAY` and `WD_RATE_OTHER` to 16.
+  *Checked live at 09:27 UTC (`481bf5c`, server and site deployed):* Workday rounds of 6 planned, 6 read, 0
+  failed, the three failing companies resting (count 4, tried again after 5 minutes, then 10); Greenhouse 373
+  boards a run with nothing refused, its ceiling 837 -> 879 at 09:15 and its budget 747; the 80 busiest boards
+  read every run, ranks 81 to 300 last read 1.0 min ago at the median, 301 to 700 2.0 (5.0 at most), the rest
+  4.0 (8.0 at most), `turnMin` 8 (it was 11); the home page, `index.md` and `llms-full.txt` hold no pricing.
+  **Not yet seen:** a Workday round of 34 (they start at 14:00 UTC on a weekday): if one does not finish inside
+  its minute the next is skipped and the rate is 17 a minute, no harm, but then the round needs a third
+  reader in the extension to reach 34.
   **Not done, the owner's call:** second reads for every old Ashby copy (about 180 more requests a minute) or
   every Ashby board every minute; two Workday forms at once; why Ashby's busiest boards still take about a
   minute (the second read can miss a refresh when its wait would pass 20 s).
