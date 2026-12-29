@@ -179,6 +179,9 @@ function sponsorshipOption(field, req, auth, visa) {
       /yes.{0,60}(future|will (need|require)|eventually)/, /^(?!.*\b(will not|won't|never)\b).*sponsorship.{0,25}future/,
       // "I require/will require sponsorship to obtain work authorization" (Lyft)
       /\b(i )?(require|will require).{0,50}sponsorship|sponsorship to obtain/,
+      // A list of two whole sentences, "I need a visa sponsorship through <employer> to continue working…" beside
+      // "I do not need a visa sponsorship…": matched to the Profile's answer like the lists above (2026-12-28).
+      /^i (will )?(need|require)\b.{0,60}\bsponsor/,
       // "...based on a valid work permit which needs to be sponsored by the company I work for" beside "...and do not
       // need a company to sponsor my visa" (Vercel, nightly audit 2026-12-15: the rescue AI picked the second).
       /\b(needs?|requires?) to be sponsored\b/,
@@ -195,7 +198,8 @@ function sponsorshipOption(field, req, auth, visa) {
   if (req === "no" && auth === "yes")
     return findOnly(field, [/^yes[^a-z]*no restriction/, /^yes\b(?!.{0,80}sponsor)/,
       // Statement lists (Tenon): "I do not and will not require sponsorship at any point in the future".
-      /\b(do not|don't) and will not (require|need)\b|\bnever\b.{0,20}\b(require|need)\b.{0,20}\bsponsor/]);
+      /\b(do not|don't) and will not (require|need)\b|\bnever\b.{0,20}\b(require|need)\b.{0,20}\bsponsor/,
+      /^i (do not|don't|will not|won't) (need|require)\b.{0,60}\bsponsor/]);
   return null;
 }
 
@@ -664,7 +668,10 @@ function classify(label, kind = "") {
   // The case may also follow the word: "(Enter in "N/A" if marked Yes above)" under Apptronik's "If NO, please indicate
   // your country of citizenship" sent "N/A" after a No (nightly audit 2026-12-11).
   const ifType = /\bif\b[^.?!]{0,80}\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l)
-    || /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]\s*(if|when|in case)\b/.test(l);
+    || /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]\s*(if|when|in case)\b/.test(l)
+    // …or be meant for some people only: "Zip Code / Postal Code (Non-U.S. based candidates, please enter "00000")"
+    // sent 00000 from a San Francisco address (Gusto, 2026-11-19 and 12-15; found 2026-12-28).
+    || /\b(non-?[\w.]+|international|outside (of )?(the )?[\w.]+|[\w.]+-based)\b[^"'“‘]{0,30}\b(candidates?|applicants?|residents?)\b[^"'“‘]{0,30}\b(type|enter|write|put|input)\b/.test(l);
   if (text && !ifType && /\b(type|enter|write|put|input)\b[^"'“‘]{0,40}["'“‘][^"'”’]{1,40}["'”’]/.test(l) && !/password/.test(l)) return "typeToken";
   if (text && /what('s| is) (\d+)\s*(\+|plus|-|minus|\*|x|times|multiplied by)\s*(\d+)/.test(l)) return "arithmetic";
   if (/(did|have|do) you use(d)? (any |an |generative |gen )?(ai|llms?|chatgpt|language models?|ai tools?)\b.{0,80}\b(application|answers?|responses?|apply|form|fill|complete|writ|prepare)|(was|were) (this|these|your|the) (application|answers?|responses?) (written|generated|completed|filled|prepared|drafted) (with|by|using)\b|\b(ai|chatgpt|an? llm)\b.{0,40}\bto (write|complete|fill|prepare|draft) (this|your|the) (application|answers?|responses?)/.test(l)) return "aiUsageDisclosure";
@@ -688,8 +695,13 @@ function classify(label, kind = "") {
   if (text && /\blocation (you )?(anticipate|plan|expect|intend|would like|want)( to)? (be )?work(ing)?\b|where (do )?you (anticipate|plan|expect|intend) (to )?work(ing)?\b/.test(l)) return "workLocation";
   // Not a why-here question at a university ("Liberty University is a Christian higher education institution. What
   // draws you to apply for a position at Liberty University?" got the applicant's own school, nightly audit 2026-12-11).
+  // Nor a Yes/No question, or one about a grade, a job or a relative, that only names a university: "What % mark or
+  // GPA did you get at university?" and "Do you have any relatives employed at the University of …?" would get the
+  // applicant's school (found 2026-12-28; university employers ask these in text boxes).
   if (text && /universit|college|school.{0,25}attend|alma mater/.test(l) && !/degree|graduat|relocat/.test(l)
-    && !/\bwhat (draws|drew|attracts|attracted|interests|interested|excites|motivates)\b|\bwhy (do|did|are|would)\b|\b(interest|interested) in (working|joining|this)/.test(l)) return "university";
+    && !/\bwhat (draws|drew|attracts|attracted|interests|interested|excites|motivates)\b|\bwhy (do|did|are|would)\b|\b(interest|interested) in (working|joining|this)/.test(l)
+    && !/^(do|does|did|have|has|had|are|is|was|were|will|would|can|could|should)\b/.test(l)
+    && !/\b(gpa|grades?|marks?|scores?|relatives?|family members?|employ\w*|sponsor\w*|work(ed|ing)? (at|for|with))\b/.test(l)) return "university";
   if (/\b(us|u\.s\.|united states)\b.{0,15}(or equivalent )?time ?zone|time ?zone.{0,20}\b(us|u\.s\.)\b/.test(l)) return "usTimezone";
   // "If located in the US, in what city and state do you reside?" asks for the place.
   if (text && !asksWholeAddress(l) && /\b(what|which) city\b|city and state|city\/state|city, state/.test(l)) return /\bstate\b/.test(l) ? "cityState" : "city";
@@ -698,7 +710,10 @@ function classify(label, kind = "") {
   // "What date would you be available to onboard with Geotab?": the AI gave a Thursday, 14 days out, beside a Profile
   // whose start dates are Mondays (nightly audit 2026-12-18).
   if (text && /\b(what|which) date\b.{0,40}\bavailable to (onboard|start|begin|join)\b/.test(l)) return "availability";
-  if (/(based|located|residing|reside|living|live) (in|within) the (us|u\.s\.?a?|united states)\b/.test(l) && !/authori|sponsor|work/.test(l)) return "inUS";
+  // Not a request that only starts with the case: "If you are based in the U.S. please provide your zipcode:" got
+  // "Yes" seven times (Wikimedia Foundation, 2026-11-13 to 12-21; found 2026-12-28). The postal-code rule takes it.
+  const asksForSomething = /^if\b.{0,60}\b(please )?(provide|enter|share|list|give|state|specify|tell us|what|which|where)\b/.test(l);
+  if (!asksForSomething && /(based|located|residing|reside|living|live) (in|within) the (us|u\.s\.?a?|united states)\b/.test(l) && !/authori|sponsor|work/.test(l)) return "inUS";
   // "How much notice do you need to give your current employer?" got the employer's name (read as currentCompany,
   // 2026-12-14): a question about notice is the notice period.
   if (/notice period|\bhow (much|long|many (weeks|days))\b.{0,30}\bnotice\b|\bnotice (do|would|will|must) you (need|require|have to|be required to) (give|provide|serve)\b/.test(l)) return "noticePeriod";
@@ -947,7 +962,10 @@ function classify(label, kind = "") {
   if (/^address (line )?(3|three)$|\b(third|3rd) (line of (your |the )?address|address line)\b/.test(l)) return null;
   // Nor is "Address line 4" (Dell on Oracle got the street in it, nightly audit 2026-12-12).
   if (/^address (line )?([4-9]|four|five)$|\b(fourth|4th|fifth|5th) (line of (your |the )?address|address line)\b/.test(l)) return null;
-  if (any("address line 1", "street address") || (l.includes("address") && !l.includes("email") && !l.includes("ip") && !ADDRESS_VERB.test(l))) return "addressLine1";
+  // Nor is the address of a profile or a site: "Please provide your LinkedIn Profile address?" got the street
+  // (Spektrum, 2026-11-09 and 12-04; found 2026-12-28). The link rules below take it.
+  const linkAddress = /\b(linkedin|github|gitlab|website|web ?site|web|url|portfolio|blog|profile|wallet|twitter)\b/.test(l) && !any("address line 1", "street address");
+  if (!linkAddress && (any("address line 1", "street address") || (l.includes("address") && !l.includes("email") && !l.includes("ip") && !ADDRESS_VERB.test(l)))) return "addressLine1";
   // "Hear about" only as the source of the application: "We would love to
   // hear about why you are interested" (Scale AI) is a motivation question.
   if (any("how did you hear", "how you hear", "referral source") || (/\bhear about (us|this|the|our|scale|[a-z]+ (role|job|position|opening|opportunity))\b/.test(l) && !/\bwhy\b/.test(l))) return "heardAboutUs";
@@ -2260,7 +2278,20 @@ function answerQuestionCore(q, profile, ai, ctx = {}) {
   // applicant (override with profile.fluentEnglish / profile.essentialFunctions).
   if (key === "fluentEnglish" || key === "essentialFunctions") {
     const override = key === "fluentEnglish" ? profile.fluentEnglish : profile.essentialFunctions;
-    const ans = override ? String(override) : "Yes";
+    let ans = override ? String(override) : "Yes";
+    if (key === "essentialFunctions") {
+      const ll = norm(label);
+      // "Is there any reason why you could not perform the essential functions…?" asks the opposite, so the answer
+      // is the opposite one (found 2026-12-28).
+      if (/\b(any reason|anything|any condition|any limitation)\b.{0,80}\b(could not|couldn't|cannot|can't|can not|unable|not be able|prevents?|keeps? you from|limits?)\b/.test(ll)) ans = /^n/i.test(ans) ? "Yes" : "No";
+      // "Do you require any reasonable accommodations … to perform the essential functions of this job…?" asks
+      // whether one is needed, not whether the work can be done. Answered from the Profile's own self-identification
+      // box when that settles it; otherwise it is the person's to answer (found 2026-12-28).
+      else if (/\b(do|will|would) you (currently |now )?(require|need|request)\b.{0,90}\baccommodations?\b/.test(ll) && !/\bwith or without\b|\bby answering\b|\byou agree\b/.test(ll)) {
+        if (!/^no\b/i.test(String(profile.eeoDisability || profile.disability || ""))) return unanswered("Only you can answer: whether an accommodation is needed");
+        ans = "No";
+      }
+    }
     if (isSelect) {
       const m = matchOption(primary, ans);
       return m ? out([{ name, value: m.value }], SOURCE.RULE, 0.9) : unanswered(`no "${ans}" option`);

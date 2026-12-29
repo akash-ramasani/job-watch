@@ -4,6 +4,15 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Answer rules: six fixes from re-reading every submitted application (Dec 29, 02:30 UTC; the owner asked).**
+  4,847 applications and 10,477 distinct questions were read locally. Fixed in `answer-engine.mjs` (tests
+  `audit20261228`): the "address" of a LinkedIn profile got the street; a postal code asked "if you are based in
+  the U.S." got "Yes"; "Non-U.S. based candidates, please enter 00000" got 00000; an "essential functions"
+  question got the same answer whichever way it was asked; a text question that merely names a university got a
+  school name; a list of options written as whole sentences was left for the person. On the stored questions
+  9 of 10,477 answers change, all intended. The 22 older kinds in `scripts/replay-history.mjs` all read 0 under
+  today's rules. The findings themselves are in `private/application-audit-2026-12-28.md` (git-ignored).
+
 - **A lapsed Gmail sign-in no longer parks a job in silence (Dec 29, 01:20 UTC; extension 1.12.194).** The owner
   asked why Washington State University's "Web/Mobile Application Developer" (Workday, score 71) sat in the Queue
   tab at "In about 4 min". JobWatch had started it twice (23:42 and 00:13 UTC, the first 33 s after it scored).
