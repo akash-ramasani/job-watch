@@ -2337,7 +2337,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 // saveApplicationRecord, which keeps them in the person's own Storage folder
 // (applicationRecords/{uid}/...), linked from the application. Passwords,
 // tokens, files and the emailed code never go in.
-const REC_TYPES = new Set(["GET_FILL_DATA", "GET_GH_FILL_DATA", "GET_ASHBY_FILL_DATA", "GET_ASHBY_SCHEMA", "GET_LEVER_FILL_DATA", "GET_GENERIC_FILL_DATA",
+const REC_TYPES = new Set(["GET_FILL_DATA", "GET_GH_FILL_DATA", "GET_ASHBY_FILL_DATA", "GET_ASHBY_SCHEMA", "GET_LEVER_FILL_DATA", "GET_GENERIC_FILL_DATA", "GET_TAILORED_RESUME",
   "EXEC_MAIN_WORLD", "EXEC_ASHBY", "EXEC_LEVER", "EXEC_GENERIC", "EXEC_RIPPLING", "EXEC_RESCUE", "APPLICATION_EVENT", "APPLICATION_DONE",
   "AUTO_JOB", "AUTO_RESULT", "AUTO_SUBMITTING", "REVIEW_FORM", "RESCUE_FIELD", "GET_GH_CODE",
   "WORKDAY_TRACE", "WORKDAY_ACCOUNT", "WORKDAY_VERIFY_LINK", "WORKDAY_STATUS", "WORKDAY_FOCUS",
@@ -3079,7 +3079,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const json = await res.json();
           if (!res.ok || json.error) throw new Error(json.error?.message || `prepareAshbyApplication ${res.status}`);
           // Auto-apply on a job the person is not eligible for: nothing to fill.
-          sendResponse({ ok: true, data: (json.result?.notEligible && message.auto) || revealed.length ? json.result : await withTailoredResume(json.result, tailoredP), pendingJob: job });
+          // deferResume (extension 1.12.201): the answers go back now and the page fills them while the resume is
+          // made; it asks for the resume when it gets to the upload (GET_TAILORED_RESUME below).
+          const defer = !!message.deferResume && !revealed.length && !json.result?.alreadyApplied && !(json.result?.notEligible && message.auto);
+          if (defer) tailoredP?.catch(() => {});
+          sendResponse({ ok: true, data: (json.result?.notEligible && message.auto) || revealed.length ? json.result : defer ? { ...json.result, resumePending: true } : await withTailoredResume(json.result, tailoredP), pendingJob: job });
         } catch (err) {
           sendResponse({ ok: false, error: err.message });
         }
@@ -3276,7 +3280,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           const { idToken } = await getFreshToken();
           const data = await callPrepareGreenhouse(message.token, message.id, idToken, !!message.auto, pageForced(sender, message));
           // Auto-apply on a job the person is not eligible for: nothing to fill.
-          sendResponse({ ok: true, data: data?.notEligible && message.auto ? data : await withTailoredResume(data, tailoredP) });
+          const defer = !!message.deferResume && data && !data.alreadyApplied && !(data.notEligible && message.auto);
+          if (defer) tailoredP.catch(() => {});
+          sendResponse({ ok: true, data: data?.notEligible && message.auto ? data : defer ? { ...data, resumePending: true } : await withTailoredResume(data, tailoredP) });
+        } catch (err) {
+          sendResponse({ ok: false, error: err.message });
+        }
+        return;
+      }
+
+      // ── The tailored resume of the form in this tab, when the fill gets to the upload ──
+      // The answers used to wait for it (withTailoredResume): 11 to 15 s with the form open and nothing typed
+      // (Ashby and Greenhouse, 2026-12-29). The page now fills everything else first and asks here. The resume is
+      // the one already being made for this job (tailoredResumeFor keeps one request per job).
+      //   -> { ok, resumeB64, resumeName } | { ok: true, keep: true } (by hand, none made: the saved resume)
+      //      | { ok: false, error } (auto-apply never sends the saved resume in its place)
+      if (message.type === "GET_TAILORED_RESUME") {
+        try {
+          const ref = message.ref && typeof message.ref === "object" ? { source: String(message.ref.source || ""), externalId: String(message.ref.externalId || "") } : {};
+          const tailoredP = startTailored(sender, ref);
+          const t = await tailoredP.catch(() => null);
+          if (t?.pdfBase64) sendResponse({ ok: true, resumeB64: t.pdfBase64, resumeName: t.fileName });
+          else if (await tailoredP.jwAutoP.catch(() => false)) sendResponse({ ok: false, error: `no tailored resume: ${String(t?.error || "not made").slice(0, 200)}` });
+          else sendResponse({ ok: true, keep: true });
         } catch (err) {
           sendResponse({ ok: false, error: err.message });
         }

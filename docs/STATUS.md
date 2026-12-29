@@ -4,6 +4,23 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Extension 1.12.201 (Dec 29): Ashby and Greenhouse fill the form while the tailored resume is made, and the
+  resume goes in last.** The answers used to wait for the resume (`withTailoredResume`): 11 to 15 s with the form
+  open and nothing typed. Now the page asks for the answers with `deferResume`, gets them at once
+  (`resumePending`), fills every other field, and asks for the resume when it gets to the upload
+  (`GET_TAILORED_RESUME`; it is the one already being made, one request per job). By hand, when no tailored
+  resume comes, the saved one stays as before. In auto-apply the saved resume is never sent in its place: the
+  upload is left empty, Submit is not pressed without a resume, and the runner ends the job as it always did
+  when its resume fails. Also: the pauses that only show a field's mark are short in the runner's own tab (Ashby
+  60 + 20 ms from 260 + 80, Greenhouse 60 + 30 from 100 + 120), and after Submit the confirmation is looked for
+  every 0.7 s at first (it was every 2 s). **Expected:** Ashby about 38 s to about 25, Greenhouse about 54 s to
+  about 38. The note of Dec 27 that nothing under 30 s had been tried is out of date: `submit-flow.js` records
+  131 Ashby and 90 Greenhouse applications opened and submitted within 30 s that went through, and 9 Ashby
+  forms of Dec 21-27 took under 20 s. **Not seen on a real form yet.** Lever and the other boards are unchanged.
+- **Greenhouse's limit for this server is found (Dec 29, 11:10 UTC).** The hourly tries went 797, 837, 879, 923;
+  the run at 784 per 2 minutes (392 boards a minute) was refused, the one before at 373 a minute was not. The
+  budget settles at 85% of the refused level, 666 per 2 minutes (333 boards a minute): where it was (339). So
+  there is no more reading to be had from Greenhouse; the tries are every six hours again (`CEIL_SURE` 1).
 - **Extension 1.12.200 (Dec 29, the owner: "do everything"): two Workday forms at once, a first retry after 3
   minutes, and the first Workday form speed-ups.** None of it has run on a real form yet: look at the first
   Workday applications of the day (`applicationRecords` on S3, the stage clock's Workday "form open").

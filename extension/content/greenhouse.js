@@ -252,7 +252,7 @@
     if (!started?.ok) warn("ledger(start) failed:", started?.error);
 
     banner("JobWatch is working out your answers…");
-    const pkg = await sendMsg({ type: "GET_GH_FILL_DATA", token: ids.token, id: ids.id, auto: !!AUTO });
+    const pkg = await sendMsg({ type: "GET_GH_FILL_DATA", token: ids.token, id: ids.id, auto: !!AUTO, deferResume: true });
     if (!pkg || !pkg.ok) { warn("compute failed:", pkg && pkg.error); if (AUTO) autoReport("error", `could not compute: ${pkg?.error || "no answer"}`); banner(`JobWatch could not compute this application: ${pkg?.error || "no answer from the extension"}`, { action: { label: "Try again", onClick: () => run().catch(() => {}) } }); ledger("error", { error: String(pkg?.error || "compute failed") }); return; }
     const data = pkg.data;
     if (data.alreadyApplied && (AUTO || !/jwforce/.test(location.hash))) { if (AUTO) autoReport("skipped", "already applied"); banner(`JobWatch: you already applied to this job on ${fmtDay(data.submittedAt)}. Not filling it again. Add #jwforce to the URL and reload to fill anyway.`); return; }
@@ -266,7 +266,18 @@
       return;
     }
     if (data.notEligible) warn("not eligible:", data.notEligible);
-    log(`computed: ready=${data.ready}, ${data.fills.length} fields, resume=${data.resumeB64 ? "yes" : "no"}`);
+    log(`computed: ready=${data.ready}, ${data.fills.length} fields, resume=${data.resumePending ? "being made" : data.resumeB64 ? "yes" : "no"}`);
+    // The tailored resume is still being made (data.resumePending): the other fields are filled meanwhile and the
+    // resume goes in last, when it is ready. The whole fill used to wait for it (about 15 s with nothing typed).
+    // By hand and none came: the saved resume stays. Auto-apply: no resume at all (nothing goes out without the
+    // tailored one; the runner ends the job itself when its resume fails).
+    let tailoredAsked = null;
+    const tailoredNow = () => (tailoredAsked ||= (async () => {
+      const tr = await sendMsg({ type: "GET_TAILORED_RESUME", ref: { source: "greenhouse", externalId: ids.id } }).catch((e) => ({ ok: false, error: e.message }));
+      if (tr?.ok && tr.resumeB64) { data.resumeB64 = tr.resumeB64; data.resumeName = tr.resumeName; data.resumeTailored = true; }
+      else if (tr && !tr.ok) { warn("tailored resume unavailable:", tr.error); if (AUTO) data.resumeB64 = ""; }
+      data.resumePending = false;
+    })());
     banner(`JobWatch is filling ${data.fills.length} fields, top to bottom…`);
     if (!data.ready) warn("gate parked this job:", data.reasons);
     const answersLog = {};
@@ -435,6 +446,7 @@
       if (f.kind === "file") {
         const slot = fileSlot(f);
         if (slot !== "resume") return { ok: false, error: `no file for the ${slot} slot` }; // the cover letter goes in as text
+        if (data.resumePending) await tailoredNow();
         return data.resumeB64 ? uploadFile(el, data.resumeB64, data.resumeName, slot) : { ok: false, error: "no resume bytes" };
       }
       if (f.kind === "cover-text") return pasteCoverLetter(f.value);
@@ -551,6 +563,8 @@
       const hisp = pending.findIndex((f) => f.eeo === "hispanic");
       if (race && hisp >= 0) { pending = pending.filter((f) => f !== race); pending.splice(hisp + 1, 0, race); }
     }
+    // The resume last, while it is still being made (see tailoredNow above).
+    if (data.resumePending) { const late = (f) => f.kind === "file" && fileSlot(f) === "resume"; pending = [...pending.filter((f) => !late(f)), ...pending.filter(late)]; }
     for (let pass = 1; pass <= MAX_PASSES && pending.length; pass++) {
       if (pass > 1) {
         log(`pass ${pass}: retrying ${pending.length} unfilled field(s)...`);
@@ -582,7 +596,8 @@
             res = await fillOne(f);
             if (!res.ok && final(res)) { f.settled = true; if (res.userTyped) f.userOwned = true; }
           }
-          await sleep(document.visibilityState === "hidden" ? 100 : 260);
+          // The pause shows the field's mark to someone watching; in the runner's own tab it is short.
+          await sleep(AUTO ? 60 : document.visibilityState === "hidden" ? 100 : 260);
           if (f.eeo === "hispanic" && res.ok) {
             // Race appears once this is answered: wait for it (up to 3 s) so it is filled next.
             const race = pending.find((x) => x.eeo === "race");
@@ -616,7 +631,7 @@
             (pass === MAX_PASSES ? warn : log)(`fill failed (pass ${pass}):`, f.label, "—", res.error || "unknown", res.seen ? "| options seen: " + JSON.stringify(res.seen) : "");
           }
         } catch (e) { stillFailing.push(f); warn(`fill error (pass ${pass}):`, f.label, e.message); }
-        await sleep(120);
+        await sleep(AUTO ? 30 : 120);
       }
       pending = stillFailing;
     }

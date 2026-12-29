@@ -1438,6 +1438,19 @@
   const hl = window.__jwHL || { focus() {}, mark() {}, hide() {} };
   const blockOf = (path) => document.querySelector(`[data-field-path="${CSS.escape(path)}"]`);
 
+  /** The tailored resume, once (the extension is already making it): into pkg, in place of the saved one. Made
+   *  by hand and none came: the saved resume stays. Auto-apply: no resume at all, so nothing goes out without
+   *  the tailored one (the runner ends the job itself when its resume fails). */
+  let tailoredAsked = null;
+  function tailoredNow(pkg) {
+    tailoredAsked ||= (async () => {
+      const tr = await sendMsg({ type: "GET_TAILORED_RESUME", ref: pkg.tailoredRef || {} }).catch((e) => ({ ok: false, error: e.message }));
+      if (tr?.ok && tr.resumeB64) { pkg.resumeB64 = tr.resumeB64; pkg.resumeName = tr.resumeName; pkg.resumeTailored = true; }
+      else if (!tr?.ok) { console.warn("[JobWatch] tailored resume unavailable:", tr?.error); if (AUTO) pkg.resumeB64 = ""; }
+      pkg.resumePending = false;
+    })();
+    return tailoredAsked;
+  }
   // What happened to the resume and cover letter uploads, for the ledger log.
   const fileTrace = [];
   const traceNow = () => fileTrace.slice(-10).map((t) => `trace: ${t}`);
@@ -1446,6 +1459,7 @@
     if (!dom) return { ok: false, error: "field not on page" };
     switch (f.kind) {
       case "file": {
+        if (f.file !== "cover" && pkg.resumePending) await tailoredNow(pkg);
         const b64 = f.file === "cover" ? pkg.coverB64 : pkg.resumeB64;
         const name = f.file === "cover" ? pkg.coverName : pkg.resumeName;
         if (!b64) { fileTrace.push(`${f.file || "resume"}: no bytes`); return { ok: false, error: f.file === "cover" ? "no cover letter bytes" : "no resume bytes" }; }
@@ -1503,9 +1517,12 @@
     const domByPath = new Map(domFields.map((d) => [d.id, d]));
 
     showOverlay("🤖 JobWatch: Computing your answers…");
-    const res = await sendMsg({ type: "GET_ASHBY_FILL_DATA", org: ids.org, id: ids.id, domFields: domFields.filter((d) => !d.survey), auto: !!AUTO }).catch((e) => ({ ok: false, error: e.message }));
+    const res = await sendMsg({ type: "GET_ASHBY_FILL_DATA", org: ids.org, id: ids.id, domFields: domFields.filter((d) => !d.survey), auto: !!AUTO, deferResume: true }).catch((e) => ({ ok: false, error: e.message }));
     if (!res?.ok || !res.data) { console.warn("[JobWatch] computed application unavailable:", res?.error); return false; }
     const pkg = res.data;
+    // The tailored resume is still being made (pkg.resumePending): the other fields are filled meanwhile and the
+    // resume goes in last, when it is ready (applyFill asks for it). The whole fill used to wait for it.
+    pkg.tailoredRef = { source: "ashby", externalId: ids.id };
     if (pkg.alreadyApplied && (AUTO || !/jwforce/.test(location.hash))) {
       showOverlay(`🛑 JobWatch: you already applied to this job on ${fmtDay(pkg.submittedAt)}. Not filling it again. Add #jwforce to the URL and reload to fill anyway.`, "warning");
       if (AUTO) autoReport("skipped", "already applied");
@@ -1525,6 +1542,7 @@
     // Fill in page order; anything that fails is retried twice (slow widgets).
     const order = new Map(domFields.map((d, i) => [d.id, i]));
     let pending = [...pkg.fills].filter((f) => domByPath.has(f.path)).sort((a, b) => (order.get(a.path) ?? 0) - (order.get(b.path) ?? 0));
+    if (pkg.resumePending) { const late = (f) => f.kind === "file" && f.file !== "cover"; pending = [...pending.filter((f) => !late(f)), ...pending.filter(late)]; }
     const skipped = pkg.fills.filter((f) => !domByPath.has(f.path)).map((f) => f.label);
     if (skipped.length) console.log("[JobWatch] not on page (skipped):", skipped);
     const answersLog = {};
@@ -1549,7 +1567,8 @@
         await sleep(700 * t);
         r = await applyFill(f, pkg, domByPath);
       }
-      await sleep(260);
+      // The pause shows the field's mark to someone watching; in the runner's own tab it is short.
+      await sleep(AUTO ? 60 : 260);
       hl.mark(!!r?.ok);
       if (r?.ok && reqPaths.has(f.path)) { reqFilled.add(f.path); meterNow(); }
       if (r?.ok) answersLog[f.path] = { label: f.label, answer: f.kind === "file" ? (f.file === "cover" ? pkg.coverName : pkg.resumeName) : (f.values ? f.values.join("; ") : (r.picked || f.value)), type: f.kind, source: f.source };
@@ -1569,7 +1588,7 @@
               console.warn(`[JobWatch] fill failed (pass ${pass}): ${f.label} — ${r?.error || "unknown"}`, r?.seen ? r.seen : "");
             }
           } catch (e) { still.push(f); if (pass === 3) failures.push({ ...f, error: e.message }); }
-          await sleep(80);
+          await sleep(AUTO ? 20 : 80);
         }
         left = still;
       }

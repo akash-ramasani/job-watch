@@ -203,8 +203,10 @@
     async function watch() {
       let t0 = Date.now();
       let clickedAt = Date.now();
-      while (Date.now() - t0 < MAX_WAIT) {
-        await sleep(2000);
+      // The first looks come quickly (a confirmation usually shows within a second or two; it was looked for every
+      // 2 s, a second lost on average), then every 2 s as before.
+      for (let look = 0; Date.now() - t0 < MAX_WAIT; look++) {
+        await sleep(look < 4 ? 700 : 2000);
         const codeOpen = b.code ? await safe(() => b.code.needed(), false) : false;
         if (!codeOpen && await isDone()) return { done: true };
         if (captchaVisible() || (b.captcha && await safe(() => b.captcha(), false))) return { stop: true, note: "CAPTCHA challenge", say: `${b.name} is showing a CAPTCHA. Solve it and press Submit.` };
