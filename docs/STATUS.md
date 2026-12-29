@@ -4,7 +4,7 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
-- **A lapsed Gmail sign-in no longer parks a job in silence (Dec 29, 01:20 UTC; extension 1.12.193).** The owner
+- **A lapsed Gmail sign-in no longer parks a job in silence (Dec 29, 01:20 UTC; extension 1.12.194).** The owner
   asked why Washington State University's "Web/Mobile Application Developer" (Workday, score 71) sat in the Queue
   tab at "In about 4 min". JobWatch had started it twice (23:42 and 00:13 UTC, the first 33 s after it scored).
   WSU needed a new Workday account, Workday emailed a verification link, and the extension could not read Gmail:
@@ -25,6 +25,9 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   sign-ins after 7 days); publishing it ends that. Not checked: which of the two it was. Tests: the runner's
   own functions read out of `background.js` (parked job converted, not started while Google refuses, due when it
   answers, no try used, three waits then counted, one notice) and the page's ordering with and without stops.
+  **What happened:** the owner reloaded the extension at 01:30 UTC while it was still being written (it read
+  1.12.193 without the three-waits guard and without the notice at the first refusal, hence 1.12.194 for the
+  finished code). That reload converted WSU to a Gmail wait, Gmail answered, and WSU's form opened at 01:31.
 
 - **46 feeds added from sf-startups-map.vercel.app (Dec 28, 23:44 UTC; the owner asked).** The site lists 796
   San Francisco startups (its data is `data/startups.json` and `data/details.json`); 244 are hiring. Boards
