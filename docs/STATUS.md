@@ -4,6 +4,26 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Before the form, the next three pieces (Dec 29, the owner: "do everything").**
+  1. **The late score, traced and fixed.** 18 of 515 applications in two weeks were scored 10 to 22 minutes
+     after they were seen. The trace of one (a Workday posting of Dec 28, 23:32 UTC): its AI answer could not
+     be parsed twice in a row (7.5 s, no "Scored" line, nothing logged), the job kept a rule score "waiting for
+     the AI", and the backlog, which leaves a job alone for its first 10 minutes, scored it at 23:42. The
+     answer is limited to 900 tokens and a posting with many must-haves can overrun it: cut, it does not parse,
+     and asked the same way it is cut again. Now (`jobFit.cjs`) an answer cut at the limit is asked once more
+     with twice the room, an answer that cannot be used says why in the log (`assessJobFit: the answer ...
+     could not be used`), and the backlog takes a job the scorer has left waiting for the AI at its next pass,
+     two minutes at most (`syncPipeline.backlogMayTake`). **To confirm:** that log line with "cut at the token
+     limit" is the cause seen in production; if it reads "not the JSON asked for", the cause is another.
+  2. **How late Workday postings are found is now counted** (`syncPipeline.addFinds`; Workday gives a day, not
+     a time). For each posting of the owner's job types that the browser finds: how long that company had gone
+     unread, so the posting appeared within that gap (half of it ago on average). Per Pacific day in
+     `syncState/workday`: `find` = { n, sumMin, in5, in15, in30, in60, maxMin }, `findDays` the 14 before.
+     The companies the server reads itself (44, every minute) are not in it.
+  3. **Ashby's other boards are read again after an old copy too** (`staleReread.OTHER_REREADS`, 220 a run at
+     most, on top of the share; the 180 busiest already were). About 180 of the 720 other boards read in a run
+     answered with a copy up to two minutes old and it was used. The run's log line and `syncRuns.ashby.others`
+     count them (stale, asked, fresh, changed). They run in their own lane of 60.
 - **Workday from the browser: one company's refusal no longer stops the whole reader (Dec 29, extension
   1.12.199; the owner: "do everything").** At 10:21 UTC, 68 minutes after the day's changes and at 6 companies a
   minute, one company's site (LSEG or Mount St. Mary's; a round did not say which) answered the browser 429.

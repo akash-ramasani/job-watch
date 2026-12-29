@@ -1615,7 +1615,9 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     if (h.host === "ashby" && !onlyFeedIds && !h.resting && h.share < ids.length) {
       const p = staleReread.plan(ids, (id) => prevCache[id], h.share, nowMs, { runMs: h.elapsedMs });
       h.pick = new Set(p.pick);
-      h.reread = { hot: p.hot, max: p.max, left: p.max, waited: 0, stale: 0, asked: 0, fresh: 0, changed: 0, failed: 0, old: 0 };
+      h.reread = { hot: p.hot, max: p.max, left: p.max, waited: 0, stale: 0, asked: 0, fresh: 0, changed: 0, failed: 0, old: 0,
+        // The other boards: read again after an old copy too, up to otherMax a run (lib/staleReread.cjs OTHER_REREADS).
+        otherMax: staleReread.OTHER_REREADS, otherLeft: staleReread.OTHER_REREADS, o_stale: 0, o_asked: 0, o_fresh: 0, o_changed: 0, o_failed: 0 };
       continue;
     }
     // The whole host when the share covers it (Ashby and Lever today); else
@@ -1643,6 +1645,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   // The hot boards wait on purpose (for a copy to turn old, then for its
   // refresh): their own lane, so a waiting board holds up no other read.
   const hotLimiter = pLimit(FEED_CONCURRENCY);
+  const ashbyLane = pLimit(60);
   // Workday's own reads go four at a time (workdayLimiter): a lane of their own, so they queue behind each other only.
   const workdayLane = pLimit(12);
   // Greenhouse's reads go ten at a time (ghLimiter) and there are hundreds a run: in the shared lane they held most
@@ -1651,7 +1654,9 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   const greenhouseLane = pLimit(hostBudget.cfgFor("greenhouse").concurrency + 6);
   const laneOf = (feed) => {
     const s = String(feed.source || "").toLowerCase();
-    return hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : s === "workday" ? workdayLane : s.includes("greenhouse") ? greenhouseLane : limiter;
+    // Ashby's other boards may wait 2.5 s for a second read: their own lane, so the wait holds up no other source.
+    return hosts.ashby?.reread?.hot.has(feed.id) ? hotLimiter : s === "workday" ? workdayLane : s.includes("greenhouse") ? greenhouseLane
+      : hosts.ashby?.reread && hostBudget.hostOf(s) === "ashby" ? ashbyLane : limiter;
   };
   const tasks = ordered.map((feed) =>
     laneOf(feed)(async () => {
@@ -1698,6 +1703,13 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
             take: () => { if (rr.left <= 0 || hb.restUntil || Date.now() + staleReread.WAIT_MS + 5000 > fetchGate.deadline) return false; rr.left -= 1; return true; },
             mayWait: (ms) => !hb.restUntil && Date.now() + ms + staleReread.WAIT_MS + 8000 < fetchGate.deadline,
             note: (what) => { rr[what] = (rr[what] || 0) + 1; },
+          };
+        } else if (cond && rr) {
+          // Any other board of the host: no wait for the copy to turn, one second read after an old copy.
+          cond.cold = {
+            take: () => { if (rr.otherLeft <= 0 || hb.restUntil || Date.now() + staleReread.WAIT_MS + 5000 > fetchGate.deadline) return false; rr.otherLeft -= 1; return true; },
+            mayWait: () => false,
+            note: (what) => { const k = `o_${what}`; if (k in rr) rr[k] += 1; },
           };
         }
 
@@ -1940,7 +1952,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
   // Each host's next budget: smaller after a 429, larger after a clean run that used its whole share.
   if (!onlyFeedIds) {
     for (const h of Object.values(hosts)) {
-      const next = hostBudget.budgetNext({ budget: h.budget, coolUntil: h.coolUntil, ceil: h.state?.ceil, ceilAt: h.state?.ceilAt, ceilN: h.state?.ceilN }, { refused: h.refused, share: h.pick.size + (h.reread?.max || 0), allowed: h.allowed, elapsedMs: h.elapsedMs, restUntil: h.restUntil, nowMs: now.toMillis() }, h.host);
+      const next = hostBudget.budgetNext({ budget: h.budget, coolUntil: h.coolUntil, ceil: h.state?.ceil, ceilAt: h.state?.ceilAt, ceilN: h.state?.ceilN }, { refused: h.refused, share: h.pick.size + (h.reread?.max || 0) + (h.reread?.otherMax || 0), allowed: h.allowed, elapsedMs: h.elapsedMs, restUntil: h.restUntil, nowMs: now.toMillis() }, h.host);
       // The longest a board waits for its turn. Under the mixed rule no turn is fixed: it is what the boards
       // read this run had waited, at the 95th of 100 (a board whose reads were failing is not the measure).
       const waited = [...(h.waits || [])].sort((a, b) => a - b);
@@ -1963,7 +1975,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
       }
       if (h.reread) {
         const r = h.reread;
-        logger.info(`${h.host}: ${h.read} board(s) read (${h.gone || 0} gone, not asked), ${r.max} hot; old copies from ${r.stale} hot board(s), ${r.asked} read again (${r.fresh} then current, ${r.changed} with a newer list, ${r.failed} failed), ${r.waited} waited for the copy to turn; ${r.old} list(s) used were still old copies`);
+        logger.info(`${h.host}: ${h.read} board(s) read (${h.gone || 0} gone, not asked), ${r.max} hot; old copies from ${r.stale} hot board(s), ${r.asked} read again (${r.fresh} then current, ${r.changed} with a newer list, ${r.failed} failed), ${r.waited} waited for the copy to turn; old copies from ${r.o_stale} other board(s), ${r.o_asked} read again (${r.o_fresh} then current, ${r.o_changed} with a newer list, ${r.o_failed} failed); ${r.old} list(s) used were still old copies`);
       }
       if (h.host !== "greenhouse" && (h.refused > 0 || Number(h.state.budget) > 0)) {
         // Ashby, Lever: nothing is stored (and every board read every run)
@@ -2051,7 +2063,7 @@ async function syncUserRecentJobs({ userId, now, recentCutoff, onlyFeedIds = nul
     notModified,
     // Ashby's old copies (lib/staleReread.cjs): hot boards, how many answered with one, how many second reads
     // gave the current list, and how many lists used were still old (hot or not).
-    ashby: hosts.ashby?.reread ? (({ max, waited, stale, asked, fresh, changed, failed, old }) => ({ read: hosts.ashby.read, hot: max, waited, stale, asked, fresh, changed, failed, old }))(hosts.ashby.reread) : null,
+    ashby: hosts.ashby?.reread ? (({ max, waited, stale, asked, fresh, changed, failed, old, o_stale, o_asked, o_fresh, o_changed, o_failed }) => ({ read: hosts.ashby.read, hot: max, waited, stale, asked, fresh, changed, failed, old, others: { stale: o_stale, asked: o_asked, fresh: o_fresh, changed: o_changed, failed: o_failed } }))(hosts.ashby.reread) : null,
     fetchMs,
     jobsFetched,
     jobsKeptRecent,
@@ -2320,8 +2332,10 @@ async function fetchJobsFromFeed(url, source, recentCutoffMs, cond = null) {
   }
 
   // A hot board (cond.hot, lib/staleReread.cjs): read again a moment after an old copy.
-  const got = cond?.hot
-    ? await staleReread.read(url, (etag, second) => fetchJsonCond(url, etag, second ? 0 : 2), cond.etag || null, { ...cond.hot, refusal: (e) => hostBudget.is429(e?.message) })
+  // (cond.cold: any other board of a host that answers with old copies, read again without the wait before.)
+  const again = cond?.hot || cond?.cold;
+  const got = again
+    ? await staleReread.read(url, (etag, second) => fetchJsonCond(url, etag, second ? 0 : 2), cond.etag || null, { ...again, refusal: (e) => hostBudget.is429(e?.message) })
     : await fetchJsonCond(url, cond?.etag || null);
   if (cond) { cond.notModified = got.notModified; cond.etag = got.etag; cond.stale = !!got.stale; }
   if (got.notModified) return [];
@@ -4582,7 +4596,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
       let jobFault = false;
       for (let attempt = 1; attempt <= 4 && !fit; attempt++) {
         try {
-          fit = await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears, softwareCandidate, candidateTitles, jobTitle: job.title, jobDescription: description, jobJd: job.aiText || null });
+          fit = await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears, softwareCandidate, candidateTitles, jobTitle: job.title, jobDescription: description, jobJd: job.aiText || null, log: (m) => logger.warn(`${m} [${job.jobDocId}]`) });
           if (!fit) {
             jobFault = true;
             // An unparsable answer comes back the same way: two tries, not four.
@@ -4747,9 +4761,10 @@ async function staleJobsFor(userId, profileStamp, { skipIds = new Set(), tk = ""
     for (const j of snap.data()?.jobs || []) {
       if (!j?.id || seen.has(j.id) || skipIds.has(j.id)) continue;
       seen.add(j.id);
-      // Just found: the scorer has it (exports.scoreQueuedJobs); scoring it here too would do it twice.
-      if (minAgeMs > 0 && pipeline.tooFreshForBacklog(j, Date.now(), minAgeMs)) continue;
       const s = scores[j.id];
+      // Just found: the scorer has it (exports.scoreQueuedJobs); scoring it here too would do it twice. Not one
+      // the scorer has left with a rule score waiting for the AI: that is taken now (pipeline.backlogMayTake).
+      if (!pipeline.backlogMayTake(j, s, Date.now(), minAgeMs)) continue;
       // Also jobs holding only a rule score while their AI score is pending
       // (a 529 or timeout): auto-apply waits on it, so it must not sit for hours.
       if (missingOnly) { if (!s || (s.p && !skipAiPending)) stale.push(j); continue; }
@@ -7063,8 +7078,14 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
   await db.runTransaction(async (tx) => {
     const st = await tx.get(wdRef);
     const state = pipeline.parseWorkdayState(st.data()?.json);
+    // How long the company had gone unread when these postings were found (lib/syncPipeline.cjs addFinds).
+    const prevOk = Number(state[feedId]?.ok) || 0;
+    const day = new Date(now.toMillis() - 8 * 3600 * 1000).toISOString().slice(0, 10); // Pacific day, as Greenhouse's
+    const finds = matched > 0 && prevOk > 0
+      ? { find: pipeline.addFinds(st.data()?.find, matched, (now.toMillis() - prevOk) / 60000, day), findDays: pipeline.keepFindDays(st.data()?.findDays, st.data()?.find, day) }
+      : {};
     state[feedId] = pipeline.workdayAfterRead(state[feedId], matched, now.toMillis());
-    tx.set(wdRef, { json: JSON.stringify(state), updatedAt: now }, { merge: true });
+    tx.set(wdRef, { json: JSON.stringify(state), updatedAt: now, ...finds }, { merge: true });
   });
   await db.collection("system").doc("workdayReader").set({ lastRunAt: now, via: "chrome" }, { merge: true });
   return { found: jobs.length, ...more };

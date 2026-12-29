@@ -87,6 +87,41 @@ function tooFreshForBacklog(j, nowMs, minAgeMs = BACKLOG_MIN_AGE_MS) {
   return seen > 0 && nowMs - seen < minAgeMs;
 }
 
+/** May the backlog score this listed job now? Not one just found (the scorer has it), unless the scorer is done
+ *  with it and left a rule score waiting for the AI (s.p in the score list): that one is the backlog's at its
+ *  next pass, two minutes at most, not after BACKLOG_MIN_AGE_MS. */
+function backlogMayTake(j, s, nowMs, minAgeMs = BACKLOG_MIN_AGE_MS) {
+  if (!(minAgeMs > 0)) return true;
+  if (s && s.p) return true;
+  return !tooFreshForBacklog(j, nowMs, minAgeMs);
+}
+
+// ── How late Workday postings are found ─────────────────────────────────────
+// Workday gives a posting's day, not its time, so "posted -> seen" cannot be measured as on the other boards. What
+// is known is how long the company had gone unread when the read that found the posting was made: the posting
+// appeared somewhere in that gap, on average half of it ago. Kept per Pacific day for the postings of the
+// person's job types that Chrome finds (users/{uid}/syncState/workday: find, findDays):
+//   { day, n, sumMin (of the gaps), in5, in15, in30, in60 (gaps of at most that many minutes), maxMin }
+/** stats after `count` postings were found on a read made `gapMin` minutes after the company's last one. */
+function addFinds(stats, count, gapMin, day) {
+  const s = stats && stats.day === day ? { ...stats } : { day, n: 0, sumMin: 0, in5: 0, in15: 0, in30: 0, in60: 0, maxMin: 0 };
+  const n = Math.max(0, Math.round(Number(count) || 0));
+  if (!n || !Number.isFinite(gapMin) || gapMin < 0) return s;
+  s.n += n; s.sumMin = Math.round((s.sumMin + n * gapMin) * 10) / 10;
+  if (gapMin <= 5) s.in5 += n;
+  if (gapMin <= 15) s.in15 += n;
+  if (gapMin <= 30) s.in30 += n;
+  if (gapMin <= 60) s.in60 += n;
+  s.maxMin = Math.max(s.maxMin, Math.round(gapMin));
+  return s;
+}
+/** The days kept: the current day's stats apart, the last `keep` finished days by date. */
+function keepFindDays(days, prev, day, keep = 14) {
+  const out = { ...(days || {}), ...(prev && prev.day && prev.day !== day ? { [prev.day]: prev } : {}) };
+  for (const d of Object.keys(out).sort().slice(0, -keep)) delete out[d];
+  return out;
+}
+
 // ----------------------------------------------------------------- the signal
 
 const SIGNAL_BOARDS = { greenhouse: "greenhouse", ashby: "ashby", ashbyhq: "ashby", lever: "lever", workday: "workday", rippling: "rippling", oracle: "oracle" };
@@ -412,7 +447,7 @@ function settle(key, fp, quiet, nowMs = Date.now()) {
 
 module.exports = {
   pageFingerprint, isSettled, settle, SETTLED_PAGE_MS,
-  firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, signalBoard, minScoreOf, signalFor, signalHits, seenAfterRun,
+  firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, backlogMayTake, addFinds, keepFindDays, signalBoard, minScoreOf, signalFor, signalHits, seenAfterRun,
   parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
   workdayServerRead, workdayChallenged, workdayServerFailed, workdayOpen, workdayServerReads, workdayServerPick, WD_REPROBE_MS, WD_RETRY_MS, WD_SERVER_KEEP_MS,
   workdayHanded, workdayResting, workdayRestMs, WD_HANDED_MAX, WD_HANDED_REST_MS, WD_HANDED_REST_MAX_MS,

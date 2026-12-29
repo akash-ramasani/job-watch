@@ -28,6 +28,12 @@ const boardSchedule = require("./boardSchedule.cjs");
 
 // Of a run's share: this part is hot boards, each with one second read on top.
 const HOT_SHARE = 0.2;
+// The other boards answer with an old copy too, about 180 of the 720 read in a run (305 at the 90th of 100,
+// 2026-12-28), and used it: a new posting on one of them showed a whole turn late, three to four minutes. They
+// are now read again as well (the owner, 2026-12-29: "do everything"), without waiting for the copy to turn:
+// at most this many second reads a run, on top of the share like the hot boards' (about a fifth more requests
+// to Ashby again).
+const OTHER_REREADS = 220;
 // From the old copy to the second read. Ashby's refresh was done within a
 // second in every check; a big board's list takes longer to build.
 const WAIT_MS = 2500;
@@ -129,4 +135,4 @@ async function read(key, fetchOnce, etag, { take, mayWait = () => true, note = (
   return next;
 }
 
-module.exports = { staleAnswer, ageOf, plan, read, turns, HOT_SHARE, WAIT_MS, MAX_AGE_MS, PRE_WAIT_MAX_MS, MARGIN_MS };
+module.exports = { staleAnswer, ageOf, plan, read, turns, HOT_SHARE, OTHER_REREADS, WAIT_MS, MAX_AGE_MS, PRE_WAIT_MAX_MS, MARGIN_MS };

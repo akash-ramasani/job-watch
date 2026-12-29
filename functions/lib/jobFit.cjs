@@ -383,7 +383,7 @@ async function requestAssessment({ client, model, system, candidate, job, maxTok
       { timeout: timeoutMs }
     );
     const text = (res?.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-    return { text, usage: res?.usage || null };
+    return { text, usage: res?.usage || null, cut: res?.stop_reason === "max_tokens" };
   }
   const completion = await client.chat.completions.create(
     {
@@ -398,22 +398,33 @@ async function requestAssessment({ client, model, system, candidate, job, maxTok
     },
     { timeout: timeoutMs }
   );
-  return { text: completion.choices?.[0]?.message?.content || "", usage: completion.usage || null };
+  return { text: completion.choices?.[0]?.message?.content || "", usage: completion.usage || null, cut: completion.choices?.[0]?.finish_reason === "length" };
 }
 
 /** `jobJd` is the job field (lib/jdExtract.cjs aiJobText): the job without company text, so more of it fits. Without it the full description is read. */
-async function assessJobFit({ client, model, profileText, jobTitle, jobDescription, jobJd = null, candidateYears = null, softwareCandidate = true, candidateTitles = [], timeoutMs = 45000 }) {
+const FIT_MAX_TOKENS = 900;
+async function assessJobFit({ client, model, profileText, jobTitle, jobDescription, jobJd = null, candidateYears = null, softwareCandidate = true, candidateTitles = [], timeoutMs = 45000, log = console.warn }) {
   const titles = (candidateTitles || []).filter(Boolean).slice(0, 3).join("; ");
   const candidate = `${titles ? `## CANDIDATE'S RECENT TITLES: ${titles}\n\n` : ""}## PROFILE${candidateYears != null ? ` (total professional experience: about ${candidateYears} years)` : ""}\n${profileText}\n\n`;
   const job = `## JOB: ${jobTitle || ""}\n${jobJd ? String(jobJd).slice(0, JD_CHARS) : String(jobDescription || "").slice(0, 6000)}`;
-  const { text } = await requestAssessment({ client, model, system: SYSTEM_PROMPT, candidate, job, maxTokens: 900, timeoutMs });
-  let raw;
-  try {
-    raw = JSON.parse(text.replace(/^[\s\S]*?(?=\{)/, "").replace(/\}[^}]*$/, "}"));
-  } catch {
+  // An answer cut at the token limit cannot be parsed, and asked the same way it is cut again: the caller's
+  // second try failed like the first and the job waited for the backlog, 10 minutes or more (a posting with eight
+  // must-haves, 2026-12-28; 18 of 515 applications in two weeks were scored that late). So a cut answer is asked
+  // once more with twice the room, here. An answer that still cannot be used says why in the log.
+  const parse = (text) => {
+    try { const raw = JSON.parse(String(text || "").replace(/^[\s\S]*?(?=\{)/, "").replace(/\}[^}]*$/, "}")); return Array.isArray(raw?.requirements) && raw.requirements.length ? raw : null; }
+    catch { return null; }
+  };
+  let got = await requestAssessment({ client, model, system: SYSTEM_PROMPT, candidate, job, maxTokens: FIT_MAX_TOKENS, timeoutMs });
+  let raw = parse(got.text);
+  if (!raw && got.cut) {
+    got = await requestAssessment({ client, model, system: SYSTEM_PROMPT, candidate, job, maxTokens: FIT_MAX_TOKENS * 2, timeoutMs });
+    raw = parse(got.text);
+  }
+  if (!raw) {
+    log(`assessJobFit: the answer for "${String(jobTitle || "").slice(0, 60)}" could not be used (${got.cut ? "cut at the token limit" : "not the JSON asked for"}, ${String(got.text || "").length} characters)`);
     return null;
   }
-  if (!Array.isArray(raw?.requirements) || raw.requirements.length === 0) return null;
   const fit = scoreAssessment(raw, profileText, { jobTitle, candidateYears, softwareCandidate, analystCandidate: isAnalystCandidate(candidateTitles, softwareCandidate), jobText: `${jobJd || ""} ${jobDescription || ""}` });
   return fit && { ...fit, prompt: PROMPT_VERSION, model };
 }
@@ -450,6 +461,7 @@ function screenedFit({ families = [], why = "type", note = "" } = {}) {
 }
 
 module.exports = {
+  FIT_MAX_TOKENS,
   FIT_VERSION,
   PROMPT_VERSION,
   recentTitlesOf,
