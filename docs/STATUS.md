@@ -4,6 +4,17 @@ Last updated 2026-12-29 (the pipeline reads sooner; the code base read for scale
 
 ## Where things stand
 
+- **Workday outside working hours is read at 16 a minute again (Dec 29, 13:20 UTC); 9 brought refusals.** Ten
+  companies answered the browser 429 between 10:21 and 13:01 UTC, on three of Workday's data centres. Every one
+  had gone unread for 52 minutes or more, and each answered normally when asked again minutes later. At 9 a
+  minute a full turn of the 464 companies took 52 minutes, and the browser's 15-minute pause after two refusals
+  in a round (12:42, 13:01) pushed a quarter of them past an hour, which brought the next refusals. 16 a minute
+  is what ran at every hour for weeks with none (a 29-minute turn). `WD_RATE_OTHER` in
+  `functions/lib/syncPipeline.cjs`, where the history is written down.
+  *The day's rate of 34 has not run yet.* The refusals set the server's one-day rest (16 at most until Dec 30
+  13:01 UTC, `syncState/workday.slowUntil`), so Dec 29 is read at 16 all day, as before today. 34 starts on
+  Dec 30 at 06:00 Pacific unless the rest is cleared sooner (an owner's call: it is another site's refusals).
+
 - **The whole code base read for scale (Dec 29, at the owner's request); the first round is fixed.** Six
   read-throughs (extension, site, AWS, request paths, scheduled work, the data layer) against the day's numbers:
   3 accounts, one of them active; about 75 API calls a minute (55 of them the extension's signal read); server

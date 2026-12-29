@@ -68,28 +68,30 @@ test("Greenhouse reads by the mixed rule, the other hosts as before", () => {
   for (const h of ["ashby", "lever", "adp", "rippling"]) assert.equal(hb.cfgFor(h).rule, undefined);
 });
 
-test("Workday: 34 a minute on weekdays 06-18 Pacific, 9 otherwise", () => {
+test("Workday: 34 a minute on weekdays 06-18 Pacific, 16 otherwise (the rate that ran for weeks)", () => {
   const at = (iso) => p.workdayRate(Date.parse(iso));
   assert.equal(at("2026-12-29T14:00:00Z"), 34, "Tuesday 06:00 PST");
-  assert.equal(at("2026-12-29T13:59:00Z"), 9, "Tuesday 05:59 PST");
+  assert.equal(at("2026-12-29T13:59:00Z"), 16, "Tuesday 05:59 PST");
   assert.equal(at("2026-12-30T01:59:00Z"), 34, "Tuesday 17:59 PST");
-  assert.equal(at("2026-12-30T02:00:00Z"), 9, "Tuesday 18:00 PST");
-  assert.equal(at("2026-12-26T20:00:00Z"), 9, "Saturday noon");
-  assert.equal(at("2026-12-27T20:00:00Z"), 9, "Sunday noon");
+  assert.equal(at("2026-12-30T02:00:00Z"), 16, "Tuesday 18:00 PST");
+  assert.equal(at("2026-12-26T20:00:00Z"), 16, "Saturday noon");
+  assert.equal(at("2026-12-27T20:00:00Z"), 16, "Sunday noon");
   assert.equal(at("2026-12-28T20:00:00Z"), 34, "Monday noon");
   // Summer time: 06:30 PDT is 13:30 UTC.
   assert.equal(at("2026-07-01T13:30:00Z"), 34);
-  assert.equal(at("2026-07-01T12:30:00Z"), 9);
+  assert.equal(at("2026-07-01T12:30:00Z"), 16);
   assert.deepEqual(p.pacificClock(Date.parse("2026-12-29T07:30:00Z")), { day: 1, hour: 23 }, "Monday 23:30 PST");
-  // Requests a week: 12% more than 16 all the time, and enough outside working hours to keep the 55-minute bound.
-  assert.equal(p.WD_RATE_DAY * 5 * 12 * 60 + p.WD_RATE_OTHER * (7 * 24 * 60 - 5 * 12 * 60), 180720);
-  assert.ok(464 / p.WD_RATE_OTHER <= p.WD_MAX_AGE_MS / MIN, "464 companies in turn at the slow rate fit inside the bound");
+  // Outside working hours every company's turn comes inside 45 minutes even after Chrome's 15-minute pause
+  // (at 9 a minute a turn was 52 minutes, and the companies read last were refused: 2026-12-29).
+  assert.equal(p.WD_RATE_DAY * 5 * 12 * 60 + p.WD_RATE_OTHER * (7 * 24 * 60 - 5 * 12 * 60), 226080);
+  assert.ok(464 / p.WD_RATE_OTHER + 15 <= p.WD_TURN_MS / MIN, "464 companies in turn at the slow rate, and a pause, fit inside the turn");
+  assert.equal(p.WD_RATE_OTHER, p.WD_RATE_SAFE, "the rate outside working hours is the one that ran for weeks");
 });
 
 test("Workday: after a refusal, or a round that mostly failed, the old rate for a day", () => {
   const noon = Date.parse("2026-12-28T20:00:00Z"), night = Date.parse("2026-12-29T07:30:00Z");
   assert.equal(p.workdayRate(noon, { slowUntil: noon + 1 }), 16);
-  assert.equal(p.workdayRate(night, { slowUntil: night + 1 }), 9, "never more than the hour's own rate");
+  assert.equal(p.workdayRate(night, { slowUntil: night + 1 }), 16, "never more than the hour's own rate");
   assert.equal(p.workdayRate(noon, { slowUntil: noon - 1 }), 34, "the rest is over");
   assert.equal(p.workdayRate(noon, { slowUntil: undefined }), 34);
   assert.equal(p.workdayTrouble({ planned: 34, read: 10, failed: 0, paused: true }), true);

@@ -345,8 +345,8 @@ const WD_ALLOW = 1;
 // minute, companies went unread for up to two hours, and two of about 440 such reads were answered 429 (10:21
 // and 11:00 UTC, different companies, both unread for over an hour). So the old bound is kept, and the rate
 // outside working hours is what it takes to keep it (WD_RATE_OTHER below). A company unread for WD_TURN_MS is
-// read before any other, the longest unread first, so that none reaches the bound: at 9 a minute for 461
-// companies that is every company in turn, about every 51 minutes; at 34 a minute no company gets that far.
+// read before any other, the longest unread first, so that none reaches the bound. (At 9 a minute for 464
+// companies that was every company in turn about every 52 minutes, with nothing to spare: see WD_RATE_OTHER.)
 const WD_MAX_AGE_MS = 55 * MIN;
 const WD_TURN_MS = 45 * MIN;
 /** The tenants Chrome reads this round: never read first, then any unread for WD_TURN_MS, then the ones with
@@ -361,13 +361,19 @@ function workdayPlan(feedIds, state, perRound, nowMs) {
 // person applied to, 89% were first seen on a weekday between 06:00 and 18:00 Pacific and 3% at a weekend. So
 // the reads go where the postings are: WD_RATE_DAY a minute in those hours and WD_RATE_OTHER otherwise. At 34
 // and 6 that was the same number of requests a week as 16 all the time; 6 left companies unread for two hours
-// and brought the first refusals (WD_MAX_AGE_MS above), so it is 9: every company within 55 minutes at any
-// hour, and 12% more requests a week than 16 all the time (34 x 3,600 + 9 x 6,480 = 180,720 against 161,280).
+// and brought the first refusals (WD_MAX_AGE_MS above). 9 was tried next (every company in turn, 52 minutes)
+// and the refusals went on through the night of 2026-12-29: ten between 10:21 and 13:01 UTC, on three of
+// Workday's data centres, every one a company the browser had not read for 52 minutes or more, and each of
+// them answered normally when asked again a few minutes later. A turn of 52 minutes has nothing to spare,
+// and Chrome's 15-minute pause after two refusals in a round put a quarter of the companies past an hour,
+// which brought the next refusals. So outside working hours it is 16 again, the rate that ran at every hour
+// for weeks with no refusal: a turn of 29 minutes, inside 45 even after a pause. (34 x 3,600 + 16 x 6,480 =
+// 226,080 requests a week against 161,280 at 16 all the time.)
 // The same browser fills the Workday forms, so a refusal there matters more than a slow read: after a round
 // that was refused (Chrome pauses 15 minutes on a 429), or one where most reads failed, the rate goes back to
 // what ran for weeks, WD_RATE_SAFE at most, for WD_SLOW_MS.
 const WD_RATE_DAY = 34;
-const WD_RATE_OTHER = 9;
+const WD_RATE_OTHER = 16;
 const WD_RATE_SAFE = 16;
 const WD_DAY_HOURS = [6, 18]; // Pacific, Monday to Friday
 const WD_SLOW_MS = 24 * 60 * MIN;
