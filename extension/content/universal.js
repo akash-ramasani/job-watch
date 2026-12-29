@@ -168,7 +168,9 @@
     }
     // A prompt list still loading: try again here, before the next field, so
     // the form is filled in order (2026-12-05), not in a later pass.
-    for (let t = 1; t <= 2 && !r?.ok && !/no (resume|cover letter) bytes|not on page/.test(r?.error || ""); t++) {
+    // Not after an answer the list itself gave ("no fitting board in the category": every name was searched and the
+    // category opened): the same search again finds the same (Wolters Kluwer, twelve times a page, 2026-12-28).
+    for (let t = 1; t <= 2 && !r?.ok && !/no (resume|cover letter) bytes|not on page|no fitting board in the category/.test(r?.error || ""); t++) {
       await sleep(700 * t);
       r = await gen("apply", f.path, f, file).catch((e) => ({ ok: false, error: e.message }));
     }
@@ -630,6 +632,9 @@
         error: async () => { errs = await errorsNow(); return errs.find((e) => e.path === d.id)?.text || ""; },
         // A resume once uploaded is never sent again (copies piled up on Workday).
         fill: f && !(d.type === "file" && answersLog[d.id]) ? async () => {
+          // What the list itself refused is not asked again by the check: it goes to the rescue step.
+          const was = fillResults[f.path];
+          if (was && !was.ok && /no fitting board in the category/.test(was.error || "")) return { ok: false, error: was.error, picked: was.picked, seen: was.seen };
           currentWork = `fixing ${label} (${f.kind}, check)`;
           const r = await applyWithRetry(f, pkgCache);
           fillResults[f.path] = { label: f.label, kind: f.kind, source: f.source || "", value: f.values || f.value, ok: !!r.ok, error: r.error || "", picked: r.picked || r.actual || "", seen: r.ok ? undefined : r.seen, pass: "check" };

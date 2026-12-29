@@ -693,9 +693,22 @@
       await sleep(250);
       shownBefore = openOptions().map(optText).join("|");
       press(el, "Enter");
-      await sleep(400);
+      await sleep(300);
+      // Until Workday has answered the search: a pick of its own, or another list. A fixed 0.4 s was too short for
+      // a slow site: Wolters Kluwer's "Indeed" was picked a second after Enter, was not seen, and the next name was
+      // typed; the late pick was then judged against that next name and removed, and so on through every name, twelve
+      // times a page, ending with the required box empty (2026-12-23 and 12-28; the owner watched it, 2026-12-28).
+      settled = "timeout";
+      for (const t0 = Date.now(); Date.now() - t0 < 2500;) {
+        if (chosen()) { settled = "chosen"; break; }
+        const now = openOptions().map(optText).join("|");
+        if (now && now !== shownBefore) { settled = "options"; break; }
+        await sleep(120);
+      }
     };
-    const results = () => waitOptions(2500, shownBefore || null);
+    let settled = "";
+    // (Already waited the full time for a change: the list as it stands.)
+    const results = () => (settled === "timeout" ? Promise.resolve(openOptions()) : waitOptions(2500, shownBefore || null));
     // What Workday picks by itself on Enter must carry the words searched for
     // (it never settles on "Klaipeda University" for "KL University"); a
     // stray pick is removed and the next name is tried.
@@ -718,9 +731,12 @@
       const del = el.closest("[data-automation-id^=formField-]")?.querySelector("[data-automation-id=selectedItem] [data-automation-id=DELETE_charm], [data-automation-id=DELETE_charm]");
       if (del) { realClick(del); await sleep(500); }
     };
+    // A pick that is any of the names asked for is an answer, whichever name was being typed when it showed.
+    const wantedNames = [value, match, ...alternates].filter(Boolean);
+    const fitsAny = (got) => wantedNames.some((w) => fits(w, got)) && !avoided(avoid, got);
     await search(value);
     // Workday picks the one exact match on Enter and closes the list.
-    if (chosen() && fits(value, chosen())) { await closeList(el); return { ok: true, picked: chosen() }; }
+    if (chosen() && fitsAny(chosen())) { await closeList(el); return { ok: true, picked: chosen() }; }
     if (chosen()) await unpick();
     let opts = await results();
     // Only an exact suggestion here: "Job Board" must not take "Online Source -
@@ -754,7 +770,7 @@
       if (nrm(alt) === nrm(value)) continue;
       setNative(el, "");
       await search(alt);
-      if (chosen() && fits(alt, chosen())) { await closeList(el); return { ok: true, picked: chosen() }; }
+      if (chosen() && fitsAny(chosen())) { await closeList(el); return { ok: true, picked: chosen() }; }
       if (chosen()) { await unpick(); continue; }
       const shown = await results();
       const found = exact(shown, alt) || nearPick(shown, alt);
