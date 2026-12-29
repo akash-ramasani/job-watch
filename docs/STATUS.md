@@ -45,6 +45,17 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   they say was told to the owner and is not written here (this repository is public). **Not done, proposed:**
   a list whose options are whole sentences is matched to the Profile's Yes or No, so such a question is not
   left for a person at all.
+  **Every submitted application searched for a wrong degree (the owner asked how many said "Master of Health
+  Science"):** 4,847 submitted, 1,422 with a degree or education-level answer. Master of Health Science: 1
+  (WSU). Others that name the wrong field: Johnson & Johnson 2 (Workday, "Master of Medical Science", Dec 23,
+  same fault as WSU), Latitude AI 2 (Greenhouse, "Master of Arts (M.A)", Nov 13), Kairos Power 2 (Greenhouse,
+  "highest level of education" answered "Master of Business Administration (MBA)", Nov 16 and Dec 2; its Dec 9
+  applications say "Master's Degree", so that one was already fixed). Unclear: HPE 1 ("Other (other type of
+  degree or diploma)", Nov 16). **Latitude's fault was still live and is fixed** (`prepare.cjs` `bestDegree`,
+  tests in `wsu20261228`, commit `03900c5`): on a Greenhouse list that names fields (Master of Arts / MBA /
+  Master of Science) the first entry beginning with "master" was taken; now the person's own field is, then
+  the plain level, then a neighbouring field, and never another field's (the box stays empty for the person).
+  Run against Latitude's and Kairos Power's live lists: "Master of Science (M.S)" and "Master's Degree".
 
 - **46 feeds added from sf-startups-map.vercel.app (Dec 28, 23:44 UTC; the owner asked).** The site lists 796
   San Francisco startups (its data is `data/startups.json` and `data/details.json`); 244 are hiring. Boards
