@@ -9,7 +9,10 @@ Last updated 2026-12-29 (the pipeline reads sooner; the code base read for scale
   3 accounts, one of them active; about 75 API calls a minute (55 of them the extension's signal read); server
   CPU 4%, database CPU 5%, 2 of 20 GB used. Nothing is near a limit today. These are the things that would have
   given way first as accounts are added.
-  *Fixed (server and site deployed; extension 1.12.202):*
+  *Fixed (server and site deployed 12:47 UTC; extension 1.12.202 running since 12:51). Checked live: migrations
+  004 to 006 applied in 5 s with no write held; no 5xx or 403 since; expiry finds its rows through the index;
+  `server/test/e2e-site.mjs` passes against production (a change reaches an open page in 96 ms through the new
+  hub) and so does `e2e-extension.mjs`; the Workday reader runs on 1.12.202.*
   1. *Database.* A lookup by `externalId`, `formKey`, `jobId`, `companyName`, `status` or `sig` uses an index
      (migrations 004, 005; `INDEXED_EQ` in `server/compat/firestore.cjs`). Only `(parent, id)` was indexed, so
      each one read its whole collection. Expired documents are found through one index (006) in place of three
@@ -49,7 +52,10 @@ Last updated 2026-12-29 (the pipeline reads sooner; the code base read for scale
      control document every half hour, not every minute. Workday and Oracle traces end after 45 days. A job
      page's look-ahead reads the shared job list (it looked under the person's own account, where only the
      owner has it).
-  9. *Site* (`src/aws/core.ts`). A renewed sign-in for the same account asks for nothing again (once an hour
+  9. *Deploys.* A worker told to stop lets a run of the boards finish (60 s, it was 25) and Docker gives it
+     100 s (30): a deploy early in a run cut the run off with its lock held, and the next worker read no boards
+     for about 3.5 minutes. In force from the deploy after this one (the container stopped is the old one).
+  10. *Site* (`src/aws/core.ts`). A renewed sign-in for the same account asks for nothing again (once an hour
      every subscription was asked for and sent whole, the 3 MB Applications list among them). A tab nobody has
      looked at for ten minutes lets its connection go and takes it up when looked at. The wait before a new
      connection has chance in it.
@@ -73,8 +79,6 @@ Last updated 2026-12-29 (the pipeline reads sooner; the code base read for scale
     size. Letting it grow is one line in `infra/lib/data-stack.ts`; there is no alarm on connections.
   - *Sign-up mail goes through Cognito's own sender*: 50 a day.
   - *Application record files and traces before 1.12.202 are kept for good* (no expiry rule on the bucket).
-  - *After a deploy the first run takes about 3.5 minutes* (the old worker is stopped at 30 s, before it lets
-    go of the run's lock).
 - **Left from the owner's "do everything" of Dec 29, and why.**
   1. *Score a Workday posting the moment the browser finds it.* **Done after all, another way** (11:50 UTC):
      the inbox was read once, as a run began, so a posting found a second later waited for the next run (up to

@@ -59,7 +59,8 @@ services:
     restart: unless-stopped
     init: true
     command: ["node", "server/worker.mjs"]
-    stop_grace_period: 30s
+    # The worker lets a run of the boards finish (up to 60 s) and then its tasks (up to 25 s): server/worker.mjs.
+    stop_grace_period: 100s
     logging:
       <<: *logs
       options: { <<: *logopts, awslogs-group: /jobwatch/prod/worker }

@@ -14,7 +14,10 @@ const src = fs.readFileSync(new URL("../../extension/background.js", import.meta
 // A top-level function of background.js: from its first line to the closing brace at the start of a line.
 const grab = (name) => { const i = src.indexOf(`function ${name}(`); assert.ok(i >= 0, name); const start = src.lastIndexOf("\n", i) + 1; return src.slice(start, src.indexOf("\n}\n", i) + 2); };
 const AWSLINE = src.match(/const AWS = \{[^\n]+\};/)[0];
+// The two lines fsAdd reads (which collections are traces, and how long a trace is kept).
+const TRACE_LINES = src.match(/const TRACE_COLLECTIONS = [^\n]+;\nconst TRACE_KEEP_MS = [^\n]+;/)[0];
 const code = `const ON_AWS = true; ${AWSLINE} const projectId = "x", apiKey = "x";
+${TRACE_LINES}
 ${["awsPlain", "awsWire", "awsDb", "awsFilter", "awsRefresh", "fsValue", "parseFs", "fsGet", "fsPatch", "fsQuery", "fsAdd"].map(grab).join("\n")}
 const AWS_ID = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const awsNewId = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => AWS_ID[b % AWS_ID.length]).join("");

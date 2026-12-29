@@ -121,7 +121,11 @@ async function shutdown(signal) {
   clearInterval(sweep);
   schedules?.stop();
   await listener.close();
-  for (let i = 0; i < 250 && schedules?.running(); i++) await new Promise((r) => setTimeout(r, 100)); // a schedule in mid-run finishes
+  // A schedule in mid-run finishes: up to 60 s (a read of the boards lasts about 43). It was given 25 s, so a
+  // deploy that came early in a run cut it off with the run's lock still held, and the next worker's first run
+  // waited for that lock to run out: about 3.5 minutes with no boards read after every such deploy. The
+  // container is given 100 s before Docker ends it (infra/box/compose.yml; it was 30).
+  for (let i = 0; i < 600 && schedules?.running(); i++) await new Promise((r) => setTimeout(r, 100));
   for (let i = 0; i < 250 && inHand > 0; i++) await new Promise((r) => setTimeout(r, 100)); // up to 25 s for tasks in hand
   lockClient.release();
   await db.end().catch(() => {});
