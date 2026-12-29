@@ -12,7 +12,7 @@ const USER = {
   linkedin: "https://linkedin.com/in/ada", github: "https://github.com/ada", website: "https://ada.dev", pronouns: "She/Her",
   workAuthorized: "Yes", requiresSponsorship: "Yes", visaStatus: { student: true, sponsored: false }, usPersonExportControl: "No",
   willingToRelocate: "Yes", willingToWorkHybrid: "Yes", eeoGender: "Female", eeoEthnicity: "Asian", eeoVeteran: "I am not a protected veteran", eeoDisability: "No, I don't have a disability",
-  heardAboutUs: "LinkedIn", resumeUrl: "https://files.example/resume.pdf", resumeFileName: "ada.pdf",
+  heardAboutUs: "LinkedIn", resumeUrl: "https://api.jobwatch.akashramasani.com/files/resumes/u1/resume.pdf", resumeFileName: "ada.pdf",
 };
 const RESUME = {
   summary: "Backend engineer who ships Python services on AWS.", skills: ["Python", "AWS", "Terraform"],

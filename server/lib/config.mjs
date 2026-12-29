@@ -37,6 +37,11 @@ export function readConfig(env = process.env) {
     schedules: env.SCHEDULES === "on",
     triggers: env.TRIGGERS === "on",
     push: env.PUSH === "on",
+    // Limits that were numbers in the code (2026-12-29); each can be raised from the server's settings.
+    liveMaxSockets: Number(env.LIVE_MAX_SOCKETS || 1500), // open pages (WebSockets) one api process holds
+    apiPool: Number(env.API_DB_POOL || 30),               // database connections of one api process
+    workerPool: Number(env.WORKER_DB_POOL || 20),         // and of the worker
+    workerTasks: Number(env.WORKER_TASKS || 4),           // trigger tasks in hand at once
   };
 }
 

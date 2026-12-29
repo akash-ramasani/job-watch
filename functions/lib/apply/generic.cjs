@@ -20,6 +20,7 @@ const { withDerivedStatus, FIXED_ANSWERS, heardOptionFits, HEARD_ABOUT_US_PICKS,
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const eeoLib = require("./eeo.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
+const { savedResumeB64 } = require("./savedResume.cjs");
 const { nationalPhone } = require("./prepare.cjs");
 const { aiContext, answerFreeText, pickOption: aiPickOption, pool, chatWithRetry, coverLetter, coverLetterWords, leadInFor } = require("./ai-text.cjs");
 const { renderCoverLetterPdf, contactLine } = require("./coverPdf.cjs");
@@ -522,7 +523,7 @@ async function prepareGenericApplication(uid, deps, opts = {}) {
   let resumeB64 = null;
   const resumeUrl = user.resumeUrl || resume.resumeUrl;
   if (resumeUrl) {
-    try { resumeB64 = Buffer.from(await (await fetchFn(resumeUrl)).arrayBuffer()).toString("base64"); } catch (_) { /* content script reports it */ }
+    try { resumeB64 = (await savedResumeB64(resumeUrl, fetchFn)) || null; } catch (_) { /* content script reports it */ }
   }
   // The saved name can be the LaTeX source's ("Akash_Ramasani.tex") while the
   // file is the PDF: name it for what it is, or Workday refuses the upload.

@@ -30,6 +30,10 @@ const { ruleAssessJob, profileSkills } = require("../ruleScore.cjs");
 const ledger = require("./ledger.cjs");
 
 const MAX_SWEEPS = 3;
+// A record nothing is about to retry (it waits on the person, or it has been retried MAX_SWEEPS times) was asked
+// about at its job board at every sweep, every five minutes for up to two weeks, only to learn whether the
+// posting had closed. Once an hour is enough for that (postingCheckedAt on the record).
+const PARKED_CHECK_MS = 60 * 60 * 1000;
 const STALE_MS = 2 * 60 * 60 * 1000;
 // How long a stopped application waits before it is tried again by itself. 2026-12-11: 15 → 10 minutes, and the sweep
 // runs every 5 (it was every 30), so a stopped form is tried again 10 to 15 minutes after it stopped. After
@@ -265,7 +269,11 @@ async function sweepApplications(deps) {
     if (days && idle > 0 && now - idle > days * DAY_MS) { dismiss(a, `expired: stopped at ${a.status === "ready" ? "Review" : a.status.replace("_", " ")} ${Math.floor((now - idle) / DAY_MS)} days ago`, "expired"); continue; }
     const url = applyUrlOf(a, a.id);
     if (!url) { dismiss(a, `auto-apply does not take ${String(a.formKey || a.id).split("|")[0]} forms: apply by hand`, "closed"); continue; }
+    const who = PERSON_ONLY.find(([re]) => re.test(notesOf(a)));
+    const parked = !!who || (a.retrySweeps || 0) >= MAX_SWEEPS;
+    if (parked && ms(a.postingCheckedAt) > 0 && now - ms(a.postingCheckedAt) < PARKED_CHECK_MS) { outcomes[who ? "needsYou" : "triedEnough"]++; continue; }
     const p = await postingStatus(a, a.id, fetchFn, cache);
+    if (parked && p.open !== null) writes.push([a.ref, { postingCheckedAt: iso }]);
     if (p.open === false) { dismiss(a, "posting closed", "closed"); continue; }
     if (p.open === null) { outcomes.unknown++; continue; } // the board did not answer: next sweep
     const blocked = blockedReason([...eligibilityOf(`${a.jobTitle || ""}. ${p.desc || ""}`).flags, ...(p.formCitizen ? ["citizen"] : [])], standing);
@@ -276,7 +284,6 @@ async function sweepApplications(deps) {
       score = rule.screened ? 0 : rule.score;
     }
     if (score == null || score < minScore) { dismiss(a, `match score ${score ?? "unknown"} is below ${minScore}`, "notAMatch"); continue; }
-    const who = PERSON_ONLY.find(([re]) => re.test(notesOf(a)));
     if (who) {
       outcomes.needsYou++;
       if (a.needsYouFor !== who[1]) writes.push([a.ref, { needsYouFor: who[1], updatedAt: iso }]);

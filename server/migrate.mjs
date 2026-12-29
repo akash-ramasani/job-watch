@@ -1,7 +1,8 @@
 // Database migrations, run by every deploy before the new containers start:  node server/migrate.mjs
 //
 // Signs in as the admin (used for nothing else), makes sure the application's role exists with the password in
-// its secret, then applies db/migrations/*.sql in name order, each in one transaction and as the application's
+// its secret, then applies db/migrations/*.sql in name order, each in one transaction (or, for an index built
+// without stopping writes, one statement at a time: migrationPlan) and as the application's
 // role, so every table belongs to jobwatch_app. A migration that has run is never run again (schema_migrations).
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +15,21 @@ const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "db", "migra
 
 export function migrationFiles(dir = DIR) {
   return fs.readdirSync(dir).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
+}
+
+/**
+ * How a migration file is run. One whose first line is "-- outside a transaction" runs one statement at a time
+ * with no transaction around it, which `create index concurrently` needs: that builds an index while the table
+ * stays open for writing, and a plain `create index` inside the file's transaction holds every write to the
+ * table until the file is done (2026-12-29: docs is the one table everything writes to). Every statement of such
+ * a file must be safe to run again, because a failure part-way leaves the earlier ones done and the file not
+ * recorded. Its comments are whole lines; a statement ends with ";" at the end of a line.
+ */
+export function migrationPlan(sql) {
+  const alone = /^--\s*outside a transaction\s*(\n|$)/i.test(sql);
+  if (!alone) return { alone, statements: [sql] };
+  const body = sql.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n");
+  return { alone, statements: body.split(/;[ \t]*(?:\n|$)/).map((x) => x.trim()).filter(Boolean) };
 }
 
 export async function migrate(cfg) {
@@ -42,6 +58,17 @@ export async function migrate(cfg) {
     for (const f of migrationFiles()) {
       if (have.has(f)) continue;
       const sql = fs.readFileSync(path.join(DIR, f), "utf8");
+      const plan = migrationPlan(sql);
+      if (plan.alone) {
+        try {
+          for (const statement of plan.statements) await c.query(statement);
+          await c.query("insert into schema_migrations (name) values ($1)", [f]);
+        } catch (e) {
+          throw new Error(`${f}: ${e.message}`);
+        }
+        ran.push(f);
+        continue;
+      }
       await c.query("begin");
       try {
         await c.query(sql);

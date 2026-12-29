@@ -15,6 +15,7 @@
 const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { buildProfileForJob, ashbyToQuestions, domFieldsToSections, fillsFrom, locationFill, parsePlace, stateFill } = require("./ashby.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
+const { savedResumeB64 } = require("./savedResume.cjs");
 const { aiContext, answerFreeText, pickOption, formSoFar, knownFrom, pool, leadInFor } = require("./ai-text.cjs");
 
 const DEFAULT_FETCH = (...a) => fetch(...a);
@@ -190,7 +191,7 @@ async function prepareLeverApplication(uid, site, postingId, deps, opts = {}) {
   let resumeB64 = null;
   const resumeUrl = user.resumeUrl || resume.resumeUrl;
   if (resumeUrl) {
-    try { resumeB64 = Buffer.from(await (await fetchFn(resumeUrl)).arrayBuffer()).toString("base64"); } catch (_) { /* content script reports it */ }
+    try { resumeB64 = (await savedResumeB64(resumeUrl, fetchFn)) || null; } catch (_) { /* content script reports it */ }
   }
 
   // Still open: parked questions the AI did not answer and nothing else filled.

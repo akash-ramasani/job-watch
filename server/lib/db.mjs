@@ -26,9 +26,13 @@ export function connectionOptions(cfg, cred, extra = {}) {
 }
 
 /** @returns {Promise<pg.Pool>} */
-export async function makePool(cfg, { role = "app", max = 10, name = "jobwatch" } = {}) {
+// statementMs / idleInTxMs: a statement or an open transaction that runs past this is ended by the database
+// (2026-12-29: with no limit, one runaway scan or one hung transaction kept its connection and its locks for
+// good, and ten of them were the whole pool).
+export async function makePool(cfg, { role = "app", max = 10, name = "jobwatch", statementMs = 0, idleInTxMs = 0 } = {}) {
   const cred = await dbCredentials(cfg, role);
-  const pool = new pg.Pool(connectionOptions(cfg, cred, { max, application_name: name, idleTimeoutMillis: 0, connectionTimeoutMillis: 10000 }));
+  const limits = { ...(statementMs > 0 ? { statement_timeout: statementMs | 0 } : {}), ...(idleInTxMs > 0 ? { idle_in_transaction_session_timeout: idleInTxMs | 0 } : {}) };
+  const pool = new pg.Pool(connectionOptions(cfg, cred, { max, application_name: name, idleTimeoutMillis: 0, connectionTimeoutMillis: 10000, ...limits }));
   pool.on("error", (err) => console.error(JSON.stringify({ at: new Date().toISOString(), event: "db.pool.error", error: err.message })));
   return pool;
 }

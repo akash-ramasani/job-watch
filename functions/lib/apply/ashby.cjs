@@ -14,6 +14,7 @@
 
 const { withDerivedStatus, FIXED_ANSWERS } = require("./derivedStatus.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
+const { savedResumeB64 } = require("./savedResume.cjs");
 const { METROS } = require("../resumeLocation.cjs");
 const { candidateYearsOf, buildProfileText } = require("../jobFit.cjs");
 const { renderCoverLetterPdf, contactLine } = require("./coverPdf.cjs");
@@ -741,7 +742,7 @@ async function prepareAshbyApplication(uid, org, jobPostingId, deps, opts = {}) 
   let resumeB64 = null;
   const resumeUrl = user.resumeUrl || resume.resumeUrl;
   if (resumeUrl && !revealed.size) {
-    try { resumeB64 = Buffer.from(await (await fetchFn(resumeUrl)).arrayBuffer()).toString("base64"); } catch (_) { /* content script reports it */ }
+    try { resumeB64 = (await savedResumeB64(resumeUrl, fetchFn)) || null; } catch (_) { /* content script reports it */ }
   }
 
   // 5d. Required choice questions no rule maps ("How would you rate your SQL?",

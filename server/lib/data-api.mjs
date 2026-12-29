@@ -81,7 +81,10 @@ export function dataApi(db) {
       return send(STATUS[code] || 500, { error: { code, message: code === "internal" ? "internal" : e.message } });
     }
   }
-  return { http, getDocs, runQuery, write };
+  // For the live hub: a document read once for everyone who watches it, and the rule for each of them apart.
+  const readDocs = async (paths) => (await db.getAll(...paths.map((p) => db.doc(clean(p))))).map(docOut);
+  const mayRead = (auth, path) => canRead(auth, clean(path));
+  return { http, getDocs, runQuery, write, readDocs, mayRead };
 }
 
 /**
@@ -98,18 +101,52 @@ export function dataApi(db) {
  *                                                   event sent all of it again to every open tab)
  *   -> { t: "unsub", id }                        <- { t: "err", id, code }
  */
+// How the hub holds up with many sockets (2026-12-29):
+//  - A written document is looked up in two maps (by its path, by its collection). Every write used to walk every
+//    subscription of every socket.
+//  - A watched document is read ONCE per change and that one text goes to everyone who watches it. The shared job
+//    list (0.3 to 0.6 MB, rewritten about every minute, watched by every signed-in page) used to be read from the
+//    database, encoded and kept in memory once per socket. A subscription now keeps a short mark of what it was
+//    last sent, not the text.
+//  - A subscription has one run at a time; a change during a run makes one more run after it.
+//  - A run that fails for a reason of the server's (the pool was full, the database blinked) is tried again by
+//    itself. It used to end the subscription, and the page showed an empty list until it was reloaded.
+//  - After the database's notices come back (and so after every deploy) the catch-up is spread over a few seconds.
+const DOC_SHARE_MS = 1500;     // a read of a watched document serves everyone who asks within this long
+const REFRESH_SPREAD_MS = 4000;
+const RETRY_MAX_MS = 30000;
+const RETRY_TIMES = 6; // 1 + 2 + 4 + 8 + 16 + 30 s: about a minute
 export class LiveHub {
-  constructor(cfg, api, verifyToken) { this.cfg = cfg; this.api = api; this.verifyToken = verifyToken; this.sockets = new Set(); this.listener = null; }
+  constructor(cfg, api, verifyToken) {
+    this.cfg = cfg; this.api = api; this.verifyToken = verifyToken; this.sockets = new Set(); this.listener = null;
+    this.docSubs = new Map(); // document path -> Set of [socket, subscription]
+    this.colSubs = new Map(); // collection path -> Set of [socket, subscription]
+    this.docTimers = new Map(); // document path -> the timer of its next shared read
+    this.docReads = new Map(); // document path -> { at, p } the read in hand or just made
+    this.spreadMs = cfg?.liveSpreadMs ?? REFRESH_SPREAD_MS;
+  }
   async start() { this.listener = await listen(this.cfg, ["docs"], (_ch, path) => this.changed(path), { name: "jobwatch-live", onUp: () => this.refreshAll() }); }
   async stop() { await this.listener?.close(); }
 
   attach(ws) {
     const s = { ws, auth: null, subs: new Map() };
     this.sockets.add(s);
-    ws.on("close", () => { for (const sub of s.subs.values()) clearTimeout(sub.timer); this.sockets.delete(s); });
+    ws.on("close", () => { for (const sub of s.subs.values()) this.drop(s, sub); s.subs.clear(); this.sockets.delete(s); });
     return (msg) => this.message(s, msg).catch((e) => log("live.error", { error: e.message }));
   }
   send(s, m) { if (s.ws.readyState === 1) s.ws.send(JSON.stringify(m)); }
+  keep(s, sub) {
+    const [map, key] = sub.doc ? [this.docSubs, sub.doc] : [this.colSubs, sub.parent];
+    if (!map.has(key)) map.set(key, new Set());
+    sub.link = [s, sub];
+    map.get(key).add(sub.link);
+  }
+  drop(s, sub) {
+    clearTimeout(sub.timer); sub.timer = null; sub.gone = true;
+    const [map, key] = sub.doc ? [this.docSubs, sub.doc] : [this.colSubs, sub.parent];
+    const set = map.get(key);
+    if (set && sub.link) { set.delete(sub.link); if (!set.size) { map.delete(key); if (sub.doc) this.docReads.delete(key); } }
+  }
 
   async message(s, m) {
     if (m.t === "auth") {
@@ -118,9 +155,11 @@ export class LiveHub {
       catch { s.auth = null; this.send(s, { t: "err", code: "unauthenticated" }); }
       return;
     }
-    if (m.t === "unsub") { const sub = s.subs.get(m.id); if (sub) { clearTimeout(sub.timer); s.subs.delete(m.id); } return; }
+    if (m.t === "unsub") { const sub = s.subs.get(m.id); if (sub) { this.drop(s, sub); s.subs.delete(m.id); } return; }
     if (m.t === "sub") {
       if (s.subs.size >= 200 || m.id == null) return this.send(s, { t: "err", id: m.id, code: "invalid-argument" });
+      const was = s.subs.get(m.id);
+      if (was) this.drop(s, was); // the same id asked again: the new one takes its place
       const q = m.query || {};
       const sub = m.doc ? { id: m.id, doc: clean(m.doc), last: null, timer: null }
         // `whole`: every document of the collection in id order, so a changed document can be fetched by itself.
@@ -128,67 +167,132 @@ export class LiveHub {
           // A page loaded before 2026-12-28 does not know "delta" and does not ask for it: it gets whole results.
           delta: m.delta === true };
       s.subs.set(m.id, sub);
+      this.keep(s, sub);
       return this.run(s, sub);
     }
   }
+  /** A sign-in that has run out stops getting data; the client signs in again with a fresh token. */
+  authOf(s) { return s.auth && (!s.auth.exp || s.auth.exp * 1000 > Date.now() - 300000) ? s.auth : null; }
+  /** A watched document, read once for everyone who asks within DOC_SHARE_MS (`fresh`: read now, it has changed). */
+  docNow(path, fresh = false) {
+    const hit = this.docReads.get(path);
+    if (!fresh && hit && Date.now() - hit.at < DOC_SHARE_MS) return hit.p;
+    const p = this.api.readDocs([path]).then(([doc]) => { const body = JSON.stringify(doc); return { body, mark: `${doc.updateTime}:${doc.exists ? body.length : -1}` }; });
+    const entry = { at: Date.now(), p };
+    this.docReads.set(path, entry);
+    const forget = () => { if (this.docReads.get(path) === entry) this.docReads.delete(path); };
+    p.then(() => { const t = setTimeout(forget, DOC_SHARE_MS); t.unref?.(); }, forget);
+    return p;
+  }
+  /** One document's text to one subscription, unless it already has it. */
+  sendDoc(s, sub, r) {
+    if (r.mark === sub.last) return; // nothing this subscription sees has changed
+    sub.last = r.mark;
+    if (s.subs.get(sub.id) === sub && s.ws.readyState === 1) s.ws.send(`{"t":"snap","id":${JSON.stringify(sub.id)},"doc":${r.body}}`);
+  }
+  schedule(s, sub) {
+    if (sub.timer || sub.gone) return; // several writes in a moment are one refresh
+    sub.timer = setTimeout(() => { sub.timer = null; this.run(s, sub); }, 60);
+  }
   async run(s, sub) {
+    if (sub.gone) return;
+    if (sub.running) { sub.again = true; return; }
+    sub.running = true;
     try {
-      // A sign-in that has run out stops getting data; the client signs in again with a fresh token.
-      const auth = s.auth && (!s.auth.exp || s.auth.exp * 1000 > Date.now() - 300000) ? s.auth : null;
-      const mine = () => s.subs.get(sub.id) === sub && s.ws.readyState === 1;
-      if (sub.doc) {
-        const text = JSON.stringify({ t: "snap", id: sub.id, doc: (await this.api.getDocs(auth, [sub.doc]))[0] });
-        if (text === sub.last) return; // nothing this subscription sees has changed
-        sub.last = text;
-        if (mine()) s.ws.send(text);
-        return;
-      }
-      const sig = (d) => `${d.updateTime}:${d.exists ? JSON.stringify(d.data).length : -1}`;
-      const changed = [...sub.pending]; sub.pending.clear();
-      if (sub.delta && sub.sent && sub.whole && changed.length && changed.length <= 100) {
-        // Only the documents that were written are read again.
-        const set = [], del = [];
-        for (const d of await this.api.getDocs(auth, changed)) {
-          if (!d.exists) { if (sub.sent.delete(d.path)) del.push(d.path); }
-          else if (sub.sent.get(d.path) !== sig(d)) { sub.sent.set(d.path, sig(d)); set.push(d); }
-        }
-        if (!set.length && !del.length) return;
-        const order = [...sub.sent.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // id order, as the query gives it
-        const moved = order.length !== sub.order.length || order.some((p, i) => p !== sub.order[i]);
-        sub.order = order;
-        if (mine()) s.ws.send(JSON.stringify({ t: "delta", id: sub.id, set, del, ...(moved ? { order } : {}) }));
-        return;
-      }
-      const docs = await this.api.runQuery(auth, sub.query);
-      const now = new Map(docs.map((d) => [d.path, sig(d)]));
-      const order = docs.map((d) => d.path);
-      if (!sub.sent) {
-        sub.sent = now; sub.order = order;
-        if (mine()) s.ws.send(JSON.stringify({ t: "snap", id: sub.id, docs }));
-        return;
-      }
-      const set = docs.filter((d) => sub.sent.get(d.path) !== now.get(d.path));
-      const del = [...sub.sent.keys()].filter((p) => !now.has(p));
-      const moved = order.length !== sub.order.length || order.some((p, i) => p !== sub.order[i]);
-      sub.sent = now; sub.order = order;
-      if (!set.length && !del.length && !moved) return;
-      if (mine()) s.ws.send(JSON.stringify(sub.delta ? { t: "delta", id: sub.id, set, del, ...(moved ? { order } : {}) } : { t: "snap", id: sub.id, docs }));
+      await this.runNow(s, sub);
+      sub.fails = 0;
     } catch (e) {
-      if (s.subs.get(sub.id) === sub) s.subs.delete(sub.id); // a refused subscription is over; the client may ask again
-      this.send(s, { t: "err", id: sub.id, code: e instanceof Denied ? "permission-denied" : e.code === "invalid-argument" ? "invalid-argument" : "internal" });
-      if (!(e instanceof Denied) && e.code !== "invalid-argument") log("live.run-error", { error: e.message });
+      const refused = e instanceof Denied || e.code === "invalid-argument";
+      if (refused) {
+        if (s.subs.get(sub.id) === sub) { this.drop(s, sub); s.subs.delete(sub.id); } // a refused subscription is over; the client may ask again
+        this.send(s, { t: "err", id: sub.id, code: e instanceof Denied ? "permission-denied" : "invalid-argument" });
+      } else if ((sub.fails = (sub.fails || 0) + 1) > RETRY_TIMES) {
+        // It has failed for about a minute: the page is told, as it was at the first failure before.
+        log("live.run-error", { error: e.message, gaveUp: true });
+        if (s.subs.get(sub.id) === sub) { this.drop(s, sub); s.subs.delete(sub.id); }
+        this.send(s, { t: "err", id: sub.id, code: "internal" });
+      } else {
+        // The server's own trouble: the subscription stays and is tried again, later each time.
+        log("live.run-error", { error: e.message });
+        if (!sub.gone && s.ws.readyState === 1) { const t = setTimeout(() => this.run(s, sub), Math.min(RETRY_MAX_MS, 500 * 2 ** sub.fails)); t.unref?.(); }
+      }
+    } finally {
+      sub.running = false;
+      if (sub.again) { sub.again = false; this.schedule(s, sub); }
+    }
+  }
+  async runNow(s, sub) {
+    const auth = this.authOf(s);
+    const mine = () => s.subs.get(sub.id) === sub && s.ws.readyState === 1;
+    if (sub.doc) {
+      if (!isDocPath(sub.doc)) throw bad("doc must be a document path");
+      if (!this.api.mayRead(auth, sub.doc)) throw new Denied(sub.doc);
+      this.sendDoc(s, sub, await this.docNow(sub.doc));
+      return;
+    }
+    const sig = (d) => `${d.updateTime}:${d.exists ? JSON.stringify(d.data).length : -1}`;
+    const changed = [...sub.pending]; sub.pending.clear();
+    if (sub.delta && sub.sent && sub.whole && changed.length && changed.length <= 100) {
+      // Only the documents that were written are read again.
+      const set = [], del = [];
+      for (const d of await this.api.getDocs(auth, changed)) {
+        if (!d.exists) { if (sub.sent.delete(d.path)) del.push(d.path); }
+        else if (sub.sent.get(d.path) !== sig(d)) { sub.sent.set(d.path, sig(d)); set.push(d); }
+      }
+      if (!set.length && !del.length) return;
+      const order = [...sub.sent.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // id order, as the query gives it
+      const moved = order.length !== sub.order.length || order.some((p, i) => p !== sub.order[i]);
+      sub.order = order;
+      if (mine()) s.ws.send(JSON.stringify({ t: "delta", id: sub.id, set, del, ...(moved ? { order } : {}) }));
+      return;
+    }
+    const docs = await this.api.runQuery(auth, sub.query);
+    const now = new Map(docs.map((d) => [d.path, sig(d)]));
+    const order = docs.map((d) => d.path);
+    if (!sub.sent) {
+      sub.sent = now; sub.order = order;
+      if (mine()) s.ws.send(JSON.stringify({ t: "snap", id: sub.id, docs }));
+      return;
+    }
+    const set = docs.filter((d) => sub.sent.get(d.path) !== now.get(d.path));
+    const del = [...sub.sent.keys()].filter((p) => !now.has(p));
+    const moved = order.length !== sub.order.length || order.some((p, i) => p !== sub.order[i]);
+    sub.sent = now; sub.order = order;
+    if (!set.length && !del.length && !moved) return;
+    if (mine()) s.ws.send(JSON.stringify(sub.delta ? { t: "delta", id: sub.id, set, del, ...(moved ? { order } : {}) } : { t: "snap", id: sub.id, docs }));
+  }
+  /** A watched document changed: one read, then to each of its subscriptions under that subscription's own rule. */
+  async refreshDoc(path) {
+    const subs = this.docSubs.get(path);
+    if (!subs?.size) return;
+    let r;
+    try { r = await this.docNow(path, true); }
+    catch (e) { log("live.run-error", { error: e.message }); for (const [s, sub] of [...subs]) this.schedule(s, sub); return; } // each tries again by itself
+    for (const [s, sub] of [...(this.docSubs.get(path) || [])]) {
+      if (sub.gone || sub.running) { if (sub.running) sub.again = true; continue; }
+      try {
+        if (!this.api.mayRead(this.authOf(s), sub.doc)) throw new Denied(sub.doc);
+        this.sendDoc(s, sub, r);
+      } catch (e) {
+        if (s.subs.get(sub.id) === sub) { this.drop(s, sub); s.subs.delete(sub.id); }
+        this.send(s, { t: "err", id: sub.id, code: "permission-denied" });
+      }
     }
   }
   changed(path) {
-    const parent = path.slice(0, path.lastIndexOf("/"));
+    if (this.docSubs.has(path) && !this.docTimers.has(path)) {
+      this.docTimers.set(path, setTimeout(() => { this.docTimers.delete(path); this.refreshDoc(path); }, 60)); // several writes in a moment are one read
+    }
+    const watchers = this.colSubs.get(path.slice(0, path.lastIndexOf("/")));
+    if (watchers) for (const [s, sub] of watchers) { sub.pending.add(path); this.schedule(s, sub); }
+  }
+  /** Every subscription again (the database's notices were away for a moment), spread out so they do not all ask at once. */
+  refreshAll() {
     for (const s of this.sockets) for (const sub of s.subs.values()) {
-      if (sub.doc ? sub.doc !== path : sub.parent !== parent) continue;
-      if (!sub.doc) sub.pending.add(path);
-      if (sub.timer) continue; // several writes in a moment are one refresh
-      sub.timer = setTimeout(() => { sub.timer = null; this.run(s, sub); }, 60);
+      if (!this.spreadMs) { this.run(s, sub); continue; }
+      const t = setTimeout(() => this.run(s, sub), Math.random() * this.spreadMs); t.unref?.();
     }
   }
-  refreshAll() { for (const s of this.sockets) for (const sub of s.subs.values()) this.run(s, sub); }
 }
 
 export { DocumentReference };

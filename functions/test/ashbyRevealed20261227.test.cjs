@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const { prepareAshbyApplication, ashbyToQuestions, domFieldsToSections, buildProfileForJob } = require("../lib/apply/ashby.cjs");
 
 const USER = { firstName: "Ada", lastName: "Lee", email: "a@example.com", currentVisaStatus: "F-1 OPT", visaExpiration: "2027-07-16", stemEligible: "Yes",
-  workAuthorized: "Yes", requiresSponsorship: "Yes", visaType: "H-1B", resumeUrl: "https://example.com/r.pdf" };
+  workAuthorized: "Yes", requiresSponsorship: "Yes", visaType: "H-1B", resumeUrl: "https://api.jobwatch.akashramasani.com/files/resumes/u1/r.pdf" };
 const SPONSOR = "Will you now or in the future require employment visa sponsorship to work in the United States?";
 const o = (...l) => l.map((x) => ({ label: x, value: x }));
 const VISA = { id: "v1", label: "Current visa type", type: "radio", required: true, options: o("F-1 OPT", "F-1 STEM OPT", "H-1B", "TN", "Other") };

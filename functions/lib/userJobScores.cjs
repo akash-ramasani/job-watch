@@ -76,7 +76,9 @@ async function writeUserScores(userId, entries, dbInstance, { listedIds = null }
       if (!jobId) continue;
       // mergeFields replaces these fields whole, so a new assessment never
       // inherits leftovers (requirements, a screened flag) from the old one.
-      const fields = { score: typeof score === "number" ? score : null, reason: reason || "", scoredAt, expireAt, fit: fit || null };
+      // sig: the assessment's signature again as a top-level field, which has an index (the scorer looks a
+      // posting up by it before each AI call); removed when the new result has none.
+      const fields = { score: typeof score === "number" ? score : null, reason: reason || "", scoredAt, expireAt, fit: fit || null, sig: fit?.sig || admin.firestore.FieldValue.delete() };
       batch.set(scoresRef.doc(jobId), fields, { mergeFields: Object.keys(fields) });
     }
     await batch.commit();

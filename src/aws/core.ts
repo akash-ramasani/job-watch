@@ -92,7 +92,7 @@ export function fromWire(v: unknown): unknown {
 // ── Live reads: one WebSocket, every subscription on it, back by itself after a drop ──
 export interface WireDoc { path: string; id: string; exists: boolean; data: Record<string, unknown> | null; createTime: number | null; updateTime: number | null }
 export type LiveSpec = { doc: string } | { query: Record<string, unknown> };
-type LiveMessage = { t: string; id?: number; doc?: WireDoc; docs?: WireDoc[]; code?: string; set?: WireDoc[]; del?: string[]; order?: string[] };
+type LiveMessage = { t: string; id?: number; uid?: string | null; doc?: WireDoc; docs?: WireDoc[]; code?: string; set?: WireDoc[]; del?: string[]; order?: string[] };
 interface Sub { spec: LiveSpec; listeners: Set<(m: LiveMessage) => void>; last: LiveMessage | null; docs: Map<string, WireDoc> | null; order: string[] }
 
 /**
@@ -121,12 +121,28 @@ const subs = new Map<number, Sub>();
 const byKey = new Map<string, number>();
 let ws: WebSocket | null = null, ready = false, nextId = 1, retry = 0, opening = false;
 let reconnect: ReturnType<typeof setTimeout> | null = null;
+// How this holds up with many pages open (2026-12-29):
+//  - The subscriptions the server holds on this connection are remembered (`asked`). A renewed sign-in for the
+//    same account, once an hour, used to ask for every one of them again, and the server sent every result whole
+//    again (the Applications list is 3 MB).
+//  - A page nobody has looked at for ten minutes lets its connection go and takes it up again when it is looked
+//    at (what it showed stays on screen meanwhile, then the fresh result replaces it). A tab left open in the
+//    background was sent the job list every minute, all day, and held one of the server's places.
+//  - The wait before a new connection has chance in it: after the server restarts, the open pages come back
+//    over a second or two, not all in the same instant.
+const asked = new Set<number>();
+let askedAs: string | null | undefined;
+let parked = false;
+const HIDDEN_CLOSE_MS = 10 * 60 * 1000;
+let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function sendRaw(m: unknown) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); }
 async function sayWho() { sendRaw({ t: "auth", token: await currentToken() }); }
 function open() {
   if (typeof window === "undefined" || opening || (ws && ws.readyState <= WebSocket.OPEN)) return;
-  opening = true; ready = false;
+  if (parked) { if (hidden()) return; parked = false; }
+  opening = true; ready = false; asked.clear(); askedAs = undefined;
   const sock = new WebSocket(`${API_URL.replace(/^http/, "ws")}/live`);
   ws = sock;
   sock.onopen = () => { opening = false; void sayWho(); };
@@ -134,12 +150,17 @@ function open() {
     let m: LiveMessage;
     try { m = JSON.parse(String(ev.data)); } catch { return; }
     if (m.t === "ready" || (m.t === "err" && m.id == null)) {
-      // Signed in (or told we are not): every subscription is asked for again, so nothing is stale after a drop.
-      ready = true; retry = 0;
-      for (const [id, s] of subs) sendRaw({ t: "sub", id, delta: true, ...s.spec });
+      // Signed in (or told we are not). On a new connection, or as another account, every subscription is asked
+      // for, so nothing is stale after a drop. The same account saying who it is again (its sign-in was renewed)
+      // asks only for the ones the server does not hold.
+      const who = m.t === "ready" ? m.uid ?? null : null;
+      if (!ready || who !== askedAs) asked.clear();
+      ready = true; retry = 0; askedAs = who;
+      for (const [id, s] of subs) if (!asked.has(id)) { asked.add(id); sendRaw({ t: "sub", id, delta: true, ...s.spec }); }
       return;
     }
     if (m.id == null) return;
+    if (m.t === "err") asked.delete(m.id); // refused: the server no longer holds it, and the next sign-in asks again
     const s = subs.get(m.id);
     if (!s) return;
     let out: LiveMessage | null = m;
@@ -151,14 +172,26 @@ function open() {
   sock.onclose = () => {
     opening = false; ready = false;
     if (ws === sock) ws = null;
-    if (subs.size && !reconnect) reconnect = setTimeout(() => { reconnect = null; open(); }, Math.min(15000, 500 * 2 ** retry++));
+    if (subs.size && !reconnect && !parked) reconnect = setTimeout(() => { reconnect = null; open(); }, Math.min(15000, 600 * 2 ** retry++) * (0.5 + Math.random()));
   };
   sock.onerror = () => { try { sock.close(); } catch { /* closing */ } };
 }
 tokenListeners.add(() => { if (ws && ws.readyState === WebSocket.OPEN) void sayWho(); else if (subs.size) open(); });
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => { if (subs.size) open(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && subs.size) open(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!hidden()) {
+      if (hiddenTimer) { clearTimeout(hiddenTimer); hiddenTimer = null; }
+      if (subs.size) open();
+    } else if (!hiddenTimer) {
+      hiddenTimer = setTimeout(() => {
+        hiddenTimer = null;
+        if (!hidden() || !ws) return;
+        parked = true;
+        try { ws.close(); } catch { /* closing */ }
+      }, HIDDEN_CLOSE_MS);
+    }
+  });
 }
 
 /**
@@ -172,7 +205,7 @@ export function subscribe(spec: LiveSpec, onMessage: (m: LiveMessage) => void): 
     id = nextId++;
     byKey.set(key, id);
     subs.set(id, { spec, listeners: new Set(), last: null, docs: null, order: [] });
-    if (ready) sendRaw({ t: "sub", id, delta: true, ...spec }); else open();
+    if (ready) { asked.add(id); sendRaw({ t: "sub", id, delta: true, ...spec }); } else open();
   }
   const s = subs.get(id)!;
   s.listeners.add(onMessage);
@@ -184,7 +217,7 @@ export function subscribe(spec: LiveSpec, onMessage: (m: LiveMessage) => void): 
     // Kept a moment: a page that leaves and comes straight back does not ask the server twice.
     setTimeout(() => {
       if (s.listeners.size || subs.get(subId) !== s) return;
-      subs.delete(subId); byKey.delete(key);
+      subs.delete(subId); byKey.delete(key); asked.delete(subId);
       sendRaw({ t: "unsub", id: subId });
       if (!subs.size && ws) { try { ws.close(); } catch { /* closing */ } }
     }, 2000);

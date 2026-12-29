@@ -157,6 +157,21 @@ const BACKLOG_STORE_MS = 30 * 60 * 1000; // the scan kept in the database for in
 const SCORE_FIELDS = ["score", "fit.version", "fit.profileStamp", "fit.screened", "fit.method", "fit.targetsKey", "fit.aiPending", "fit.roleFit"];
 const JOB_FIELDS = ["title", "companyKey", "companyName", "locationName", "source", "externalId", "jobUrl", "sourceUpdatedTs", "firstSourceUpdatedTs", "firstSeenAt", "fetchedAt", "el"];
 const backlogCache = new WeakMap(); // db -> Map(key -> { at, rows, scanned, fetched })
+// One process serves every account for days (on Cloud Functions an instance lived minutes). A scan was held for
+// the life of the process: one to two megabytes an account, and one more for every minimum score the account
+// ever had. Now a scan older than the stored copy's life is let go, and the oldest beyond BACKLOG_HELD_MAX.
+const BACKLOG_HELD_MAX = 200;
+function holdBacklog(db, key, entry, nowMs = Date.now()) {
+  if (!backlogCache.has(db)) backlogCache.set(db, new Map());
+  const held = backlogCache.get(db);
+  held.delete(key);
+  held.set(key, entry); // the newest last
+  for (const [k, v] of held) {
+    if (k === key) continue;
+    if (held.size > BACKLOG_HELD_MAX || nowMs - v.at >= BACKLOG_STORE_MS) held.delete(k);
+  }
+  return held;
+}
 
 const msOf = (ts) => (ts?.toMillis ? ts.toMillis() : ts?._seconds ? ts._seconds * 1000 : ts?.seconds ? ts.seconds * 1000 : (Date.parse(ts) || 0));
 const boardOf = (source) => {
@@ -199,8 +214,7 @@ async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, 
       const st = (await storeRef.get()).data();
       if (st && st.key === key && nowMs - Number(st.at) < BACKLOG_STORE_MS) {
         const rows = JSON.parse(st.json || "[]");
-        if (!backlogCache.has(db)) backlogCache.set(db, new Map());
-        backlogCache.get(db).set(key, { at: Number(st.at), rows, scanned: st.scanned || 0, fetched: st.fetched || 0 });
+        holdBacklog(db, key, { at: Number(st.at), rows, scanned: st.scanned || 0, fetched: st.fetched || 0 }, nowMs);
         return Object.assign(rows.filter((r) => !skip(r.job.id)), { scanned: st.scanned || 0, fetched: st.fetched || 0, cached: true });
       }
     } catch { /* unreadable: scan */ }
@@ -244,8 +258,7 @@ async function scoredBacklog(db, uid, adminUid, { minScore, skip = () => false, 
     });
   }
   if (cacheMs > 0) {
-    if (!backlogCache.has(db)) backlogCache.set(db, new Map());
-    backlogCache.get(db).set(key, { at: nowMs, rows, scanned: snap.docs.length, fetched: ask.length });
+    holdBacklog(db, key, { at: nowMs, rows, scanned: snap.docs.length, fetched: ask.length }, nowMs);
     // Dates as text, so the stored copy reads the same as the scan (msOf reads both).
     const plain = (v) => (v && typeof v.toMillis === "function" ? new Date(v.toMillis()).toISOString() : v);
     const stored = rows.map((r) => ({ score: r.score, job: Object.fromEntries(Object.entries(r.job).map(([k, v]) => [k, plain(v)])) }));
@@ -514,4 +527,4 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
   return list;
 }
 
-module.exports = { APP_FIELDS, SCORE_DISMISS, buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, ripplingApplyUrl, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };
+module.exports = { holdBacklog, BACKLOG_HELD_MAX, APP_FIELDS, SCORE_DISMISS, buildQueue, scoredBacklog, companyKeyOf, applyUrlFor, feedSlug, ripplingApplyUrl, resumeFileName, PER_COMPANY, BACKLOG_DAYS, BACKLOG_MAX };

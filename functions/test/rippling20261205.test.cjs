@@ -124,7 +124,7 @@ const USER = {
   firstName: "Ada", lastName: "Lovelace", email: "ada@example.com", phone: "415-555-0100", city: "Hayward", region: "California", country: "United States",
   workAuthorized: "Yes", requiresSponsorship: "No", willingToRelocate: "Yes", pronouns: "He/Him",
   eeoGender: "Female", eeoEthnicity: "Asian", eeoVeteran: "I am not a protected veteran",
-  resumeUrl: "https://files.example/resume.pdf", resumeFileName: "ada.pdf",
+  resumeUrl: "https://api.jobwatch.akashramasani.com/files/resumes/u1/resume.pdf", resumeFileName: "ada.pdf",
 };
 const RESUME = { summary: "Backend engineer.", skills: ["Go"], roles: [{ title: "Software Engineer", company: "Runn Technologies", startDate: "Jan 2024", endDate: "Present", description: "Built services." }], education: [] };
 function fakeDb(user = USER) {

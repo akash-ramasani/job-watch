@@ -84,9 +84,16 @@ test("expired jobs, scores and sync runs are removed, as Firestore's TTL did; no
   await db.doc("users/u/syncRuns/old").set({ expireAt: at(-1) });
   await db.doc("users/u/applications/old").set({ expireAt: at(-1) }); // no policy on applications
   await db.doc("users/u/myjobs/old").set({ expireAt: at(-1) }); // a different collection that only ends the same
-  assert.deepEqual(await expireDocuments((sql, params) => pg.query(sql, params), { now }), { jobs: 1, jobScores: 1, syncRuns: 1 });
-  assert.deepEqual((await pg.query("select path from docs order by path")).rows.map((r) => r.path), ["users/u/applications/old", "users/u/jobs/new", "users/u/jobs/none", "users/u/jobs/text", "users/u/myjobs/old"]);
-  assert.deepEqual(await expireDocuments((sql, params) => pg.query(sql, params), { now }), { jobs: 0, jobScores: 0, syncRuns: 0 });
+  await db.doc("users/u/workdayTraces/old").set({ expireAt: at(-1), kind: "step" });
+  await db.doc("users/u/workdayTraces/kept").set({ kind: "step" }); // written before traces had an expiry: stays
+  assert.deepEqual(await expireDocuments((sql, params) => pg.query(sql, params), { now }), { jobs: 1, jobScores: 1, syncRuns: 1, workdayTraces: 1, oracleTraces: 0 });
+  assert.deepEqual((await pg.query("select path from docs order by path")).rows.map((r) => r.path), ["users/u/applications/old", "users/u/jobs/new", "users/u/jobs/none", "users/u/jobs/text", "users/u/myjobs/old", "users/u/workdayTraces/kept"]);
+  assert.deepEqual(await expireDocuments((sql, params) => pg.query(sql, params), { now }), { jobs: 0, jobScores: 0, syncRuns: 0, workdayTraces: 0, oracleTraces: 0 });
+  // More expired than one round takes: it goes round again until a round comes back short.
+  for (let i = 0; i < 7; i++) await db.doc(`users/u/jobs/gone${i}`).set({ expireAt: at(-2 - i) });
+  assert.equal((await expireDocuments((sql, params) => pg.query(sql, params), { now, limit: 3 })).jobs, 7);
+  for (let i = 0; i < 7; i++) await db.doc(`users/u/jobs/gone${i}`).set({ expireAt: at(-2 - i) });
+  assert.equal((await expireDocuments((sql, params) => pg.query(sql, params), { now, limit: 3, rounds: 2 })).jobs, 6, "a pass has an end");
 });
 
 test("values made by the real firebase-admin (a script's FieldValue, its Timestamp) are understood, not stored as maps", async () => {

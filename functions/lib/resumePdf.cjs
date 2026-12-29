@@ -71,7 +71,16 @@ function validateResumeTex(tex) {
 /**
  * @returns {Promise<{ pdf: Buffer, log: string }>}
  */
-async function compileResumeTex(tex, { timeoutMs = 60_000 } = {}) {
+// Three compiles at a time in one process. Each is a Tectonic process of about a second of one processor, and
+// nothing bounded them: a moment with many applications (or one account sending TeX that runs until the kill
+// timer) took every processor the server shares with its other work. The rest wait their turn, a second or two.
+const COMPILES_AT_ONCE = 3;
+const compileGate = (() => { const p = require("p-limit"); return (p.default ?? p)(COMPILES_AT_ONCE); })();
+function compileResumeTex(tex, opts = {}) {
+  validateResumeTex(tex);
+  return compileGate(() => compileResumeTexNow(tex, opts));
+}
+async function compileResumeTexNow(tex, { timeoutMs = 60_000 } = {}) {
   validateResumeTex(tex);
   const engine = await ensureTectonic();
   if (!engine) throw new Error("The LaTeX compiler is not available on the server.");

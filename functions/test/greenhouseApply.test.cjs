@@ -10,7 +10,7 @@ const USER = {
   firstName: "Ada", lastName: "Lovelace", email: "ada@example.com", phone: "415-555-0100", city: "Hayward", region: "California", country: "United States",
   linkedin: "https://linkedin.com/in/ada", workAuthorized: "Yes", requiresSponsorship: "Yes", visaStatus: { student: true, sponsored: false }, usPersonExportControl: "No",
   willingToRelocate: "Yes", willingToWorkHybrid: "Yes", eeoGender: "Male", eeoEthnicity: "Asian", eeoVeteran: "I am not a protected veteran", eeoDisability: "No, I don't have a disability",
-  resumeUrl: "https://files.example/resume.pdf", resumeFileName: "ada.pdf",
+  resumeUrl: "https://api.jobwatch.akashramasani.com/files/resumes/u1/resume.pdf", resumeFileName: "ada.pdf",
 };
 const RESUME = {
   summary: "Backend engineer who ships Python services on AWS.", skills: ["Python", "AWS", "Terraform"],

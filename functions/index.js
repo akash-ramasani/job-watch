@@ -219,6 +219,14 @@ const TTL_DAYS = 3;
 // 2026-12-28: 4 -> 8. A batch with more than 4 jobs for the AI made the fifth wait a whole call (about 2.3 s on
 // the server) before its own began; the 540 s limit is gone with Cloud Functions.
 const SCORING_CONCURRENCY = 8;
+// Across every account in this process (2026-12-29). The limit above is made for each account in each batch, so
+// with N accounts scored at once (and the backlog beside them) the AI saw up to N x 8 calls at a time and
+// answered with refusals, each tried again up to twelve times. One gate for all of them; the owner alone never
+// reaches it (8 for new jobs and 8 for the backlog).
+const AI_MAX_IN_FLIGHT = 24;
+const aiGate = pLimit(AI_MAX_IN_FLIGHT);
+// Accounts scored at the same time for one batch of new jobs. The owner's goes beside these, first.
+const SCORE_USERS_AT_ONCE = 8;
 // Share of jobs skipped by the job-type filter that get a full assessment
 // anyway, to measure what the filter misses (settings/scoring.audit*).
 const AUDIT_PERCENT = 3;
@@ -1093,9 +1101,12 @@ exports.scoreQueuedJobs = onDocumentCreated(
       let ownerMs = 0;
       ownerRun.then(() => { ownerMs = Date.now() - t0; });
       const others = owner === ADMIN_UID ? (await aiEnabledUserIdsCached().catch(() => [])).filter((u) => u !== ADMIN_UID) : [];
+      // Eight accounts at a time (they were all started together: every account's job documents in memory at
+      // once, and as many database reads waiting on one small pool).
+      const usersGate = pLimit(SCORE_USERS_AT_ONCE);
       const [mine] = await Promise.all([
         ownerRun,
-        ...others.map((uid) => scoreAndSignal(uid, jobs, { deadlineMs, marks }).catch((err) => logger.error(`scoreQueuedJobs: fan-out failed for ${uid}: ${err?.message || err}`))),
+        ...others.map((uid) => usersGate(() => scoreAndSignal(uid, jobs, { deadlineMs, marks }).catch((err) => logger.error(`scoreQueuedJobs: fan-out failed for ${uid}: ${err?.message || err}`)))),
       ]);
       scored = mine;
       const waitedMs = t0 - (Number(data.at) || t0);
@@ -2335,12 +2346,13 @@ async function listUserIdsToProcess() {
  * from the Users page. New signups default to `aiAccess: false`.
  */
 async function listAiEnabledUserIds() {
-  const snap = await db.collection("users").get();
+  // Only the accounts with the flag, and only their ids: this ran every two minutes on every account's whole
+  // document (profile, saved answers, sessions).
+  const snap = await db.collection("users").where("aiAccess", "==", true).select("accountStatus", "trialEndsAt").get();
   const uids = new Set([ADMIN_UID]);
-  snap.forEach((d) => {
-    if (d.id === ADMIN_UID) return;
-    if (d.data()?.aiAccess === true) uids.add(d.id);
-  });
+  // An account that was deactivated, or whose trial has ended, cannot sign in: nothing is scored for it. (It was
+  // scored, at the AI's price, for as long as the flag stayed on.)
+  snap.forEach((d) => { if (accountLive(d.data())) uids.add(d.id); });
   return Array.from(uids);
 }
 
@@ -4548,7 +4560,11 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
   });
   const priorFitFor = async (sig) => {
     if (!sig) return null;
-    const snap = await userScoresCol.where("fit.sig", "==", sig).where("fit.profileStamp", "==", profileStamp).limit(1).get();
+    // By the score's top-level `sig` (lib/userJobScores.cjs writes it beside fit.sig; it has an index, migration
+    // 005). Asked by fit.sig it read every score row of the account, about 50,000, before each AI call. Scores
+    // written before 2026-12-29 have no top-level sig: for the five days they live, a posting put up again
+    // under a new id is assessed once more.
+    const snap = await userScoresCol.where("sig", "==", sig).where("fit.profileStamp", "==", profileStamp).limit(1).get();
     const prior = snap.empty ? null : snap.docs[0].data()?.fit;
     return prior && !prior.screened && prior.version === FIT_VERSION && (prior.prompt || 1) === PROMPT_VERSION ? prior : null;
   };
@@ -4649,7 +4665,7 @@ async function scoreNewJobsForUser(userId, newJobs, { deadlineMs = Infinity, for
       let jobFault = false;
       for (let attempt = 1; attempt <= 4 && !fit; attempt++) {
         try {
-          fit = await assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears, softwareCandidate, candidateTitles, jobTitle: job.title, jobDescription: description, jobJd: job.aiText || null, log: (m) => logger.warn(`${m} [${job.jobDocId}]`) });
+          fit = await aiGate(() => assessJobFit({ client: scorer.client, model: scorer.model, profileText, candidateYears, softwareCandidate, candidateTitles, jobTitle: job.title, jobDescription: description, jobJd: job.aiText || null, log: (m) => logger.warn(`${m} [${job.jobDocId}]`) }));
           if (!fit) {
             jobFault = true;
             // An unparsable answer comes back the same way: two tries, not four.
@@ -4979,6 +4995,17 @@ async function isMember(uid) {
   if (uid === ADMIN_UID) return true;
   const snap = await db.collection("users").doc(uid).get().catch(() => null);
   return !!snap?.exists && accountLive(snap.data());
+}
+/**
+ * An account that was invited (its profile exists) and has not been deactivated. A sign-in can be made without an
+ * invite (the invite is checked when the profile is created), so "has a token" is not "is a user": the calls
+ * that cost processor time, storage, AI or a job board's goodwill ask for this (2026-12-29; they asked only for a
+ * sign-in). One read of the account's own document.
+ */
+async function requireInvited(uid) {
+  if (uid === ADMIN_UID) return;
+  const snap = await db.collection("users").doc(uid).get().catch(() => null);
+  if (!snap?.exists || snap.data()?.accountStatus === "deactivated") throw new HttpsError("permission-denied", "This account is not set up for JobWatch.");
 }
 async function requireAiAccess(uid) {
   if (!(await hasAiAccess(uid))) throw new HttpsError("permission-denied", "AI features are not enabled for this account.");
@@ -6249,6 +6276,7 @@ exports.prepareGreenhouseApplication = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    await requireInvited(uid);
     const { token, id, auto = false } = request.data || {};
     if (!token || !id) throw new HttpsError("invalid-argument", "token and id are required.");
     // Never compute (or spend AI) for a form this person already submitted.
@@ -6275,6 +6303,7 @@ exports.prepareAshbyApplication = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    await requireInvited(uid);
     const { org, id, domFields = [], jobTitle = "", companyName = "", jobLocationName = "", auto = false, revealed = [] } = request.data || {};
     if (!org || !id) throw new HttpsError("invalid-argument", "org and id are required.");
     const formKey = ledger.formKeyOf("ashby", org, id);
@@ -6303,6 +6332,7 @@ exports.prepareLeverApplication = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    await requireInvited(uid);
     const { site, id, domFields = [], jobTitle = "", companyName = "", jobLocationName = "", eu = false } = request.data || {};
     if (!site || !id) throw new HttpsError("invalid-argument", "site and id are required.");
     if (!Array.isArray(domFields) || !domFields.length) throw new HttpsError("invalid-argument", "domFields (the scraped form) are required.");
@@ -6333,6 +6363,7 @@ exports.prepareGenericApplication = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    await requireInvited(uid);
     const { source = "web", applyUrl = "", formKey = "", externalId = "", domFields = [], jobTitle = "", companyName = "", jobLocationName = "", descriptionText = "" } = request.data || {};
     if (!applyUrl) throw new HttpsError("invalid-argument", "applyUrl is required.");
     if (!Array.isArray(domFields)) throw new HttpsError("invalid-argument", "domFields must be a list.");
@@ -6586,6 +6617,7 @@ exports.freshJobText = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+    await requireInvited(uid);
     const jobId = String(request.data?.jobId || "");
     if (!jobId) throw new HttpsError("invalid-argument", "jobId is required.");
     const ref = db.collection("users").doc(ADMIN_UID).collection("jobs").doc(jobId);
@@ -6659,6 +6691,7 @@ const appRecords = require("./lib/apply/appRecords.cjs");
 exports.saveApplicationRecord = onCall({ region: REGION, maxInstances: 10, memory: "512MiB", timeoutSeconds: 60 }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+  await requireInvited(uid);
   try {
     const r = await appRecords.saveRecord({ db, bucket: storageBucket, FieldValue: admin.firestore.FieldValue }, uid, request.data?.record);
     logger.info(`saveApplicationRecord: uid=${uid} ${r.path} linked=${r.linked} bytes=${r.bytes}`);
@@ -6743,6 +6776,7 @@ async function fillPostedAt(uid, docId, { jobId, source, org, postingId, jobUrl 
 exports.recordApplication = onCall({ ...HOT, region: REGION, maxInstances: 10 }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+  await requireInvited(uid);
   const d = request.data || {};
   const event = String(d.event || "");
   if (!["start", "filled", "submitted", "error", "dismiss"].includes(event)) throw new HttpsError("invalid-argument", "event must be start|filled|submitted|error|dismiss.");
@@ -6815,6 +6849,7 @@ exports.compileResumePdf = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "You must be logged in to download a resume.");
+    await requireInvited(uid);
     const sessionToken = request.rawRequest?.headers?.["x-session-token"];
     if (sessionToken) {
       const userSnap = await db.collection("users").doc(uid).get();
@@ -6919,6 +6954,7 @@ const { rebuildAggregations } = require("./lib/aggregations.cjs");
 exports.registerExtensionPush = onCall({ region: REGION, maxInstances: 5, secrets: [JW_PUSH_VAPID_PRIVATE] }, async (request) => {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Login required.");
+  await requireInvited(uid);
   const extPush = require("./lib/extPush.cjs");
   const sub = extPush.cleanSubscription(request.data?.subscription);
   if (!sub) throw new HttpsError("invalid-argument", "Not a push subscription.");
@@ -7231,5 +7267,5 @@ exports.dailyAggregationReconciliation = onSchedule(
 // tests. Non-enumerable, so Firebase's function discovery never sees it and nothing is deployed for it.
 Object.defineProperty(module.exports, "__internals", {
   enumerable: false,
-  value: { harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, normalizeJobMinimal, jobMatchesLocationFilter, placeOfJob, jobInUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, placeIsForeign, accountLive, feedListEntry, errorKey },
+  value: { harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, normalizeJobMinimal, jobMatchesLocationFilter, placeOfJob, jobInUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, placeIsForeign, accountLive, feedListEntry, errorKey, listAiEnabledUserIds },
 });

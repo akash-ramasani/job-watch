@@ -1,9 +1,80 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-14 (auto-apply accuracy for every account, deployed untested at the owner's request). Read this first in a new session.
+Last updated 2026-12-29 (the pipeline reads sooner; the code base read for scale). Read this first in a new session.
 
 ## Where things stand
 
+- **The whole code base read for scale (Dec 29, at the owner's request); the first round is fixed.** Six
+  read-throughs (extension, site, AWS, request paths, scheduled work, the data layer) against the day's numbers:
+  3 accounts, one of them active; about 75 API calls a minute (55 of them the extension's signal read); server
+  CPU 4%, database CPU 5%, 2 of 20 GB used. Nothing is near a limit today. These are the things that would have
+  given way first as accounts are added.
+  *Fixed (server and site deployed; extension 1.12.202):*
+  1. *Database.* A lookup by `externalId`, `formKey`, `jobId`, `companyName`, `status` or `sig` uses an index
+     (migrations 004, 005; `INDEXED_EQ` in `server/compat/firestore.cjs`). Only `(parent, id)` was indexed, so
+     each one read its whole collection. Expired documents are found through one index (006) in place of three
+     scans of the whole table every five minutes, and a pass is no longer capped at 5,000. A migration can
+     now build an index without stopping writes (`-- outside a transaction` as a file's first line, `create
+     index concurrently`; `migrationPlan` in `server/migrate.mjs`); these three do.
+  2. *Live reads* (`LiveHub`, `server/lib/data-api.mjs`). A changed document is read once and the same text goes
+     to everyone watching it (it was read, encoded and kept in memory once per open page: the job list, 0.3 to
+     0.6 MB, about every minute). A write finds its subscriptions by path. One run at a time per subscription. A
+     failure of the server's own is tried again for about a minute; it used to end the subscription, and the
+     page stayed empty until reloaded. Open pages per process: a setting (`LIVE_MAX_SOCKETS`, 1,500; it was 500
+     in the code), and past it the page is told 503.
+  3. *Connections.* 30 for the api and 20 for the worker (10 and 12; `API_DB_POOL`, `WORKER_DB_POOL`). A
+     statement on the api may run 60 s and a transaction may sit open 60 s (120 s on the worker). A connection
+     the database ends in the middle of a transaction fails that transaction; with nobody listening it would
+     have ended the process.
+  4. *Worker and deploy.* A place among the four tasks is taken before the task is claimed (more than four
+     could run). A failed bulk write reaches its handler and is retried (the handler was never called, and the
+     rejection could end the worker). One expiry pass at a time. `/health/live` answers 503 when
+     `functions/index.js` did not load, so a deploy that cannot load it is not put into service, and the worker
+     sends no heartbeat then, so its alarm rings.
+  5. *Scoring.* At most 24 AI calls in flight and 8 accounts at once in a batch. The AI-enabled accounts are
+     listed by a filtered query (it read every account's whole document every two minutes), and one that is
+     deactivated or past its trial is not scored. An earlier assessment is found by `sig`, indexed.
+  6. *Who may call what.* Nine calls that cost processor time, storage or a board's goodwill ask for an invited
+     account (`requireInvited`); they asked only for a sign-in, which can be made without an invite. The saved
+     resume is fetched only from JobWatch's own files or Firebase Storage, 10 MB and 10 s at most
+     (`lib/apply/savedResume.cjs`); it was fetched from whatever address the profile held.
+  7. *Smaller.* Three PDF compiles at once. The sweep asks a board about a record nothing will retry once an
+     hour, not every five minutes. The scans of scored jobs held in the api's memory are bounded (200, half an
+     hour; they were kept for the life of the process).
+  8. *Extension 1.12.202.* One renewal of the sign-in at a time, and a refused one is tried again after 2 s,
+     4 s, ... two minutes at most (a dead sign-in was sent every second). A signal read the server did not
+     answer is not "no signal": no queue fetch for it, and the watcher asks less often until the server is back
+     (every browser would have fetched its whole queue the moment the server returned). The quiet refetch is at
+     13 to 17 minutes. Only the owner's browser asks for the Workday plan; another account's browser reads the
+     control document every half hour, not every minute. Workday and Oracle traces end after 45 days. A job
+     page's look-ahead reads the shared job list (it looked under the person's own account, where only the
+     owner has it).
+  9. *Site* (`src/aws/core.ts`). A renewed sign-in for the same account asks for nothing again (once an hour
+     every subscription was asked for and sent whole, the 3 MB Applications list among them). A tab nobody has
+     looked at for ten minutes lets its connection go and takes it up when looked at. The wait before a new
+     connection has chance in it.
+  *Not changed: each needs a decision or is larger, with roughly where it starts to matter (estimates).*
+  - *No limit per account on what costs money* (AI answers, tailored resumes, PDF compiles) and none on what an
+    account may store under its own path. Matters with the first account that is not trusted.
+  - *AI scoring grows as accounts times new jobs*, in the board reader's process. From about 20 AI-enabled
+    accounts a busy minute's jobs no longer fit in the minute at 24 calls at once.
+  - *The extension reads the apply signal once a second* (every 10 s when pushes arrive). About 300 browsers
+    with auto-apply on and no push would be a third of what one api process serves. The fix is one request the
+    server holds open until the signal moves.
+  - *Each account's scores and applications are kept as whole documents, rewritten whole* (`myJobScores`, the
+    Applications list), and `getAutoApplyQueue` loads the account's whole history (0.8 s today, 8 s at worst).
+    Grows with each account's history; rows in place of one document from about 50 active accounts.
+  - *The job list is sent whole to every open page each minute*, and a page that comes back gets every result
+    whole again. Changes only, from about 200 open pages.
+  - *One api process, one worker, one server.* The api does its heavy work (large lists, PDF compiles) on one
+    core. A second api process from about 100 people at once; the worker's scoring apart from the reader then.
+  - *Workday is read by the owner's browser alone*: closed browser, no Workday postings, at any size.
+  - *Database*: 20 GB that does not grow by itself (deliberate; the alarm is at 70%), one zone, a burstable
+    size. Letting it grow is one line in `infra/lib/data-stack.ts`; there is no alarm on connections.
+  - *Sign-up mail goes through Cognito's own sender*: 50 a day.
+  - *Application record files and traces before 1.12.202 are kept for good* (no expiry rule on the bucket).
+  - *After a deploy the first run takes about 3.5 minutes* (the old worker is stopped at 30 s, before it lets
+    go of the run's lock).
 - **Left from the owner's "do everything" of Dec 29, and why.**
   1. *Score a Workday posting the moment the browser finds it.* **Done after all, another way** (11:50 UTC):
      the inbox was read once, as a run began, so a posting found a second later waited for the next run (up to

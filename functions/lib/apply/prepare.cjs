@@ -8,6 +8,7 @@ const { withDerivedStatus } = require("./derivedStatus.cjs");
 const { buildProfileForJob, parsePlace, jobPlaceOf, REMOTE_LOCATION_DEFAULT } = require("./ashby.cjs");
 const { eligibilityOf, formEligibility, blockedReason, standingOf } = require("../eligibility.cjs");
 const { applicationResume } = require("./applicationResume.cjs");
+const { savedResumeB64 } = require("./savedResume.cjs");
 const { storedJobText, aiContext, answerFreeText, pickOption, formSoFar, knownFrom, coverLetter, coverLetterWords, pool, stripHtml, leadInFor } = require("./ai-text.cjs");
 
 const eeoLib = require("./eeo.cjs");
@@ -195,10 +196,7 @@ async function prepareGreenhouseApplication(uid, token, id, deps) {
   let resumeB64 = null;
   const resumeUrl = profile.resumeUrl || resume.resumeUrl;
   if (resumeUrl) {
-    try {
-      const buf = Buffer.from(await (await fetchFn(resumeUrl)).arrayBuffer());
-      resumeB64 = buf.toString("base64");
-    } catch (_) { /* leave null; content script keeps the manual resume step */ }
+    try { resumeB64 = (await savedResumeB64(resumeUrl, fetchFn)) || null; } catch (_) { /* leave null; content script keeps the manual resume step */ }
   }
 
   return {

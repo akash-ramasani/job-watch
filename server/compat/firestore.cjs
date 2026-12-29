@@ -285,7 +285,15 @@ class Query {
       if (v === null) return `${e} = 'null'::jsonb`;
       if (RANK(v) >= 9) return `${e} = ${p(JSON.stringify(encode(v)))}::jsonb`;
       const [r, n, s] = lit(field, v);
-      return `(fs_rank(${e}) = ${r} and coalesce(fs_num(${e}), 0) = ${n} and coalesce(fs_str(${e}), '') collate "C" = ${s})`;
+      const strict = `(fs_rank(${e}) = ${r} and coalesce(fs_num(${e}), 0) = ${n} and coalesce(fs_str(${e}), '') collate "C" = ${s})`;
+      // The strict form above is a function of the row and no index can answer it: a lookup by one of these
+      // fields read every document of the collection (a job by its board id: 35,000 rows, one to four times an
+      // application; 2026-12-29). For the fields that have an index (migrations 004 and 005: parent, meta ->> field,
+      // on the rows that have the field) the same condition is said once more in the index's own words. It can
+      // only narrow: a short text equal to the stored value is in `meta` as it is (the marker replaces values
+      // over 256 bytes, and those cannot equal a short text), and the strict form still decides.
+      if (INDEXED_EQ.has(field) && typeof v === "string" && Buffer.byteLength(v) <= 200) return `(meta ? '${field}' and meta ->> '${field}' = ${p(v)}::text and ${strict})`;
+      return strict;
     };
     const where = ["parent = $1"];
     let ranged = null;
@@ -371,10 +379,32 @@ class WriteBatch {
   async commit() { const ops = this._ops; this._ops = []; return ops.length ? this._db._write(ops) : []; }
 }
 /** Writes that do not need each other: sent in groups, each write succeeding or failing on its own. */
+// Top-level fields with an index for equality (server/db/migrations/004 and 005). A name here goes into the SQL as
+// written, so only plain names belong in this list.
+const INDEXED_EQ = new Set(["externalId", "formKey", "jobId", "companyName", "status", "sig"]);
+// A write that fails for good is told to onWriteError's handler (it may ask for another try, as firebase-admin's
+// does) and its promise is rejected. Until 2026-12-29 the handler was stored and never called, so the sync never
+// learned that a job's write had failed (its "read up to here" mark moved past the job), and a rejected promise
+// nobody awaited is, to Node, an unhandled rejection: the worker would have exited on the first failed write.
+const BULK_TRIES = 5;
 class BulkWriter {
   constructor(db) { this._db = db; this._queue = []; this._running = Promise.resolve(); this._onError = null; }
   _push(op) {
-    return new Promise((resolve, reject) => { this._queue.push({ op, resolve, reject }); if (this._queue.length >= 200) this.flush(); });
+    const done = new Promise((resolve, reject) => { this._queue.push({ op, resolve, reject }); if (this._queue.length >= 200) this.flush(); });
+    done.catch(() => {}); // the caller may await it or not: a failure is the handler's to hear
+    return done;
+  }
+  /** One write on its own, tried again while the handler says so. */
+  async _one(i) {
+    for (let attempt = 1; ; attempt++) {
+      try { await this._db._write([i.op]); i.resolve({ writeTime: Timestamp.now() }); return; }
+      catch (e) {
+        let again = false;
+        try { again = !!this._onError && attempt < BULK_TRIES && !!this._onError(Object.assign(e, { documentRef: { path: i.op.path }, operationType: i.op.type, failedAttempts: attempt })); } catch (_) { again = false; }
+        if (!again) { i.reject(e); return; }
+        await new Promise((r) => setTimeout(r, 100 * attempt));
+      }
+    }
   }
   set(ref, data, options) { return this._push({ type: "set", path: ref.path, data, options }); }
   update(ref, ...args) { return this._push({ type: "update", path: ref.path, fields: updateFields(args) }); }
@@ -387,7 +417,7 @@ class BulkWriter {
     this._running = this._running.then(async () => {
       try { await this._db._write(items.map((i) => i.op)); for (const i of items) i.resolve({ writeTime: Timestamp.now() }); }
       catch { // one bad write must not sink the rest: each on its own
-        for (const i of items) { try { await this._db._write([i.op]); i.resolve({ writeTime: Timestamp.now() }); } catch (e) { i.reject(e); } }
+        for (const i of items) await this._one(i);
       }
     });
     return this._running;
@@ -512,13 +542,19 @@ function pgDriver(pool) {
     query: (sql, params) => pool.query(sql, params),
     async tx(fn) {
       const c = await pool.connect();
+      // A connection the database ends while a transaction holds it (its time limit, a restart) says so with an
+      // "error" event; with nobody listening that event ends the whole process. It is noted here, the next
+      // statement fails as it should, and the connection is thrown away instead of going back to the pool.
+      let broken = null;
+      const onError = (e) => { broken = e || new Error("connection lost"); };
+      c.on?.("error", onError);
       try {
         await c.query("begin");
         const out = await fn((sql, params) => c.query(sql, params));
         await c.query("commit");
         return out;
       } catch (e) { await c.query("rollback").catch(() => {}); throw e; }
-      finally { c.release(); }
+      finally { c.removeListener?.("error", onError); c.release(broken || undefined); }
     },
   };
 }

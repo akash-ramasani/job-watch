@@ -27,7 +27,10 @@ const DRAIN_MS = 6000;
 const startedAt = Date.now();
 let draining = false;
 
-const db = await makePool(cfg, { name: `jobwatch-api${cfg.color ? "-" + cfg.color : ""}` });
+// 30 connections (it was 10, shared by every request and every live read; the database allows about 400 and
+// the two processes held 24). A statement may run 60 s and a transaction may sit open 60 s; then the database
+// ends it and the request fails instead of holding a connection for good.
+const db = await makePool(cfg, { name: `jobwatch-api${cfg.color ? "-" + cfg.color : ""}`, max: cfg.apiPool, statementMs: 60000, idleInTxMs: 60000 });
 
 // The application: functions/index.js, served at the paths Cloud Functions gave it (/<name>, and /fn/<name>).
 // If it cannot be loaded the server still answers its health page, which says so.
@@ -116,8 +119,11 @@ const server = http.createServer(async (req, res) => {
   let status = 200;
   try {
     if (path === "/health/live") {
-      status = draining ? 503 : 200;
-      return send(res, status, { ok: !draining });
+      // Not healthy without the application either (functions/index.js did not load, or its settings could not be
+      // read): the deploy waits on this answer before it retires the api that is serving, and it used to say
+      // "ok" for a server that would answer 404 to every call.
+      status = draining || !app ? 503 : 200;
+      return send(res, status, { ok: status === 200, ...(app ? {} : { functions: false }) });
     }
     if (path === "/health") {
       const state = await healthState();
@@ -175,10 +181,15 @@ server.keepAliveTimeout = 65000;
 // and the 24-hour extension test need. A ping every 20 s keeps the line (and an extension's service worker) alive.
 // Compressed: the lists the pages keep live are JSON with the same keys in every row (3.2 MB for the Applications
 // list, about a tenth of that on the wire).
-const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024, perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 6 } } });
+// No compression state kept between messages (a context per socket is memory outside the heap: about 150 MB at
+// 500 sockets); each message is compressed by itself, which for these JSON lists costs little.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024, perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 6 }, serverNoContextTakeover: true, clientNoContextTakeover: true } });
 server.on("upgrade", (req, socket, head) => {
   const path = new URL(req.url || "/", "http://x").pathname;
-  if (path !== "/live" || draining || wss.clients.size >= 500) { socket.destroy(); return; }
+  // The most pages one process holds (cfg.liveMaxSockets; it was 500 in the code). Past it the page is told so in
+  // HTTP's own words, which a client can tell from a server that is down.
+  if (path === "/live" && !draining && wss.clients.size >= cfg.liveMaxSockets) { log("live.full", { sockets: wss.clients.size }); socket.end("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 30\r\nConnection: close\r\n\r\n"); return; }
+  if (path !== "/live" || draining) { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, (ws) => {
     ws.isAlive = true;
     ws.on("pong", () => { ws.isAlive = true; });
