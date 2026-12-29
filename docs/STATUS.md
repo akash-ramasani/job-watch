@@ -23,6 +23,11 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
   checks no longer need the tunnel; its file argument is fixed. Ran tonight: 4,847 submitted, every check 0
   under today's rules. **Still needs the owner:** `brew install --cask session-manager-plugin` for the other
   nightly scripts, and `claude setup-token` for the nightly sign-in.
+  **Wolters Kluwer's retry, after (2):** it reached the form at 02:34 UTC and stopped again on My Information,
+  as on Dec 23: "How Did You Hear About Us?" is a category list whose "Website" category holds only "Candidate
+  Job Alert" and "Corporate Website", and the rule left the required box empty ("no fitting board in the
+  category"). Extension 1.12.197: with no board of the person's and no "Other" in the category, the company's own
+  careers site is taken (`heardLeaf`, `OWN_SITE`).
 
 - **A lapsed Gmail sign-in no longer parks a job in silence (Dec 29, 01:20 UTC; extension 1.12.194).** The owner
   asked why Washington State University's "Web/Mobile Application Developer" (Workday, score 71) sat in the Queue

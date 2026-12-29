@@ -53,10 +53,14 @@
   function heardEventPick(term, got) {
     return EVENT_WORDS.test(String(got || "")) && !EVENT_WORDS.test(String(term || ""));
   }
+  // The company's own careers site, which is where JobWatch reads its postings: a fit when the category holds no
+  // board and no "Other". Wolters Kluwer's "Website" category is "Candidate Job Alert" and "Corporate Website"; the
+  // required box stayed empty and the form never left My Information (2026-12-23 and 12-28, five tries).
+  const OWN_SITE = /^(corporate|company|employer|our)\s+(careers?\s+)?(web ?site|site|page|portal)\b|^(company |corporate )?careers?\s+(web ?site|site|page|portal)\b/i;
   function heardLeaf(labels) {
     const ok = (labels || []).filter((t) => !ABROAD_BOARD.test(t) && !SCHOOLISH.test(t) && !GROUP_BOARD.test(t));
     for (const re of US_BOARD) { const hit = ok.find((t) => re.test(String(t).trim())); if (hit) return hit; }
-    return ok.find((t) => /^other\b/i.test(String(t).trim())) || null;
+    return ok.find((t) => /^other\b/i.test(String(t).trim())) || ok.find((t) => OWN_SITE.test(String(t).trim())) || null;
   }
 
   const sleep = (ms) => (window.__jwMainWait ? window.__jwMainWait(ms) : new Promise((r) => setTimeout(r, ms)));
