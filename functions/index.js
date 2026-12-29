@@ -6977,7 +6977,9 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
     // Not the companies the server reads itself (lib/syncPipeline.cjs, "Workday from the server").
     // Nor the ones whose reads from Chrome keep failing, while they rest ("A company Chrome cannot read").
     const resting = tenants.filter((t) => pipeline.workdayResting(state[t.feedId], nowMs)).length;
-    const byId = new Map(tenants.filter((t) => !pipeline.workdayServerReads(state[t.feedId], nowMs) && !pipeline.workdayResting(state[t.feedId], nowMs)).map((t) => [t.feedId, t]));
+    // And of the companies that refused Chrome before and are due again, one a round ("A company that refuses Chrome").
+    const held = pipeline.workdayHeld(tenants.map((t) => t.feedId), state, nowMs);
+    const byId = new Map(tenants.filter((t) => !pipeline.workdayServerReads(state[t.feedId], nowMs) && !pipeline.workdayResting(state[t.feedId], nowMs) && !held.has(t.feedId)).map((t) => [t.feedId, t]));
     const roundMs = Math.max(60 * 1000, Math.min(30 * 60 * 1000, Number(data.roundMs) || WORKDAY_BROWSER_ROUND_MS));
     // Companies a minute by the Pacific clock, fewer for a day after a refusal (lib/syncPipeline.cjs workdayRate);
     // the same rate at any round length.
@@ -6997,8 +6999,22 @@ exports.workdayReader = onCall({ region: REGION, maxInstances: 10, memory: "512M
   // What a round did, as Chrome saw it (a 429 there pauses the reader for 15 minutes): kept for the health of the reader.
   if (data.action === "report") {
     const n = (v) => Math.max(0, Math.min(10000, Math.round(Number(v) || 0)));
-    const round = { planned: n(data.planned), read: n(data.read), found: n(data.found), failed: n(data.failed), paused: data.paused === true };
+    // refused: the companies whose sites answered 429 this round (extension 1.12.199 names them).
+    const refused = [...new Set((Array.isArray(data.refused) ? data.refused : []).map(String))].slice(0, 20);
+    const round = { planned: n(data.planned), read: n(data.read), found: n(data.found), failed: n(data.failed), paused: data.paused === true, ...(refused.length ? { refused: refused.length } : {}) };
     await db.collection("system").doc("workdayReader").set({ lastRound: { at: admin.firestore.Timestamp.now(), ...round } }, { merge: true });
+    if (refused.length) {
+      const nowMs = Date.now();
+      let marked = 0;
+      await db.runTransaction(async (tx) => {
+        const cur = pipeline.parseWorkdayState((await tx.get(wdRef)).data()?.json);
+        marked = 0;
+        // Only a company this account was handed: its entry carries the hand-out.
+        for (const id of refused) if (cur[id]?.p) { cur[id] = pipeline.workdayRefused(cur[id], nowMs); marked += 1; }
+        if (marked) tx.set(wdRef, { json: JSON.stringify(cur), updatedAt: admin.firestore.Timestamp.now() }, { merge: true });
+      }).catch((e) => logger.warn(`Workday schedule: refusals not saved: ${e?.message || e}`));
+      if (marked) logger.info(`Workday from Chrome: ${marked} compan${marked === 1 ? "y" : "ies"} answered 429 and rest${marked === 1 ? "s" : ""} (${refused.join(", ")})`);
+    }
     // Refused, or most reads failed: the rate that ran for weeks, for a day (lib/syncPipeline.cjs workdayRate).
     if (pipeline.workdayTrouble(round)) {
       const until = Date.now() + pipeline.WD_SLOW_MS;

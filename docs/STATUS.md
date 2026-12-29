@@ -4,6 +4,18 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Workday from the browser: one company's refusal no longer stops the whole reader (Dec 29, extension
+  1.12.199; the owner: "do everything").** At 10:21 UTC, 68 minutes after the day's changes and at 6 companies a
+  minute, one company's site (LSEG or Mount St. Mary's; a round did not say which) answered the browser 429.
+  The reader stopped for 15 minutes, as it always had at a 429, and the new safety rule capped the rate at 16
+  for a day. In the 23 hours before there was no such stop (reader calls per 5 minutes in the API log); asked
+  again 16 minutes later the company answered as usual, and so did the next 45 companies that had gone unread
+  for about two hours. So a single 429 is one site's own check, not Workday refusing the browser. Now
+  (`syncPipeline.cjs` "A company that refuses Chrome"): the extension names the company and reads on, and
+  stops only when a second company refuses in the same round; the server rests the named company 15 minutes,
+  doubling to a day (`c`, `cn` in `syncState/workday`), and a round retries one such company at most. The
+  cap of that morning (`slowUntil`) was cleared by hand after the deploy so the 34-a-minute rounds start at
+  14:00 UTC as approved.
 - **Finding a job sooner: what changed on Dec 29 (the owner: "do all of it and deploy"), and what it rests on.**
   *No push exists.* Greenhouse, Ashby, Lever and Workday tell only the employer's own account when a job is
   posted. Checked: no host publishes a sitemap (404 on all four); Greenhouse's own cross-company search

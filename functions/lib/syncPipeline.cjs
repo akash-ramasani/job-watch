@@ -139,11 +139,12 @@ function seenAfterRun(prevSeen, newlySeen, keptIds, { writeFailed = false, prune
 
 // -------------------------------------------------------------------- Workday
 
-/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm, s, b, t, p, pf } }. Before
+/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm, s, b, t, p, pf, c, cn } }. Before
  *  2026-12-05 it was { feedId: lastReadMs }; both read the same.
  *  s, b, t (2026-12-28) are the server's own tries: s its last good read, b when
  *  the company's site last answered it with a bot check, t a try that failed otherwise.
- *  p, pf (2026-12-28): when Chrome was last handed the company, and how many times in a row with no read since. */
+ *  p, pf (2026-12-28): when Chrome was last handed the company, and how many times in a row with no read since.
+ *  c, cn (2026-12-29): when the company's site last refused Chrome (429), and how many times in a row. */
 function parseWorkdayState(json) {
   let raw = {};
   try { raw = JSON.parse(json || "{}") || {}; } catch (_) { raw = {}; }
@@ -156,14 +157,14 @@ function parseWorkdayState(json) {
     if (Number(v.ok) > 0) e.ok = Number(v.ok);
     if (Number.isFinite(v.w)) { e.w = v.w; e.wt = Number(v.wt) || 0; }
     if (Number(v.lm) > 0) e.lm = Number(v.lm);
-    for (const k of ["s", "b", "t", "p", "pf"]) if (Number(v[k]) > 0) e[k] = Number(v[k]);
+    for (const k of ["s", "b", "t", "p", "pf", "c", "cn"]) if (Number(v[k]) > 0) e[k] = Number(v[k]);
     if (Object.keys(e).length) out[id] = e;
   }
   return out;
 }
 
 /** A tenant's entry after a read that found n new postings of the person's job types.
- *  (p and pf are not kept: a good read ends a run of failed ones.) */
+ *  (p, pf, c and cn are not kept: a good read ends a run of failed or refused ones.) */
 function workdayAfterRead(entry, n, nowMs) {
   const kept = {};
   for (const k of ["s", "b", "t"]) if (Number(entry?.[k]) > 0) kept[k] = Number(entry[k]);
@@ -241,10 +242,40 @@ function workdayRestMs(entry) {
   const over = (Number(entry?.pf) || 0) - WD_HANDED_MAX;
   return over < 0 ? 0 : Math.min(WD_HANDED_REST_MAX_MS, WD_HANDED_REST_MS * Math.pow(2, Math.min(over, 10)));
 }
-/** True while Chrome's reads of this company keep failing and it is resting: left out of the rounds. */
+// ── A company that refuses Chrome ───────────────────────────────────────────
+// A 429 from one company's site is that site's own bot check or limit, not Workday refusing the browser: in the
+// 23 hours before 2026-12-29 10:21 UTC Chrome read 16 companies a minute with none, and then one company answered
+// 429 on a round of six; asked again 16 minutes later it answered as usual, and so did the next 45 companies.
+// Chrome used to stop for 15 minutes at the first 429 and never said which company it was, so a company that
+// kept refusing would have been asked first after every wait and stopped the reader for good. Now Chrome names
+// it and reads on (extension 1.12.199; a second refusal in the same round is about the browser, and only then
+// does it stop). The company rests 15 minutes, twice as long after each further refusal, a day at most, and a
+// round retries at most ONE company that refused before (workdayHeld), so two old refusals cannot stop a round.
+const WD_REFUSED_REST_MS = 15 * MIN;
+const WD_REFUSED_REST_MAX_MS = 24 * 60 * MIN;
+/** After the company's site answered Chrome with a 429. */
+function workdayRefused(entry, nowMs) {
+  return { ...(entry || {}), c: nowMs, cn: (Number(entry?.cn) || 0) + 1 };
+}
+/** How long a company rests after its last refusal of Chrome (0: it has not refused). */
+function workdayRefusedRestMs(entry) {
+  const n = Number(entry?.cn) || 0;
+  return n > 0 ? Math.min(WD_REFUSED_REST_MAX_MS, WD_REFUSED_REST_MS * Math.pow(2, Math.min(n - 1, 10))) : 0;
+}
+/** True while Chrome's reads of this company keep failing, or its site refused Chrome, and it is resting:
+ *  left out of the rounds. */
 function workdayResting(entry, nowMs) {
   const rest = workdayRestMs(entry);
-  return rest > 0 && nowMs - (Number(entry?.p) || 0) < rest;
+  if (rest > 0 && nowMs - (Number(entry?.p) || 0) < rest) return true;
+  const refused = workdayRefusedRestMs(entry);
+  return refused > 0 && nowMs - (Number(entry?.c) || 0) < refused;
+}
+/** The companies held back this round: every one that refused Chrome before and is due again, except the one
+ *  refused the longest ago. -> Set of ids. */
+function workdayHeld(feedIds, state, nowMs) {
+  const due = (feedIds || []).filter((id) => Number(state[id]?.cn) > 0 && !workdayResting(state[id], nowMs))
+    .sort((a, b) => (Number(state[a].c) || 0) - (Number(state[b].c) || 0) || (a < b ? -1 : 1));
+  return new Set(due.slice(1));
 }
 
 /** A tenant's entry after a read that says nothing about its rate (the server's own read). */
@@ -313,7 +344,8 @@ function workdayRate(nowMs, { slowUntil = 0 } = {}) {
   const rate = day >= 1 && day <= 5 && hour >= WD_DAY_HOURS[0] && hour < WD_DAY_HOURS[1] ? WD_RATE_DAY : WD_RATE_OTHER;
   return nowMs < (Number(slowUntil) || 0) ? Math.min(rate, WD_RATE_SAFE) : rate;
 }
-/** True when a round Chrome reports calls for the safe rate: it was refused, or at least 8 reads and half of them failed. */
+/** True when a round Chrome reports calls for the safe rate: it stopped on refusals (two companies in one
+ *  round since extension 1.12.199, the first before it), or at least 8 reads and half of them failed. */
 function workdayTrouble({ planned = 0, failed = 0, paused = false } = {}) {
   return paused === true || (failed >= 8 && failed * 2 >= planned);
 }
@@ -374,5 +406,6 @@ module.exports = {
   workdayServerRead, workdayChallenged, workdayServerFailed, workdayOpen, workdayServerReads, workdayServerPick, WD_REPROBE_MS, WD_RETRY_MS, WD_SERVER_KEEP_MS,
   workdayHanded, workdayResting, workdayRestMs, WD_HANDED_MAX, WD_HANDED_REST_MS, WD_HANDED_REST_MAX_MS,
   workdayRate, workdayTrouble, pacificClock, WD_RATE_DAY, WD_RATE_OTHER, WD_RATE_SAFE, WD_SLOW_MS, WD_ALLOW,
+  workdayRefused, workdayRefusedRestMs, workdayHeld, WD_REFUSED_REST_MS, WD_REFUSED_REST_MAX_MS,
   QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,
 };

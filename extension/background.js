@@ -2225,6 +2225,7 @@ async function dailySummary() {
 // A 429 here stops the reader for 15 minutes.
 const WD_PAUSE_KEY = "jwWdPauseUntil";
 const WD_ROUND_MIN = 1;
+const WD_REFUSED_STOP = 2; // companies answering 429 in one round before the reader stops
 let wdReading = false;
 const wdSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function wdFetch(url, body) {
@@ -2270,19 +2271,27 @@ async function readWorkday() {
     const plan = await callFunction("workdayReader", { action: "plan", roundMs: WD_ROUND_MIN * 60000 });
     const list = Array.isArray(plan?.tenants) ? plan.tenants : [];
     let i = 0, stop = false, read = 0, found = 0, failed = 0;
+    // A 429 from one company's site is that site's own check: the server is told which company and rests it,
+    // and the round goes on. A second company refusing in the same round is about this browser: stop, and no
+    // Workday reads for 15 minutes. (Until 1.12.199 the first 429 stopped everything and the company was not
+    // named, so it was asked first again after the wait: one site's check stopped the reader every 15 minutes.)
+    const refused = [];
     const worker = async () => {
       while (!stop && i < list.length) {
         const t = list[i++];
         try { found += await wdReadTenant(t); read++; } catch (e) {
-          if (e.status === 429) { stop = true; await chrome.storage.local.set({ [WD_PAUSE_KEY]: Date.now() + 15 * 60e3 }); } else failed++;
+          if (e.status === 429) {
+            refused.push(t.feedId);
+            if (refused.length >= WD_REFUSED_STOP && !stop) { stop = true; await chrome.storage.local.set({ [WD_PAUSE_KEY]: Date.now() + 15 * 60e3 }); }
+          } else failed++;
         }
         await wdSleep(1000);
       }
     };
     await Promise.all([worker(), worker()]);
-    if (list.length) console.log(`[JobWatch] Workday: ${read}/${list.length} companies read, ${found} new, ${failed} failed${stop ? ", paused 15 min after a 429" : ""}`);
+    if (list.length) console.log(`[JobWatch] Workday: ${read}/${list.length} companies read, ${found} new, ${failed} failed${refused.length ? `, ${refused.length} refused (429)` : ""}${stop ? ", paused 15 min" : ""}`);
     // What the round did, for the server's record (a pause after a 429 shows there).
-    if (list.length) callFunction("workdayReader", { action: "report", planned: list.length, read, found, failed, paused: stop }).catch(() => {});
+    if (list.length) callFunction("workdayReader", { action: "report", planned: list.length, read, found, failed, paused: stop, refused }).catch(() => {});
   } finally { wdReading = false; }
 }
 chrome.alarms.get("jwWorkday", (a) => { if (!a || a.periodInMinutes !== WD_ROUND_MIN) chrome.alarms.create("jwWorkday", { delayInMinutes: 1, periodInMinutes: WD_ROUND_MIN }); });
