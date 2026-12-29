@@ -290,15 +290,36 @@ function degreeLevel(s) {
           /associate/i.test(s) ? "associate's" :
             /high school/i.test(s) ? "high school" : null;
 }
-/** The plain level ("Master's Degree") over variants ("Accelerated Master's", "Non-Master's ..."). */
-function bestDegree(items, key) {
+/** The plain level ("Master's Degree") over variants ("Accelerated Master's", "Non-Master's ...").
+ *  A list that names fields ("Master of Arts (M.A)", "Master of Business Administration (MBA)", "Master of Science
+ *  (M.S)": Latitude AI) gets the person's own: `degree` is theirs ("Master of Science"). The first entry that began
+ *  with "master" was taken, so a Master of Science went out as "Master of Arts (M.A)" (Latitude AI, twice on
+ *  2026-11-13; found 2026-12-28). An entry naming another field is never taken: the box stays empty for the person. */
+function bestDegree(items, key, degree = "") {
   const t = (i) => String(i.text || "").toLowerCase().replace(/[’]/g, "'");
   const base = key.replace(/'s$/, "");
-  const hits = items.filter((i) => t(i).includes(key) || (key === "master's" && /\bmasters?\b/.test(t(i))) || (key === "bachelor's" && /\bbachelors?\b/.test(t(i))));
+  const hits = items.filter((i) => t(i).includes(key) || (key === "master's" && /\bmasters?\b/.test(t(i))) || (key === "bachelor's" && /\bbachelors?\b/.test(t(i)))
+    || (key === "m.b.a" && /\bmba\b|master of business administration/.test(t(i))));
   const bad = /\bnon[- ]|accelerated|international|equivalent|in progress|some |incomplete|diploma|certificate/;
   const clean = hits.filter((i) => !bad.test(t(i)));
-  return clean.find((i) => new RegExp(`^${base}'?s?( degree)?$`).test(t(i).trim()))
-    || clean.find((i) => t(i).startsWith(base)) || clean[0] || null;
+  const plain = clean.find((i) => new RegExp(`^${base}'?s?( degree)?$`).test(t(i).trim()));
+  if (key !== "master's" && key !== "bachelor's") return plain || clean.find((i) => t(i).startsWith(base)) || clean[0] || null;
+  // The field an entry names ("master of arts (m.a)" -> "arts"), "" for a plain level.
+  const named = (i) => (t(i).replace(/\([^)]*\)/g, " ").match(/\b(?:masters?|bachelors?)(?:'s)?(?: degree)? (?:of|in) ([a-z &/]+)/) || [])[1]?.trim() || "";
+  const d = String(degree || "").toLowerCase();
+  // The person's subject, then its neighbours (a B.Tech where the list has only Arts and Science is the Science one).
+  const order = /technolog|\b[bm]\.?\s?tech\b/.test(d) ? ["technology", "engineering", "science"]
+    : /engineer|\b[bm]\.?\s?eng\b|\b[bm]\.?e\.?\b/.test(d) ? ["engineering", "technology", "science"]
+      : /\barts\b|\b[bm]\.?a\.?\b/.test(d) ? ["arts"]
+        : /business|\bmba\b|\bbba\b/.test(d) ? ["business"]
+          : ["science", "engineering", "technology"];
+  const own = (d.replace(/\([^)]*\)/g, " ").match(/\b(?:of|in) ([a-z &/]+)/) || [])[1]?.split(",")[0].trim() || "";
+  const exact = own && clean.find((i) => named(i) === own);
+  if (exact) return exact;
+  for (const sj of order.slice(0, 1)) { const hit = clean.find((i) => new RegExp(`^${sj}s?\\b`).test(named(i))); if (hit) return hit; }
+  if (plain) return plain;
+  for (const sj of order.slice(1)) { const hit = clean.find((i) => new RegExp(`^${sj}s?\\b`).test(named(i))); if (hit) return hit; }
+  return clean.find((i) => !named(i) && t(i).startsWith(base)) || clean.find((i) => !named(i)) || null;
 }
 /** The discipline the field of study names in full, longest first ("Computer Science", never "Science"). */
 function bestDiscipline(items, field) {
@@ -347,7 +368,7 @@ async function educationFills(token, form, resume) {
   const degreeKey = degreeLevel(degreeStr);
   if (degreeKey) {
     const items = await ghItems(`${GH_BASE}/${token}/education/degrees`);
-    const best = bestDegree(items, degreeKey);
+    const best = bestDegree(items, degreeKey, degreeStr);
     if (best) out.push({ label: "Degree", kind: "select", value: best.text });
   }
 
