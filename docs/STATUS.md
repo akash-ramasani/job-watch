@@ -4,6 +4,21 @@ Last updated 2026-12-14 (auto-apply accuracy for every account, deployed unteste
 
 ## Where things stand
 
+- **Where the time goes, measured again with the gaps named (Dec 29, 03:40 UTC; forms of Dec 21 to 28: 74
+  Ashby, 72 Greenhouse, 74 Workday, from the S3 records).** Median form: Ashby 38 s, Greenhouse 54 s, Workday
+  300 s. New in this pass, per form: *Workday* idles 131 s between actions, of which the check before each
+  page's button is 46 s (74 fields, 0.45 s each: the glide and the 320 ms frame wait in `highlight.js runCheck`,
+  skipped only when the tab is hidden, which a Workday tab never is), the step loop's polling 18 s, and the
+  1.5 s wait after each added job or school section 11 s; its actions: skills 62 s (20 at about 3 s), dates 20 s
+  (9.3 at 2.6 s), search boxes 18 s, the AI check of each page 15 s (4.1 calls), sign-in and first page 33 s.
+  *Ashby*: the answers-and-resume call blocks 13 s before any field, the Submit sequence waits 6 s, scrolling
+  between fields 5 s, typing 5.7 s. *Greenhouse*: the same call 16 s, typing 8.9 s (8.2 boxes at 1.0 s), gaps
+  of 0.5 s between fields 8 s, lists 5.4 s. Before the form (Dec 15 to 28, minutes, median / slowest tenth):
+  Ashby seen 1.5 / 2.9, Greenhouse seen 2 to 8 / 6 to 23, Workday form open 0.6 to 1.3 / 5 to 31 (one Workday
+  form at a time). First try: 91 to 98%. **Proposed, not built:** a quiet check for auto-apply, fields filled
+  while the resume is made, shorter skill and date fills, waiting on the page instead of fixed times, two
+  Workday forms at once on different companies.
+
 - **Answer rules: six fixes from re-reading every submitted application (Dec 29, 02:30 UTC; the owner asked).**
   4,847 applications and 10,477 distinct questions were read locally. Fixed in `answer-engine.mjs` (tests
   `audit20261228`): the "address" of a LinkedIn profile got the street; a postal code asked "if you are based in
