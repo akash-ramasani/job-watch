@@ -165,6 +165,14 @@ async function clearAuth() {
  * Returns a fresh (not-expired) ID token.
  * Pass forceRefresh=true to always hit the token endpoint regardless of expiry.
  */
+// One renewal at a time, shared by everyone who asks while it runs (the runner's slots, the signal watch and the
+// Workday reader each made their own when the sign-in ran out together). A renewal that failed is not tried
+// again at once: after 2 s, then twice as long each time, two minutes at most; the callers get the same answer
+// meanwhile. (A sign-in that had ended was sent to the server by every read, once a second, for as long as the
+// browser stayed open; 1.12.202.) Signing in again gives another refresh token, which is tried at once.
+let tokenRenewal = null;
+let tokenRefused = { token: "", n: 0, until: 0, error: "" };
+const TOKEN_RETRY_MS = 2000, TOKEN_RETRY_MAX_MS = 2 * 60 * 1000;
 async function getFreshToken(forceRefresh = false) {
   const { jwIdToken, jwRefreshToken, jwUid, jwTokenExpiry } = await getStoredAuth();
 
@@ -175,8 +183,22 @@ async function getFreshToken(forceRefresh = false) {
   }
 
   if (ON_AWS) {
-    const fresh = await awsRefresh(jwRefreshToken);
-    await saveAuth(fresh);
+    if (tokenRefused.token === jwRefreshToken && Date.now() < tokenRefused.until) throw new Error(tokenRefused.error || "Token refresh failed. Please log in again.");
+    if (!tokenRenewal) {
+      tokenRenewal = (async () => {
+        try {
+          const fresh = await awsRefresh(jwRefreshToken);
+          await saveAuth(fresh);
+          tokenRefused = { token: "", n: 0, until: 0, error: "" };
+          return fresh;
+        } catch (e) {
+          const n = tokenRefused.token === jwRefreshToken ? tokenRefused.n + 1 : 1;
+          tokenRefused = { token: jwRefreshToken, n, until: Date.now() + Math.min(TOKEN_RETRY_MAX_MS, TOKEN_RETRY_MS * 2 ** (n - 1)), error: e?.message || "" };
+          throw e;
+        } finally { tokenRenewal = null; }
+      })();
+    }
+    const fresh = await tokenRenewal;
     return { idToken: fresh.idToken, uid: fresh.uid };
   }
 
@@ -461,8 +483,10 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   (async () => {
     try {
       const { idToken, uid } = await getFreshToken();
+      // The job list is one list, kept under the owner's account and readable by every signed-in account. (It was
+      // looked for under the person's own account, where only the owner has it: nobody else's page got its job.)
       const jobs = await fsQuery(
-        `users/${uid}`,
+        `users/${ADMIN_UID}`,
         "jobs",
         [{ fieldFilter: { field: { fieldPath: "externalId" }, op: "EQUAL", value: { stringValue: externalId } } }],
         idToken,
@@ -503,7 +527,12 @@ function buildFeedUrl(source, slug) {
 }
 
 // POST to a collection → creates a document with an auto-generated ID
+// Traces of a form's steps are for looking into a run afterwards. They were kept for good (some twenty a Workday
+// application); now each carries the day the server may remove it.
+const TRACE_COLLECTIONS = new Set(["workdayTraces", "oracleTraces"]);
+const TRACE_KEEP_MS = 45 * 24 * 3600 * 1000;
 async function fsAdd(parentPath, collectionId, data, idToken) {
+  if (TRACE_COLLECTIONS.has(collectionId) && data && !data.expireAt) data = { ...data, expireAt: new Date(Date.now() + TRACE_KEEP_MS) };
   if (ON_AWS) {
     const id = awsNewId();
     const r = await awsDb("write", { ops: [{ type: "create", path: `${parentPath}/${collectionId}/${id}`, data: awsWire(data) }] }, idToken);
@@ -1202,11 +1231,11 @@ async function jobsStamp() {
  *  is no signal to go by (the document is not there yet, the rules refuse it,
  *  or the read failed): the runner then works as it did before the signal.
  *  One read serves a whole tick (three slots ask in a row). */
-let signalRead = { at: 0, v: null, epoch: -1 };
+let signalRead = { at: 0, v: null, epoch: -1, failed: false };
 async function applySignal() {
   if (signalRead.epoch === accountEpoch && Date.now() - signalRead.at < 15000) return signalRead.v;
   const epoch = accountEpoch;
-  let v = null;
+  let v = null, failed = false;
   try {
     const { idToken, uid } = await getFreshToken();
     if (ON_AWS) {
@@ -1214,7 +1243,7 @@ async function applySignal() {
       const f = d && d.exists ? awsPlain(d.data) : {};
       const val = (x) => (x === null || x === undefined ? "" : String(x));
       if (val(f.at) || val(f.n)) v = `${val(f.at)}|${val(f.n)}`;
-      signalRead = { at: Date.now(), v, epoch };
+      signalRead = { at: Date.now(), v, epoch, failed: false };
       return v;
     }
     const r = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/users/${uid}/syncState/applySignal`, { headers: { Authorization: `Bearer ${idToken}` } });
@@ -1223,8 +1252,14 @@ async function applySignal() {
       const val = (x) => (x ? String(x.timestampValue ?? x.integerValue ?? x.doubleValue ?? x.stringValue ?? "") : "");
       if (val(f.at) || val(f.n)) v = `${val(f.at)}|${val(f.n)}`;
     }
-  } catch (_) { /* no signal this time */ }
-  signalRead = { at: Date.now(), v, epoch };
+  } catch (_) {
+    // The server could not be asked (it is away, or the sign-in could not be renewed). That is not "there is no
+    // signal": the last one read stands, and `failed` says nothing new is known. (Until 1.12.202 it counted as
+    // no signal: two more reads, then the whole queue, from every browser the moment the server was back.)
+    failed = true;
+    if (signalRead.epoch === epoch) v = signalRead.v;
+  }
+  signalRead = { at: Date.now(), v, epoch, failed };
   return v;
 }
 
@@ -1241,22 +1276,28 @@ async function refreshQueue() {
   const epoch = accountEpoch;
   const age = Date.now() - autoQueue.at;
   const signal = await applySignal();
+  // The server could not be asked: nothing is known to have changed, and the queue's own request would fail too.
+  // The queue in hand is used until the server answers (or it is over half an hour old, when one try is made).
+  if (signalRead.failed && autoQueue.at && age < 2 * AUTO_SIGNAL_IDLE_MS) return;
+  // "15 minutes" is 13 to 17, set when the queue was fetched: browsers that fetched together (the server came
+  // back, a new version went out) do not all come again in the same second.
+  const idle = (ms) => ms * (autoQueue.jit || 1);
   let stamp = "", why = "";
   if (signal !== null) {
     if (!autoQueue.at) why = "no queue yet";
     else if (signal !== autoQueue.signal) why = `apply signal ${signal}`;
-    else if (age > AUTO_SIGNAL_IDLE_MS) why = "apply signal quiet for 15 minutes";
+    else if (age > idle(AUTO_SIGNAL_IDLE_MS)) why = "apply signal quiet for 15 minutes";
   } else {
     stamp = await jobsStamp();
     if (!autoQueue.at) why = "no queue yet";
     else if (stamp && stamp !== autoQueue.stamp) why = "the job list changed (no apply signal)";
-    else if (age > AUTO_IDLE_MS) why = "15 minutes old (no apply signal)";
+    else if (age > idle(AUTO_IDLE_MS)) why = "15 minutes old (no apply signal)";
   }
   if (!why || epoch !== accountEpoch) return;
   const r = await callFunction("getAutoApplyQueue", {});
   if (epoch !== accountEpoch) return; // another account's queue by now
   // The signal and stamp as read BEFORE the fetch: one that moved meanwhile fetches again.
-  autoQueue = { at: Date.now(), list: r.queue || [], answersUpdatedAt: Number(r.answersUpdatedAt) || 0, signal: signal ?? autoQueue.signal, stamp: stamp || autoQueue.stamp };
+  autoQueue = { at: Date.now(), list: r.queue || [], answersUpdatedAt: Number(r.answersUpdatedAt) || 0, signal: signal ?? autoQueue.signal, stamp: stamp || autoQueue.stamp, jit: 0.87 + Math.random() * 0.26 };
   queueLoaded = true;
   await chrome.storage.local.set({ [QUEUE_KEY]: autoQueue }).catch(() => {});
   console.log(`[JobWatch] queue fetched (${why}): ${autoQueue.list.length} job(s)`);
@@ -1343,9 +1384,10 @@ self.addEventListener("pushsubscriptionchange", (event) => { event.waitUntil(ext
 async function signalWatch() {
   if (signalWatching) return;
   signalWatching = true;
+  let fails = 0; // reads in a row the server did not answer: each waits twice as long as the last, a minute at most
   try {
     for (;;) {
-      await new Promise((r) => setTimeout(r, pushOk ? SIGNAL_WATCH_PUSHED_MS : SIGNAL_WATCH_MS));
+      await new Promise((r) => setTimeout(r, (pushOk ? SIGNAL_WATCH_PUSHED_MS : SIGNAL_WATCH_MS) + (fails ? Math.min(60000, 1000 * 2 ** Math.min(fails, 6)) : 0)));
       const st = await autoState();
       if (!st.on) break;
       if ((st.pausedUntil && Date.now() < st.pausedUntil) || st.running.length >= AUTO_MAX_RUNNING || autoBusy) continue;
@@ -1353,6 +1395,8 @@ async function signalWatch() {
       if (!autoQueue.at) continue; // no queue yet: the tick fetches it
       signalRead.at = 0; // a fresh read, not the tick's 15-second copy
       const v = await applySignal();
+      if (signalRead.failed) { fails++; continue; } // the server did not answer: nothing to act on, and it is asked less often
+      fails = 0;
       if (v === null || v === autoQueue.signal) continue;
       // The net caught a move: had a push come, the queue would hold this signal already. Pushes are not to be
       // trusted until the next one arrives, so the read goes back to every second.
@@ -2287,6 +2331,10 @@ async function readWorkday() {
   try {
     const { [WD_PAUSE_KEY]: pauseUntil = 0 } = await chrome.storage.local.get(WD_PAUSE_KEY);
     if (Date.now() < pauseUntil) return;
+    // The server gives the plan to the owner's browser only; every other account's browser asked each minute and
+    // was told "nothing".
+    const { jwUid } = await getStoredAuth();
+    if (jwUid && jwUid !== ADMIN_UID) return;
     const plan = await callFunction("workdayReader", { action: "plan", roundMs: WD_ROUND_MIN * 60000 });
     const list = Array.isArray(plan?.tenants) ? plan.tenants : [];
     let i = 0, stop = false, read = 0, found = 0, failed = 0;
@@ -4499,9 +4547,18 @@ async function orcBatch(n) {
     chrome.alarms.create("jwOrcTick", { periodInMinutes: 1 });
   }).then(() => orcTick());
 }
+const ORC_CTL_OTHERS_MS = 30 * 60 * 1000;
 async function orcControl() {
   try {
     const { idToken, uid } = await getFreshToken();
+    // The owner's tools write here, to the owner's account. Another account's browser has nothing to read each
+    // minute: it looks, and says which version it runs, every half hour (it was a read and a write a minute from
+    // every browser). A test batch in hand keeps the minute.
+    if (uid !== ADMIN_UID && !(await orcState()).on) {
+      const { jwOrcCtlAt = 0 } = await chrome.storage.local.get("jwOrcCtlAt");
+      if (Date.now() - jwOrcCtlAt < ORC_CTL_OTHERS_MS) return;
+      await chrome.storage.local.set({ jwOrcCtlAt: Date.now() });
+    }
     const path = `users/${uid}/settings/orcControl`;
     const ctl = await fsGet(path, idToken);
     const { jwOrcCtlDone } = await chrome.storage.local.get("jwOrcCtlDone");
