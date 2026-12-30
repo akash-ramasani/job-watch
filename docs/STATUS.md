@@ -1,8 +1,49 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-29 (the pipeline reads sooner; the code base read for scale). Read this first in a new session.
+Last updated 2026-12-30 (the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
 
 ## Where things stand
+
+- **The 30-day rule now skips only postings that score under 60 (Dec 30, deployed).** Medallion updated all nine
+  of its Greenhouse postings at 21:02-21:08 UTC; its "Senior/Staff Software Engineer, Infrastructure" (94, first
+  published Feb 5) and "Senior Software Engineer" (75, first published Nov 24, 2025) were listed as new and left out
+  of the queue as old postings. Owner: "change it score above 60". `STALE_OK_SCORE` (60) in
+  `functions/lib/apply/autoApply.cjs`: a posting first published over 30 days ago is queued when its score is 60 or
+  more, and is never marked fresh (it does not go ahead of new jobs). At the change, 5 listed postings were let in
+  (Medallion's two, SageSure's two, Tomorrow.io's Senior DevOps Engineer); the backlog may add more.
+  Test: `functions/test/repost20261209.test.cjs`.
+- **A job in Europe was kept as "Albany, NY" and its form opened four times (Dec 29); the fix is written and
+  tested, NOT deployed.** It is in the working tree, uncommitted, waiting for the owner's word to push (the owner
+  asked why it happened, not for a change). Until it is pushed the old rules run: the job is still saved and
+  listed and the nightly re-check will not remove it. Its application record was closed from the app at 16:34
+  UTC (no reason written, so not by the sweep), so the form is not opened again. After the push, the 03:00
+  Pacific re-check removes the job and its score; take this paragraph out then. Ruby Labs' "Senior
+  Backend Engineer" (Ashby) listed 25 countries, none the US, as addresses and as the location text alike. "Malta"
+  was read as Malta, NY (a town the place index knows), which stopped the list from counting as abroad, and
+  "Georgia" passed as the state; a US place in the text outranked the board's own countries. Found 09:09 UTC,
+  scored 87, opened 09:12 to 09:58 UTC; each try stopped at a required question the profile has no answer for, so
+  nothing was sent. The Dec 15 fix for the same company's earlier list named "Georgia" alone.
+  *Two rules in the fix, each enough alone.* (1) The board's countries: when a board gives countries and none is the US,
+  a piece of the location text that is one of them by name is that country; if nothing US is left, the job is
+  abroad (`withoutBoardCountries` in `functions/lib/jobPlace.cjs`; codes GE, MT, SM count for boards that give
+  codes). This reading is only made for a job the whole text put in the US, so it can take a job out and never
+  let one in. (2) The text: Georgia, Malta and San Marino (the three country names that read as a US place when
+  every country's name was tried alone) are the country when two or more other countries stand beside them, and
+  one such name no longer counts as a US state beside another (`COUNTRY_NAMESAKE_RE` in
+  `functions/lib/resumeLocation.cjs`). "Malta, NY", "Atlanta, Georgia", "Georgia" alone and "Georgia; Florida; …"
+  read as before.
+  *The nightly re-check closes what it removes (same fix).* A job `recheckJobPlaces` removes as abroad has its unsent
+  applications dismissed ("the job is outside the United States"); the retry sweep reads the posting, not the
+  job's place, and could have opened such a form again. Submitted ones stay.
+  *Checked:* all 9,428 saved jobs read with the old and the new rules: one changes, this job. It was also the only
+  saved job whose board countries leave out the US, and the only in-US job whose location names a country or a
+  region abroad without a US place. Tests: `functions/test/placeBoardCountries20261229.test.cjs`,
+  `server/test/place-recheck.test.mjs` (the re-check against the in-process database).
+  *Seen and not changed (no saved job is affected):* "Remote" beside a region or small country the lists do not
+  hold is read as a US remote job when the board gives no country and the description does not say: "Remote -
+  EU", "Remote - CET", "Remote - Nordics", "Remote - DACH", "Remote - Balkans", "Remote, North Macedonia",
+  "Remote - Monaco", "Remote - Bermuda". The lists are `NON_US_LOCATION_RE` and `NON_US_REMOTE_RE` in
+  `functions/index.js`.
 
 - **Workday outside working hours is read at 16 a minute again (Dec 29, 13:20 UTC); 9 brought refusals.** Ten
   companies answered the browser 429 between 10:21 and 13:01 UTC, on three of Workday's data centres. Every one
@@ -11,9 +52,14 @@ Last updated 2026-12-29 (the pipeline reads sooner; the code base read for scale
   in a round (12:42, 13:01) pushed a quarter of them past an hour, which brought the next refusals. 16 a minute
   is what ran at every hour for weeks with none (a 29-minute turn). `WD_RATE_OTHER` in
   `functions/lib/syncPipeline.cjs`, where the history is written down.
-  *The day's rate of 34 has not run yet.* The refusals set the server's one-day rest (16 at most until Dec 30
-  13:01 UTC, `syncState/workday.slowUntil`), so Dec 29 is read at 16 all day, as before today. 34 starts on
-  Dec 30 at 06:00 Pacific unless the rest is cleared sooner (an owner's call: it is another site's refusals).
+  *The day's rate of 34 has not run yet.* The refusals set the server's one-day rest (16 at most,
+  `syncState/workday.slowUntil`), so Dec 29 is read at 16 all day, as before today.
+  *One more refused round at 16 a minute, 15:57 UTC:* 2 companies answered 429, 11 of the round's 16 were read
+  (`slowWhy`). That moved the end of the rest to Dec 30 15:57 UTC (07:57 Pacific), so 34 starts then and not at
+  06:00, unless the rest is cleared sooner (an owner's call: it is another site's refusals). Not yet looked
+  into: which two companies, and how long each had gone unread.
+  *Extension 1.12.202 has sent real applications* (seen 17:25 UTC): Ashby, Greenhouse, Lever and Workday, all
+  recorded as submitted between 13:41 and 17:12 UTC.
 
 - **The whole code base read for scale (Dec 29, at the owner's request); the first round is fixed.** Six
   read-throughs (extension, site, AWS, request paths, scheduled work, the data layer) against the day's numbers:
@@ -908,8 +954,8 @@ your current location" is Yes for a citizen of another country, No for a U.S. ci
 3. **"At least 5 years in this field"** (Pronto went out No; General Motors' similar question went out Yes). Should
    "in this field" count the whole career?
 4. **Red Hat: "work authorization outside your current location?"** went out Yes (true for India). Confirm.
-5. **30-day rule** (`STALE_MS` in `functions/lib/apply/autoApply.cjs`): keep it, or allow a newly added company's
-   older but still-open postings (Glean's Founding Forward Deployed Engineer, first published January)?
+5. **30-day rule**: answered Dec 30, a posting scoring 60 or more is applied to whatever its age (see "Where
+   things stand").
 6. **Apply-signal reads in Edge**: keep reading every second (about 75,000 reads a day, about $1-2 a month), read
    every 3 seconds, or run the extension in Chrome so push takes over.
 7. **AWS move** (`docs/aws-migration-plan.md` section 13; the setup is `docs/aws-setup-plan.md`): settled Dec 27:
@@ -966,6 +1012,27 @@ your current location" is Yes for a citizen of another country, No for a U.S. ci
 - **Outcome tracking** (proposed, not started): match replies in Gmail (rejections, interviews) to applications and
   show reply rates on the Dashboard.
 - **Nightly audit in the cloud** (proposed): it only runs when the Mac is awake at 3 AM.
+- **Store titles classed as software** (found Dec 30 while counting every feed's roles for the owner's report):
+  `functions/lib/jobFamilies.cjs` puts grocery "Front End Entry Level" (Albertsons, about 780 postings) and "Mobile
+  Dog Groomer" under software, so production may score them. The report excluded titles like these unless the title
+  also has a tech word; the same rule belongs in `jobFamilies`. Not changed in production.
+- **Every Rippling feed fails on the server** (25 of 25, `HTTP 403`, a bot check, since Dec 18; the same boards
+  answer from the owner's Mac). Their postings are not synced. Reading Rippling through the browser (as Workday is)
+  would be the way; not built.
+- **65 feeds added Dec 30 from boston-is-hiring.pages.dev** (the owner asked; `addedBy: "boston-is-hiring"`): 213
+  companies listed there; 103 were feeds already (2 of them archived); 45 have no board found: most run their own careers sites JobWatch has no reader for (Amazon,
+  Apple, Google, IBM, Meta, MIT, MathWorks, Takeda, Sanofi, GE Vernova and others). Six of the new ones are Rippling
+  boards (see above). Workday boards of Moderna, Novartis, Takeda, Liberty Mutual, iRobot, Vertex, Mass General
+  Brigham, DraftKings were not looked for (Workday was being read from the Mac at the time).
+- **Place rules leave out a few US postings** (found Dec 30 by recounting every Ashby, Lever and Greenhouse board):
+  `abroadFromDescription` reads "New England based projects" as England (Apex Companies' remote Water/Wastewater
+  Project Manager, "candidates must be located in the US"); "Manchester" on an Ashby board whose address country is
+  the United States is read as the UK (SonderMind); a Greenhouse posting with no location at all is `not-us-text`
+  even when its title names a US place (Axsome, "Fort Worth S, TX"). Not changed in production.
+- **Workday rest extended by the Dec 30 overnight count** (read from the Mac, not the server): a burst of NVIDIA job
+  pages at 09:14 UTC was refused, the owner's browser round in the same second was refused too, and `slowUntil` moved to
+  Dec 31 09:14 UTC (16 companies a minute until then). Not cleared; the owner's call. Reads of other sites' boards for
+  a report go one request at a time per job system and stop at the first refusal.
 
 ## Standing rules (from the owner)
 

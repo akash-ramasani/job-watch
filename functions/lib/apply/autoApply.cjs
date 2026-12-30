@@ -126,8 +126,11 @@ function resumeFileName(fullName, jobTitle) {
 const FRESH_MS = 2 * 60 * 60 * 1000;
 // A posting first published longer ago than this is not applied to, whatever its date on the list says: a company
 // editing its board (Verkada, 349 postings in one second, 2026-12-09) makes every posting look new, and the runner
-// applied to roles open 20 to 1,125 days. The owner's choice (A): skip them.
+// applied to roles open 20 to 1,125 days. The owner's choice (A): skip them. Since 2026-12-30 only a posting that
+// scores under STALE_OK_SCORE is skipped for its age (Medallion re-listed a 94 first published 11 months before and
+// it was left out; owner: "change it score above 60").
 const STALE_MS = 30 * 24 * 60 * 60 * 1000;
+const STALE_OK_SCORE = 60;
 // "Fresh" (applied to first) also needs the posting itself to be new, not only new to JobWatch.
 const FRESH_PUBLISHED_MS = 24 * 60 * 60 * 1000;
 // An attempt started this recently is still being filled.
@@ -421,7 +424,7 @@ async function buildQueue(db, uid, { adminUid, limit = 2000, locationOk = null, 
     // edit), else the board's date, or when JobWatch first saw it if that is earlier.
     const ms = msOf;
     const published = ms(j.pub);
-    if (!test && published > 0 && Date.now() - published > STALE_MS) return no(`first published ${Math.round((Date.now() - published) / 864e5)} days ago (an old posting edited, not a new one)`);
+    if (!test && published > 0 && Date.now() - published > STALE_MS && !(typeof scores[j.id]?.score === "number" && scores[j.id].score >= STALE_OK_SCORE)) return no(`first published ${Math.round((Date.now() - published) / 864e5)} days ago (an old posting edited, not a new one)`);
     const postedAt = Math.min(...[published, ms(j.sourceUpdatedTs), ms(j.firstSeenAt)].filter((t) => t > 0)) || 0;
     const score = typeof scores[j.id]?.score === "number" ? scores[j.id].score : -1;
     // Fresh: JobWatch first saw it within FRESH_MS. These go first (2026-11-11:
