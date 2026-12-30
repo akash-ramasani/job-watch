@@ -9,8 +9,9 @@ Last updated 2026-12-30 (the 30-day rule lets postings scoring 60+ through; the 
   published Feb 5) and "Senior Software Engineer" (75, first published Nov 24, 2025) were listed as new and left out
   of the queue as old postings. Owner: "change it score above 60". `STALE_OK_SCORE` (60) in
   `functions/lib/apply/autoApply.cjs`: a posting first published over 30 days ago is queued when its score is 60 or
-  more, and is never marked fresh (it does not go ahead of new jobs). At the change, 5 listed postings were let in
-  (Medallion's two, SageSure's two, Tomorrow.io's Senior DevOps Engineer); the backlog may add more.
+  more, and is never marked fresh (it does not go ahead of new jobs). Live 21:24 UTC; the first queue after it had
+  38 jobs (2 before), the backlog's older matches among them. Medallion's two were sent at 21:22 and 21:23 UTC,
+  from tries started at 21:21, before the change was live (not by the queue).
   Test: `functions/test/repost20261209.test.cjs`.
 - **A job in Europe was kept as "Albany, NY" and its form opened four times (Dec 29); the fix is written and
   tested, NOT deployed.** It is in the working tree, uncommitted, waiting for the owner's word to push (the owner
