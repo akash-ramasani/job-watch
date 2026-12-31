@@ -100,12 +100,27 @@
     return false;
   }
 
+  /** The choice an Ashby search box holds ("Where are you located?", "How did you hear about us?"). Ashby keeps the
+   *  chosen suggestion as the box's text and empties the box when it loses focus with nothing chosen, so a box with
+   *  text that is closed or not being typed in holds the choice. Any other picker's search box holds typing, not the
+   *  choice. Bland, 2026-12-30: the location was filled right, the check before Submit read it as empty, and the
+   *  repair cleared the box to search again and never got it back. */
+  function ashbyPick(el) {
+    if (!el || el.tagName !== "INPUT" || (el.getAttribute("role") !== "combobox" && !el.hasAttribute("aria-autocomplete"))) return "";
+    const ashby = (el.classList && el.classList.contains("ashby-application-form-input-autocomplete"))
+      || (/(^|\.)ashbyhq\.com$/i.test(String(window.location?.hostname || "")) && !!el.closest("[data-field-path]"));
+    if (!ashby) return "";
+    if (el.getAttribute("aria-expanded") === "true" && document.activeElement === el) return "";
+    return String(el.value || "").trim();
+  }
+
   function filledOf(block) {
     for (const el of block.querySelectorAll("input, select, textarea")) {
       if (el.type === "hidden" || el.type === "file" || el.type === "submit" || el.type === "button") continue;
       if ((el.type === "radio" || el.type === "checkbox") && el.checked) return true;
       if (el.tagName === "SELECT" && el.value && !PLACEHOLDER.test(el.options[el.selectedIndex]?.textContent || "")) return true;
       if (!["radio", "checkbox"].includes(el.type) && el.tagName !== "SELECT" && el.getAttribute("role") !== "combobox" && el.value?.trim()) return true;
+      if (ashbyPick(el)) return true;
     }
     // Custom pickers show the chosen value next to the box.
     if (block.querySelector("[class*=single-value i], [class*=singleValue], [class*=multi-value i], [class*=multiValue], [data-automation-id=selectedItem], [aria-selected=true][role=option]")) return true;
@@ -161,6 +176,8 @@
     if (!box) return "";
     // What was typed and found nothing: the AI is told, so it narrows or picks the closest option instead of
     // typing the same thing every round (InterSystems' Discipline had no "Computer Science", 2026-12-08).
+    // An Ashby box holding its choice is not a missed search: clearing it lost Bland's location (2026-12-30).
+    if (ashbyPick(box)) return "";
     const missed = box.tagName === "INPUT" ? box.value.trim() : "";
     if (missed) setNative(box, "");
     box.focus();
@@ -275,7 +292,8 @@
       if (["hidden", "file", "submit", "button", "password"].includes(el.type)) continue;
       if (el.type === "radio" || el.type === "checkbox") { if (el.checked) out.push(labelOf(el)); continue; }
       if (el.tagName === "SELECT") { const t = el.options[el.selectedIndex]?.textContent?.trim() || ""; if (el.value && !PLACEHOLDER.test(t)) out.push(t); continue; }
-      // A picker's search box holds typing, not the choice.
+      // A picker's search box holds typing, not the choice (Ashby's holds the choice: ashbyPick).
+      if (ashbyPick(el)) { out.push(ashbyPick(el)); continue; }
       if (el.getAttribute("role") === "combobox" || el.closest("[class*=select__] , [class*=Select]")) continue;
       if (el.value?.trim()) out.push(el.value.trim());
     }
@@ -326,7 +344,8 @@
         continue;
       }
       if (el.tagName === "SELECT") { const t = el.options[el.selectedIndex]?.textContent?.trim() || ""; if (el.value && !PLACEHOLDER.test(t)) vals.push(t); continue; }
-      // A picker's search box holds typing, not the choice.
+      // A picker's search box holds typing, not the choice (Ashby's holds the choice: ashbyPick).
+      if (ashbyPick(el)) { vals.push(ashbyPick(el)); continue; }
       if (el.getAttribute("role") === "combobox" || el.closest("[class*=select__] , [class*=Select]")) continue;
       if (el.value?.trim()) vals.push(el.value.trim());
     }

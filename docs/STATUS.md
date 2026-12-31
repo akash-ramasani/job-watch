@@ -1,9 +1,20 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-30 (the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
+Last updated 2026-12-30 (extension 1.12.203: Ashby's chosen location is read as filled; the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
 
 ## Where things stand
 
+- **Ashby's location read as empty by the check before Submit (Bland, Dec 30); fixed in extension 1.12.203 (pushed
+  Dec 30 on the owner's "yes fix it"; runs once the extension is reloaded in Edge).** The change is in
+  `extension/lib/rescue-dom.js`. The fill picked "San Francisco, California, United States" and Ashby's box held it (the form's own
+  scan read it filled), but the review's reader (`formAnswers`/`valueIn`) skips every type-to-search box ("holds
+  typing, not the choice"), so it sent the location as empty and the review called it wrong. The repair's snapshot
+  (`openList`) then took the box's text for a search that found nothing, cleared it, and the AI's click on the right
+  option did not hold across its next snapshot, which cleared it again; it gave up and the owner chose it by hand. Fix:
+  `ashbyPick`: on Ashby, a search box with text that is not open and being typed in holds the choice (Ashby empties
+  the box on leaving it with nothing chosen); the review, `valueOf`, the filled check and `openList` read it so. Other
+  sites' pickers are unchanged. Checked in a page built like Bland's form (jsdom): the old code reads "", the new
+  reads the location and leaves it in the box. Seen on 2 of 1,340 Ashby applications (Blank Metal Dec 8, Bland).
 - **The 30-day rule now skips only postings that score under 60 (Dec 30, deployed).** Medallion updated all nine
   of its Greenhouse postings at 21:02-21:08 UTC; its "Senior/Staff Software Engineer, Infrastructure" (94, first
   published Feb 5) and "Senior Software Engineer" (75, first published Nov 24, 2025) were listed as new and left out
