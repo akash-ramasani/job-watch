@@ -62,8 +62,22 @@ export interface MatchReport {
   capNote?: string | null;
   removedBullets?: LeftOutBullet[];
   trimmedBullets?: LeftOutBullet[];
-  /** Points of the user's resume put back verbatim. */
+  /** Points of the user's resume put back verbatim (resumes before version 4). */
   restoredPoints?: { text?: string; source?: string }[];
+  /** What the resume prompt reported beside the resume (version 4). */
+  ats?: {
+    matchPercent?: number | null;
+    justification?: string;
+    gaps?: string[];
+    missingSkills?: string[];
+    missingKeywords?: string[];
+    applicationNotices?: string[];
+    coverLetterRequired?: boolean;
+  } | null;
+  /** Lines on the sent resume the prompt marked illustrative. */
+  illustrativeClaims?: string[];
+  /** The prompt's separate illustrative draft: what needs verification. */
+  reviewDraft?: string;
   location?: { display?: string; jobLocation?: string | null; [field: string]: unknown } | null;
   [field: string]: unknown;
 }

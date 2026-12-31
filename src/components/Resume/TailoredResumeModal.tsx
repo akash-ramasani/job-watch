@@ -79,7 +79,7 @@ function ResumePreview({ resume, contact }: { resume: Resume; contact?: ResumeCo
     <div className="font-serif text-[12px] leading-snug text-gray-800">
       <p className="text-center text-lg font-bold text-gray-900">{h.name}</p>
       <p className="text-center text-[11px] text-gray-600">
-        {[h.location, h.phone, h.email, h.github && strip(h.github), h.linkedin && strip(h.linkedin)].filter(Boolean).join("  |  ")}
+        {[h.location, h.phone, h.email, !resume.noGithub && h.github && strip(h.github), h.linkedin && strip(h.linkedin)].filter(Boolean).join("  |  ")}
       </p>
       {resume.summary && (<><H>Profile</H><p><Rich text={resume.summary} /></p></>)}
       {groups.length > 0 && (
@@ -140,6 +140,10 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
   const pct = report?.coveragePct ?? null;
   const t = tone(pct);
   const leftOut = [...(report?.removedBullets || []), ...(report?.trimmedBullets || [])];
+  // What the resume prompt reported beside the resume (resumes from version 4).
+  const ats = report?.ats || null;
+  const notices = ats?.applicationNotices || [];
+  const illustrative = report?.illustrativeClaims || [];
 
   return (
     // Plain content at the top of the dialog, not a tinted box of its own (nothing inside a card draws another card):
@@ -167,6 +171,15 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
         <p className={cn(report?.capNote ? "mt-1" : "mt-4", "text-sm text-gray-500")}>
           Not on your resume: <span className="text-gray-900">{listPhrase(gaps)}</span>.
         </p>
+      )}
+      {(notices.length > 0 || ats?.coverLetterRequired) && (
+        <div className="mt-4 text-sm">
+          <h4 className={groupTitleCls}>The job description asks</h4>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-900">
+            {notices.map((n, i) => <li key={i}>{n}</li>)}
+            {ats?.coverLetterRequired && <li>A cover letter is required.</li>}
+          </ul>
+        </div>
       )}
       <ActionButton
         variant="link"
@@ -198,6 +211,30 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
               );
             })}
           </ul>
+          {ats && (ats.matchPercent != null || ats.justification) && (
+            <div>
+              <h4 className={groupTitleCls}>ATS match{ats.matchPercent != null ? `: ${ats.matchPercent}%` : ""}</h4>
+              {ats.justification && <p className="mt-0.5 text-gray-500">{ats.justification}</p>}
+              {(ats.missingKeywords || []).length > 0 && <p className="mt-1 text-gray-500">Missing keywords: <span className="text-gray-900">{listPhrase(ats.missingKeywords || [])}</span>.</p>}
+              {(ats.missingSkills || []).length > 0 && <p className="mt-1 text-gray-500">Missing skills: <span className="text-gray-900">{listPhrase(ats.missingSkills || [])}</span>.</p>}
+              {(ats.gaps || []).length > 0 && (
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-500">{(ats.gaps || []).map((g, i) => <li key={i}>{g}</li>)}</ul>
+              )}
+            </div>
+          )}
+          {illustrative.length > 0 && (
+            <div>
+              <h4 className={groupTitleCls}>Illustrative, check before an interview ({illustrative.length})</h4>
+              <p className="mt-0.5 text-gray-500">These lines are on the resume that is sent, with examples your Profile doesn&apos;t give.</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-900">{illustrative.map((c, i) => <li key={i}>{c.replace(/\*\*/g, "")}</li>)}</ul>
+            </div>
+          )}
+          {report?.reviewDraft && (
+            <div>
+              <h4 className={groupTitleCls}>Review draft</h4>
+              <p className="mt-0.5 whitespace-pre-line text-gray-500">{report.reviewDraft}</p>
+            </div>
+          )}
           {report?.location && (
             <div>
               <h4 className={groupTitleCls}>City on this resume</h4>

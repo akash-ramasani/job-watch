@@ -166,7 +166,8 @@ export function buildResumeLatex(resume, contact = {}) {
     h.email ? hrefUnderline(`mailto:${h.email}`, h.email) : null,
   ].filter(Boolean).join(SEP);
   const line2 = [
-    h.github ? hrefUnderline(h.github, stripUrlScheme(h.github)) : null,
+    // A tailored resume says noGithub (its prompt: "Remove GitHub links unless explicitly requested").
+    h.github && !resume?.noGithub ? hrefUnderline(h.github, stripUrlScheme(h.github)) : null,
     h.linkedin ? hrefUnderline(h.linkedin, stripUrlScheme(h.linkedin)) : null,
   ].filter(Boolean).join(SEP);
   const contactLines = [line1, line2].filter(Boolean);

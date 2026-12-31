@@ -80,8 +80,8 @@ const JW_PUSH_VAPID_PRIVATE = defineSecret("JW_PUSH_VAPID_PRIVATE");
 // OPENAI_* names are the older ones, still read).
 const FAST_MODEL = process.env.FAST_MODEL || process.env.OPENAI_FAST_MODEL || "claude-haiku-5-5";
 const CHAT_MODEL = process.env.CHAT_MODEL || process.env.OPENAI_CHAT_MODEL || "claude-haiku-5-5";
-// Tailored resumes run on every auto-applied job: Haiku 5.5 writes them (cost, 2026-11-10), and its
-// draft-then-verify pair caches the profile part.
+// Tailored resumes run on every auto-applied job: Haiku 5.5 writes them (cost, 2026-11-10), one call per resume
+// with the prompt and the account's details as its cached part.
 const RESUME_MODEL = process.env.RESUME_MODEL || "claude-haiku-5-5";
 const ASSISTANT_HISTORY_TURNS = 30; // messages of conversation the model sees
 const ASSISTANT_MESSAGE_MAX_CHARS = 6000;
@@ -5368,40 +5368,203 @@ Rules:
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * 📄 TAILORED RESUME: rewrite the user's real experience for one job.
+ * 📄 TAILORED RESUME: one resume written for one job.
  *
- * The model never produces employers, titles, dates or locations. It returns
- * bullets per role *index* and the server rebuilds every role from the saved
- * profile, so the header of each role is exactly what the user entered.
- * Skills are filtered to ones present somewhere in the profile, and a second
- * model pass removes any bullet whose claims the profile doesn't support —
- * those are listed in the match report instead of silently kept.
+ * The prompt is the owner's (RESUME_PROMPT, word for word, Dec 30: "repalce current prompt"); its "MY BASIC DETAILS"
+ * are filled from each account's own Personal Information and Profile, and the job description from the job. The
+ * model returns the resume as JSON (RESUME_FORMAT): it never writes employers, titles, dates, locations, education or
+ * the contact line, which the server takes from the Profile as entered. What it writes is sent as written: the owner
+ * chose that over checking each line against the Profile (Dec 30), so the audits of version 3 (a line the Profile
+ * does not support was cut, every point of the user's own resume was put back) no longer run. Lines it says are
+ * illustrative, its review draft and its ATS analysis go in the match report for the site.
  * Results are cached at users/{uid}/tailoredResumes/{jobId} until the profile
  * changes or the user asks to regenerate.
  * ═══════════════════════════════════════════════════════════════════════════
  */
-const TAILORED_RESUME_VERSION = 3; // 3: every point of the user's own resume is kept (rewritten, never dropped)
+const TAILORED_RESUME_VERSION = 4; // 4: the owner's prompt, sent as written (3: every point of the user's own resume kept)
+
+// The owner's resume prompt, word for word (Dec 30, 2026). "MY BASIC DETAILS" and "JOB DESCRIPTION" are appended per
+// account and per job (resumeBasicDetails); nothing here names a person.
+const RESUME_PROMPT = `Act as an expert resume writer, senior technical recruiter, ATS
+optimization specialist and hiring manager.
+
+I will provide a job description and my basic employment details.
+Your responsibility is to create a highly tailored resume that
+positions me as a stronger candidate than the minimum requirements.
+
+Follow these instructions strictly.
+
+1. JOB DESCRIPTION ANALYSIS
+
+- Analyze every required and preferred qualification.
+- Identify technical skills, tools, frameworks, responsibilities,
+  industry terminology and ATS keywords.
+- Identify what the hiring manager is actually looking for.
+- Identify opportunities to demonstrate senior-level ownership,
+  architectural decisions and technical leadership.
+- Aim for maximum alignment with the job description.
+
+2. PROFESSIONAL SUMMARY
+
+- Write a powerful, concise, 2–3 line professional summary.
+- Calculate experience using my employment dates.
+- Highlight relevant expertise, business impact and technical depth.
+- Position me above the minimum experience requirements where supported.
+
+3. PROFESSIONAL EXPERIENCE
+
+- Completely rewrite the experience to align with the target role.
+- Do not simply paraphrase the job description.
+- Make responsibilities specific to each employer's industry,
+  business environment and engineering challenges.
+- Include 5–6 strong bullet points for my current position and
+  4–5 for previous positions.
+- Demonstrate architecture, implementation, optimization, automation,
+  scalability, troubleshooting and production ownership.
+- Include cross-functional collaboration, mentoring, documentation
+  and stakeholder management where relevant.
+- Distribute the required technologies naturally across experience.
+- Make every bullet technically credible and interview-defensible.
+
+4. QUANTIFIABLE ACHIEVEMENTS
+
+- Prioritize measurable achievements involving performance,
+  processing time, cost savings, reliability, data volume,
+  automation and operational efficiency.
+- Use available verified metrics wherever possible.
+- If metrics or responsibilities are missing, provide realistic
+  illustrative examples in a separately labeled review draft.
+- Ensure numerical improvements are mathematically consistent.
+- Avoid exaggerated or repetitive statistics.
+
+5. TECHNICAL SKILLS
+
+- Include all relevant and supported technologies from the JD.
+- Organize skills into meaningful technical categories.
+- Ensure important skills are demonstrated in professional experience
+  or relevant projects wherever possible.
+- Remove unrelated technologies and unnecessary keyword stuffing.
+- Identify any missing skills separately.
+
+6. PROJECTS
+
+- Include projects directly relevant to the target position.
+- Prioritize technically sophisticated projects demonstrating
+  practical implementation and measurable results.
+- If necessary, create a working technical portfolio project
+  using synthetic data and tested, reproducible measurements.
+- Clearly distinguish proposed designs from completed work.
+
+7. FORMATTING AND DESIGN
+
+- Create a professional, premium, ATS-friendly resume.
+- Prefer one full page with balanced spacing.
+- Use a clean, single-column layout.
+- Use professional typography and subtle section dividers.
+- Bold important technologies and measurable achievements selectively.
+- Avoid photographs, icons, graphics, progress bars and complex tables.
+- Use consistent dates, alignment and formatting.
+- Avoid unnecessary buzzwords, repetitive action verbs and generic
+  AI-generated language.
+- Remove GitHub links unless explicitly requested.
+- Keep my education unchanged.
+- Keep my personal location separate from my employment location.
+- Use Remote for my current work location when specified.
+
+8. FINAL REVIEW
+
+Before delivering, evaluate the resume as a skeptical hiring manager.
+
+- Check every requirement against the resume.
+- Identify missing keywords and experience gaps.
+- Improve weak or generic bullet points.
+- Check technical credibility and chronological consistency.
+- Verify spelling, grammar and numerical calculations.
+- Compile the LaTeX and visually inspect the PDF.
+- Ensure there are no overlapping elements, unnecessary empty spaces
+  or formatting issues.
+- Provide an estimated JD match percentage with a brief justification.
+- Distinguish demonstrated qualifications from illustrative claims.
+
+9. DELIVERABLES
+
+Provide the following directly without asking follow-up questions.
+
+- Final resume PDF.
+- Complete, editable, compilable LaTeX (.tex) source file.
+- Tailored cover letter in PDF and LaTeX if required by the employer.
+- Separate illustrative draft if information needs verification.
+- Short ATS match analysis and remaining gaps.
+- Highlight any sponsorship restrictions or mandatory application
+  requirements mentioned in the job description.
+
+Do not give me a lengthy explanation. Focus on delivering the files.`;
+
+/** A role still held: no end date, or one that says so. */
+function isCurrentRole(r) {
+  return !String(r?.endDate || "").trim() || /present|current|now/i.test(String(r.endDate));
+}
+
+/**
+ * The prompt's "MY BASIC DETAILS", filled from the account (name, phone, email), the resume's city and the Profile
+ * (education, each role's company, title, dates and location), as entered. A field the account leaves blank is left
+ * out (blank means none); every role is listed, the ones still held under CURRENT EMPLOYMENT.
+ */
+function resumeBasicDetails({ contact = {}, location = "", roles = [], education = [] }) {
+  const line = (label, v) => (String(v || "").trim() ? `${label} — ${String(v).trim()}` : null);
+  const block = (lines) => lines.filter(Boolean).join("\n");
+  const roleBlock = (r) => block([
+    line("Company", r.company),
+    line("Designation", r.title),
+    line("Duration", [r.startDate, isCurrentRole(r) ? "Present" : r.endDate].map((s) => String(s || "").trim()).filter(Boolean).join(" – ")),
+    line("Location", r.location),
+  ]);
+  const current = roles.filter(isCurrentRole);
+  const previous = roles.filter((r) => !isCurrentRole(r));
+  const parts = ["MY BASIC DETAILS", block([line("Name", contact.name), line("Phone", contact.phone), line("Email", contact.email), line("Location", location)])];
+  const schools = education.map((e) => block([String(e.institution || "").trim(), String(e.degree || "").trim()])).filter(Boolean);
+  if (schools.length) parts.push("EDUCATION", schools.join("\n\n"));
+  if (current.length) parts.push("CURRENT EMPLOYMENT", current.map(roleBlock).join("\n\n"));
+  if (previous.length) parts.push("PREVIOUS EMPLOYMENT", previous.map(roleBlock).join("\n\n"));
+  return parts.join("\n\n");
+}
+
+/**
+ * How the answer comes back. The prompt asks for files; here the server typesets the PDF and LaTeX from this JSON and
+ * uploads that PDF with the application, so the model's text is the resume as sent.
+ */
+function resumeFormat({ roles, currentResume }) {
+  const indexes = roles.map((r, i) => `${i} = ${[r.title, r.company].filter(Boolean).join(" at ")}`).join("; ");
+  return `HOW TO RETURN IT
+
+This runs inside an automatic job application system: there is no chat and no follow-up. The system typesets the resume into LaTeX and a PDF from your JSON and uploads that PDF with the application exactly as you write it, so write the resume as it should be sent. It prints each role's company, title, dates and location, the education and the contact line itself, exactly as given in MY BASIC DETAILS; you write everything else. Refer to roles by index: ${indexes}. Where metrics or responsibilities are missing, write your realistic illustrative example into the resume and list that line word for word in "illustrativeClaims"; that list and "reviewDraft" are the separately labeled review draft. Mark bold with **double asterisks**. A cover letter is written separately: only say whether the employer requires one. Return ONLY a JSON object of this shape:
+{
+  "summary": "the 2–3 line professional summary",
+  "skillGroups": [{ "label": "technical category", "skills": ["skill"] }],
+  "roles": [{ "index": 0, "bullets": ["bullet"] }],
+  "projects": [{ "name": "project name", "technologies": "comma-separated", "bullets": ["bullet"] }],
+  "illustrativeClaims": ["every resume line that holds an illustrative example, word for word"],
+  "reviewDraft": "the separate illustrative draft: what needs verification and why",
+  "missingSkills": ["skill the job asks for that I do not show"],
+  "missingKeywords": ["ATS keyword still missing"],
+  "matchPercent": 0,
+  "matchJustification": "one or two sentences",
+  "gaps": ["remaining gap"],
+  "applicationNotices": ["each sponsorship restriction or mandatory application requirement the job description states"],
+  "coverLetterRequired": false
+}
+
+MY CURRENT RESUME (the verified facts and metrics I have; JSON)
+${JSON.stringify(currentResume)}`;
+}
+
+/** A link to a GitHub page (the prompt: "Remove GitHub links unless explicitly requested"). */
+function isGithubLink(u) {
+  return /(^|\/\/|\.)github\.(com|io)\b/i.test(String(u || ""));
+}
 
 function normalizeSkillText(s) {
   return String(s || "").toLowerCase().replace(/[^a-z0-9+#]+/g, " ").replace(/\s+/g, " ").trim();
-}
-
-/** Everything the user has told us about themselves, as one searchable string. */
-function buildProfileCorpus(profile) {
-  const parts = [profile.summary, profile.extraExperience, profile.rawText, ...(profile.skills || []), ...(profile.certifications || [])];
-  for (const r of profile.roles || []) parts.push(r.title, r.company, r.description);
-  for (const p of profile.projects || []) parts.push(p.name, p.description, p.techStack, ...(p.technologies || []));
-  for (const e of profile.education || []) parts.push(e.degree, e.institution, e.description);
-  return normalizeSkillText(parts.filter(Boolean).join(" \n "));
-}
-
-function skillInCorpus(skill, corpus) {
-  const n = normalizeSkillText(skill);
-  if (!n) return false;
-  if (corpus.includes(n)) return true;
-  // "Node.js" vs "nodejs", "CI/CD" vs "ci cd"
-  const tight = n.replace(/ /g, "");
-  return tight.length >= 3 && corpus.replace(/ /g, "").includes(tight);
 }
 
 function parseJsonLoose(raw) {
@@ -5536,74 +5699,40 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
     const profileGroups = Array.isArray(profile.skillGroups) && profile.skillGroups.length
       ? profile.skillGroups.map((g) => ({ label: String(g.label || "Skills"), skills: (g.skills || []).map((s) => String(s)) }))
       : [{ label: "Skills", skills: (profile.skills || []).map((s) => String(s)) }];
-    // The user's own resume, point by point. Every point must survive into the
-    // tailored resume: the model rewrites them for the job, it never drops one.
     const rolePoints = roles.map((r) => splitDescriptionToBullets(r.description));
     const projectPoints = projects.map((p) => splitDescriptionToBullets(p.description));
-    const promptProfile = {
+    // The user's own resume: the verified facts and metrics the prompt's "Use available verified metrics" draws on.
+    const currentResume = {
       summary: profile.summary || "",
       skillGroups: profileGroups,
-      roles: roles.map((r, index) => ({
-        index,
-        title: r.title || "",
-        company: r.company || "",
-        location: r.location || "",
-        startDate: r.startDate || "",
-        endDate: r.endDate || "",
-        points: rolePoints[index].map((text, i) => ({ i, text })),
-      })),
-      projects: projects.map((p, index) => ({
-        index,
-        name: p.name || "",
-        technologies: p.techStack || (p.technologies || []).join(", "),
-        points: projectPoints[index].map((text, i) => ({ i, text })),
-      })),
-      education: profile.education || [],
+      roles: roles.map((r, index) => ({ index, title: r.title || "", company: r.company || "", points: rolePoints[index] })),
+      projects: projects.map((p) => ({ name: p.name || "", technologies: p.techStack || (p.technologies || []).join(", "), points: splitDescriptionToBullets(p.description) })),
       certifications: profile.certifications || [],
       extraExperience: profile.extraExperience || "",
-      resumeText: (profile.rawText || "").slice(0, 4000),
     };
+
+    // MY BASIC DETAILS: the account's name, phone and email (the same contact block the PDF prints), the resume's city.
+    const userSnap = await db.collection("users").doc(uid).get();
+    const u = userSnap.exists ? userSnap.data() : {};
+    const contact = { name: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim(), phone: u.phone || "", email: u.email || "" };
+    const resumeCity = location.displayWithZip || location.display;
 
     // This resume is being made: a second request for it waits (makeTailoredResume).
     await cacheRef.set({ makingAt: Date.now() }, { merge: true }).catch(() => {});
     const client = requireAiClient();
 
-    // The match report is the same assessment that scores the job card, so the
-    // two always agree. Reuse it when it's current; otherwise assess now, in
-    // parallel with the rewrite, and store it for the card too.
+    // The match report's figure is the same assessment that scores the job card, so the two always agree. Reuse it
+    // when it's current; otherwise assess now, in parallel with the resume, and store it for the card too.
     const fitPromise = getOrAssessFit({ uid, jobId, job, profile }).catch((err) => {
       logger.warn(`generateTailoredResume: fit assessment failed for ${jobId}: ${err?.message}`);
       return null;
     });
 
-    // ── Pass 1: tailor. Roles come back by index only. ────────────────────
-    const systemPrompt = `You are an expert technical resume writer. You tailor a candidate's REAL resume to one job description.
-
-Hard rules — violating any of them makes the output unusable:
-1. Use ONLY facts present in the candidate profile. Never add a tool, language, framework, metric, responsibility, certification or outcome that the profile does not state or clearly imply.
-1b. Each role's bullets must come ONLY from that role's own "points". Never move, reuse or blend an achievement from one role into another, and never put the same bullet under two roles.
-1c. Return bullets for EVERY role index and EVERY project index, including roles unrelated to this job (for those, bold the terms most transferable to the job). Never omit a role or a project.
-1d. NEVER DROP A POINT. Every point "i" of a role or project must be covered by a bullet, and every detail in it (each tool, technology, number, scope, responsibility and result) must still be in the rewritten bullet. Do not shorten the resume, merge points into vaguer summaries, or cut details to save space. Each bullet lists the point indexes it covers in "points"; normally one bullet per point, a long point may be split into several bullets, and two points may share a bullet only if both are kept in full.
-2. You do not write employers, titles, dates or locations. Refer to roles and projects by their "index" only.
-3. Rewrite every point for this job: reword it to foreground what the job asks for, using the job description's vocabulary where it is genuinely equivalent to the candidate's, lead with impact, and order each role's bullets so the most job-relevant come first. Keep all numbers the profile has. Do not append purpose or outcome clauses the profile doesn't state (no "…to support ML deployment" unless the profile says so). Wrap the 2-4 most job-relevant terms of each bullet in **double asterisks** for emphasis; nothing else.
-4. Skills: keep the candidate's skill groups (same labels) and every skill in them, reordered within each group so the most job-relevant come first. Never add a skill or a group the candidate doesn't have, and never remove one.
-5. If the job needs something the candidate lacks, leave it out. Do not paper over gaps.
-6. Write like a human engineer: plain, specific, no buzzword padding, no em dashes.
-7. The summary is a rephrasing of the candidate's existing summary and skills for this job. It may only name domains, technologies and responsibilities that appear in the profile; if the job's domain (e.g. "video understanding") is not in the profile, the summary must not mention it.
-8. Return ONLY a JSON object with this shape:
-{
-  "summary": "2-3 sentence professional summary for this job, only claims the profile supports, with 3-5 key terms wrapped in **double asterisks**",
-  "skillGroups": [{ "label": "same label as the profile", "skills": ["ordered", "list"] }],
-  "roles": [{ "index": 0, "bullets": [{ "points": [0], "text": "..." }, { "points": [1], "text": "..." }] }],
-  "projects": [{ "index": 0, "bullets": [{ "points": [0], "text": "..." }] }]
-}`;
-
-    // The profile is the same for every job: it goes in the cached system
-    // part, the job after it.
-    const profilePrompt = `## Candidate profile (JSON)
-${JSON.stringify(promptProfile)}`;
-    const userPrompt = `## Job: ${jobTitle} at ${companyName}
-${jobDesc}`;
+    // The prompt and the account's details are the same for every job: they go in the cached system part, the job
+    // description after them.
+    const systemPrompt = `${RESUME_PROMPT}\n\n${resumeBasicDetails({ contact, location: resumeCity, roles, education: profile.education || [] })}`;
+    const formatPrompt = resumeFormat({ roles, currentResume });
+    const userPrompt = `JOB DESCRIPTION\n\n${jobTitle} at ${companyName}\n\n${jobDesc}`;
 
     let draft;
     try {
@@ -5611,219 +5740,58 @@ ${jobDesc}`;
         {
           model: RESUME_MODEL,
           temperature: 0.2,
-          max_tokens: 8000,
+          max_tokens: 10000,
           response_format: { type: "json_object" },
           cache_system: true,
           messages: [
             { role: "system", content: systemPrompt },
-            { role: "system", content: profilePrompt },
+            { role: "system", content: formatPrompt },
             { role: "user", content: userPrompt },
           ],
         },
         { timeout: 90000 }
       );
       const finish = completion.choices?.[0]?.finish_reason;
-      if (finish && finish !== "stop") logger.warn(`generateTailoredResume pass 1 finish_reason=${finish} (output may be truncated)`);
+      if (finish && finish !== "stop") logger.warn(`generateTailoredResume finish_reason=${finish} (output may be truncated)`);
       draft = parseJsonLoose(completion.choices?.[0]?.message?.content);
     } catch (err) {
-      logger.error("generateTailoredResume pass 1 failed:", err);
+      logger.error("generateTailoredResume failed:", err);
       if (isOutOfCredits(err)) throw new HttpsError("resource-exhausted", "The AI service is out of credits right now. Try again later.");
       throw new HttpsError("internal", "Failed to generate resume: " + err.message);
     }
 
-    // ── Rebuild from the profile: headers are the user's, bullets are the draft's.
-    const corpus = buildProfileCorpus(profile);
+    // Each role's header is the Profile's; its bullets are the model's, as written. A role it returned nothing for
+    // keeps the user's own points, so no role is printed empty.
+    const textList = (list) => (Array.isArray(list) ? list : []).map((b) => String(typeof b === "string" ? b : b?.text || "").trim()).filter(Boolean);
     const draftRoles = new Map((Array.isArray(draft.roles) ? draft.roles : []).map((r) => [Number(r.index), r]));
-    const draftProjects = new Map((Array.isArray(draft.projects) ? draft.projects : []).map((p) => [Number(p.index), p]));
-
-    // Bullets are { text, points } until the end, so a bullet the audits drop
-    // can hand its points back to the user's original wording.
-    const toBullets = (list, nPoints) => (Array.isArray(list) ? list : [])
-      .map((b) => (typeof b === "string" ? { text: b, points: [] } : { text: String(b?.text || ""), points: Array.isArray(b?.points) ? b.points.map(Number) : [] }))
-      .map((b) => ({ text: b.text.trim(), points: b.points.filter((i) => Number.isInteger(i) && i >= 0 && i < nPoints) }))
-      .filter((b) => b.text);
-    const original = (points) => points.map((text, i) => ({ text, points: [i] }));
     const builtRoles = roles.map((r, index) => {
-      const bullets = toBullets(draftRoles.get(index)?.bullets, rolePoints[index].length);
+      const bullets = textList(draftRoles.get(index)?.bullets);
       return {
         title: r.title || "",
         company: r.company || "",
         location: r.location || "",
         startDate: r.startDate || "",
         endDate: r.endDate || "",
-        bullets: bullets.length ? bullets : original(rolePoints[index]),
+        bullets: bullets.length ? bullets : rolePoints[index],
       };
     });
-    // Every project the user listed stays on the resume; the model may only
-    // rephrase a project's bullets, never remove the project.
-    const builtProjects = projects.map((p, index) => {
-      const bullets = toBullets(draftProjects.get(index)?.bullets, projectPoints[index].length);
-      return {
-        name: p.name || "",
-        link: p.link || "",
-        technologies: p.techStack || (p.technologies || []).join(", "),
-        bullets: bullets.length ? bullets : original(projectPoints[index]),
-      };
-    });
-
-    // Skills stay in the user's own groups. The model may only reorder and
-    // prune inside a group; any skill not in the profile is dropped, and a
-    // group the model forgot comes back verbatim.
-    const droppedSkills = [];
-    const draftGroups = new Map(
-      (Array.isArray(draft.skillGroups) ? draft.skillGroups : [])
-        .map((g) => [normalizeSkillText(g.label), (g.skills || []).map((s) => String(s).trim()).filter(Boolean)])
-    );
-    const skillGroups = profileGroups.map((g) => {
-      const allowed = new Map(g.skills.map((s) => [normalizeSkillText(s), s]));
-      const proposed = draftGroups.get(normalizeSkillText(g.label));
-      if (!proposed) return { label: g.label, skills: g.skills };
-      const kept = [];
-      const seen = new Set();
-      for (const s of proposed) {
-        const key = normalizeSkillText(s);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (allowed.has(key)) kept.push(allowed.get(key));
-        else if (skillInCorpus(s, corpus)) kept.push(s); // real, just filed under another group
-        else droppedSkills.push(s);
-      }
-      // Reorder only: a skill the model left out goes back at the end of its group.
-      const keptKeys = new Set(kept.map(normalizeSkillText));
-      for (const s of g.skills) if (!keptKeys.has(normalizeSkillText(s))) kept.push(s);
-      return { label: g.label, skills: kept };
-    });
+    // Projects are the model's (it may leave one out or propose one); a project link is kept from the Profile when it
+    // is not a GitHub link. No "projects" at all in the answer keeps the Profile's.
+    const profileProject = (name) => projects.find((p) => normalizeSkillText(p.name) === normalizeSkillText(name));
+    const builtProjects = Array.isArray(draft.projects)
+      ? draft.projects.map((p) => {
+        const own = profileProject(p?.name) || {};
+        return { name: String(p?.name || "").trim(), link: isGithubLink(own.link) ? "" : (own.link || ""), technologies: String(p?.technologies || "").trim(), bullets: textList(p?.bullets) };
+      }).filter((p) => p.name && p.bullets.length)
+      : projects.map((p, index) => ({ name: p.name || "", link: isGithubLink(p.link) ? "" : (p.link || ""), technologies: p.techStack || (p.technologies || []).join(", "), bullets: projectPoints[index] }));
+    const draftGroups = (Array.isArray(draft.skillGroups) ? draft.skillGroups : [])
+      // A skill row is printed plain: **bold** marks the model puts on a skill are taken off, not printed.
+      .map((g) => ({ label: String(g?.label || "Skills").replace(/\*\*/g, "").trim(), skills: [...new Set((g?.skills || []).map((s) => String(s).replace(/\*\*/g, "").trim()).filter(Boolean))] }))
+      .filter((g) => g.skills.length);
+    const skillGroups = draftGroups.length ? draftGroups : profileGroups;
     const skills = [...new Set(skillGroups.flatMap((g) => g.skills))];
-    const stripEmphasis = (s) => String(s || "").replace(/\*\*/g, "");
-
-    // ── Pass 2: audit the summary and every bullet against the profile. An
-    // unsupported claim is trimmed out when the rest of the line stands; the
-    // whole line is dropped only when nothing supportable remains.
-    // Every line carries the ONLY text it may be judged against: a role bullet
-    // against that role's own description, so an achievement can't migrate
-    // between employers; the summary against the whole profile.
-    let summary = String(draft.summary || profile.summary || "").trim();
-    const wholeProfileText = JSON.stringify(promptProfile);
-    const flat = [];
-    // The audit sees plain text; **emphasis** markers are display-only.
-    if (summary) flat.push({ id: "summary", text: stripEmphasis(summary), source: "professional summary", sourceText: wholeProfileText });
-    builtRoles.forEach((r, ri) => {
-      const sourceText = `${r.title} at ${r.company} (${r.startDate} - ${r.endDate}): ${roles[ri].description || ""}`;
-      r.bullets.forEach((b, bi) => flat.push({ id: `r${ri}:${bi}`, text: stripEmphasis(b.text), source: `${r.title} @ ${r.company}`, sourceText }));
-    });
-    builtProjects.forEach((p, pi) => {
-      const src = projects.find((x) => (x.name || "") === p.name) || {};
-      const sourceText = `Project ${p.name} (${p.technologies}): ${src.description || ""}`;
-      p.bullets.forEach((b, bi) => flat.push({ id: `p${pi}:${bi}`, text: stripEmphasis(b.text), source: `project ${p.name}`, sourceText }));
-    });
-
-    const removedBullets = [];
-    const trimmedBullets = [];
-    if (flat.length > 0) {
-      try {
-        const verify = await client.chat.completions.create(
-          {
-            model: RESUME_MODEL,
-            temperature: 0,
-            max_tokens: 3000,
-            response_format: { type: "json_object" },
-            messages: [
-              {
-                role: "system",
-                content: `You audit resume lines for fabrication. Each candidate line comes with a "sourceText": the ONLY material it may be judged against (a role's bullet against that role's own description; the summary against the whole profile). Check whether EVERY factual claim in the line (tools, technologies, responsibilities, metrics, outcomes, purposes) is stated in or clearly implied by ITS OWN sourceText. Something true elsewhere in the candidate's history does not count: an achievement from a different employer placed under this role is unsupported. Rephrasing and synonyms are fine; adding a technology, number, responsibility or purpose the sourceText never mentions is not.
-For each line with an unsupported claim, return a "fixed" version that keeps everything supported and removes only the unsupported part, rewritten to read naturally. If nothing supportable remains, return "fixed": "".
-Return ONLY JSON: { "unsupported": [ { "id": "r0:2", "reason": "short reason", "fixed": "rewritten line or empty" } ] }. An empty list means every line is fully supported.`,
-              },
-              {
-                role: "user",
-                content: `## Candidate lines (each with its own sourceText)\n${JSON.stringify(flat)}`,
-              },
-            ],
-          },
-          { timeout: 45000 }
-        );
-        const audit = parseJsonLoose(verify.choices?.[0]?.message?.content);
-        const findings = new Map(
-          (Array.isArray(audit.unsupported) ? audit.unsupported : [])
-            .map((u) => [String(u.id), { reason: String(u.reason || ""), fixed: String(u.fixed || "").trim() }])
-        );
-        if (findings.size) {
-          const apply = (id, original) => {
-            const f = findings.get(id);
-            if (!f) return original;
-            if (f.fixed && f.fixed.length > 10) {
-              trimmedBullets.push({ text: original, fixed: f.fixed, reason: f.reason });
-              return f.fixed;
-            }
-            removedBullets.push({ text: original, source: flat.find((x) => x.id === id)?.source || "", reason: f.reason });
-            return null;
-          };
-          summary = apply("summary", summary) || profile.summary || "";
-          const applyBullet = (id, b) => {
-            const text = apply(id, b.text);
-            return text ? { ...b, text } : null;
-          };
-          builtRoles.forEach((r, ri) => { r.bullets = r.bullets.map((b, bi) => applyBullet(`r${ri}:${bi}`, b)).filter(Boolean); });
-          builtProjects.forEach((p, pi) => { p.bullets = p.bullets.map((b, bi) => applyBullet(`p${pi}:${bi}`, b)).filter(Boolean); });
-        }
-      } catch (err) {
-        // The audit is a safety net, not a gate; keep the draft but say the audit didn't run.
-        logger.warn(`generateTailoredResume audit skipped: ${err?.message}`);
-      }
-    }
-    // ── Pass 3 (deterministic): a line that uses vocabulary found in the job
-    // description but nowhere in the profile has absorbed the JD. The model
-    // audit misses this often enough (e.g. "video systems" for a candidate
-    // with no video work) that it gets a hard rule: such lines are dropped and
-    // the summary reverts to the user's own.
-    const STOP = new Set(["with", "that", "this", "from", "into", "across", "using", "through", "their", "while", "where", "which", "about", "after", "before", "under", "over", "between", "within", "without", "including", "experience", "experienced", "strong", "skilled", "proficient", "familiar", "familiarity", "ability", "years", "team", "teams", "product", "products", "engineer", "engineers", "engineering", "software", "systems", "system", "solutions", "solution", "build", "building", "built", "develop", "developing", "developed", "design", "designing", "designed", "deliver", "delivering", "delivered", "work", "working", "worked", "support", "supporting", "large", "scale", "scalable", "production", "quality", "high", "modern", "role", "senior", "level"]);
-    const vocab = (s) => new Set(normalizeSkillText(s).split(" ").filter((w) => w.length >= 4 && !STOP.has(w) && !/^\d+$/.test(w)));
-    const jdVocab = vocab(jobDesc);
-    const corpusWords = vocab(corpus);
-    const jdOnlyWords = (text) => [...vocab(stripEmphasis(text))].filter((w) => jdVocab.has(w) && !corpusWords.has(w));
-
-    let summaryReverted = null;
-    {
-      const bad = jdOnlyWords(summary);
-      if (bad.length) {
-        summaryReverted = bad;
-        summary = profile.summary || "";
-      }
-    }
-    const dropContaminated = (list, sourceLabel) => list.filter((b) => {
-      const bad = jdOnlyWords(b.text);
-      if (bad.length === 0) return true;
-      removedBullets.push({ text: stripEmphasis(b.text), source: sourceLabel, reason: `uses terms from the job description that are not in your profile: ${bad.join(", ")}` });
-      return false;
-    });
-    builtRoles.forEach((r) => { r.bullets = dropContaminated(r.bullets, `${r.title} @ ${r.company}`); });
-    builtProjects.forEach((p) => { p.bullets = dropContaminated(p.bullets, `project ${p.name}`); });
-
-    // No point of the user's resume goes missing: any point no surviving
-    // bullet covers (the model skipped it, or an audit dropped its bullet)
-    // comes back in the user's own words after the rewritten bullets.
-    const restoredPoints = [];
-    const restore = (bullets, points, sourceLabel) => {
-      const covered = new Set(bullets.flatMap((b) => b.points));
-      // A draft that tagged no indexes can't be checked point by point: trust
-      // it if it has a bullet per point, otherwise use the user's own points.
-      if (bullets.length && covered.size === 0) {
-        if (bullets.length >= points.length) return bullets;
-        points.forEach((text) => restoredPoints.push({ text, source: sourceLabel }));
-        return original(points);
-      }
-      const out = [...bullets];
-      points.forEach((text, i) => {
-        if (covered.has(i)) return;
-        restoredPoints.push({ text, source: sourceLabel });
-        out.push({ text, points: [i] });
-      });
-      return out;
-    };
-    builtRoles.forEach((r, ri) => { r.bullets = restore(r.bullets, rolePoints[ri], `${r.title} @ ${r.company}`); });
-    builtProjects.forEach((p, pi) => { p.bullets = restore(p.bullets, projectPoints[pi], `project ${p.name}`); });
-    builtRoles.forEach((r) => { r.bullets = r.bullets.map((b) => b.text); });
-    builtProjects.forEach((p) => { p.bullets = p.bullets.map((b) => b.text); });
+    const summary = String(draft.summary || profile.summary || "").trim();
+    const strings = (list) => textList(list).slice(0, 60);
 
     const fit = await fitPromise;
     const requirements = fit?.requirements || [];
@@ -5834,11 +5802,18 @@ Return ONLY JSON: { "unsupported": [ { "id": "r0:2", "reason": "short reason", "
       capNote: fit?.capNote || null,
       requirements,
       gaps: requirements.filter((q) => q.covered === "no").map((q) => q.requirement),
-      removedBullets,
-      trimmedBullets,
-      restoredPoints, // points of the user's resume put back verbatim because no rewritten bullet kept them
-      droppedSkills,
-      summaryReverted, // JD-only terms that made the generated summary unusable, or null
+      // What the resume prompt reported beside the resume (its review draft and ATS analysis), for the site.
+      ats: {
+        matchPercent: Number.isFinite(Number(draft.matchPercent)) ? Math.max(0, Math.min(100, Math.round(Number(draft.matchPercent)))) : null,
+        justification: String(draft.matchJustification || "").trim(),
+        gaps: strings(draft.gaps),
+        missingSkills: strings(draft.missingSkills),
+        missingKeywords: strings(draft.missingKeywords),
+        applicationNotices: strings(draft.applicationNotices),
+        coverLetterRequired: draft.coverLetterRequired === true,
+      },
+      illustrativeClaims: strings(draft.illustrativeClaims), // lines on the sent resume the prompt marked illustrative
+      reviewDraft: String(draft.reviewDraft || "").trim().slice(0, 8000),
       location: { display: location.displayWithZip || location.display, zip: location.zip || null, tier: location.tier, reason: location.reason, candidates: location.candidates, jobLocation: job.locationName || null },
     };
 
@@ -5850,6 +5825,7 @@ Return ONLY JSON: { "unsupported": [ { "id": "r0:2", "reason": "short reason", "
 
     const resume = {
       header, // name + contact line as written on the user's own resume, location swapped per job
+      noGithub: true, // the prompt: "Remove GitHub links unless explicitly requested" (resumeLatex leaves it off)
       summary: String(summary || "").trim(),
       skills,
       skillGroups,
@@ -5878,7 +5854,7 @@ Return ONLY JSON: { "unsupported": [ { "id": "r0:2", "reason": "short reason", "
       createdAt: admin.firestore.Timestamp.now(),
     });
 
-    logger.info(`makeTailoredResume: uid=${uid} job=${jobId} coverage=${matchReport.coveragePct} trimmed=${trimmedBullets.length} removed=${removedBullets.length} restored=${restoredPoints.length} droppedSkills=${droppedSkills.length}`);
+    logger.info(`makeTailoredResume: uid=${uid} job=${jobId} coverage=${matchReport.coveragePct} ats=${matchReport.ats.matchPercent} illustrative=${matchReport.illustrativeClaims.length} roles=${builtRoles.length} projects=${builtProjects.length}`);
     return { ok: true, cached: false, resume, matchReport };
   }
 }

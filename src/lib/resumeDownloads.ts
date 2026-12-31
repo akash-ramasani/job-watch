@@ -179,7 +179,7 @@ export async function drawResumePdfLocally(resume: Resume, contact: ResumeContac
   ensure(30);
   doc.text(String(h.name || "").toUpperCase(), pageW / 2, y, { align: "center" });
   y += 16;
-  const contactLine = [h.location, h.phone, h.email, h.github ? strip(h.github) : null, h.linkedin ? strip(h.linkedin) : null].filter(Boolean).join("  |  ");
+  const contactLine = [h.location, h.phone, h.email, h.github && !resume.noGithub ? strip(h.github) : null, h.linkedin ? strip(h.linkedin) : null].filter(Boolean).join("  |  ");
   if (contactLine) {
     setStyle(9.5, "normal");
     doc.text(contactLine, pageW / 2, y, { align: "center" });

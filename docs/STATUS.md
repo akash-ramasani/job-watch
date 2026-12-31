@@ -1,8 +1,25 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-30 (extension 1.12.203: Ashby's chosen location is read as filled; the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
+Last updated 2026-12-30 (the resume maker runs the owner's prompt, sent as written; extension 1.12.203: Ashby's chosen location is read as filled; the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
 
 ## Where things stand
+
+- **The resume maker runs the owner's prompt (Dec 30, deployed; "add this to resume maker I mean repalce current
+  prompt").** `RESUME_PROMPT` in `functions/index.js` is the owner's text word for word; its "MY BASIC DETAILS"
+  are filled per account (`resumeBasicDetails`: name, phone and email from Personal Information, the resume's city,
+  education, and every role's company, title, dates and location from the Profile, as entered; a blank field is left
+  out), then "JOB DESCRIPTION" from the job. One more system part (`resumeFormat`) says it runs inside the
+  application system and asks for JSON, and gives the user's own resume points as "the verified facts and metrics
+  I have" (the prompt's "use available verified metrics"). Owner's choice when asked: **what it writes is sent as
+  written**, illustrative examples included; the checks of version 3 (cut what the Profile does not support, put
+  back every point of the user's resume, drop lines with job-only words) were removed. Kept: role headers,
+  education and contact line from the Profile, the job card's match figure, the per-job city. GitHub links are
+  left off tailored resumes (`noGithub`, the prompt's rule). The site's resume window shows the job's notices
+  (sponsorship, cover letter required) and, under details, the ATS match, the lines it marked illustrative and its
+  review draft. `TAILORED_RESUME_VERSION` 4, so every resume is made again on next use. Checked on a made-up person
+  and job (Haiku 5.5, 6-7 s, one page, 6 and 4 bullets): it adds lines the Profile does not state (incident reviews,
+  Terraform provisioning, a "Practices" skill row) and lists only some of them as illustrative. A cover letter is
+  still written by the separate cover-letter step.
 
 - **Ashby's location read as empty by the check before Submit (Bland, Dec 30); fixed in extension 1.12.203 (pushed
   Dec 30 on the owner's "yes fix it"; runs once the extension is reloaded in Edge).** The change is in

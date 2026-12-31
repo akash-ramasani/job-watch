@@ -356,6 +356,8 @@ export interface Resume {
   education?: ResumeEducation[];
   certifications?: string[];
   rawText?: string;
+  /** A tailored resume leaves the GitHub link off (its prompt: "Remove GitHub links unless explicitly requested"). */
+  noGithub?: boolean;
   [field: string]: unknown;
 }
 
