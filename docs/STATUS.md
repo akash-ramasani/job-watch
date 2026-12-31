@@ -21,6 +21,15 @@ Last updated 2026-12-31 (the resume maker runs the owner's final prompt on the t
   as written; the warm-up document keeps every font size, style and symbol. Checked on a made-up person and job: the
   first answer had 3 bullets without bold, the correction fixed them; 6 and 4 bullets, the project, 5 skill groups, one
   page, 18 s. The AI's arithmetic is not checked (it wrote "3 hours to 40 minutes, a 92% reduction"; it is 78%).
+  *The real cause of the two-bullet resumes (version 7, 08:4x UTC).* Version 6's first resume in use (Plenful, 08:27
+  UTC) was the user's own resume: both answers were not JSON, 2.4 s for the two. Scoring (`getOrAssessFit`) wrote the
+  score onto `users/{admin}/jobs/{jobId}` with merge, so a job read from its link ("posting|ashby|…") got a record
+  holding only five score fields; that record counted as the job being held, so the posting was not read and the
+  prompt had no title, no company and no description (Ocrolus too). Now a record is the job only with a title or a
+  description (`jobHeld`), the score is written only onto a job's real record, and no resume is made for a job with
+  under 200 characters of description (the application stops and is tried again). Version 7 so Plenful's cached one
+  is made again (the saved ones stay, for "Download resume" of what was sent). Checked on Plenful's posting with a
+  made-up person: 6 and 4 bullets, bold, the project, 6 skill groups, 25 s. The score-only records are left as they are.
 - **Ashby's location read as empty by the check before Submit (Bland, Dec 30); fixed in extension 1.12.203 (pushed
   Dec 30 on the owner's "yes fix it"; runs once the extension is reloaded in Edge).** The change is in
   `extension/lib/rescue-dom.js`. The fill picked "San Francisco, California, United States" and Ashby's box held it (the form's own

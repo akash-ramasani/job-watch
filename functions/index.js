@@ -4815,8 +4815,12 @@ async function getOrAssessFit({ uid, jobId, job, profile }) {
   const stored = { ...fit, profileStamp, scoredAt: admin.firestore.Timestamp.now() };
   const { writeUserScores } = require("./lib/userJobScores.cjs");
   await writeUserScores(uid, [{ jobId, score: fit.score, reason: fit.reason, fit: stored }]);
-  if (uid === ADMIN_UID) {
-    await db.collection("users").doc(ADMIN_UID).collection("jobs").doc(jobId).set({
+  // On the job's own record only when there is one: a job read from its link ("posting|…") got a record holding only
+  // these five fields, which then counted as the job being held, so its tailored resume was made with no title and
+  // no description (Ocrolus and Plenful, 2026-12-31).
+  const jobRef = db.collection("users").doc(ADMIN_UID).collection("jobs").doc(jobId);
+  if (uid === ADMIN_UID && jobHeld(await jobRef.get())) {
+    await jobRef.set({
       relevanceScore: fit.score, scoreReason: fit.reason, scoredAt: stored.scoredAt, scoreVersion: FIT_VERSION, scoreProfileStamp: profileStamp,
     }, { merge: true });
   }
@@ -5401,7 +5405,7 @@ Rules:
  * city change, or the user asks to regenerate.
  * ═══════════════════════════════════════════════════════════════════════════
  */
-const TAILORED_RESUME_VERSION = 6; // 6: final prompt, JSON on the template, counts held (5: LaTeX by the model; 4: first prompt)
+const TAILORED_RESUME_VERSION = 7; // 7: a job read from its link gets its description (6: the template, counts held; 5: LaTeX by the model)
 
 // The owner's final resume prompt, sections 1 to 10 word for word (Dec 31, 2026). Section 11 is resumeSection11; the
 // details and the job description are appended per account and per job. Nothing here names a person.
@@ -5713,6 +5717,16 @@ function resumeBasicDetails({ contact = {}, location = "", roles = [], education
   return parts.join("\n\n");
 }
 
+/**
+ * A job record that is the job: it has a title or a description. Scoring once left records under "posting|…" ids
+ * holding only their score; such a record is not the job (its posting is read from the board instead).
+ */
+function jobHeld(snap) {
+  if (!snap?.exists) return false;
+  const d = snap.data() || {};
+  return !!(String(d.title || "").trim() || String(d.fullDescription || d.description || d.descriptionHtml || "").trim());
+}
+
 /** A model's JSON answer, fences and small slips repaired. */
 function parseJsonLoose(raw) {
   const text = String(raw || "").replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
@@ -5810,12 +5824,13 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
   const profileStamp = profileStampOf(profile);
 
   const jobSnap = await db.collection("users").doc(ADMIN_UID).collection("jobs").doc(jobId).get();
+  const heldJob = jobHeld(jobSnap) ? jobSnap.data() : null;
   // A job no longer held: the posting tailoredResumeFile read from the board.
-  const fromPosting = !jobSnap.exists && posting && String(posting.description || "").length > 200
+  const fromPosting = !heldJob && posting && String(posting.description || "").length > 200
     ? { title: String(posting.title || "").slice(0, 300), companyName: String(posting.companyName || "").slice(0, 200), locationName: String(posting.locationName || "").slice(0, 300), fullDescription: String(posting.description).slice(0, 20000) }
     : null;
-  if (!jobSnap.exists && !fromPosting) throw new HttpsError("not-found", "Job not found in database.");
-  const job = jobSnap.exists ? jobSnap.data() : fromPosting;
+  if (!heldJob && !fromPosting) throw new HttpsError("not-found", "Job not found in database.");
+  const job = heldJob || fromPosting;
   const location = chooseResumeLocation(job); // "City, ST" for the header, from the posting's location list
   const city = location.displayWithZip || location.display;
 
@@ -5848,6 +5863,8 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
   const companyName = job.companyName || "the company";
   const jobTitle = job.title || "the role";
   const education = profile.education || [];
+  // No description, no resume for the job: one made from none was two bullets a company (Ocrolus, Plenful, 2026-12-31).
+  if (jobDesc.trim().length < 200) throw new HttpsError("failed-precondition", "This job has no description to tailor the resume to.");
 
   // This resume is being made: a second request for it waits (makeTailoredResume).
   await cacheRef.set({ makingAt: Date.now() }, { merge: true }).catch(() => {});
@@ -6586,7 +6603,7 @@ exports.tailoredResumeFile = onCall(
     // Retrying jobs from Nov 2-4 stopped as "no tailored resume", 2026-11-13):
     // its title and description straight from the board, by its apply link.
     let posting = null;
-    const held = jobId ? (await jobsCol.doc(String(jobId)).get()).exists : false;
+    const held = jobId ? jobHeld(await jobsCol.doc(String(jobId)).get()) : false;
     if (!held && applyUrl) {
       posting = await postingFromUrl(String(applyUrl));
       if (posting && !posting.companyName) posting.companyName = String(companyName || "");
@@ -6633,7 +6650,7 @@ async function tailoredResumePdf(uid, { jobId, posting = null, saved = null, tit
   const pdfRef = db.collection("users").doc(uid).collection("tailoredResumePdfs").doc(String(jobId));
   const [userSnap, jobSnap, heldSnap] = await Promise.all([db.collection("users").doc(uid).get(), jobsCol.doc(String(jobId)).get(), pdfRef.get().catch(() => null)]);
   const u = userSnap.exists ? userSnap.data() : {};
-  const job = jobSnap.exists ? jobSnap.data() : (posting || {});
+  const job = jobHeld(jobSnap) ? jobSnap.data() : (posting || {});
   // Same contact block as the web app's downloads (src/lib/resumeDownloads.ts contactFromUser).
   const contact = { name: u.fullName || `${u.firstName || ""} ${u.lastName || ""}`.trim(), location: u.city || "", phone: u.phone || "", email: u.email || "", github: u.github || "", linkedin: u.linkedin || "" };
   const { buildResumeLatex } = await import("./lib/resumeLatex.mjs");
