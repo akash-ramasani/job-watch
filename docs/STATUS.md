@@ -20,7 +20,7 @@ Last updated 2026-12-31 (the resume maker runs the owner's final prompt as LaTeX
   the two is kept; one that still does not compile or misstates the Profile is not sent and the user's own resume is
   used (`matchReport.checks.fallback`). What is still off is in `matchReport.checks` and shown in the resume window,
   which shows the compiled PDF itself. The warm-up document now holds every standard size and style and the common
-  symbols (a plain \\item's bullet is in TS1; \\Huge was missing), so the box's cache, built with the image,
+  symbols (a plain \item's bullet is in TS1; \Huge was missing), so the box's cache, built with the image,
   has their fonts. `TAILORED_RESUME_VERSION` 5 (cached until the profile, the contact details or the city change).
   Checked on a made-up person and job, compiled offline against a cache warmed only by the warm-up file: the first
   answer failed to compile, had 3 bullets for the earlier job and no bold or colour; the correction passed every
