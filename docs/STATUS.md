@@ -41,10 +41,8 @@ Last updated 2026-12-30 (the resume maker runs the owner's prompt, sent as writt
   38 jobs (2 before), the backlog's older matches among them. Medallion's two were sent at 21:22 and 21:23 UTC,
   from tries started at 21:21, before the change was live (not by the queue).
   Test: `functions/test/repost20261209.test.cjs`.
-- **A job in Europe was kept as "Albany, NY" and its form opened four times (Dec 29); the fix is written and
-  tested, NOT deployed.** It is in the working tree, uncommitted, waiting for the owner's word to push (the owner
-  asked why it happened, not for a change). Until it is pushed the old rules run: the job is still saved and
-  listed and the nightly re-check will not remove it. Its application record was closed from the app at 16:34
+- **A job in Europe was kept as "Albany, NY" and its form opened four times (Dec 29); fixed (deployed
+  Dec 31 UTC on the owner's "push everything to prod").** Its application record was closed from the app at 16:34
   UTC (no reason written, so not by the sweep), so the form is not opened again. After the push, the 03:00
   Pacific re-check removes the job and its score; take this paragraph out then. Ruby Labs' "Senior
   Backend Engineer" (Ashby) listed 25 countries, none the US, as addresses and as the location text alike. "Malta"

@@ -3951,7 +3951,7 @@ async function recheckJobPlaces(userId, { force = false } = {}) {
   const col = db.collection("users").doc(userId).collection("jobs");
   const gone = [];
   const why = {};
-  let last = null, seen = 0;
+  let last = null, seen = 0, closed = 0;
   for (;;) {
     let q = col.orderBy(admin.firestore.FieldPath.documentId()).select("locationName", "locationTokens", "title", "countries", "isRemote", "place").limit(1000);
     if (last) q = q.startAfter(last);
@@ -3977,6 +3977,20 @@ async function recheckJobPlaces(userId, { force = false } = {}) {
       }
       await b.commit();
     }
+    // An application of a removed job that has not been sent is closed with it: the retry sweep reads the posting,
+    // not the job's place, and would open its form again (Ruby Labs' list of 25 countries was opened four times,
+    // 2026-12-29). One that was submitted stays as it is.
+    const iso = new Date().toISOString();
+    for (const id of gone) {
+      for (const u of users) {
+        const apps = await u.collection("applications").where("jobId", "==", id).get();
+        for (const a of apps.docs) {
+          if (["submitted", "dismissed"].includes(a.data().status)) continue;
+          await a.ref.set({ status: "dismissed", dismissedAt: iso, dismissReason: "the job is outside the United States", updatedAt: iso }, { merge: true });
+          closed += 1;
+        }
+      }
+    }
     await recordDrops(db, userId, { purged: gone.length });
   }
   // Keep two weeks of daily counts.
@@ -3986,8 +4000,8 @@ async function recheckJobPlaces(userId, { force = false } = {}) {
   const oldSamples = Object.keys(dropsDoc.samples || {}).sort().slice(0, -3);
   if (old.length || oldSamples.length) await ref.update(Object.fromEntries([...old.map((d) => [`days.${d}`, admin.firestore.FieldValue.delete()]), ...oldSamples.map((d) => [`samples.${d}`, admin.firestore.FieldValue.delete()])]));
   await rulesRef.set({ hash, at: admin.firestore.Timestamp.now(), seen, removed: gone.length });
-  logger.info(`recheckJobPlaces ${userId}: ${seen} jobs read, ${gone.length} no longer in the US removed ${JSON.stringify(why)}`);
-  return { seen, removed: gone.length, why };
+  logger.info(`recheckJobPlaces ${userId}: ${seen} jobs read, ${gone.length} no longer in the US removed ${JSON.stringify(why)}, ${closed} unsent applications closed`);
+  return { seen, removed: gone.length, why, closed };
 }
 
 /** Does this location name only places outside the US? Tokens added beside it from a US country code count as US. */
@@ -7243,5 +7257,5 @@ exports.dailyAggregationReconciliation = onSchedule(
 // tests. Non-enumerable, so Firebase's function discovery never sees it and nothing is deployed for it.
 Object.defineProperty(module.exports, "__internals", {
   enumerable: false,
-  value: { harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, normalizeJobMinimal, jobMatchesLocationFilter, placeOfJob, jobInUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, placeIsForeign, accountLive, feedListEntry, errorKey, listAiEnabledUserIds },
+  value: { harvestFeedJobs, loadActiveFeeds, jobTypesFor, ADMIN_UID, normalizeJobMinimal, jobMatchesLocationFilter, placeOfJob, jobInUS, extractLocationTokens, parseBoardFeedUrl, fetchBoardNewJobs, placeIsForeign, accountLive, feedListEntry, errorKey, listAiEnabledUserIds, recheckJobPlaces },
 });

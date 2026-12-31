@@ -53,11 +53,52 @@ function countriesOf(rawJob, source) {
   return [...out];
 }
 
+// The codes of the countries whose name is also a US state or town, for boards that give a code (Workday, Lever).
+const NAMESAKE_CODES = { GE: "GEORGIA", MT: "MALTA", SM: "SAN MARINO" };
+/** A piece of location text as a country name: no "Remote", no brackets or dashes, in capitals. */
+const bareName = (t) => String(t || "").replace(/\b(remote|hybrid|on-?site|in-?office)\b/gi, " ").replace(/[()[\]\-–—:.]+/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+
+/**
+ * The board's own countries, none of them the US: a piece of the location text that is one of those countries by name
+ * is that country, whatever US state or town shares the name. Ruby Labs gave 25 countries, as addresses and as the
+ * location text alike; "Malta" was read as Malta, NY and "Georgia" as the state, so the job was kept as "Albany, NY",
+ * queued and its form opened four times (2026-12-29). Returns the job without those pieces (the same job when there
+ * are none): what is left of the text is read as before, so "Austin, TX" beside a board country abroad is still Austin.
+ */
+function withoutBoardCountries(job, countries) {
+  if (!countries.length || countries.includes("US")) return job;
+  const names = new Set(countries.flatMap((c) => [c, NAMESAKE_CODES[c]]).filter((c) => c && c.length > 2).map(bareName));
+  if (!names.size) return job;
+  // "Malta, Georgia" is two of them; "Atlanta, Georgia" is a town and its state, and stays.
+  const isCountry = (piece) => { const parts = String(piece).split(/[,/]+/).map(bareName).filter(Boolean); return parts.length > 0 && parts.every((p) => names.has(p)); };
+  const pieces = String(job.locationName || "").split(/[;|]+/).map((p) => p.trim()).filter(Boolean);
+  const kept = pieces.filter((p) => !isCountry(p));
+  if (kept.length === pieces.length) return job;
+  const rest = kept.join("; ");
+  const tokens = Array.isArray(job.locationTokens) ? job.locationTokens : [];
+  return { ...job, locationName: rest, locationTokens: rest ? [rest, ...tokens.slice(1).filter((x) => !names.has(bareName(x)))] : [] };
+}
+
 /**
  * The job's place. `textInUS(job)` is the feed's own reading of the location text (index.js jobMatchesLocationFilter);
  * `abroadOnly(raw, extraTokens)` says the text names only places abroad.
+ *
+ * The whole text is read first, as it always was. A job that reading puts in the US is read once more without the
+ * pieces that are the board's own countries: if nothing US is left, the job is abroad. The second reading can only
+ * take a job out, never let one in ("Spain; Poland; Georgia" with a board that lists Spain and Poland stays abroad).
  */
-function placeOfJob(job, { textInUS, abroadOnly, usWording, titleAbroad = () => false }) {
+function placeOfJob(job, fns) {
+  const whole = readPlace(job, fns);
+  if (!whole.inUS) return whole;
+  const rest = withoutBoardCountries(job, whole.countries);
+  if (rest === job) return whole;
+  const p = readPlace(rest, fns);
+  // In the US by what is left: its city is the one the US pieces name.
+  if (p.inUS) return { ...p, remote: whole.remote };
+  return { ...p, remote: whole.remote, inUS: false, why: "abroad-board" };
+}
+
+function readPlace(job, { textInUS, abroadOnly, usWording, titleAbroad = () => false }) {
   const countries = Array.isArray(job.countries) ? job.countries : [];
   const raw = String(job.locationName || "");
   const tokens = Array.isArray(job.locationTokens) ? job.locationTokens : [];
@@ -85,4 +126,4 @@ function placeOfJob(job, { textInUS, abroadOnly, usWording, titleAbroad = () => 
   return { ...base, inUS: true, why: boardUS ? "board-us" : namesUsPlace ? "us-place" : wording ? "us-wording" : "remote-or-unnamed" };
 }
 
-module.exports = { placeOfJob, countriesOf, normCountry, PLACE_V };
+module.exports = { placeOfJob, countriesOf, normCountry, withoutBoardCountries, PLACE_V };

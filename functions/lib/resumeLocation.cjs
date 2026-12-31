@@ -314,6 +314,14 @@ const COUNTRY_RE = { test: (t) => COUNTRY_NAMES.test(String(t)) || COUNTRY_CODES
 // Germany in the feed with Wilmington, DE on the resume (nightly location audit 2026-12-17).
 const NON_US_WEAK_RE = /\b(london|dublin|paris|berlin|darmstadt|frankfurt|hamburg|stuttgart|cologne|k[oö]ln|d[uü]sseldorf|leipzig|heidelberg|karlsruhe|warsaw|melbourne|vancouver|lima|santiago|madrid|milan|birmingham|ontario|amsterdam|richmond hill|cambridge uk|uk|wales|india|china|(?<!new )mexico|panama|peru|chile|turkey|poland|sweden|norway|denmark|finland|greece|delhi)\b/i;
 
+// Countries whose name is also a US state or a US town the place index knows (Malta, NY; San Marino, CA): in a list
+// of countries each is the country. Found by reading every country's name alone (2026-12-29): these three are the
+// ones read as a US place.
+const COUNTRY_NAMESAKE_RE = /^\s*(georgia|malta|san marino)\s*$/i;
+// Countries and regions of Europe and its neighbours that COUNTRY_NAMES does not hold, for counting the countries
+// beside such a name.
+const MORE_COUNTRIES_RE = /\b(serbia|moldova|macedonia|kazakhstan|montenegro|bosnia|herzegovina|armenia|azerbaijan|albania|latvia|lithuania|estonia|slovakia|slovenia|croatia|cyprus|luxembourg|iceland|liechtenstein|monaco|andorra|kosovo|belarus|russia|uzbekistan|kyrgyzstan|tajikistan|turkmenistan|european union|europe)\b/i;
+
 const REMOTE_RE = /\b(remote|work from home|work at home|work-at-home|wfh|telecommute|telework|virtual|home[- ]?based|offsite\/home|anywhere|field worker|field based|regional)\b/i;
 // Words that never name a place; removed before parsing.
 const NOISE_RE = /\b(hybrid|onsite|on-site|in-office|in office|offices?|campus|hq|headquarters|home office|corporate|store\s*\d*|shop|warehouse|plant|factory|distribution center|fulfillment center|fulfillment services|ecomm|supercenter|sam's club|data center|datacenter|bldg|building|suite|ste|floor|fl\.|usa?|u\.s\.a?\.?|united states( of america)?|amer|americas|north america|na|greater|northern|southern|central|metro(?:plex|politan)?(?: area)?|any city|all cities|state of|multiple locations|multiple|locations?|hub|engagement|domain|design studio|studio|fleet|retail|car care plus|walmart|mart|admin|general offices|infomart|legacy|non|other|university of|client site|client|main|township|twp|only|inc|llc|l\.l\.c\.|i|ii|iii|iv|d\d+|[a-z]{2,}\d+[a-z0-9]*)\b/gi;
@@ -671,9 +679,13 @@ function chooseResumeLocation(job) {
   const segs = splitSegments(text);
   for (let seg of segs) {
     // "Serbia; Moldova; …; Bosnia; Georgia": Georgia the country among countries, not the state (Ruby Labs read as
-    // Atlanta, nightly location audit 2026-12-15).
-    if (/^\s*georgia\s*$/i.test(seg) && segs.filter((x) => x !== seg && (COUNTRY_RE.test(x) || NON_US_STRONG_RE.test(x) || NON_US_WEAK_RE.test(x) || /\b(serbia|moldova|macedonia|kazakhstan|montenegro|bosnia|armenia|azerbaijan|european union|europe)\b/i.test(x))).length >= 2
-      && !segs.some((x) => x !== seg && (stateCode(x.trim()) || STATE_NAMES_BY_LENGTH.some((n) => new RegExp(`\\b${n}\\b`, "i").test(x))))) continue;
+    // Atlanta, nightly location audit 2026-12-15). Malta and San Marino the same. Ruby Labs' next list held both
+    // "Malta" and "Georgia": Malta read as Malta, NY, which kept the list from being abroad, Georgia passed as the
+    // state, and the job was queued and its form opened four times (2026-12-29). Another such name in the list is
+    // not a US state named beside this one, and is not one of the two countries asked for either.
+    if (COUNTRY_NAMESAKE_RE.test(seg)
+      && segs.filter((x) => x !== seg && !COUNTRY_NAMESAKE_RE.test(x) && (COUNTRY_RE.test(x) || NON_US_STRONG_RE.test(x) || NON_US_WEAK_RE.test(x) || MORE_COUNTRIES_RE.test(x))).length >= 2
+      && !segs.some((x) => x !== seg && !COUNTRY_NAMESAKE_RE.test(x) && (stateCode(x.trim()) || STATE_NAMES_BY_LENGTH.some((n) => new RegExp(`\\b${n}\\b`, "i").test(x))))) continue;
     // "Washington, United States", "Remote - Washington", "Washington (Any City); Oregon": the state, not D.C.
     if (/\bwashington\b/i.test(seg) && !/\bwashington\s*(,\s*)?(d\.?\s?c\.?|district|university|parish|county|heights|square)\b|\bd\.c\.?\b|\bdc\b|district of columbia/i.test(seg)
       && (REMOTE_RE.test(seg) || /united states|\busa?\b|any city|all cities/i.test(seg) || STATE_NAMES_BY_LENGTH.some((n) => n !== "washington" && new RegExp(`\\b${n}\\b`, "i").test(text)))) {
