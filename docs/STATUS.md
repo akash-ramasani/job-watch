@@ -1,30 +1,26 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-31 (the resume maker runs the owner's final prompt as LaTeX, checked; extension 1.12.203: Ashby's chosen location is read as filled; the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
+Last updated 2026-12-31 (the resume maker runs the owner's final prompt on the template, counts and bold held; extension 1.12.203: Ashby's chosen location is read as filled; the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
 
 ## Where things stand
 
-- **The resume maker runs the owner's final prompt and writes the resume as LaTeX (Dec 31, deployed; "this is the
-  final prompt … make it follow 100% … change only section 11", then "you can update the prompt … change the styling
-  according to our needs").** `RESUME_PROMPT` in `functions/index.js` is sections 1-10 word for word; section 11
-  (`resumeSection11`) is ours: the answer is used with nobody reading it first, it comes as a JSON report between
-  `<<<REPORT`/`REPORT>>>` and the LaTeX body between `<<<TEX`/`TEX>>>`, on the template's preamble (exported as
-  `resumePreamble`; the compiler is offline with --only-cached, so no packages or fonts beyond it), Latin Modern in the
-  standard sizes, colour through the color package, no "proposed"/"to confirm" labels on the resume (they go in
-  `illustrativeClaims`). The details are filled per account (`resumeBasicDetails`: name, phone, email, the resume's
-  city, GitHub, LinkedIn; education; each employer's company, title, dates, location and its **first two points** as
-  "My top two achievements"; a blank field is left out). Held to the prompt by `functions/lib/resumeTex.cjs`: it
-  compiles, at most 2 pages, each employer's company, designation and dates exactly as in the Profile, education
-  unchanged, name, email, phone and links in the header, 5-6 bullets for the current company and 4-5 for each previous
-  one, some bold in the bullets, some colour, no labels. What it finds goes back once with the answer; the better of
-  the two is kept; one that still does not compile or misstates the Profile is not sent and the user's own resume is
-  used (`matchReport.checks.fallback`). What is still off is in `matchReport.checks` and shown in the resume window,
-  which shows the compiled PDF itself. The warm-up document now holds every standard size and style and the common
-  symbols (a plain \item's bullet is in TS1; \Huge was missing), so the box's cache, built with the image,
-  has their fonts. `TAILORED_RESUME_VERSION` 5 (cached until the profile, the contact details or the city change).
-  Checked on a made-up person and job, compiled offline against a cache warmed only by the warm-up file: the first
-  answer failed to compile, had 3 bullets for the earlier job and no bold or colour; the correction passed every
-  check (one page, 5 and 4 bullets), 21 s in all. The model is still Haiku 5.5.
+- **The resume maker runs the owner's final prompt on the template, with the counts held (Dec 31, version 6,
+  deployed).** Version 5 (the model wrote the LaTeX, deployed 07:47 UTC) made one resume in use: Ocrolus, 08:16 UTC,
+  sent with the application. It had two bullets a company (the two achievements given), no summary, skills or
+  projects, no bold; its first answer had no LaTeX at all and the correction only that. The checks found all of it
+  but only counted as "still off", so it was sent. The job was read from its link and Ashby gives no company name, so
+  the prompt said "the role at the company". The owner: "why there are only two points and where are the projects and
+  why you are not using previous format and where are bold keywords … Fix it immediately". Now: sections 1-10 word
+  for word; section 11 (`resumeSection11`) asks for the resume's content as JSON, which the template
+  (`lib/resumeLatex.mjs`, the format before) typesets: summary and every bullet with **bold** keywords and metrics,
+  skill categories, 5-6 bullets for the current company and 4-5 for each previous one, every Profile project kept. After
+  the details comes "MY CURRENT RESUME" (every point, project and skill of the Profile). `lib/resumeContent.cjs`
+  checks the answer and sends what is off back once; counts still short are made up with the user's own points not
+  already said, and a project left out comes back with its own points. A posting read from its link with no company
+  takes the board's name from the link ("ocrolus" → "Ocrolus"). Version 5's LaTeX resumes still download and preview
+  as written; the warm-up document keeps every font size, style and symbol. Checked on a made-up person and job: the
+  first answer had 3 bullets without bold, the correction fixed them; 6 and 4 bullets, the project, 5 skill groups, one
+  page, 18 s. The AI's arithmetic is not checked (it wrote "3 hours to 40 minutes, a 92% reduction"; it is 78%).
 - **Ashby's location read as empty by the check before Submit (Bland, Dec 30); fixed in extension 1.12.203 (pushed
   Dec 30 on the owner's "yes fix it"; runs once the extension is reloaded in Edge).** The change is in
   `extension/lib/rescue-dom.js`. The fill picked "San Francisco, California, United States" and Ashby's box held it (the form's own

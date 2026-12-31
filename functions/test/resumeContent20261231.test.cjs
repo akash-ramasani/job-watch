@@ -1,0 +1,64 @@
+// Tailored resumes version 6 (Dec 31 2026): the resume prompt's answer held to its bullet counts, bold keywords,
+// summary, skills and the Profile's projects. The first resume of the LaTeX version (Ocrolus) had two bullets a
+// company and no summary, skills or projects, and the owner asked for the format before, with bold keywords.
+// Run: npm test (in functions/)
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { checkDraft, finishRoles, finishProjects, scoreOf } = require("../lib/resumeContent.cjs");
+
+const roles = [
+  { company: "Northwind Logistics", title: "Software Engineer", endDate: "Present" },
+  { company: "Contoso Health", title: "Software Engineer Intern", endDate: "Jul 2022" },
+];
+const isCurrent = (r) => /present/i.test(r.endDate || "");
+const projects = [{ name: "Event Stream Monitor", link: "https://github.com/x/esm", techStack: "Python, Kafka" }];
+const b = (n, bold = true) => Array.from({ length: n }, (_, i) => `Built thing ${i + 1} with ${bold ? "**Python**" : "Python"} for ${bold ? `**${i + 10}%**` : `${i + 10}%`} less`);
+const good = {
+  summary: "Backend engineer with **Python** and **AWS**.",
+  skillGroups: [{ label: "Languages", skills: ["Python"] }],
+  roles: [{ number: 1, bullets: b(5) }, { number: 2, bullets: b(4) }],
+  projects: [{ name: "Event Stream Monitor", technologies: "Python, Kafka", bullets: ["Built a **Kafka** consumer"] }],
+};
+const rules = { roles, projects, isCurrent };
+
+test("an answer with the counts, bold, summary, skills and projects has nothing to fix", () => {
+  assert.deepEqual(checkDraft(good, rules), []);
+});
+
+test("the Ocrolus answer: two bullets a company, no summary, skills or projects, no bold", () => {
+  const bad = { roles: [{ number: 1, bullets: b(2, false) }, { number: 2, bullets: b(2, false) }] };
+  const p = checkDraft(bad, rules).join("\n");
+  assert.match(p, /"summary" is empty/);
+  assert.match(p, /"skillGroups" is empty/);
+  assert.match(p, /EXPERIENCE 1 \(Software Engineer at Northwind Logistics\) has 2 bullets; it needs 5–6 \(current company/);
+  assert.match(p, /EXPERIENCE 2 .* has 2 bullets; it needs 4–5 \(previous company/);
+  assert.match(p, /2 bullets have no \*\*bold\*\*/);
+  assert.match(p, /The project "Event Stream Monitor" from MY CURRENT RESUME is missing/);
+});
+
+test("labels for proposed claims are refused, and an answer that is not JSON scores worst", () => {
+  const labelled = { ...good, roles: [{ number: 1, bullets: [...b(4), "*Proposed, to confirm:* Led **incident reviews**"] }, { number: 2, bullets: b(4) }] };
+  assert.match(checkDraft(labelled, rules).join("\n"), /says "Proposed"/);
+  assert.equal(checkDraft(null, rules).length, 1);
+  assert.ok(scoreOf(null, ["x"]) > scoreOf({}, Array(20).fill("x")));
+});
+
+test("counts still short are made up with the user's own points not already said; too many are cut", () => {
+  const own = [["Cut the nightly batch from 3 hours to 40 minutes with Airflow", "Wrote PostgreSQL schemas for the tracking API", "Set up GitHub Actions CI"], ["Developed REST APIs in Spring Boot", "Added Redis caching, 35% faster"]];
+  const draft = { roles: [{ number: 1, bullets: ["Re-architected the **nightly batch** from 3 hours to 40 minutes on **Airflow**", "x **a**", "y **b**"] }, { number: 2, bullets: b(7) }] };
+  const { bullets, toppedUp } = finishRoles(draft, { roles, ownPoints: own, isCurrent });
+  assert.equal(bullets[0].length, 5); // 3 + two own points (the Airflow one was already said)
+  assert.ok(!bullets[0].includes(own[0][0]));
+  assert.ok(bullets[0].includes(own[0][1]) && bullets[0].includes(own[0][2]));
+  assert.equal(bullets[1].length, 5); // 7 cut to the maximum
+  assert.equal(toppedUp, 2);
+});
+
+test("every Profile project is kept, with its link; one the answer left out comes back with its own points", () => {
+  const kept = finishProjects(good, { projects, ownPoints: [["Kafka consumer of click events"]] });
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].link, "https://github.com/x/esm");
+  const back = finishProjects({ projects: [{ name: "New Idea", bullets: ["Built **X**"] }] }, { projects, ownPoints: [["Kafka consumer of click events"]] });
+  assert.deepEqual(back.map((p) => p.name), ["New Idea", "Event Stream Monitor"]);
+  assert.deepEqual(back[1].bullets, ["Kafka consumer of click events"]);
+});

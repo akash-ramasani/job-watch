@@ -130,7 +130,7 @@ function requireScorer() {
 const { normalizeToMapLocation } = require("./lib/locationNormalizer.cjs");
 const { describeDevice, relayName } = require("./lib/deviceInfo.cjs");
 const { tectonicAvailable, validateResumeTex, compileResumeTex } = require("./lib/resumePdf.cjs");
-const resumeTex = require("./lib/resumeTex.cjs"); // the LaTeX the resume prompt writes: read, checked, pages counted
+const resumeContent = require("./lib/resumeContent.cjs"); // the resume prompt's answer held to its counts, bold and projects
 const { chooseResumeLocation } = require("./lib/resumeLocation.cjs");
 const jobPlace = require("./lib/jobPlace.cjs");
 const appIndex = require("./lib/appIndex.cjs");
@@ -5383,24 +5383,25 @@ Rules:
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * 📄 TAILORED RESUME: one resume written for one job, as LaTeX.
+ * 📄 TAILORED RESUME: one resume written for one job.
  *
  * The prompt is the owner's final one (Dec 31, 2026: "this is the final prompt … make it follow 100% … change only
- * section 11"). Sections 1 to 10 are RESUME_PROMPT word for word; section 11 (resumeSection11) is the only part
- * written here: it says the answer is used by the application system with nobody reading it first, and asks for a
- * JSON report and the resume's LaTeX body on the template's preamble (the only packages the offline compiler holds).
- * "MY BASIC DETAILS", "EDUCATION" and each "PROFESSIONAL EXPERIENCE" are filled from the account's Personal
- * Information and Profile as entered, each employer with its first two points as "My top two achievements"; then
- * "TARGET JOB DESCRIPTION" from the job. What it writes is sent as written (the owner's choice, Dec 30).
- * The server holds it to the prompt (lib/resumeTex.cjs): it compiles the document, counts the pages, and checks each
- * employer's company, designation and dates, the education, the contact details and the bullet counts (5–6 for the
- * current company, 4–5 for each previous one). Anything wrong goes back to the model once, with the list; a document
- * that still will not compile or misstates the Profile is not sent, and the user's own resume is used instead.
+ * section 11"). Sections 1 to 10 are RESUME_PROMPT word for word; section 11 (resumeSection11) is the system's: the
+ * answer is used with nobody reading it first, and it is the resume's content as JSON, which the template
+ * (lib/resumeLatex.mjs) typesets. Version 5 had the model write the LaTeX itself; its first resume in use (Ocrolus)
+ * had two bullets a company and no summary, skills or projects, and the owner asked for the format before, with bold
+ * keywords. After the prompt: "MY BASIC DETAILS", "EDUCATION" and each "PROFESSIONAL EXPERIENCE" from the account's
+ * Personal Information and Profile as entered (each employer's first two points as "My top two achievements"), then
+ * "MY CURRENT RESUME" (every point, project and skill of the Profile, the verified facts), then "TARGET JOB
+ * DESCRIPTION". What it writes is sent as written (the owner's choice, Dec 30), held to the prompt by
+ * lib/resumeContent.cjs: 5–6 bullets for the current company and 4–5 for each previous one, **bold** keywords in every
+ * bullet, a summary, skills, every Profile project. What is off goes back once for a correction; counts still short
+ * are made up with the user's own points, and a project left out comes back with its own points.
  * Results are cached at users/{uid}/tailoredResumes/{jobId} until the profile, the contact details or the resume's
  * city change, or the user asks to regenerate.
  * ═══════════════════════════════════════════════════════════════════════════
  */
-const TAILORED_RESUME_VERSION = 5; // 5: the owner's final prompt, LaTeX checked (4: first prompt, JSON; 3: every point kept)
+const TAILORED_RESUME_VERSION = 6; // 6: final prompt, JSON on the template, counts held (5: LaTeX by the model; 4: first prompt)
 
 // The owner's final resume prompt, sections 1 to 10 word for word (Dec 31, 2026). Section 11 is resumeSection11; the
 // details and the job description are appended per account and per job. Nothing here names a person.
@@ -5631,55 +5632,58 @@ honestly. Do not inflate the score using unverified claims.`;
 
 /**
  * Section 11 of the prompt, the one part the owner left to the system ("change only section 11 how you wanted final
- * resume in pdf or tex"): how the resume comes back. `preamble` is the template's (resumeLatex.mjs resumePreamble).
+ * resume"; "you can update the prompt … change the styling according to our needs"). Version 6: the answer is the
+ * resume's content as JSON and the system's own template typesets it (the format before, which the owner asked back
+ * for: "why you are not using previous format and where are bold keywords"), with the counts and bold it asks for.
  */
-function resumeSection11(preamble) {
-  return String.raw`11. FINAL DELIVERABLES
+function resumeSection11() {
+  return `11. FINAL DELIVERABLES
 
-This runs inside an automatic job application system. Nobody reads your answer before it is used and nobody can answer a question, so deliver everything in this one reply. The system compiles your LaTeX with Tectonic into the resume PDF that is uploaded with the application exactly as you write it, so the LaTeX is the final, application-ready resume. It holds the full experience sections 2 to 4 ask for: the developed responsibilities, achievements and statistics, 5–6 bullets for the current company and 4–5 bullets for each previous company. Every line of it that holds a proposed claim requiring confirmation is also listed word for word in the report's "illustrativeClaims", and the expanded illustrative draft goes in its "illustrativeDraft". The labeling is that list, not the resume: the resume itself carries no labels such as "proposed", "to confirm", "illustrative" or "unverified" (an employer reads it), and a proposed project not in my details is listed in "illustrativeClaims" too. A cover letter, when the employer requires one, is written by another step of the system: only report whether one is required. Project source files cannot be attached.
+This runs inside an automatic job application system. Nobody reads your answer before it is used and nobody can answer a question, so deliver everything in this one reply. The system typesets the resume from your JSON with its own LaTeX template (a premium single-column, ATS-friendly page: header, Profile, Skills, Professional Experience, Projects, Education) and compiles it into the PDF that is uploaded with the application exactly as you write it. So write the final, application-ready resume:
 
-Deliver exactly these two parts, with nothing before, between or after them:
+- Professional summary: 2–3 lines, as section 5 says.
+- Skills: the categories section 7 describes, each with its skills.
+- Experience: bullets for every PROFESSIONAL EXPERIENCE, by its number: exactly 5–6 bullets for the current company and exactly 4–5 bullets for each previous company. Build them from my achievements and everything MY CURRENT RESUME says about that company (the verified facts and metrics: keep them), and develop the rest as sections 2 to 4 ask. Every bullet follows section 4: Action + Technical Implementation + Business Impact + Metric.
+- Bold keywords: in the summary and in every bullet, wrap the 2–4 most important technologies, JD keywords and metrics in **double asterisks** (the template prints them in bold). Nothing else is marked.
+- Projects: keep every project of MY CURRENT RESUME, under the same name, rewritten for this job in 2–3 bullets each, and add at most one more only when it addresses a gap in the JD.
+- The system prints each company, designation, duration and location, the education and the contact line itself, exactly as given; do not write them.
+- The resume carries no labels such as "proposed", "to confirm", "illustrative" or "unverified" (an employer reads it): every resume line holding a proposed claim requiring confirmation is listed word for word in "illustrativeClaims", and the expanded illustrative draft goes in "illustrativeDraft".
+- A cover letter, when the employer requires one, is written by another step of the system: only report whether one is required. Project source files cannot be attached.
 
-<<<REPORT
-{ the report, one JSON object }
-REPORT>>>
-<<<TEX
-\begin{document}
-the resume
-\end{document}
-TEX>>>
-
-The report has this shape:
+Return ONLY one JSON object of this shape:
 {
+  "summary": "the 2–3 line professional summary, with **bold** keywords",
+  "skillGroups": [{ "label": "category", "skills": ["skill"] }],
+  "roles": [{ "number": 1, "bullets": ["bullet with **bold** keywords and metrics"] }],
+  "projects": [{ "name": "project name", "technologies": "comma-separated", "bullets": ["bullet"] }],
+  "illustrativeClaims": ["each resume line holding a proposed claim, word for word"],
+  "illustrativeDraft": "the expanded illustrative draft: the proposed achievements and statistics that need verification",
   "atsMatchPercent": 0,
   "atsJustification": "one or two sentences",
   "requirements": [{ "requirement": "a requirement of the job description", "need": "mandatory or preferred", "covered": "yes, partial or no", "evidence": "the resume line that covers it" }],
   "gaps": ["a missing qualification or remaining gap"],
   "applicationRestrictions": ["each sponsorship restriction or other important application restriction the job description states"],
-  "coverLetterRequired": false,
-  "illustrativeClaims": ["each resume line holding a proposed claim, word for word"],
-  "illustrativeDraft": "the expanded illustrative draft: the proposed achievements and statistics that need verification"
+  "coverLetterRequired": false
 }
-
-The LaTeX. The compiler is offline and holds only the packages of the system's preamble, which it puts in front of your body unchanged:
-
-${preamble}
-Rules for the body:
-- Write only the body, from \begin{document} to \end{document}. No \documentclass, no \usepackage, nothing that reads or writes files.
-- Use the preamble's commands: \section{...} for each section; employers and schools as \resumeSubheading inside \resumeSubHeadingListStart and \resumeSubHeadingListEnd; projects as \resumeProjectHeading{...}{...}; every bullet as \resumeItem{...} inside \resumeItemListStart and \resumeItemListEnd.
-- Each employer is \resumeSubheading{Company}{Duration}{Designation}{Location}, all four exactly as given in its PROFESSIONAL EXPERIENCE. Each school is \resumeSubheading{Institution}{}{Degree}{}, exactly as given in EDUCATION.
-- The header: the name, then location, phone and email, then GitHub and LinkedIn as \href links, all from MY BASIC DETAILS.
-- Colours: \definecolor{name}{RGB}{r,g,b} in the body, then \color and \textcolor (the color package; dvipsnames colours are available).
-- Fonts: the preamble's Latin Modern family only (\rmfamily, \sffamily, \ttfamily, with \bfseries, \itshape, \slshape and \scshape), in the standard sizes \tiny to \Huge. No \fontfamily, \fontsize, \usefont or other fonts: the compiler holds no others.
-- Escape LaTeX's special characters in text: \& \% \$ \# \_ \{ \} \textasciitilde{} \textasciicircum{}.
-- The page is A4 with 0.4 inch margins and 11 pt type.
-
-The system compiles the LaTeX, counts the pages and checks every employer's company, designation and duration, the education, the contact details and the bullet counts. If anything is wrong you will be given the list and asked for the corrected answer in the same form.
 
 Do not ask unnecessary questions.
 Do not provide lengthy explanations.
 Do not stop after giving recommendations.
-Complete the resume and deliver the actual files.`;
+Complete the resume and deliver it.`;
+}
+
+/** Everything the Profile says, after the details: the verified facts the experience and projects are built from. */
+function resumeCurrentResume({ profile, roles, projects, rolePoints, projectPoints }) {
+  const groups = Array.isArray(profile.skillGroups) && profile.skillGroups.length ? profile.skillGroups : [{ label: "Skills", skills: profile.skills || [] }];
+  const current = {
+    summary: String(profile.summary || "").replace(/\*\*/g, ""),
+    skills: groups.map((g) => ({ label: String(g.label || "Skills"), skills: (g.skills || []).map(String) })),
+    experience: roles.map((r, i) => ({ number: i + 1, company: r.company || "", designation: r.title || "", points: rolePoints[i].map((p) => p.replace(/\*\*/g, "")) })),
+    projects: projects.map((p, i) => ({ name: p.name || "", technologies: p.techStack || (p.technologies || []).join(", "), points: projectPoints[i].map((x) => x.replace(/\*\*/g, "")) })),
+    certifications: profile.certifications || [],
+  };
+  const bar = "==================================================";
+  return `${bar}\nMY CURRENT RESUME (verified facts and metrics; JSON)\n${bar}\n\n${JSON.stringify(current)}`;
 }
 
 /** A role still held: no end date, or one that says so. */
@@ -5707,6 +5711,17 @@ function resumeBasicDetails({ contact = {}, location = "", roles = [], education
     if (top.length) parts.push(`My top two achievements:\n\n${top.map((p, k) => `${k + 1}. ${p}`).join("\n\n")}`);
   });
   return parts.join("\n\n");
+}
+
+/** A model's JSON answer, fences and small slips repaired. */
+function parseJsonLoose(raw) {
+  const text = String(raw || "").replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+  try {
+    return JSON.parse(text);
+  } catch {
+    const { jsonrepair } = require("jsonrepair");
+    return JSON.parse(jsonrepair(text));
+  }
 }
 
 /**
@@ -5845,42 +5860,36 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
     return null;
   });
 
-  const { resumePreamble, buildResumeLatex } = await import("./lib/resumeLatex.mjs");
-  const preamble = resumePreamble(contact.name || "Resume");
+  const projects = Array.isArray(profile.projects) ? profile.projects.filter((p) => p && (p.name || p.description)) : [];
+  const rolePoints = roles.map((r) => splitDescriptionToBullets(r.description).map((p) => p.trim()));
+  const projectPoints = projects.map((p) => splitDescriptionToBullets(p.description).map((x) => x.trim()));
   // The prompt and the account's details are the same for every job: they are the cached system part.
-  const systemPrompt = `${RESUME_PROMPT}\n\n${resumeSection11(preamble)}\n\n${resumeBasicDetails({ contact, location: city, roles, education })}`;
+  const systemPrompt = [
+    RESUME_PROMPT,
+    resumeSection11(),
+    resumeBasicDetails({ contact, location: city, roles, education }),
+    resumeCurrentResume({ profile, roles, projects, rolePoints, projectPoints }),
+  ].join("\n\n");
   const userPrompt = `==================================================\nTARGET JOB DESCRIPTION\n==================================================\n\n${jobTitle} at ${companyName}\n\n${jobDesc}`;
   const messages = [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }];
+  const rules = { roles, projects, isCurrent: isCurrentRole };
 
   const ask = async (msgs) => {
     const completion = await client.chat.completions.create(
-      { model: RESUME_MODEL, temperature: 0.2, max_tokens: 12000, cache_system: true, messages: msgs },
-      { timeout: 150000 }
+      { model: RESUME_MODEL, temperature: 0.2, max_tokens: 10000, response_format: { type: "json_object" }, cache_system: true, messages: msgs },
+      { timeout: 120000 }
     );
     const finish = completion.choices?.[0]?.finish_reason;
     if (finish && finish !== "stop") logger.warn(`generateTailoredResume finish_reason=${finish} (output may be truncated)`);
-    return String(completion.choices?.[0]?.message?.content || "");
-  };
-  // One answer, compiled and checked: { raw, report, tex, pdf, pages, problems, fatal, bullets }.
-  const tryAnswer = async (raw) => {
-    const { body, report } = resumeTex.splitTexAnswer(raw);
-    const checked = resumeTex.checkResumeBody(body, { roles, education, contact, isCurrent: isCurrentRole });
-    const out = { raw, report, tex: `${preamble}\n${body}\n`, pdf: null, pages: 0, ...checked };
-    if (!body) { out.fatal.push("No LaTeX body was found between <<<TEX and TEX>>>."); return out; }
-    if (out.fatal.some((f) => /packages|files|fonts/.test(f))) return out; // would not compile: told, not tried
-    try {
-      ({ pdf: out.pdf } = await compileResumeTex(out.tex));
-      out.pages = resumeTex.pdfPageCount(out.pdf);
-      if (out.pages > 2) out.problems.push(`The PDF has ${out.pages} pages; the prompt allows two only when genuinely necessary (prefer one).`);
-    } catch (err) {
-      out.fatal.push(`The LaTeX does not compile: ${String(err?.message || err).slice(0, 600)}`);
-    }
-    return out;
+    const raw = String(completion.choices?.[0]?.message?.content || "");
+    let draft = null;
+    try { draft = parseJsonLoose(raw); } catch { draft = null; }
+    return { raw, draft, problems: resumeContent.checkDraft(draft, rules) };
   };
 
   let first;
   try {
-    first = await tryAnswer(await ask(messages));
+    first = await ask(messages);
   } catch (err) {
     logger.error("generateTailoredResume failed:", err);
     if (isOutOfCredits(err)) throw new HttpsError("resource-exhausted", "The AI service is out of credits right now. Try again later.");
@@ -5889,40 +5898,45 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
   let chosen = first;
   let revised = null;
   // "Make it follow 100%": what the checks found goes back once, with the answer it is about.
-  if (first.fatal.length || first.problems.length) {
+  if (first.problems.length) {
     try {
-      const fix = [...first.fatal, ...first.problems].map((p) => `- ${p}`).join("\n");
-      revised = await tryAnswer(await ask([...messages, { role: "assistant", content: first.raw }, { role: "user", content: `The system checked your answer and found:\n${fix}\n\nDeliver the complete corrected answer in the same two parts (<<<REPORT … REPORT>>> and <<<TEX … TEX>>>).` }]));
-      const score = (x) => (x.fatal.length ? 100 : 0) + x.problems.length;
-      if (score(revised) <= score(first)) chosen = revised;
+      const fix = first.problems.map((p) => `- ${p}`).join("\n");
+      revised = await ask([...messages, { role: "assistant", content: first.raw }, { role: "user", content: `The system checked your answer and found:\n${fix}\n\nReturn the complete corrected JSON object, in the same shape.` }]);
+      if (resumeContent.scoreOf(revised.draft, revised.problems) <= resumeContent.scoreOf(first.draft, first.problems)) chosen = revised;
     } catch (err) {
       logger.warn(`generateTailoredResume: the corrected answer failed: ${err?.message || err}`);
     }
   }
+  const draft = chosen.draft && typeof chosen.draft === "object" ? chosen.draft : {};
+
+  // The template's resume: each role's header from the Profile, its bullets the answer's, held to the counts with the
+  // user's own points; every Profile project kept; the summary and skills the answer's, or the Profile's.
+  const { bullets, toppedUp } = resumeContent.finishRoles(draft, { roles, ownPoints: rolePoints, isCurrent: isCurrentRole });
+  const builtRoles = roles.map((r, i) => ({ title: r.title || "", company: r.company || "", location: r.location || "", startDate: r.startDate || "", endDate: r.endDate || "", bullets: bullets[i] }));
+  const builtProjects = resumeContent.finishProjects(draft, { projects, ownPoints: projectPoints });
+  const profileGroups = Array.isArray(profile.skillGroups) && profile.skillGroups.length
+    ? profile.skillGroups.map((g) => ({ label: String(g.label || "Skills"), skills: (g.skills || []).map((s) => String(s)) }))
+    : [{ label: "Skills", skills: (profile.skills || []).map((s) => String(s)) }];
+  // A skill row is printed plain: **bold** marks on a skill are taken off, not printed.
+  const draftGroups = (Array.isArray(draft.skillGroups) ? draft.skillGroups : [])
+    .map((g) => ({ label: String(g?.label || "Skills").replace(/\*\*/g, "").trim(), skills: [...new Set((g?.skills || []).map((s) => String(s).replace(/\*\*/g, "").trim()).filter(Boolean))] }))
+    .filter((g) => g.skills.length);
+  const skillGroups = draftGroups.length ? draftGroups : profileGroups;
+  const resume = {
+    header: { ...(profile.header || {}), location: city }, // the contact line itself comes from the account when typeset
+    summary: String(draft.summary || profile.summary || "").trim(),
+    skills: [...new Set(skillGroups.flatMap((g) => g.skills))],
+    skillGroups,
+    roles: builtRoles,
+    projects: builtProjects,
+    education: education.map((e) => ({ degree: e.degree || "", institution: e.institution || "", location: e.location || "", startDate: e.startDate || "", endDate: e.endDate || "", description: e.description || "" })),
+    certifications: profile.certifications || [],
+  };
 
   const fit = await fitPromise;
   const requirements = fit?.requirements || [];
   const strings = (list) => (Array.isArray(list) ? list : []).map((x) => String(typeof x === "string" ? x : x?.text || x?.requirement || "").trim()).filter(Boolean).slice(0, 60);
-  const rep = chosen.report || {};
-  let resume;
-  let fallback = null;
-  if (!chosen.fatal.length && chosen.pdf) {
-    resume = { tex: chosen.tex, format: "tex", header: { name: contact.name, location: city } };
-  } else {
-    // Not sent: it will not compile or misstates the Profile even after one correction. The user's own resume.
-    fallback = chosen.fatal.slice(0, 6);
-    const projects = Array.isArray(profile.projects) ? profile.projects.filter((p) => p && (p.name || p.description)) : [];
-    resume = {
-      header: { ...(profile.header || {}), location: city },
-      summary: String(profile.summary || "").trim(),
-      skills: profile.skills || [],
-      skillGroups: Array.isArray(profile.skillGroups) && profile.skillGroups.length ? profile.skillGroups : [{ label: "Skills", skills: profile.skills || [] }],
-      roles: roles.map((r) => ({ title: r.title || "", company: r.company || "", location: r.location || "", startDate: r.startDate || "", endDate: r.endDate || "", bullets: splitDescriptionToBullets(r.description) })),
-      projects: projects.map((p) => ({ name: p.name || "", link: p.link || "", technologies: p.techStack || (p.technologies || []).join(", "), bullets: splitDescriptionToBullets(p.description) })),
-      education: education.map((e) => ({ degree: e.degree || "", institution: e.institution || "", location: e.location || "", startDate: e.startDate || "", endDate: e.endDate || "", description: e.description || "" })),
-      certifications: profile.certifications || [],
-    };
-  }
+  const left = resumeContent.checkDraft({ ...draft, roles: builtRoles.map((r, i) => ({ number: i + 1, bullets: r.bullets })), projects: builtProjects }, rules);
   const matchReport = {
     coveragePct: fit ? fit.score : null, // the job card's number: coverage after role/seniority caps
     coverage: fit ? fit.coverage : null,
@@ -5932,17 +5946,17 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
     gaps: requirements.filter((q) => q.covered === "no").map((q) => q.requirement),
     // What the resume prompt reported beside the resume (its section 11 report), for the site.
     ats: {
-      matchPercent: Number.isFinite(Number(rep.atsMatchPercent)) ? Math.max(0, Math.min(100, Math.round(Number(rep.atsMatchPercent)))) : null,
-      justification: String(rep.atsJustification || "").trim(),
-      requirements: (Array.isArray(rep.requirements) ? rep.requirements : []).slice(0, 60).map((q) => ({ requirement: String(q?.requirement || ""), need: String(q?.need || ""), covered: String(q?.covered || ""), evidence: String(q?.evidence || "") })),
-      gaps: strings(rep.gaps),
-      applicationNotices: strings(rep.applicationRestrictions),
-      coverLetterRequired: rep.coverLetterRequired === true,
+      matchPercent: Number.isFinite(Number(draft.atsMatchPercent)) ? Math.max(0, Math.min(100, Math.round(Number(draft.atsMatchPercent)))) : null,
+      justification: String(draft.atsJustification || "").trim(),
+      requirements: (Array.isArray(draft.requirements) ? draft.requirements : []).slice(0, 60).map((q) => ({ requirement: String(q?.requirement || ""), need: String(q?.need || ""), covered: String(q?.covered || ""), evidence: String(q?.evidence || "") })),
+      gaps: strings(draft.gaps),
+      applicationNotices: strings(draft.applicationRestrictions),
+      coverLetterRequired: draft.coverLetterRequired === true,
     },
-    illustrativeClaims: strings(rep.illustrativeClaims), // lines on the sent resume the prompt marked as proposed
-    reviewDraft: String(rep.illustrativeDraft || "").trim().slice(0, 12000),
-    // How the document met the prompt's rules: what was still off, whether a correction was asked, the pages.
-    checks: { bullets: chosen.bullets, pages: chosen.pages, problems: chosen.problems.slice(0, 20), revised: !!revised, firstProblems: revised ? [...first.fatal, ...first.problems].slice(0, 20) : [], fallback, ms: Date.now() - t0 },
+    illustrativeClaims: strings(draft.illustrativeClaims), // lines on the sent resume the prompt marked as proposed
+    reviewDraft: String(draft.illustrativeDraft || "").trim().slice(0, 12000),
+    // How the answer met the prompt's rules: what was off at first, whether a correction was asked, what is still off.
+    checks: { bullets: builtRoles.map((r) => r.bullets.length), toppedUp, problems: left.slice(0, 20), revised: !!revised, firstProblems: revised ? first.problems.slice(0, 20) : [], fallback: null, ms: Date.now() - t0 },
     location: { display: city, zip: location.zip || null, tier: location.tier, reason: location.reason, candidates: location.candidates, jobLocation: job.locationName || null },
   };
 
@@ -5958,16 +5972,8 @@ async function makeTailoredResumeNow(uid, { jobId, force, posting = null } = {})
     model: RESUME_MODEL,
     createdAt: admin.firestore.Timestamp.now(),
   });
-  // The PDF just compiled is the one tailoredResumePdf would make from this LaTeX: kept under its fingerprint.
-  if (resume.tex && chosen.pdf) {
-    const tex = buildResumeLatex(resume, {});
-    const hash = require("node:crypto").createHash("sha256").update(tex).digest("hex");
-    await db.collection("users").doc(uid).collection("tailoredResumePdfs").doc(String(jobId))
-      .set({ hash, pdf: chosen.pdf, bytes: chosen.pdf.length, at: admin.firestore.Timestamp.now() })
-      .catch((err) => logger.warn(`makeTailoredResume: the PDF was not kept (${err?.message || err})`));
-  }
 
-  logger.info(`makeTailoredResume: uid=${uid} job=${jobId} coverage=${matchReport.coveragePct} ats=${matchReport.ats.matchPercent} bullets=${chosen.bullets.join("/")} pages=${chosen.pages} revised=${!!revised} problems=${chosen.problems.length} fallback=${fallback ? fallback.length : 0} ${Date.now() - t0} ms`);
+  logger.info(`makeTailoredResume: uid=${uid} job=${jobId} coverage=${matchReport.coveragePct} ats=${matchReport.ats.matchPercent} bullets=${matchReport.checks.bullets.join("/")} toppedUp=${toppedUp} projects=${builtProjects.length} revised=${!!revised} firstProblems=${first.problems.length} left=${left.length} ${Date.now() - t0} ms`);
   return { ok: true, cached: false, resume, matchReport };
 }
 
@@ -6584,6 +6590,12 @@ exports.tailoredResumeFile = onCall(
     if (!held && applyUrl) {
       posting = await postingFromUrl(String(applyUrl));
       if (posting && !posting.companyName) posting.companyName = String(companyName || "");
+      // Ashby's posting gives no company name: the board's name in the link ("ocrolus" → "Ocrolus"). Without it the
+      // resume prompt was told "the role at the company" (Ocrolus, 2026-12-31).
+      if (posting && !posting.companyName) {
+        const org = String(ledger.formKeyFromUrl(String(applyUrl))?.org || "");
+        posting.companyName = org.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+      }
       if (posting && !posting.title) posting.title = String(title || "");
       if (!posting?.description) posting = null;
       if (posting) jobId = `posting|${(ledger.formKeyFromUrl(String(applyUrl))?.formKey || String(applyUrl)).replace(/\//g, "_").slice(0, 300)}`;
