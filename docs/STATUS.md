@@ -1,26 +1,30 @@
 # JobWatch: status and open tasks
 
-Last updated 2026-12-30 (the resume maker runs the owner's prompt, sent as written; extension 1.12.203: Ashby's chosen location is read as filled; the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
+Last updated 2026-12-31 (the resume maker runs the owner's final prompt as LaTeX, checked; extension 1.12.203: Ashby's chosen location is read as filled; the 30-day rule lets postings scoring 60+ through; the pipeline reads sooner; a job abroad kept as "Albany, NY"). Read this first in a new session.
 
 ## Where things stand
 
-- **The resume maker runs the owner's prompt (Dec 30, deployed; "add this to resume maker I mean repalce current
-  prompt").** `RESUME_PROMPT` in `functions/index.js` is the owner's text word for word; its "MY BASIC DETAILS"
-  are filled per account (`resumeBasicDetails`: name, phone and email from Personal Information, the resume's city,
-  education, and every role's company, title, dates and location from the Profile, as entered; a blank field is left
-  out), then "JOB DESCRIPTION" from the job. One more system part (`resumeFormat`) says it runs inside the
-  application system and asks for JSON, and gives the user's own resume points as "the verified facts and metrics
-  I have" (the prompt's "use available verified metrics"). Owner's choice when asked: **what it writes is sent as
-  written**, illustrative examples included; the checks of version 3 (cut what the Profile does not support, put
-  back every point of the user's resume, drop lines with job-only words) were removed. Kept: role headers,
-  education and contact line from the Profile, the job card's match figure, the per-job city. GitHub links are
-  left off tailored resumes (`noGithub`, the prompt's rule). The site's resume window shows the job's notices
-  (sponsorship, cover letter required) and, under details, the ATS match, the lines it marked illustrative and its
-  review draft. `TAILORED_RESUME_VERSION` 4, so every resume is made again on next use. Checked on a made-up person
-  and job (Haiku 5.5, 6-7 s, one page, 6 and 4 bullets): it adds lines the Profile does not state (incident reviews,
-  Terraform provisioning, a "Practices" skill row) and lists only some of them as illustrative. A cover letter is
-  still written by the separate cover-letter step.
-
+- **The resume maker runs the owner's final prompt and writes the resume as LaTeX (Dec 31, deployed; "this is the
+  final prompt … make it follow 100% … change only section 11", then "you can update the prompt … change the styling
+  according to our needs").** `RESUME_PROMPT` in `functions/index.js` is sections 1-10 word for word; section 11
+  (`resumeSection11`) is ours: the answer is used with nobody reading it first, it comes as a JSON report between
+  `<<<REPORT`/`REPORT>>>` and the LaTeX body between `<<<TEX`/`TEX>>>`, on the template's preamble (exported as
+  `resumePreamble`; the compiler is offline with --only-cached, so no packages or fonts beyond it), Latin Modern in the
+  standard sizes, colour through the color package, no "proposed"/"to confirm" labels on the resume (they go in
+  `illustrativeClaims`). The details are filled per account (`resumeBasicDetails`: name, phone, email, the resume's
+  city, GitHub, LinkedIn; education; each employer's company, title, dates, location and its **first two points** as
+  "My top two achievements"; a blank field is left out). Held to the prompt by `functions/lib/resumeTex.cjs`: it
+  compiles, at most 2 pages, each employer's company, designation and dates exactly as in the Profile, education
+  unchanged, name, email, phone and links in the header, 5-6 bullets for the current company and 4-5 for each previous
+  one, some bold in the bullets, some colour, no labels. What it finds goes back once with the answer; the better of
+  the two is kept; one that still does not compile or misstates the Profile is not sent and the user's own resume is
+  used (`matchReport.checks.fallback`). What is still off is in `matchReport.checks` and shown in the resume window,
+  which shows the compiled PDF itself. The warm-up document now holds every standard size and style and the common
+  symbols (a plain \\item's bullet is in TS1; \\Huge was missing), so the box's cache, built with the image,
+  has their fonts. `TAILORED_RESUME_VERSION` 5 (cached until the profile, the contact details or the city change).
+  Checked on a made-up person and job, compiled offline against a cache warmed only by the warm-up file: the first
+  answer failed to compile, had 3 bullets for the earlier job and no bold or colour; the correction passed every
+  check (one page, 5 and 4 bullets), 21 s in all. The model is still Haiku 5.5.
 - **Ashby's location read as empty by the check before Submit (Bland, Dec 30); fixed in extension 1.12.203 (pushed
   Dec 30 on the owner's "yes fix it"; runs once the extension is reloaded in Edge).** The change is in
   `extension/lib/rescue-dom.js`. The fill picked "San Francisco, California, United States" and Ashby's box held it (the form's own

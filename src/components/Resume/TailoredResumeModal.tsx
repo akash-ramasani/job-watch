@@ -5,13 +5,14 @@
 // Reads top to bottom: how well you match → what's missing → the resume
 // itself → Download. The fine print (every requirement, what was left out
 // and why, how the city was picked) is one click away, not in the way.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, Loader2, RotateCw } from "lucide-react";
 import { ActionButton, Badge, EmptyState, cardDivideCls, cardDividerCls, cn, eyebrowCls, groupTitleCls } from "../kit";
 // (Not part of "../kit": see the note at the top of its index.ts.)
 import { Modal } from "../kit/Modal";
 import { emphasisRuns } from "../../lib/resumeLatex";
+import { compileTexToPdf } from "../../lib/resumeDownloads";
 import DownloadMenu from "./DownloadMenu";
 import { titleCase } from "../../lib/titleCase";
 import type { Resume, ResumeContact } from "../../types";
@@ -127,6 +128,25 @@ function ResumePreview({ resume, contact }: { resume: Resume; contact?: ResumeCo
   );
 }
 
+// ─── A resume written as LaTeX (version 5): the PDF itself, typeset by the server ─
+function TexPreview({ tex }: { tex: string }) {
+  // The result is kept with the LaTeX it is for, so a new resume shows "Typesetting" until its own PDF is ready.
+  const [got, setGot] = useState<{ tex: string; url?: string; failed?: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    let made: string | null = null;
+    compileTexToPdf(tex).then(
+      (bytes) => { if (!alive) return; made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" })); setGot({ tex, url: made }); },
+      (err) => { if (alive) setGot({ tex, failed: String((err as Error)?.message || err) }); },
+    );
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [tex]);
+  const mine = got?.tex === tex ? got : null;
+  if (mine?.failed) return <p className="p-6 text-sm text-gray-500">The preview could not be typeset ({mine.failed}). The download still has the LaTeX.</p>;
+  if (!mine?.url) return <p role="status" className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 aria-hidden className="size-4 animate-spin" />Typesetting the PDF…</p>;
+  return <iframe title="Resume PDF" src={mine.url} className="h-[80vh] w-full border-0 bg-white" />;
+}
+
 // ─── Match summary + the details behind it ───────────────────────────────────
 function MatchSummary({ report }: { report?: MatchReport | null }) {
   const [open, setOpen] = useState(false);
@@ -144,6 +164,7 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
   const ats = report?.ats || null;
   const notices = ats?.applicationNotices || [];
   const illustrative = report?.illustrativeClaims || [];
+  const checks = report?.checks || null;
 
   return (
     // Plain content at the top of the dialog, not a tinted box of its own (nothing inside a card draws another card):
@@ -227,6 +248,14 @@ function MatchSummary({ report }: { report?: MatchReport | null }) {
               <h4 className={groupTitleCls}>Illustrative, check before an interview ({illustrative.length})</h4>
               <p className="mt-0.5 text-gray-500">These lines are on the resume that is sent, with examples your Profile doesn&apos;t give.</p>
               <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-900">{illustrative.map((c, i) => <li key={i}>{c.replace(/\*\*/g, "")}</li>)}</ul>
+            </div>
+          )}
+          {checks && ((checks.problems || []).length > 0 || (checks.fallback || []).length > 0) && (
+            <div>
+              <h4 className={groupTitleCls}>{(checks.fallback || []).length > 0 ? "Not sent: your own resume was used" : "Still off after one correction"}</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-gray-500">
+                {[...(checks.fallback || []), ...(checks.problems || [])].map((p, i) => <li key={i}>{p}</li>)}
+              </ul>
             </div>
           )}
           {report?.reviewDraft && (
@@ -324,9 +353,15 @@ export default function TailoredResumeModal({ state, contact, onClose, onRetry, 
               paper's own type (serif, black on white) rather than the site's. */}
           <div className={cn("mt-8 border-t pt-8", cardDividerCls)}>
             <p className={cn(eyebrowCls, "mb-4")}>The resume</p>
-            <div className="border border-gray-900/10 bg-white px-6 py-5 sm:px-10 sm:py-8">
-              <ResumePreview resume={data.resume} contact={contact} />
-            </div>
+            {typeof data.resume.tex === "string" ? (
+              <div className="border border-gray-900/10 bg-white">
+                <TexPreview tex={data.resume.tex} />
+              </div>
+            ) : (
+              <div className="border border-gray-900/10 bg-white px-6 py-5 sm:px-10 sm:py-8">
+                <ResumePreview resume={data.resume} contact={contact} />
+              </div>
+            )}
           </div>
         </div>
       ) : null}

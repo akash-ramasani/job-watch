@@ -62,21 +62,28 @@ export function downloadResumeTex(resume: Resume, contact: ResumeContact, fileBa
  * Download the resume as a PDF. Resolves to "latex" when the server typeset
  * it, "local" when the jsPDF fallback drew it.
  */
+/** A resume's LaTeX typeset by Tectonic on the server (compileResumePdf): the PDF's bytes. */
+export async function compileTexToPdf(tex: string): Promise<Uint8Array> {
+  // `headers` is not an option the Firebase SDK knows (HttpsCallableOptions has
+  // only timeout and limitedUseAppCheckTokens), so it is ignored at runtime.
+  // Kept as written; the cast is what the JavaScript version did implicitly.
+  const options = { headers: { "X-Session-Token": localStorage.getItem("jw_session_token") || "" } } as HttpsCallableOptions;
+  const compile = httpsCallable<{ tex: string }, { pdfBase64?: string }>(functions, "compileResumePdf", options);
+  const res = await compile({ tex });
+  const b64 = res.data?.pdfBase64;
+  if (!b64) throw new Error("No PDF returned");
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
 export async function downloadResumePdf(resume: Resume, contact: ResumeContact, fileBase: string): Promise<"latex" | "local"> {
   const tex = buildResumeLatex(resume, contact);
   try {
-    // `headers` is not an option the Firebase SDK knows (HttpsCallableOptions has
-    // only timeout and limitedUseAppCheckTokens), so it is ignored at runtime.
-    // Kept as written; the cast is what the JavaScript version did implicitly.
-    const options = { headers: { "X-Session-Token": localStorage.getItem("jw_session_token") || "" } } as HttpsCallableOptions;
-    const compile = httpsCallable<{ tex: string }, { pdfBase64?: string }>(functions, "compileResumePdf", options);
-    const res = await compile({ tex });
-    const b64 = res.data?.pdfBase64;
-    if (!b64) throw new Error("No PDF returned");
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    saveBlob(new Blob([bytes], { type: "application/pdf" }), `${safeFileName(fileBase)}.pdf`);
+    const bytes = await compileTexToPdf(tex);
+    saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), `${safeFileName(fileBase)}.pdf`);
     return "latex";
   } catch (err) {
+    // A resume written as LaTeX (tailored, version 5) has no fields to draw locally: the error stands.
+    if (typeof resume.tex === "string") throw err;
     console.warn("compileResumePdf failed; drawing the PDF locally instead:", (err as Error)?.message || err);
     await drawResumePdfLocally(resume, contact, fileBase);
     return "local";

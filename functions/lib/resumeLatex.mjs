@@ -111,6 +111,11 @@ const preamble = (name) => String.raw`\ifdefined\pdfgentounicode\input{glyphtoun
 }
 `;
 
+/** The template's preamble (packages, page style, the \\resume… commands): what a resume prompt writes the body for. */
+export function resumePreamble(name) {
+  return preamble(name);
+}
+
 /** Escape text for LaTeX. Unicode dashes become TeX ligatures. */
 export function escapeLatex(input) {
   return String(input ?? "")
@@ -151,6 +156,8 @@ function dateRange(start, end) {
  *                { name, location, phone, email, github, linkedin }
  */
 export function buildResumeLatex(resume, contact = {}) {
+  // A resume written as LaTeX (tailored resumes from version 5: the resume prompt writes the document) is used as written.
+  if (typeof resume?.tex === "string" && resume.tex.includes("\\begin{document}")) return resume.tex;
   // Contact details come from the account (Personal Information); a resume's
   // own header only supplies the city a tailored resume sets per job.
   const filled = Object.fromEntries(Object.entries(contact || {}).filter(([, v]) => String(v || "").trim()));

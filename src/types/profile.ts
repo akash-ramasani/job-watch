@@ -78,6 +78,8 @@ export interface MatchReport {
   illustrativeClaims?: string[];
   /** The prompt's separate illustrative draft: what needs verification. */
   reviewDraft?: string;
+  /** How the LaTeX met the prompt's rules (version 5): what was still off, whether it was not sent. */
+  checks?: { bullets?: number[]; pages?: number; problems?: string[]; revised?: boolean; firstProblems?: string[]; fallback?: string[] | null; ms?: number } | null;
   location?: { display?: string; jobLocation?: string | null; [field: string]: unknown } | null;
   [field: string]: unknown;
 }

@@ -7,6 +7,8 @@ import type { EmphasisRun, Resume, ResumeContact } from "../types";
 export function escapeLatex(input: unknown): string;
 /** Escape, then turn **emphasis** markers into \textbf{}. */
 export function richLatex(input: unknown): string;
+/** The template's preamble, up to (not including) \\begin{document}. */
+export function resumePreamble(name: string): string;
 export function buildResumeLatex(resume: Resume | null | undefined, contact?: ResumeContact): string;
 /** Split "a **b** c" into [{ text, bold }] runs for the preview and the PDF. */
 export function emphasisRuns(input: unknown): EmphasisRun[];

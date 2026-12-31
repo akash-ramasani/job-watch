@@ -358,6 +358,9 @@ export interface Resume {
   rawText?: string;
   /** A tailored resume leaves the GitHub link off (its prompt: "Remove GitHub links unless explicitly requested"). */
   noGithub?: boolean;
+  /** The whole document as LaTeX: a tailored resume the resume prompt wrote (version 5). Used as written. */
+  tex?: string;
+  format?: "tex" | (string & {});
   [field: string]: unknown;
 }
 
