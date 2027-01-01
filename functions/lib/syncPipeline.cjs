@@ -174,12 +174,13 @@ function seenAfterRun(prevSeen, newlySeen, keptIds, { writeFailed = false, prune
 
 // -------------------------------------------------------------------- Workday
 
-/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm, s, b, t, p, pf, c, cn } }. Before
+/** users/{uid}/syncState/workday json: { feedId: { ok, w, wt, lm, s, b, t, p, pf, c, cn, f, fn } }. Before
  *  2026-12-05 it was { feedId: lastReadMs }; both read the same.
  *  s, b, t (2026-12-28) are the server's own tries: s its last good read, b when
  *  the company's site last answered it with a bot check, t a try that failed otherwise.
  *  p, pf (2026-12-28): when Chrome was last handed the company, and how many times in a row with no read since.
- *  c, cn (2026-12-29): when the company's site last refused Chrome (429), and how many times in a row. */
+ *  c, cn (2026-12-29): when the company's site last refused Chrome (429), and how many times in a row.
+ *  f, fn (2027-01-01): when the server last asked the employer's own site, and failures in a row (lib/workdayFront.cjs). */
 function parseWorkdayState(json) {
   let raw = {};
   try { raw = JSON.parse(json || "{}") || {}; } catch (_) { raw = {}; }
@@ -192,7 +193,7 @@ function parseWorkdayState(json) {
     if (Number(v.ok) > 0) e.ok = Number(v.ok);
     if (Number.isFinite(v.w)) { e.w = v.w; e.wt = Number(v.wt) || 0; }
     if (Number(v.lm) > 0) e.lm = Number(v.lm);
-    for (const k of ["s", "b", "t", "p", "pf", "c", "cn"]) if (Number(v[k]) > 0) e[k] = Number(v[k]);
+    for (const k of ["s", "b", "t", "p", "pf", "c", "cn", "f", "fn"]) if (Number(v[k]) > 0) e[k] = Number(v[k]);
     if (Object.keys(e).length) out[id] = e;
   }
   return out;
@@ -271,6 +272,20 @@ const WD_HANDED_REST_MAX_MS = 60 * MIN;
 /** After Chrome was handed this company to read. */
 function workdayHanded(entry, nowMs) {
   return { ...(entry || {}), p: nowMs, pf: (Number(entry?.pf) || 0) + 1 };
+}
+// Two browsers of the owner's may read at once (a second computer that stays on keeps Workday read while the
+// laptop sleeps). They share one budget and never the same company: what was handed out in the last WD_SHARE_MS
+// counts against the round, and a company handed out less than WD_LEASE_MS ago and not read yet is left out.
+// One browser alone asks once a minute, so neither rule touches it.
+const WD_SHARE_MS = 45 * 1000;
+const WD_LEASE_MS = 50 * 1000;
+/** Companies handed to any browser within the last WD_SHARE_MS. */
+function workdayJustHanded(state, nowMs) {
+  return Object.values(state || {}).filter((e) => Number(e?.p) > 0 && nowMs - Number(e.p) < WD_SHARE_MS).length;
+}
+/** True while another browser is on this company. */
+function workdayLeased(entry, nowMs) {
+  return Number(entry?.p) > 0 && Number(entry.p) > (Number(entry.ok) || 0) && nowMs - Number(entry.p) < WD_LEASE_MS;
 }
 /** How long a company rests after its last hand-out (0: it does not). */
 function workdayRestMs(entry) {
@@ -456,7 +471,7 @@ module.exports = {
   firstSeenFor, dueThisRun, queueDocs, canClaim, tooFreshForBacklog, backlogMayTake, addFinds, keepFindDays, signalBoard, minScoreOf, signalFor, signalHits, seenAfterRun,
   parseWorkdayState, workdayAfterRead, workdayTouched, seedWorkday, workdayPlan, orderFeeds,
   workdayServerRead, workdayChallenged, workdayServerFailed, workdayOpen, workdayServerReads, workdayServerPick, WD_REPROBE_MS, WD_RETRY_MS, WD_SERVER_KEEP_MS,
-  workdayHanded, workdayResting, workdayRestMs, WD_HANDED_MAX, WD_HANDED_REST_MS, WD_HANDED_REST_MAX_MS,
+  workdayHanded, workdayJustHanded, workdayLeased, WD_SHARE_MS, WD_LEASE_MS, workdayResting, workdayRestMs, WD_HANDED_MAX, WD_HANDED_REST_MS, WD_HANDED_REST_MAX_MS,
   workdayRate, workdayTrouble, pacificClock, WD_RATE_DAY, WD_RATE_OTHER, WD_RATE_SAFE, WD_SLOW_MS, WD_ALLOW, WD_MAX_AGE_MS, WD_TURN_MS,
   workdayRefused, workdayRefusedRestMs, workdayHeld, WD_REFUSED_REST_MS, WD_REFUSED_REST_MAX_MS,
   QUEUE_CHUNK, CLAIM_MS, QUEUE_KEEP_MS, BACKLOG_MIN_AGE_MS, DEFAULT_MIN_SCORE,

@@ -4,6 +4,34 @@ Last updated 2026-12-31 (the resume maker runs the owner's final prompt on the t
 
 ## Where things stand
 
+- **Workday when the Mac is asleep, and postings that were lost (Jan 1, 2027; the owner: "a permanent workday solution").**
+  *What was measured.* wd12 and wd108 answer the server (48 companies, read every minute). wd1, wd3 and wd5 (437)
+  answer it with a bot check every time, under an honest name too, on the API, robots.txt and the sitemap; it is not
+  worked around. wd103, wd115 and wd501-504 (53) answer about half the time; left to Chrome. So Chrome is the only
+  direct reader of nine in ten companies, and on Dec 31 it was not reading in 499 of 1,437 runs (lid closed).
+  *Sitemaps exist after all* (robots.txt names one per site; the Dec 29 note below says none): one request lists the
+  openings, without dates, behind the same bot check. Not used.
+  *Changed:* (1) `lib/workdayFront.cjs`: a company unread for an hour is read by the server from the employer's own
+  Phenom site where there is one (19 companies, about 18% of matching postings): same id, link and description
+  (275 of 275 held postings matched). Once per 10 minutes a site, an hour's rest after a refusal. A backup only: those
+  sites copy Workday every 1 to 4 hours, so Chrome is 30 to 250 minutes sooner. (2) `workdayReqIdFromRow`: eight
+  employers (Nationwide, Raymond James, Thomson Reuters, Motorola, Wisconsin, Energy Transfer, Oregon State, Epicor)
+  show a place or a deadline first, which was stored as the id, so later postings there counted as seen. (3) With more
+  new postings than one read takes (15), the person's job types go first (CVS Health). (4) Two browsers of the owner's
+  share one reading budget and never read the same company, so a second computer that stays on closes the gap.
+  *Look:* `syncRuns.workday.front` / `frontFailed` while the Mac sleeps; `f`, `fn` in `syncState/workday`.
+  *Tests:* `functions/test/workdayFront20270101.test.cjs`, `server/test/workday-front.test.mjs`.
+- **75 cap-exempt H-1B boards added to the owner's feeds (Jan 1, 2027; `addedBy: "h1b-2027-01-01"`).** From USCIS's
+  H-1B Employer Data Hub, fiscal years 2022-2026: 4,346 cap-exempt employers, 2,611 of them recent and not followed.
+  Every decision is in `private/cap-exempt-h1b-2027-01-01.csv` (add / ask / left out, with the reason).
+  *Waiting on the owner:* 136 boards marked "ask", nearly all hospitals (exempt only when tied to a university or a
+  research body).
+  *Not readable:* PageUp on a school's own address answers with a bot check (Columbia, Florida, Michigan State, Drexel
+  and others), and it is not worked around; SuccessFactors refuses the reader at ORNL, Duke University and Weill Cornell.
+  iCIMS: its shared address had no DNS record on Jan 1, so all 29 iCIMS feeds failed.
+  *With the next deploy:* `lib/boards.cjs` reads a Taleo section with its own portal number
+  (`&portal=<number>` in the feed link). Temple and The College of New Jersey wait for it; three Stony Brook feeds
+  (elih, sbsh, post_docs) read the main section's jobs until their links carry theirs.
 - **The resume maker runs the owner's final prompt on the template, with the counts held (Dec 31, version 6,
   deployed).** Version 5 (the model wrote the LaTeX, deployed 07:47 UTC) made one resume in use: Ocrolus, 08:16 UTC,
   sent with the application. It had two bullets a company (the two achievements given), no summary, skills or
