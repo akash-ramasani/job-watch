@@ -35,11 +35,14 @@ function draftBullets(draft, i) {
 
 /**
  * What the answer gets wrong. roles: the Profile's; projects: the Profile's ({ name }); isCurrent(role).
- * @returns {string[]}
+ * Missing content takes precedence over match. Counts and emphasis can be corrected independently.
  */
-function checkDraft(draft, { roles = [], projects = [], isCurrent = () => false } = {}) {
+function inspectDraft(draft, { roles = [], projects = [], isCurrent = () => false } = {}) {
   const problems = [];
-  if (!draft || typeof draft !== "object") return ["The answer is not one JSON object of the shape section 11 gives."];
+  const formatting = [];
+  if (!draft || typeof draft !== "object" || Array.isArray(draft)) {
+    return { problems: ["The answer is not one JSON object of the shape section 11 gives."], penalty: 1000 };
+  }
   if (!String(draft.summary || "").trim()) problems.push("\"summary\" is empty: section 5 asks for a 2–3 line professional summary.");
   const groups = Array.isArray(draft.skillGroups) ? draft.skillGroups.filter((g) => textList(g?.skills).length) : [];
   if (!groups.length) problems.push("\"skillGroups\" is empty: section 7 asks for a technical skills section in categories.");
@@ -47,17 +50,24 @@ function checkDraft(draft, { roles = [], projects = [], isCurrent = () => false 
     const b = draftBullets(draft, i);
     const [lo, hi] = bulletRange(isCurrent(r));
     const label = `PROFESSIONAL EXPERIENCE ${i + 1} (${[r.title, r.company].filter(Boolean).join(" at ")})`;
-    if (b.length < lo || b.length > hi) problems.push(`${label} has ${b.length} bullets; it needs ${lo}–${hi} (${isCurrent(r) ? "current" : "previous"} company, section 4).`);
+    if (b.length < lo || b.length > hi) {
+      const issues = b.length ? formatting : problems;
+      issues.push(`${label} has ${b.length} bullets; it needs ${lo}–${hi} (${isCurrent(r) ? "current" : "previous"} company, section 4).`);
+    }
     const plain = b.filter((t) => !/\*\*[^*]+\*\*/.test(t)).length;
-    if (plain) problems.push(`${label}: ${plain} bullet${plain > 1 ? "s have" : " has"} no **bold** keywords or metrics; mark the 2–4 most important in every bullet.`);
+    if (plain) formatting.push(`${label}: ${plain} bullet${plain > 1 ? "s have" : " has"} no **bold** keywords or metrics; mark the 2–4 most important in every bullet.`);
   });
   const got = Array.isArray(draft.projects) ? draft.projects : [];
   for (const p of projects) {
-    if (p?.name && !got.some((g) => sameName(g?.name, p.name))) problems.push(`The project "${p.name}" from MY CURRENT RESUME is missing: keep every one of my projects, rewritten for this job.`);
+    if (p?.name && !got.some((g) => sameName(g?.name, p.name) && textList(g?.bullets).length)) problems.push(`The project "${p.name}" from MY CURRENT RESUME is missing: keep every one of my projects, rewritten for this job.`);
   }
   const label = JSON.stringify([draft.summary, draft.roles, draft.projects]).match(/\b(proposed|to confirm|requires? confirmation|illustrative|unverified|to be verified)\b/i);
   if (label) problems.push(`The resume says "${label[1]}": it is sent to the employer as written, so it carries no such labels; list those lines in "illustrativeClaims" instead.`);
-  return problems;
+  return { problems: problems.concat(formatting), penalty: scoreOf(draft, problems) };
+}
+
+function checkDraft(draft, rules) {
+  return inspectDraft(draft, rules).problems;
 }
 
 /** Fewer problems is better; an answer that is not JSON is worst. */
@@ -71,6 +81,13 @@ function matchPercent(value) {
     value = Number(value.trim().replace(/%$/, ""));
   }
   return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+}
+
+function preferDraft(candidate, current) {
+  if (!current) return true;
+  if (candidate.penalty !== current.penalty) return candidate.penalty < current.penalty;
+  if (candidate.match !== current.match) return (candidate.match ?? -1) > (current.match ?? -1);
+  return candidate.problems.length < current.problems.length;
 }
 
 function revisionPrompt({ draft, problems, match }) {
@@ -113,14 +130,12 @@ async function generateDraft({ ask, messages, rules, onRevisionError }) {
       break;
     }
     const { raw, draft } = response;
-    const problems = checkDraft(draft, rules);
+    const { problems, penalty } = inspectDraft(draft, rules);
     const match = matchPercent(draft?.atsMatchPercent);
     scores.push(match);
     if (attempt === 1) firstProblems = problems;
-    const penalty = scoreOf(draft, problems);
-    if (!best || penalty < best.penalty || (penalty === best.penalty && (match ?? -1) > (best.match ?? -1))) {
-      best = { draft, match, penalty, attempt };
-    }
+    const candidate = { draft, match, penalty, problems, attempt };
+    if (preferDraft(candidate, best)) best = candidate;
     if (attempt === MAX_ATTEMPTS || (!problems.length && match >= MATCH_TARGET)) break;
     prompt = [
       ...messages,

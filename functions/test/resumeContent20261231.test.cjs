@@ -73,6 +73,19 @@ test("two attempts total, even when format and ATS both need fixing", async () =
   assert.equal(result.match, 86);
 });
 
+test("a higher match wins over cosmetic issues when both drafts contain all sections", async () => {
+  const lessBold = { ...good, roles: [{ number: 1, bullets: b(5, false) }, good.roles[1]] };
+  const first = { ...good, atsMatchPercent: 48 };
+  const second = { ...lessBold, atsMatchPercent: 55 };
+  const result = await generateWith(first, second);
+  assert.equal(result.draft, second);
+  assert.equal(result.attempt, 2);
+  const tied = await generateWith(second, { ...good, atsMatchPercent: 55 });
+  assert.equal(tied.attempt, 2);
+  const lower = await generateWith(second, first);
+  assert.equal(lower.attempt, 1);
+});
+
 test("a worse, broken or failed second attempt preserves the first resume and report", async () => {
   const first = { ...good, atsMatchPercent: 89.8 };
   for (const revision of [{ ...good, atsMatchPercent: 78 }, { ...good, roles: [], atsMatchPercent: 99 }, null, new Error("timeout")]) {
