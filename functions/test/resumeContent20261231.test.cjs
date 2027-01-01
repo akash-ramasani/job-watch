@@ -4,7 +4,7 @@
 // Run: npm test (in functions/)
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { checkDraft, finishRoles, finishProjects, scoreOf } = require("../lib/resumeContent.cjs");
+const { checkDraft, finishRoles, finishProjects, scoreOf, generateDraft } = require("../lib/resumeContent.cjs");
 
 const roles = [
   { company: "Northwind Logistics", title: "Software Engineer", endDate: "Present" },
@@ -23,6 +23,73 @@ const rules = { roles, projects, isCurrent };
 
 test("an answer with the counts, bold, summary, skills and projects has nothing to fix", () => {
   assert.deepEqual(checkDraft(good, rules), []);
+});
+
+async function generateWith(...answers) {
+  const calls = [];
+  const messages = [{ role: "user", content: "Target job description" }];
+  const result = await generateDraft({
+    messages, rules,
+    async ask(prompt) {
+      calls.push(prompt);
+      const draft = answers.shift();
+      if (draft instanceof Error) throw draft;
+      return { raw: JSON.stringify(draft), draft };
+    },
+  });
+  return { ...result, calls };
+}
+
+test("a complete 90% draft stops immediately", async () => {
+  const result = await generateWith({ ...good, atsMatchPercent: 90 });
+  assert.equal(result.calls.length, 1);
+  assert.deepEqual(result.scores, [90]);
+});
+
+test("a well-formatted draft below 90% gets one revision with its actual missing qualifications", async () => {
+  const first = {
+    ...good, atsMatchPercent: 78,
+    requirements: [{ need: "mandatory", covered: "partial", requirement: "Kubernetes administration" }],
+    gaps: ["On-premises operations"],
+  };
+  const second = { ...good, atsMatchPercent: "92%", gaps: [] };
+  const result = await generateWith(first, second);
+  assert.deepEqual(result.scores, [78, 92]);
+  assert.equal(result.attempt, 2);
+  assert.equal(result.draft, second);
+  const retry = result.calls[1];
+  assert.equal(retry[0].content, "Target job description");
+  assert.equal(retry[1].content, JSON.stringify(first));
+  assert.match(retry[2].content, /78%.*90%/);
+  assert.match(retry[2].content, /mandatory \(partial\): Kubernetes administration/);
+  assert.match(retry[2].content, /On-premises operations/);
+});
+
+test("two attempts total, even when format and ATS both need fixing", async () => {
+  const result = await generateWith({ ...good, summary: "", atsMatchPercent: 71 }, { ...good, atsMatchPercent: 86 });
+  assert.equal(result.calls.length, 2);
+  assert.match(result.calls[1].at(-1).content, /summary/);
+  assert.match(result.calls[1].at(-1).content, /71%/);
+  assert.equal(result.match, 86);
+});
+
+test("a worse, broken or failed second attempt preserves the first resume and report", async () => {
+  const first = { ...good, atsMatchPercent: 89.8 };
+  for (const revision of [{ ...good, atsMatchPercent: 78 }, { ...good, roles: [], atsMatchPercent: 99 }, null, new Error("timeout")]) {
+    const result = await generateWith(first, revision);
+    assert.equal(result.calls.length, 2);
+    assert.equal(result.attempt, 1);
+    assert.equal(result.draft, first);
+    assert.equal(result.match, 89.8);
+  }
+});
+
+test("an invalid score or high-scoring draft missing a required section also gets a correction", async () => {
+  for (const draft of [null, good, { ...good, atsMatchPercent: 110 }, { ...good, summary: "", atsMatchPercent: 97 }]) {
+    const result = await generateWith(draft, { ...good, atsMatchPercent: 93 });
+    assert.equal(result.calls.length, 2);
+    assert.equal(result.match, 93);
+  }
 });
 
 test("the Ocrolus answer: two bullets a company, no summary, skills or projects, no bold", () => {

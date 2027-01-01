@@ -63,6 +63,74 @@ function checkDraft(draft, { roles = [], projects = [], isCurrent = () => false 
 /** Fewer problems is better; an answer that is not JSON is worst. */
 const scoreOf = (draft, problems) => (draft && typeof draft === "object" ? 0 : 1000) + problems.length;
 
+const MATCH_TARGET = 90;
+const MAX_ATTEMPTS = 2;
+
+function matchPercent(value) {
+  if (typeof value === "string" && /^\d+(?:\.\d+)?%?$/.test(value.trim())) {
+    value = Number(value.trim().replace(/%$/, ""));
+  }
+  return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+}
+
+function revisionPrompt({ draft, problems, match }) {
+  const feedback = [...problems];
+  if (match === null || match < MATCH_TARGET) {
+    const score = match === null ? "missing or invalid" : `${match}%`;
+    feedback.push(`The draft's ATS match is ${score}. Aim for at least ${MATCH_TARGET}% by improving the resume text.`);
+    const requirements = Array.isArray(draft?.requirements) ? draft.requirements : [];
+    for (const item of requirements) {
+      if (item?.requirement && item.covered !== "yes") {
+        feedback.push(`${item.need || "Requirement"} (${item.covered || "missing"}): ${item.requirement}`);
+      }
+    }
+    feedback.push(...textList(draft?.gaps));
+  }
+  return [
+    "Revise this draft once. Address the following issues together:",
+    ...feedback.map((line) => `- ${line}`),
+    "Start with missing mandatory qualifications. For each gap, identify the most relevant role or project. Replace weaker bullets with concrete examples of the relevant implementation, scope and outcome. Track any new illustrative metrics and technologies per section 3.",
+    "Preserve strong evidence. Check each required bullet count and bold formatting before returning the result.",
+    "Keep the same JD requirements and priorities. Recheck each against the revised text, quote the new evidence, list any remaining gaps and recalculate atsMatchPercent. Never raise the score just to reach the target.",
+    "Return the complete section 11 JSON object.",
+  ].join("\n");
+}
+
+/** Formatting and job alignment share a single revision. Keep the best complete draft and its own report. */
+async function generateDraft({ ask, messages, rules, onRevisionError }) {
+  const scores = [];
+  let best;
+  let firstProblems;
+  let prompt = messages;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let response;
+    try {
+      response = await ask(prompt);
+    } catch (err) {
+      if (!best) throw err;
+      scores.push(null);
+      onRevisionError?.(err);
+      break;
+    }
+    const { raw, draft } = response;
+    const problems = checkDraft(draft, rules);
+    const match = matchPercent(draft?.atsMatchPercent);
+    scores.push(match);
+    if (attempt === 1) firstProblems = problems;
+    const penalty = scoreOf(draft, problems);
+    if (!best || penalty < best.penalty || (penalty === best.penalty && (match ?? -1) > (best.match ?? -1))) {
+      best = { draft, match, penalty, attempt };
+    }
+    if (attempt === MAX_ATTEMPTS || (!problems.length && match >= MATCH_TARGET)) break;
+    prompt = [
+      ...messages,
+      { role: "assistant", content: raw },
+      { role: "user", content: revisionPrompt({ draft, match, problems }) },
+    ];
+  }
+  return { ...best, scores, firstProblems };
+}
+
 /**
  * Each role's bullets as sent: the answer's, then the user's own points it did not already cover up to the minimum,
  * at most the maximum. ownPoints[i]: role i's points from the Profile.
@@ -103,4 +171,4 @@ function finishProjects(draft, { projects = [], ownPoints = [] } = {}) {
   return out.filter((p) => p.bullets.length);
 }
 
-module.exports = { checkDraft, finishRoles, finishProjects, draftBullets, scoreOf, overlap, bulletRange };
+module.exports = { checkDraft, finishRoles, finishProjects, draftBullets, scoreOf, overlap, bulletRange, generateDraft, MATCH_TARGET };
