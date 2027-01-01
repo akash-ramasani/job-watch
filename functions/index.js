@@ -5467,7 +5467,7 @@ follow-up questions.
   that employment period. Never place a technology at an employer
   before its release date (for example, no LLM, GPT or generative
   AI work before late 2022), and keep versions true to the dates.
-- The goal is more than 90% match to the JD: every mandatory
+- The target is at least 90% match to the JD: every mandatory
   requirement and as many preferred requirements as possible
   must appear in Professional Experience with concrete details.
 
@@ -5674,10 +5674,14 @@ Evaluate the following:
 Identify weaknesses and improve the resume before presenting
 the final version.
 
-Target more than 90% alignment. Every mandatory JD requirement
-must be covered in Professional Experience, not only in Skills.
-If the match is below 90%, add more experience lines that cover
-the missing requirements before delivering.`;
+Target at least 90% alignment. Before returning the JSON, map each
+mandatory and preferred requirement to a specific final resume bullet.
+If the draft scores below 90%, revisit partial and missing mandatory
+requirements first. Look through MY CURRENT RESUME for relevant work
+omitted from the draft. Replace lower-priority bullets with that
+evidence, preserving each role's bullet count, then score the revision.
+Report the match the final bullets support. If a gap remains, identify
+the missing qualification in the report; a keyword alone cannot cover it.`;
 
 /**
  * Section 11 of the prompt, the one part the owner left to the system ("change only section 11 how you wanted final
