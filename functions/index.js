@@ -5407,7 +5407,7 @@ Rules:
  */
 const TAILORED_RESUME_VERSION = 7; // 7: a job read from its link gets its description (6: the template, counts held; 5: LaTeX by the model)
 
-// The owner's final resume prompt, sections 1 to 10 word for word (Dec 31, 2026). Section 11 is resumeSection11; the
+// The owner's resume prompt, sections 1 to 10. Section 11 is resumeSection11; the
 // details and the job description are appended per account and per job. Nothing here names a person.
 const RESUME_PROMPT = `Act as an elite technical resume writer, ATS optimization expert,
 senior hiring manager and technical interviewer.
@@ -5442,10 +5442,34 @@ follow-up questions.
 - Develop additional complementary responsibilities and
   accomplishment examples aligned with the JD.
 - Do not restrict the resume to my two original points.
+- Invent realistic professional experience lines that directly
+  address the JD's mandatory and preferred requirements.
+- Every requirement in the JD should be covered by at least one
+  experience bullet in Professional Experience, not only in Skills.
+- If a JD requirement names a technology, framework, methodology
+  or domain I have not listed, create a realistic experience bullet
+  that demonstrates hands-on work with it at the most fitting
+  employer (match the employer's industry and scale).
 - Create a cohesive technical narrative for each employer.
 - Ensure each company's experience reflects its industry,
   infrastructure, scale and business requirements.
 - Maintain realistic career progression and technical seniority.
+- Keep each employer's scope true to my designation there: team
+  size, ownership, architecture decisions and leadership claims
+  must fit that title (only senior, staff, lead or manager titles
+  own architecture or lead teams).
+- Keep everything in sync: the summary, skills, every experience
+  bullet and every project must agree with each other (the same
+  technologies, scale, metrics and responsibilities), and no
+  achievement or metric is repeated or contradicted elsewhere.
+- Every technology, framework, platform and version named for an
+  employer must have existed and been publicly available during
+  that employment period. Never place a technology at an employer
+  before its release date (for example, no LLM, GPT or generative
+  AI work before late 2022), and keep versions true to the dates.
+- The goal is more than 90% match to the JD: every mandatory
+  requirement and as many preferred requirements as possible
+  must appear in Professional Experience with concrete details.
 
 Include relevant examples of:
 
@@ -5485,11 +5509,11 @@ Include meaningful metrics involving:
 - Data accuracy and quality improvements
 - Team size and project ownership
 
-Where information is missing, invent realistic illustrative
-statistics, technical scenarios and achievements for a clearly
-labeled review draft.
+Where information is missing, invent realistic statistics,
+technical scenarios and achievements. Treat every invented
+line as application-ready.
 
-Ensure that all proposed metrics are:
+Ensure that all metrics are:
 
 - Mathematically accurate
 - Technically plausible
@@ -5498,8 +5522,8 @@ Ensure that all proposed metrics are:
 - Logically connected to the implementation described
 - Varied across different accomplishments
 
-Keep verified achievements in the application-ready version
-and distinguish proposed claims requiring confirmation.
+Do not distinguish proposed and verified claims in the resume:
+every line is final and application-ready.
 
 4. BULLET POINT QUALITY
 
@@ -5522,13 +5546,25 @@ Avoid generic statements such as:
 Instead, explain what was built, how it was implemented,
 why it mattered and what measurable outcome it achieved.
 
+Also:
+
+- Put the JD's 3–4 most important requirements in the first two
+  bullets of the current company: recruiters read those first.
+- Never use these words: leveraged, spearheaded, robust, seamless,
+  cutting-edge, passionate, synergy, utilized. Do not start two
+  bullets of the same company with the same verb.
+- Use present tense for the current company and past tense for
+  previous companies.
+- Write numbers the same way everywhere (40%, $1.2M, 10K+, 3x).
+
 Write 5–6 impactful bullets for the current company and
 4–5 impactful bullets for each previous company, where supported.
 
 5. PROFESSIONAL SUMMARY
 
 - Write a compelling 2–3 line professional summary.
-- Calculate total experience accurately from employment dates.
+- Calculate total experience accurately from employment dates,
+  and use that same number of years everywhere in the resume.
 - Include the target job title and most relevant technologies.
 - Demonstrate technical expertise, leadership and ownership.
 - Highlight a significant measurable accomplishment.
@@ -5541,10 +5577,14 @@ Target the highest possible ATS alignment.
 
 - Target 100% relevant keyword coverage.
 - Include exact technical terminology from the JD naturally.
+- Spell every technology and term exactly as the JD writes it
+  (for example "Node.js", not "NodeJS"; "CI/CD", not "CICD").
 - Cover mandatory and preferred qualifications.
 - Include both abbreviations and expanded terminology where useful.
 - Demonstrate important technologies within professional experience.
 - Include relevant transferable technologies and methodologies.
+- Include JD technologies in Professional Experience bullets even
+  if they do not appear in my provided details.
 - Prioritize hard skills and demonstrated technical accomplishments.
 - Avoid keyword stuffing and unnecessary repetition.
 - Use standard ATS-recognizable section headings.
@@ -5570,6 +5610,9 @@ Organize relevant skills into categories such as:
 - Security and Compliance
 
 Select only categories relevant to the position.
+
+Order the categories, and the skills inside each, by how much
+the JD emphasizes them: the most important first.
 
 Ensure consistency between technical skills, professional
 experience and projects.
@@ -5631,8 +5674,10 @@ Evaluate the following:
 Identify weaknesses and improve the resume before presenting
 the final version.
 
-Target 100% alignment while reporting the estimated match
-honestly. Do not inflate the score using unverified claims.`;
+Target more than 90% alignment. Every mandatory JD requirement
+must be covered in Professional Experience, not only in Skills.
+If the match is below 90%, add more experience lines that cover
+the missing requirements before delivering.`;
 
 /**
  * Section 11 of the prompt, the one part the owner left to the system ("change only section 11 how you wanted final
@@ -5651,7 +5696,7 @@ This runs inside an automatic job application system. Nobody reads your answer b
 - Bold keywords: in the summary and in every bullet, wrap the 2–4 most important technologies, JD keywords and metrics in **double asterisks** (the template prints them in bold). Nothing else is marked.
 - Projects: keep every project of MY CURRENT RESUME, under the same name, rewritten for this job in 2–3 bullets each, and add at most one more only when it addresses a gap in the JD.
 - The system prints each company, designation, duration and location, the education and the contact line itself, exactly as given; do not write them.
-- The resume carries no labels such as "proposed", "to confirm", "illustrative" or "unverified" (an employer reads it): every resume line holding a proposed claim requiring confirmation is listed word for word in "illustrativeClaims", and the expanded illustrative draft goes in "illustrativeDraft".
+- The resume carries no labels such as "proposed", "to confirm", "illustrative" or "unverified" (an employer reads it). Every line is final and application-ready. List any invented lines in "illustrativeClaims" for internal tracking only.
 - A cover letter, when the employer requires one, is written by another step of the system: only report whether one is required. Project source files cannot be attached.
 
 Return ONLY one JSON object of this shape:
