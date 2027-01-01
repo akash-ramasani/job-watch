@@ -482,7 +482,10 @@ const ADAPTERS = {
       if (!u || !/\.taleo\.net$/i.test(u.hostname)) return null;
       const m = u.pathname.match(/\/careersection\/([^/]+)\//i);
       const section = m ? m[1] : "2";
-      return { slug: `${u.hostname.split(".")[0]}-${section}`, base: u.origin, section, careerUrl: `${u.origin}/careersection/${section}/jobsearch.ftl?lang=en`, api: `${u.origin}/careersection/rest/jobboard/searchjobs?lang=en&portal=101430233` };
+      // 101430233 is the portal of Taleo's stock sections. A section an employer made has its own number (in its page
+      // as portalNo); asked with the stock one it answers nothing, so such a link carries it as &portal=<number>.
+      const own = (u.searchParams.get("portal") || "").match(/^\d{6,15}$/)?.[0];
+      return { slug: `${u.hostname.split(".")[0]}-${section}`, base: u.origin, section, careerUrl: `${u.origin}/careersection/${section}/jobsearch.ftl?lang=en${own ? `&portal=${own}` : ""}`, api: `${u.origin}/careersection/rest/jobboard/searchjobs?lang=en&portal=${own || "101430233"}` };
     },
     adapter(parsed, h) {
       const PAGE = 25;
