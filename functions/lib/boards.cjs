@@ -496,7 +496,7 @@ const ADAPTERS = {
           const rows = (data?.requisitionList || []).map((raw) => {
             const cols = Array.isArray(raw.column) ? raw.column : [];
             const locIdx = Array.isArray(raw.locationsColumns) && raw.locationsColumns.length ? raw.locationsColumns[0] : -1;
-            const loc = locIdx >= 0 ? taleoLocations(cols[locIdx]) : [];
+            const loc = locIdx >= 0 ? taleoPlaces(parsed, cols[locIdx]) : [];
             const dateCol = cols.find((c) => /^\d{1,2}\/\d{1,2}\/\d{4}$|^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(String(c || "").trim()));
             return { id: raw.jobId ? String(raw.jobId) : null, ageDays: dateCol ? h.ageDaysFromIsoDate(toIsoDay(dateCol), h.now) : null, looksUS: loc.length ? loc.some((l) => h.looksUS(l)) : true, raw: { ...raw, title: cols[raw.linkedColumn || 0] || null, locations: loc, date: dateCol || null } };
           });
@@ -1083,6 +1083,16 @@ function taleoLocations(col) {
   if (!s) return [];
   if (s.startsWith("[")) { try { return JSON.parse(s).map((x) => String(x).replace(/-/g, ", ")); } catch { /* fall through */ } }
   return [s.replace(/-/g, ", ")];
+}
+
+// Schools whose list names a building or a bare town: read as a place abroad, 89 of 100 University of Colorado
+// postings and 25 of 28 at The College of New Jersey were passed over (found 2027-01-01).
+const TALEO_HOME = { tcnj: () => "Ewing, New Jersey, United States", cu: (l) => `${l}, Colorado, United States` };
+/** A posting's places. "Multiple Locations" names none, so it counts as not given. */
+function taleoPlaces(parsed, col) {
+  const home = TALEO_HOME[String(parsed.base).replace(/^https?:\/\//, "").split(".")[0].toLowerCase()];
+  const places = taleoLocations(col).filter((l) => !/^(multiple|various) locations?$/i.test(l.trim()));
+  return [...new Set(places.map((l) => (home && !/united states/i.test(l) ? home(l) : l)))];
 }
 
 /** Parse a JSON object literal that follows `prefix` in a page's inline script. */

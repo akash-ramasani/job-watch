@@ -29,9 +29,13 @@ Last updated 2026-12-31 (the resume maker runs the owner's final prompt on the t
   *Not readable:* PageUp on a school's own address answers with a bot check (Columbia, Florida, Michigan State, Drexel
   and others), and it is not worked around; SuccessFactors refuses the reader at ORNL, Duke University and Weill Cornell.
   iCIMS: its shared address had no DNS record on Jan 1, so all 29 iCIMS feeds failed.
-  *With the next deploy:* `lib/boards.cjs` reads a Taleo section with its own portal number
-  (`&portal=<number>` in the feed link). Temple and The College of New Jersey wait for it; three Stony Brook feeds
+  *Deployed Jan 1:* `lib/boards.cjs` reads a Taleo section with its own portal number
+  (`&portal=<number>` in the feed link). Temple and The College of New Jersey were
+  added with it (4 feeds; 79 boards in all); three Stony Brook feeds
   (elih, sbsh, post_docs) read the main section's jobs until their links carry theirs.
+  *Taleo places (Jan 1):* "Aurora", a building name and "Multiple Locations" were read as places abroad and the
+  postings passed over: 89 of 100 at the University of Colorado, 25 of 28 at The College of New Jersey, 2 to 26 of
+  a page at seven others. `taleoPlaces` in `lib/boards.cjs`; test `taleoPlaces20270101.test.cjs`.
 - **The resume maker runs the owner's final prompt on the template, with the counts held (Dec 31, version 6,
   deployed).** Version 5 (the model wrote the LaTeX, deployed 07:47 UTC) made one resume in use: Ocrolus, 08:16 UTC,
   sent with the application. It had two bullets a company (the two achievements given), no summary, skills or
