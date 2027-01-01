@@ -106,7 +106,7 @@ function revisionPrompt({ draft, problems, match }) {
   return [
     "Revise this draft once. Address the following issues together:",
     ...feedback.map((line) => `- ${line}`),
-    "Start with missing mandatory qualifications. For each gap, identify the most relevant role or project. Replace weaker bullets with concrete examples of the relevant implementation, scope and outcome. Track any new illustrative metrics and technologies per section 3.",
+    "Start with missing mandatory qualifications. Develop achievement bullets for the most relevant employer using sections 2 and 3. List invented lines in illustrativeClaims as section 11 requires.",
     "Preserve strong evidence. Check each required bullet count and bold formatting before returning the result.",
     "Keep the same JD requirements and priorities. Recheck each against the revised text, quote the new evidence, list any remaining gaps and recalculate atsMatchPercent. Never raise the score just to reach the target.",
     "Return the complete section 11 JSON object.",
